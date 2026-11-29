@@ -7,7 +7,7 @@ import { summarize } from './metrics.js?v=2';
 import { runCoach, checkMeasurements, compareSession, candidatesFor, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=3';
 import { MODEL, gpuReady, modelCached, loadModel, ask } from './coach-llm.js?v=1';
 import { currentExport } from './page-export.js?v=4';
-import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=1';
+import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
 import { state, el, node } from './page.js?v=4';
 
@@ -38,7 +38,7 @@ function keepResult(sig, saved) {
 // ── 카드 파일(assets/motion/drills_*.json) — 판단 기준은 이 파일에 있다
 const cardFiles = {};
 function cardsFor(mode) {
-  cardFiles[mode] ||= fetch(`assets/motion/drills_${TYPE[mode]}.json?v=2`).then((r) => r.json()).then((j) => j.cards || []).catch((e) => { console.warn('[motion] 훈련 카드를 읽지 못했어요', e); delete cardFiles[mode]; return []; });
+  cardFiles[mode] ||= fetch(`assets/motion/drills_${TYPE[mode]}.json?v=3`).then((r) => r.json()).then((j) => j.cards || []).catch((e) => { console.warn('[motion] 훈련 카드를 읽지 못했어요', e); delete cardFiles[mode]; return []; });
   return cardFiles[mode];
 }
 

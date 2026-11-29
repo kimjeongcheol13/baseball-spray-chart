@@ -4,7 +4,7 @@
 const EMPTY = { version: null, papers: [], levels: {}, kinds: {}, types: {}, directions: {}, sports: {}, measurement_notes: { can_say: [], cannot_say: [] } };
 let loading = null;
 export function loadEvidence() {
-  loading ||= fetch('assets/motion/evidence.json?v=1').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+  loading ||= fetch('assets/motion/evidence.json?v=2').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
     .catch((e) => { console.warn('[motion] 근거 목록을 읽지 못했어요', e); loading = null; return EMPTY; });
   return loading;
 }

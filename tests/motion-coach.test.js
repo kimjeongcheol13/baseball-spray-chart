@@ -20,9 +20,9 @@
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
     C = await import('/js/motion/coach.js?v=3');
     X = await import('/js/motion/export.js?v=2');
-    E = await import('/js/motion/evidence.js?v=1');
-    bat = (await (await fetch('/assets/motion/drills_batting.json?v=2')).json()).cards;
-    pitch = (await (await fetch('/assets/motion/drills_pitching.json?v=2')).json()).cards;
+    E = await import('/js/motion/evidence.js?v=2');
+    bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
+    pitch = (await (await fetch('/assets/motion/drills_pitching.json?v=3')).json()).cards;
     ev = await E.loadEvidence();
     ok(C.runCoach && bat.length === 5 && pitch.length === 5 && ev.papers.length > 0, '모듈 · 카드 · 근거 로드');
   });

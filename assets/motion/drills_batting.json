@@ -1,7 +1,7 @@
 {
-  "version": 2,
+  "version": 3,
   "motion_type": "batting",
-  "evidence_version": "2026-11-28",
+  "evidence_version": "2026-11-29",
   "note": "when 은 하나라도 맞으면 후보가 된다. is = lower_than_last | higher_than_last | sequence_off. 참고 범위(below_ref · above_ref)로는 카드를 고르지 않는다 — 연구실 장비 값과 휴대폰 값은 장비가 달라 바로 견줄 수 없다(docs/EVIDENCE.md). evidence.refs = assets/motion/evidence.json 의 논문 id, evidence.level = 그 파일의 levels. 승인 절차는 docs/COACH.md",
   "cards": [
     {
@@ -33,7 +33,8 @@
           "szymanski2007",
           "li2025",
           "welch1995",
-          "punchihewa2020"
+          "punchihewa2020",
+          "harriel2024"
         ]
       }
     },
@@ -63,7 +64,8 @@
           "sinclair2017",
           "bannister2024",
           "szymanski2007",
-          "punchihewa2020"
+          "punchihewa2020",
+          "harriel2024"
         ]
       }
     },
@@ -90,7 +92,8 @@
         "summary": "숙련 타자의 상체-골반 비틀림 변화가 초보보다 컸다는 연구는 있어요. 분리각과 배트 속도를 직접 견준 타격 연구는 찾지 못했어요. 연구마다 재는 구간도 달라 앱 값과 바로 견줄 수 없어요.",
         "refs": [
           "nakata2014",
-          "taguchi2023"
+          "taguchi2023",
+          "tsutsui2023"
         ]
       }
     },
@@ -147,7 +150,8 @@
         "refs": [
           "kishita2020",
           "higuchi2018",
-          "taliep2007"
+          "taliep2007",
+          "tsutsui2023"
         ]
       }
     }

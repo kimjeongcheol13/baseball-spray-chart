@@ -1,7 +1,7 @@
 {
-  "version": "2026-11-28",
-  "revision": 2,
-  "note": "동작 분석(Motion) 훈련 카드 · 측정 설명의 근거 목록. 2026-11-28 에 각 논문의 학술지 · PubMed · DOI · 저장소 페이지를 열어 서지와 숫자를 확인했다. 관계 · 수준 비교 연구는 「관련이 있다」까지만 말하고 「효과가 있다」로 바꿔 쓰지 않는다. 자세한 기준은 docs/EVIDENCE.md",
+  "version": "2026-11-29",
+  "revision": 3,
+  "note": "동작 분석(Motion) 훈련 카드 · 측정 설명의 근거 목록. 2026-11-28 · 2026-11-29 에 각 논문의 학술지 · PubMed · DOI · 저장소 페이지를 열어 서지와 숫자를 확인했다. 관계 · 수준 비교 연구는 「관련이 있다」까지만 말하고 「효과가 있다」로 바꿔 쓰지 않는다. 자세한 기준은 docs/EVIDENCE.md",
   "levels": {
     "supported": "뒷받침하는 연구 있음",
     "mixed": "연구 결과 엇갈림",
@@ -779,6 +779,254 @@
         "lead_knee_angle"
       ],
       "cards": []
+    },
+    {
+      "id": "harriel2024",
+      "short": "Harriel · Gillen 2024 (IJES 학회 초록)",
+      "sport": "batting",
+      "kind": "conference",
+      "type": "level_comparison",
+      "direction": "against",
+      "citation": "Harriel E, Gillen Z. Comparing biomechanics of baseball swings with above and below-average exit velocities. Int J Exerc Sci Conf Proc. 2024;16(3):305.",
+      "url": "https://digitalcommons.wku.edu/ijesab/vol16/iss3/305",
+      "doi": null,
+      "design": "타자 87명(고교 · 대학 · 독립 · 마이너리그) · 공개 자료(OpenBiomechanics) · 센서 조끼 + 마커 · 타구 속도 평균 이상 54명 대 이하 33명",
+      "finding": "타구 속도가 빠른 그룹은 몸무게 · 키 · 배트 무게 · 길이 · 배트 속도 · 손 속도만 더 컸어요. 골반 · 몸통 최고 속도를 포함한 나머지는 차이가 없었어요.",
+      "limits": "학회 초록만 확인했어요. 선수마다 가장 빠른 타구 한 번만 견줬어요.",
+      "metrics": [
+        "pelvis_peak_velocity",
+        "trunk_peak_velocity"
+      ],
+      "cards": [
+        "bat_hip_turn",
+        "bat_trunk_turn"
+      ]
+    },
+    {
+      "id": "tsutsui2023",
+      "short": "Tsutsui 외 2023 (BMC Sports Sci Med Rehabil)",
+      "sport": "batting",
+      "kind": "peer_reviewed",
+      "type": "descriptive",
+      "direction": "context",
+      "citation": "Tsutsui T, Sakata J, Sakamaki W, Maemichi T, Torii S. Longitudinal changes in youth baseball batting based on body rotation and separation. BMC Sports Sci Med Rehabil. 2023;15(1):162.",
+      "doi": "10.1186/s13102-023-00774-5",
+      "url": "https://doi.org/10.1186/s13102-023-00774-5",
+      "design": "6~12세 유소년 타자를 세 시즌 추적(분석 30명) · 토스 배팅 · 고속 카메라 3대",
+      "finding": "나이가 들수록 스윙 속도는 빨라졌고, 앞발 착지 → 공 맞힘 사이 머리 이동은 줄었어요. 상체-골반 분리각은 U13 이 U11 · U12 보다 컸어요.",
+      "limits": "유소년이고 성적과의 관계는 보지 않았어요. 분리각은 정해진 순간의 값이라 앱의 최대 분리각과 다르고, 머리 이동도 cm 라 앱의 다리 길이 대비 %와 달라요.",
+      "metrics": [
+        "max_hip_shoulder_separation",
+        "head_displacement"
+      ],
+      "cards": [
+        "bat_separation",
+        "bat_head_still"
+      ]
+    },
+    {
+      "id": "leenen2022",
+      "short": "Leenen 외 2022 (Front Sports Act Living)",
+      "sport": "pitching",
+      "kind": "peer_reviewed",
+      "type": "intervention",
+      "direction": "mixed",
+      "citation": "Leenen AJR, van Trigt B, Hoozemans MJM, Veeger HEJ. Fastball pitching performance only slightly decreases after mobility impediment of the pelvis and trunk. Front Sports Act Living. 2022;4:1044616.",
+      "doi": "10.3389/fspor.2022.1044616",
+      "url": "https://doi.org/10.3389/fspor.2022.1044616",
+      "design": "엘리트 청소년 투수 11명 · 같은 투수가 골반 · 몸통이 따로 돌지 못하게 막은 조건과 자유 조건에서 각 15구 이상",
+      "finding": "막았을 때 골반 → 몸통 최고 속도 사이 간격이 12.4ms 짧아졌고 구속은 0.6mph 낮아졌어요. 골반 최고 속도는 오히려 45°/s 높았어요.",
+      "limits": "11명이고, 움직임을 일부러 막은 실험이에요. 구속 차이가 작아요. 순서가 아니라 두 최고 속도 사이 간격을 봤어요.",
+      "metrics": [
+        "pelvis_peak_velocity",
+        "rotation_sequence"
+      ],
+      "cards": [
+        "pitch_hip_turn",
+        "pitch_sequence"
+      ]
+    },
+    {
+      "id": "vandergraaff2018",
+      "short": "van der Graaff 외 2018 (J Phys Fit Sports Med)",
+      "sport": "pitching",
+      "kind": "peer_reviewed",
+      "type": "relationship",
+      "direction": "mixed",
+      "citation": "van der Graaff E, Hoozemans M, Nijhoff M, et al. Timing of peak pelvis and thorax rotation velocity in baseball pitching. J Phys Fit Sports Med. 2018;7(5):269-277.",
+      "doi": "10.7600/jpfsm.7.269",
+      "url": "https://doi.org/10.7600/jpfsm.7.269",
+      "design": "엘리트 청소년 투수 8명 · 시즌 전과 4개월 뒤 두 번 측정",
+      "finding": "골반 → 가슴 최고 속도 사이 간격이 길수록 구속이 빨랐고, 그 간격이 늘어난 만큼 구속도 올랐어요. 골반 · 가슴 최고 속도의 변화는 구속 변화와 관계가 없었어요.",
+      "limits": "8명이고 비교 그룹이 없어요. 순서가 아니라 간격을 봤어요.",
+      "metrics": [
+        "pelvis_peak_velocity",
+        "trunk_peak_velocity",
+        "rotation_sequence"
+      ],
+      "cards": [
+        "pitch_hip_turn",
+        "pitch_trunk_turn",
+        "pitch_sequence"
+      ]
+    },
+    {
+      "id": "oyama2026",
+      "short": "Oyama 외 2026 (J Athl Train)",
+      "sport": "pitching",
+      "kind": "peer_reviewed",
+      "type": "intervention",
+      "direction": "against",
+      "citation": "Oyama S, Palmer T, Laudner K. Effects of an 8-week core training program on lumbopelvic-hip muscle function and pitching biomechanics in adolescent pitchers. J Athl Train. 2026;61(6):408-415.",
+      "doi": "10.4085/1062-6050-0674.25",
+      "url": "https://doi.org/10.4085/1062-6050-0674.25",
+      "design": "고교 투수 54명 · 8주 허리 · 골반 · 엉덩이 근력 훈련 그룹 대 비교 그룹",
+      "finding": "훈련 그룹의 몸통 회전 근력 · 파워와 구속이 올랐어요. 하지만 투구 동작(골반 · 몸통)의 변화는 두 그룹이 다르지 않았고, 팔꿈치에 걸리는 힘도 늘었어요.",
+      "limits": "초록만 확인했어요. 구속이 오른 까닭이 골반 · 몸통 회전 속도 변화라고 볼 수 없어요.",
+      "metrics": [
+        "pelvis_peak_velocity",
+        "trunk_peak_velocity",
+        "max_hip_shoulder_separation"
+      ],
+      "cards": [
+        "pitch_hip_turn",
+        "pitch_trunk_turn",
+        "pitch_separation"
+      ]
+    },
+    {
+      "id": "nebel2025",
+      "short": "Nebel 외 2025 (Sports Med Health Sci)",
+      "sport": "pitching",
+      "kind": "peer_reviewed",
+      "type": "relationship",
+      "direction": "supports",
+      "citation": "Nebel A, Schmitt A, Giordano K, Oliver G. Within-subject time series angular velocity differences between in-game high and low velocity fastballs in college baseball pitchers. Sports Med Health Sci. 2025;7(6):460-465.",
+      "doi": "10.1016/j.smhs.2024.10.001",
+      "url": "https://doi.org/10.1016/j.smhs.2024.10.001",
+      "design": "대학 1부 투수 82명 · 경기 중 마커 없는 촬영 · 같은 투수의 가장 빠른 직구와 가장 느린 직구",
+      "finding": "같은 투수 안에서 가장 빠른 직구는 골반 · 몸통 · 어깨 · 팔꿈치가 모두 일부 구간에서 더 빨리 돌았어요.",
+      "limits": "초록만 확인했어요. 구간별 속도 곡선을 견준 것이라 최고 속도 한 값의 차이와 같지 않아요. 관계 연구예요.",
+      "metrics": [
+        "pelvis_peak_velocity",
+        "trunk_peak_velocity"
+      ],
+      "cards": [
+        "pitch_hip_turn",
+        "pitch_trunk_turn"
+      ]
+    },
+    {
+      "id": "kageyama2014",
+      "short": "Kageyama 외 2014 (체육학연구 · 일본)",
+      "sport": "pitching",
+      "kind": "peer_reviewed",
+      "type": "relationship",
+      "direction": "supports",
+      "citation": "Kageyama M, Iwamoto Y, Sugiyama T, et al. Effect of stretch-shortening cycle and pitching movements elicited by trunk rotation on ball velocity in university baseball pitchers. Jpn J Phys Educ Health Sport Sci. 2014;59(1):189-201.",
+      "doi": "10.5432/jjpehss.13014",
+      "url": "https://doi.org/10.5432/jjpehss.13014",
+      "design": "대학 투수 28명 · 메디신볼 회전 던지기 + 투구 동작 분석",
+      "finding": "앞발 착지 → 공 놓기 구간 중간에 골반(r=0.378~0.488) · 몸통(r=0.391~0.711) 회전이 빠른 투수일수록 구속이 빨랐어요.",
+      "limits": "초록만 확인했어요. 구간별 상관이라 최고 속도 한 값이 아니에요. 관계 연구예요.",
+      "metrics": [
+        "pelvis_peak_velocity",
+        "trunk_peak_velocity"
+      ],
+      "cards": [
+        "pitch_hip_turn",
+        "pitch_trunk_turn"
+      ]
+    },
+    {
+      "id": "orishimo2023",
+      "short": "Orishimo 외 2023 (J Strength Cond Res)",
+      "sport": "pitching",
+      "kind": "peer_reviewed",
+      "type": "relationship",
+      "direction": "supports",
+      "citation": "Orishimo KF, Kremenic IJ, Mullaney MJ, et al. Role of pelvis and trunk biomechanics in generating ball velocity in baseball pitching. J Strength Cond Res. 2023;37(3):623-628.",
+      "doi": "10.1519/JSC.0000000000004314",
+      "url": "https://doi.org/10.1519/JSC.0000000000004314",
+      "design": "투수 29명(고교 23 · 대학 6) · 가장 빠른 3구 평균",
+      "finding": "몸통 최고 속도(959±120°/s)가 구속 차이의 25%를 설명했어요. 골반 최고 속도(596±88°/s)와 앞발 착지 순간 분리각(50±12°)은 구속이 아니라 몸통 최고 속도를 설명했어요.",
+      "limits": "초록만 확인했어요. 29명을 한 번 잰 관계 연구이고, 분리각은 앞발 착지 순간 값이라 앱의 최대 분리각과 달라요.",
+      "metrics": [
+        "pelvis_peak_velocity",
+        "trunk_peak_velocity",
+        "max_hip_shoulder_separation"
+      ],
+      "cards": [
+        "pitch_hip_turn",
+        "pitch_trunk_turn",
+        "pitch_separation"
+      ]
+    },
+    {
+      "id": "wada2025",
+      "short": "Wada 외 2025 (Heliyon)",
+      "sport": "pitching",
+      "kind": "peer_reviewed",
+      "type": "relationship",
+      "direction": "mixed",
+      "citation": "Wada N, Otsuka M, Yamaguchi Y, et al. The association among ball speed and the rotation of pivot leg, pelvis, and trunk separation in collegiate baseball pitchers. Heliyon. 2025;11(3):e42314.",
+      "doi": "10.1016/j.heliyon.2025.e42314",
+      "url": "https://doi.org/10.1016/j.heliyon.2025.e42314",
+      "design": "대학 투수 18명 · 최대 힘 투구 · 3차원 분석",
+      "finding": "구속과 관계있던 것은 앞발 착지 순간의 분리각 하나였어요. 골반 · 몸통 최고 회전 속도는 구속과 관계가 없었어요.",
+      "limits": "18명이에요. 분리각은 앞발 착지 순간 값이라 앱의 최대 분리각과 달라요.",
+      "metrics": [
+        "pelvis_peak_velocity",
+        "trunk_peak_velocity",
+        "max_hip_shoulder_separation"
+      ],
+      "cards": [
+        "pitch_hip_turn",
+        "pitch_trunk_turn",
+        "pitch_separation"
+      ]
+    },
+    {
+      "id": "tanaka2022",
+      "short": "Tanaka 외 2022 (Sports Biomech)",
+      "sport": "pitching",
+      "kind": "peer_reviewed",
+      "type": "relationship",
+      "direction": "mixed",
+      "citation": "Tanaka Y, Ishida T, Ino T, et al. The effects of relative trunk rotation velocity on ball speed and elbow and shoulder joint torques during baseball pitching. Sports Biomech. 2024;23(12):3551-3563.",
+      "doi": "10.1080/14763141.2022.2129431",
+      "url": "https://doi.org/10.1080/14763141.2022.2129431",
+      "design": "성인 남성 투수 18명 · 3차원 분석",
+      "finding": "골반이 가장 빨라지는 순간에 몸통이 덜 돌고 있던 투수일수록 구속이 빨랐어요(r=-0.504). 하지만 팔꿈치 · 어깨에 걸리는 힘도 컸어요(r=-0.508 · -0.507).",
+      "limits": "18명이고 관계 연구예요. 앱이 재는 최고 속도나 순서가 아니라 그 순간의 몸통 속도 비율을 봤어요.",
+      "metrics": [
+        "trunk_peak_velocity",
+        "rotation_sequence"
+      ],
+      "cards": [
+        "pitch_trunk_turn",
+        "pitch_sequence"
+      ]
+    },
+    {
+      "id": "chockalingam2026",
+      "short": "Chockalingam 외 2026 (IJES 학회 초록)",
+      "sport": "pitching",
+      "kind": "conference",
+      "type": "relationship",
+      "direction": "context",
+      "citation": "Chockalingam KR, Doyle BP, Mann JB. Timing-dependent trunk kinematics are associated with reduced shoulder and elbow joint demands during baseball pitching. Int J Exerc Sci Conf Proc. 2026;2(18):138.",
+      "url": "https://digitalcommons.wku.edu/ijesab/vol2/iss18/138",
+      "doi": null,
+      "design": "대학 투수 100명 · 411구 · 공개 자료(OpenBiomechanics) · 마커 360Hz",
+      "finding": "구속 · 체격을 맞춘 뒤에도 최대 분리각이 클수록 팔꿈치 · 어깨에 걸리는 힘이 컸어요. 반대로 앞발 착지 순간 분리각이 클수록 그 힘이 작았어요.",
+      "limits": "학회 초록만 확인했어요. 구속과의 관계가 아니라 팔에 걸리는 힘을 봤어요.",
+      "metrics": [
+        "max_hip_shoulder_separation"
+      ],
+      "cards": [
+        "pitch_separation"
+      ]
     }
   ]
 }

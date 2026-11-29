@@ -1,7 +1,7 @@
 // 지도자 검토용 훈련 카드 인쇄 페이지(motion-cards.html) — drills_*.json · evidence.json 을 읽어 그린다. 카드 문장은 여기에 복사해 두지 않는다
 //  · 서버로는 아무것도 보내지 않는다. 체크칸 · 메모 줄은 종이에 손으로 쓰는 칸이다
 //  · 다 그리면 #cards[data-count] = 그린 카드 수 (tests/motion-cards.test.js 가 본다)
-import { loadEvidence } from './evidence.js?v=1';
+import { loadEvidence } from './evidence.js?v=2';
 
 const FILES = [['batting', '타격'], ['pitching', '투구']];
 // when 조건 → 쉬운 말. 판정 규칙은 coach.js compareSession 과 같다(차이가 흔들림 폭 합보다 크고 5% 넘을 때 · 회전 순서는 120fps 이상 · 2프레임)
@@ -56,7 +56,7 @@ export function cardNode(card, n, ev) {
 }
 
 export async function renderCards(root) {
-  const [ev, ...sets] = await Promise.all([loadEvidence(), ...FILES.map(([f]) => fetch(`assets/motion/drills_${f}.json?v=2`).then((r) => r.json()))]);
+  const [ev, ...sets] = await Promise.all([loadEvidence(), ...FILES.map(([f]) => fetch(`assets/motion/drills_${f}.json?v=3`).then((r) => r.json()))]);
   let n = 0;
   sets.forEach((s, i) => {
     const sec = make('section', 'mc-set');

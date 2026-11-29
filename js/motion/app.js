@@ -7,9 +7,9 @@ import { startSync, rememberSendVideo } from './page-sync.js?v=8';
 import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { canCapture } from './capture.js?v=1';
-import { VIEWS, el, state, setStatus } from './page.js?v=5';
+import { VIEWS, el, state, setStatus, requestStop } from './page.js?v=5';
 import { openVideo, onVideoReady, setRangeEdge, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=4';
-import { currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, tick, toggleMotion, renderMotionButton, playLoop, togglePlay, analyze, compute } from './page-core.js?v=3';
+import { currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel, onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay, analyze, compute } from './page-core.js?v=3';
 import { setView3d } from './page-results.js?v=3';
 import { findMoments_ } from './page-find.js?v=3';
 import { save, attachVideo, toggleDuel, renderLog, drawTrendNow, saveImage } from './page-records.js?v=8';
@@ -49,7 +49,7 @@ function bindPlayer() {
   el.video.addEventListener('loadedmetadata', onVideoReady);
   el.video.addEventListener('error', () => setStatus('이 영상은 열 수 없어요. MP4 · MOV 파일로 다시 시도해 주세요.', true));
   el.video.addEventListener('play', () => { el.play.textContent = '멈춤'; renderMotionButton(); playLoop(); });
-  el.video.addEventListener('pause', () => { el.play.textContent = '재생'; state.loop = null; renderMotionButton(); tick(); });
+  el.video.addEventListener('pause', onPause);
   el.video.addEventListener('seeked', () => { if (!state.busy) tick(); });
   el.play.addEventListener('click', togglePlay);
   el.prev.addEventListener('click', () => stepFrame(-1));
@@ -64,13 +64,13 @@ function bindRange() {
   el.find.addEventListener('click', findMoments_);
   el.end.addEventListener('click', () => setRangeEdge('end'));
   el.analyze.addEventListener('click', analyze);
-  el.stop.addEventListener('click', () => { state.stopping = true; });
+  el.stop.addEventListener('click', requestStop);
   el.pick.addEventListener('click', startPicking);
   el.pickClear.addEventListener('click', clearPick);
   el.overlay.addEventListener('pointerdown', onPickDown);
   el.overlay.addEventListener('pointermove', onPickMove);
   el.overlay.addEventListener('pointerup', onPickUp);
-  el.overlay.addEventListener('pointercancel', () => { state.drag = null; draw(); });
+  el.overlay.addEventListener('pointercancel', onPickCancel);
 }
 
 function clearPick() {

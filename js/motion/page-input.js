@@ -7,9 +7,9 @@ import { videoSig } from './library.js?v=2';
 import { startCapture, settleDuration, clock, MAX_CAPTURE_S, MIN_CAPTURE_S } from './capture.js?v=1';
 import { parseLink } from './link.js?v=1';
 import { MAX_RANGE_S, MIN_RANGE_S, $, el, state, sec, setStatus, options, renderLines } from './page.js?v=5';
-import { fitCanvas, setRegion, analyze, clearResult } from './page-core.js?v=3';
+import { fitCanvas, setRegion, analyze, clearResult, clearClip } from './page-core.js?v=3';
 import { findMoments_ } from './page-find.js?v=3';
-import { finishLoad } from './page-records.js?v=8';
+import { finishLoad, clearRestore } from './page-records.js?v=8';
 
 // ── 영상 · 구간 ─────────────────────────────────────────────
 export const fileRef = (file) => ({ blob: file, name: file.name, size: file.size, sig: videoSig(file) });
@@ -24,15 +24,30 @@ export function showVideo(blob) {
   el.noVideo.hidden = true;
 }
 
+// 이 영상을 지금 영상으로 쓴다 · ref = fileRef(file) 모양 { blob, name, size, sig }
+export function useVideo(ref) {
+  state.file = ref;
+  showVideo(ref.blob);
+}
+
+// 영상을 내린다(영상 없이 불러온 기록을 볼 때)
+export function dropVideo() {
+  state.file = null;
+  if (state.url) { URL.revokeObjectURL(state.url); state.url = null; }
+  el.video.removeAttribute('src');
+  el.video.load();
+}
+
 // 새 영상을 골랐다 — 앞의 분석은 지운다
 export function openVideo(file) {
   if (!file) return;
   clearResult();
-  state.clip = null; state.restore = null; state.still = null; state.autoRun = false;
+  clearClip();
+  clearRestore();
+  state.autoRun = false;
   el.momentList.replaceChildren();
   setRegion(null);
-  state.file = fileRef(file);
-  showVideo(file);
+  useVideo(fileRef(file));
   setStatus('영상을 여는 중…');
 }
 
@@ -59,8 +74,7 @@ export function onVideoReady() {
   if (!Number.isFinite(v.duration) || !v.videoWidth) { setStatus('영상 길이를 읽지 못했어요. MP4 · MOV 파일로 다시 시도해 주세요.', true); return; }
   el.stage.style.setProperty('--ar', String(v.videoWidth / v.videoHeight));
   if (state.restore) { finishLoad(); return; }
-  state.range = { start: 0, end: Math.min(v.duration, MAX_RANGE_S) };
-  renderRange();
+  setRange({ start: 0, end: Math.min(v.duration, MAX_RANGE_S) });
   fitCanvas();
   checkOpen();   // 초당 프레임 · 화질을 바로 알려 준다(기다리지 않는다)
   el.stageCard.scrollIntoView({ behavior: 'smooth', block: 'start' });   // 영상 카드가 화면 아래에 있어 열린 줄 모르는 일이 없게
@@ -70,6 +84,12 @@ export function onVideoReady() {
   // 분석 구간보다 긴 영상은 스윙 · 투구 순간을 먼저 찾아 본다
   if (v.duration > MAX_RANGE_S) { findMoments_(); return; }
   setStatus(v.duration > MAX_RANGE_S ? `영상이 길어요. 한 번의 동작만 들어가게 「여기부터」 · 「여기까지」로 구간을 잡아 주세요 (최대 ${MAX_RANGE_S}초).` : '구간을 확인하고 「분석 시작」을 눌러 주세요.');
+}
+
+// 분석 구간을 바꾸고 화면 글자도 고친다
+export function setRange(range) {
+  state.range = { ...range };
+  renderRange();
 }
 
 export function renderRange() {

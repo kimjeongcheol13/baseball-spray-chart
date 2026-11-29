@@ -8,9 +8,9 @@ import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=7';
 import { formatValue, sequenceText, FAIL_TEXT } from './metrics.js?v=3';
 import { loopRange, nearestPose, pickRegion } from './view.js?v=3';
 import { dropStrays } from './track.js?v=3';
-import { NO_WRAPPED_TEXT, ROLE_TEXT, DOWNLOAD_MB, $, el, ctx, mirror, state, sec, options, setStatus, setBusy } from './page.js?v=5';
-import { renderRange } from './page-input.js?v=4';
-import { renderResult } from './page-results.js?v=3';
+import { NO_WRAPPED_TEXT, ROLE_TEXT, DOWNLOAD_MB, $, el, ctx, mirror, state, sec, options, setStatus, setBusy, setLiveFrame } from './page.js?v=5';
+import { setRange } from './page-input.js?v=4';
+import { renderResult, clearViews } from './page-results.js?v=3';
 import { MB } from './page-records.js?v=8';
 
 // ── 재생 · 프레임 ───────────────────────────────────────────
@@ -21,6 +21,21 @@ export function currentIndex() {
   if (!el.video.videoWidth) return state.still;   // 영상 없이 불러온 기록: 고른 프레임을 그대로 보여 준다
   const i = Math.floor((el.video.currentTime - c.start) * c.hz);
   return i >= 0 && i < c.frames.length ? i : null;
+}
+
+// 뽑아 둔 포즈를 바꾼다 — 영상 없이 볼 때 고른 프레임은 처음으로
+export function setClip(clip) {
+  state.clip = clip;
+  state.still = null;
+}
+
+export function clearClip() {
+  setClip(null);
+}
+
+// 영상 없이 볼 때 고른 프레임을 잊는다(영상을 다시 붙일 때)
+export function clearStill() {
+  state.still = null;
 }
 
 export function seekToFrame(i) {
@@ -122,6 +137,11 @@ export function onPickDown(e) {
   draw();
 }
 
+export function onPickCancel() {
+  state.drag = null;
+  draw();
+}
+
 export function onPickMove(e) {
   if (!state.drag) return;
   state.drag.b = stagePoint(e);
@@ -175,6 +195,14 @@ export function toggleMotion() {
   v.play().catch((e) => { console.warn('[motion] 동작 재생 실패', e); state.loop = null; setStatus('영상을 재생하지 못했어요.', true); });
 }
 
+// 영상이 멈췄다 — 동작 반복도 끝
+export function onPause() {
+  el.play.textContent = '재생';
+  state.loop = null;
+  renderMotionButton();
+  tick();
+}
+
 export const renderMotionButton = () => { el.motion.textContent = state.loop && !el.video.paused ? '■ 멈춤' : '▶ 동작 재생'; };
 
 export function playLoop() {
@@ -204,7 +232,7 @@ export async function analyze() {
     if (sampled.stopped) { setStatus('분석을 중단했어요.'); return; }
     // 구간 안에서 화면이 바뀌었으면 가장 긴 장면만 남기고, 구간 표시도 그 장면으로 줄인다
     const shot = sampled.shot || { from: 0, to: sampled.frames.length - 1 }, shotFrames = sampled.frames.slice(shot.from, shot.to + 1);
-    if (sampled.cuts) { state.range = { start: range.start + shot.from / hz, end: range.start + (shot.to + 1) / hz }; renderRange(); }
+    if (sampled.cuts) setRange({ start: range.start + shot.from / hz, end: range.start + (shot.to + 1) / hz });
     const aspect = el.video.videoWidth / el.video.videoHeight, kept = dropStrays(shotFrames, aspect);
     state.clip = { frames: kept.frames, start: range.start + shot.from / hz, hz, aspect, missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped, others: sampled.others || 0, cuts: sampled.cuts || 0 };
   } catch (e) {
@@ -219,7 +247,7 @@ export async function analyze() {
 }
 
 export function onProgress(done, total, frame) {
-  state.liveFrame = frame;
+  setLiveFrame(frame);
   el.progress.value = done / total;
   const left = Math.round(((performance.now() - state.readStart) / done) * (total - done) / 1000);
   setStatus(`동작을 읽는 중… ${done} / ${total} 프레임${done >= 5 ? ` · 약 ${left}초 남음` : ''}`);
@@ -252,8 +280,7 @@ export function compute(eventIndex) {
 
 export function clearResult() {
   state.result = null; state.spread = null;
-  if (state.chart) { state.chart.destroy(); state.chart = null; }
-  if (state.view3d) { state.view3d.destroy(); state.view3d = null; }
+  clearViews();
   state.loop = null;
   el.view3dNote.textContent = '';
   el.results.hidden = true;

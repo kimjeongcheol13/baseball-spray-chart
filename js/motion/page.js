@@ -62,29 +62,35 @@ export const el = {
 export const ctx = el.overlay.getContext('2d');
 export const mirror = createMirror($('viewVideo'));   // 동작 다시 보기의 「영상 + 선」 화면
 
-// 화면 상태 — 여러 page-*.js 가 같이 읽고 쓴다
+// 화면 상태 — 모든 page-*.js 가 읽지만, 칸마다 바꾸는 파일은 하나다(아래 묶음 이름의 파일)
+//  · 다른 파일은 그 파일의 함수를 불러 바꾼다. tests/motion-state-owner.test.js 가 지킨다
 export const state = {
-  // 영상
+  // page-input.js — 영상 원본 · 구간
   file: null,          // 지금 영상 { blob, name, size, sig }
   url: null,           // 영상 blob 주소
   capture: null,       // 화면 녹화 중일 때 녹화기
   range: { start: 0, end: 0 },   // 분석 구간(초)
+  autoRun: false,
+  // page-core.js — 선수 고르기 · 분석 · 재생
   region: null,        // 분석할 선수 영역(화면 비율 네모 · 없으면 화면 전체)
   picking: false,      // 선수를 고르는 중
   drag: null,          // 끌고 있는 네모의 두 점
-  // 분석
   clip: null,          // 뽑아 둔 포즈 { frames, start, hz, aspect(영상 가로/세로), missing(못 찾은 장 수), strays(엉뚱한 곳이라 뺀 장 수) }
+  still: null,         // 영상 없이 볼 때 고른 프레임
   result: null,        // analyzeMotion 결과
   spread: null,        // 흔들림 폭(±)
-  busy: false, stopping: false, autoRun: false,
-  liveFrame: null,     // 분석 도중 방금 읽은 프레임
   readStart: 0,
-  // 결과 화면
+  loop: null,          // 동작 반복 재생 구간
+  // page.js — 바쁨 표시
+  busy: false, stopping: false,
+  liveFrame: null,     // 분석 도중 방금 읽은 프레임
+  // page-results.js — 결과 그림 · 촬영 점검
   chart: null, view3d: null,
-  loop: null,          // 동작 반복 재생
-  still: null,         // 영상 없이 볼 때 고른 프레임
-  // 기록
-  restore: null,       // 불러오는 중인 기록 { range, eventIndex }
+  framing: null,       // 촬영 점검 값(저장할 때 같이 넣는다)
+  // page-records.js — 저장한 기록
+  restore: null,       // 불러오는 중인 기록 { range, eventIndex, name }
+  loadedId: null,      // 지금 불러온 기록 id
+  attaching: null,     // 「영상 다시 고르기」로 붙인 영상을 저장할 기록 id
   compare: [],         // 비교할 기록 id 들
   duel: null, duelToken: 0,
 };
@@ -114,6 +120,16 @@ export function setBusy(busy) {
   el.analyze.disabled = busy;
   el.stop.hidden = el.progress.hidden = !busy;
   if (!busy) state.liveFrame = null;
+}
+
+// 「중단」 버튼 — 도는 분석 · 찾기가 다음 프레임에서 멈춘다
+export function requestStop() {
+  state.stopping = true;
+}
+
+// 분석 · 찾기 도중 방금 읽은 프레임(화면에 겹쳐 그린다)
+export function setLiveFrame(frame) {
+  state.liveFrame = frame;
 }
 
 // 점검 · 풀이 문장 목록을 그린다 · lines = [{ tone: 'good' | 'warn' | 'info', text }]

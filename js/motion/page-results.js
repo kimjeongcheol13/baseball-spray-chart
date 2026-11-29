@@ -13,6 +13,12 @@ import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, ren
 import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=3';
 
 // ── 결과 화면 ───────────────────────────────────────────────
+// 그래프 · 3D 를 치운다(결과를 지울 때)
+export function clearViews() {
+  if (state.chart) { state.chart.destroy(); state.chart = null; }
+  if (state.view3d) { state.view3d.destroy(); state.view3d = null; }
+}
+
 export function renderResult() {
   const r = state.result, ev = eventName(r.mode), how = r.events.auto ? '추정' : '직접 지정';
   el.title.textContent = `3. ${ROLE_TEXT[r.mode]} 분석 결과 (${sideText(r.mode, r.hand)})`;

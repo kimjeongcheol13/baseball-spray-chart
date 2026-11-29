@@ -4,7 +4,7 @@ import { track } from './usage.js?v=1';
 import { loadLandmarker, probeWindows } from './pose.js?v=9';
 import { scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround, PROBE_STEP_S, MAX_CHECK, MAX_SHOW } from './scan.js?v=1';
 import { $, el, state, node, sec, options, setStatus, setBusy } from './page.js?v=5';
-import { renderRange } from './page-input.js?v=4';
+import { setRange } from './page-input.js?v=4';
 import { onProgress } from './page-core.js?v=3';
 
 // ── 스윙 · 투구 순간 찾기 (scan.js) ─────────────────────────────
@@ -61,7 +61,6 @@ export function renderMoments(found) {
 export function useMoment(f, button) {
   if (button !== el.momentList.firstChild || state.range.start !== f.range.start) track('motion_moment_pick');
   for (const b of el.momentList.children) b.setAttribute('aria-pressed', String(b === button));
-  state.range = { ...f.range };
-  renderRange();
+  setRange(f.range);
   el.video.currentTime = f.at;
 }

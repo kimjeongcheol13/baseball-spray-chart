@@ -4,11 +4,13 @@
 //  · 판단 기준(어떤 숫자면 어떤 훈련)은 코드가 아니라 assets/motion/drills_*.json 카드에 있다. 여기서는 카드의 when 을 읽기만 한다
 //  · 단계마다 사람이 읽을 문장을 steps 에 남긴다(화면의 「과정 보기」)
 
+import { MIN_FPS, MIN_CHANGE } from './rules.js?v=1';
+
 export const COACH_RULES = {
-  minFps: 50,          // 이보다 적으면 회전 속도 · 피크 간격은 쓰지 않는다 — framing.js FRAMING_RULES.minFps 와 같은 값(30fps 는 11~18% 낮게 나왔다)
+  minFps: MIN_FPS,     // 이보다 적으면 회전 속도 · 피크 간격은 쓰지 않는다(rules.js)
   maxRelSpread: 0.25,  // 흔들림 폭(±)이 값의 이 비율을 넘으면 그 지표는 쓰지 않는다 (가정값 — 현장 검증 때 조정)
   minUsable: 3,        // 쓸 수 있는 지표가 이보다 적으면 멈추고 다시 찍기 안내
-  minChange: 0.05,     // 지난 기록과 이 비율(5%)은 달라야 변화로 본다 — insight.js CHANGE_MIN_PCT 와 같다. 흔들림 폭 합보다도 커야 한다
+  minChange: MIN_CHANGE, // 지난 기록과 이 비율 이상 달라야 변화로 본다(rules.js)
   maxPick: 2, maxRetries: 2, timeoutMs: 90000, reasonMax: 60, summaryMax: 80,
   seqMinFps: 120,      // 회전 순서는 이보다 적으면 보지 않는다 — 타격 순서 간격이 8~12ms(120fps 의 한 프레임 남짓 · docs/EVIDENCE.md punchihewa2020)
   seqMinFrames: 2,     // 뒤 부위가 이 프레임 수 이상 먼저 가장 빨라졌을 때만 「어긋남」 — 장비끼리도 같은 순간을 2프레임까지 다르게 잡았다(fleisig2021)
@@ -53,30 +55,60 @@ const peakTimes = (session) => {
   return Object.values(o).every((v) => v !== null) ? o : null;
 };
 
+// 1단계에서 쓰는 한 줄짜리 판정들 — 경우마다 if 한 줄
+function fpsLine(fps, rules) {
+  if (!num(fps)) return '초당 프레임 수를 몰라요.';
+  const head = `영상은 초당 ${Math.round(fps)}프레임이에요`;
+  if (fps < rules.minFps) return `${head} — ${rules.minFps}프레임보다 적어 회전 속도는 쓰지 않아요.`;
+  return `${head}.`;
+}
+
+const VIEW_TEXT = { side: '옆', front: '정면' };
+function viewLine(view) {
+  if (VIEW_TEXT[view]) return `촬영 방향: ${VIEW_TEXT[view]}.`;
+  return '촬영 방향(옆 · 정면)은 앱이 판정하지 않아 확인하지 못했어요. 매번 같은 자리에서 찍었다고 보고 진행해요.';
+}
+
+// 지표 하나를 쓰지 않을 이유. 쓸 수 있으면 null
+function metricWhy(m, fps, missing, rules) {
+  if (!num(m.value)) return '값을 재지 못했어요';
+  if (RATE_KEYS.includes(m.key) && num(fps) && fps < rules.minFps) return `초당 ${Math.round(fps)}프레임이라 실제보다 낮게 나와요`;
+  const rel = num(m.uncertainty) && m.value !== 0 ? m.uncertainty / Math.abs(m.value) : 0;
+  if (rel > rules.maxRelSpread) return `흔들림 폭 ±${m.uncertainty}${unitText(m.unit)}이 값의 ${Math.round(rel * 100)}%라 너무 커요`;
+  if (m.phase && missing.has(m.phase)) return `${PHASE_TEXT[m.phase] || m.phase} 순간을 찾지 못했어요`;
+  return null;
+}
+
+// 회전 순서를 보지 않을 이유. 볼 수 있으면 null
+//  · 골반 · 몸통 · 손 피크가 다 잡혔고, 그 순간들을 놓치지 않았고, 초당 seqMinFps 이상이고, 세 피크 시각이 다 있을 때만 본다
+const PEAK_PHASES = ['pelvis_peak', 'trunk_peak', 'hand_peak'];
+function sequenceWhy(session, fps, missing, rules) {
+  const order = (session.sequence || {}).order;
+  const allPeaks = Array.isArray(order) && order.length === 3 && !PEAK_PHASES.some((n) => missing.has(n));
+  if (!allPeaks) return '골반 · 몸통 · 손 중 가장 빠른 순간을 못 찾은 부위가 있어요';
+  if (!num(fps)) return '초당 프레임 수를 몰라 순서를 가리지 않아요';
+  if (fps < rules.seqMinFps) return `초당 ${Math.round(fps)}프레임이라 순서를 가리기 어려워요(${rules.seqMinFps}프레임 이상 필요)`;
+  if (!peakTimes(session)) return '골반 · 몸통 · 손이 가장 빨라진 시각이 없어 순서를 가리지 않아요';
+  return null;
+}
+
 // ── 1단계 · 측정 점검 → { usable: [key], excluded: [{ key, label, why }], stop: null | 이유, lines }
 export function checkMeasurements(session, rules = COACH_RULES) {
   const lines = [], excluded = [], usable = [];
   const fps = session.video && session.video.fps, phases = session.phases || [];
   const missing = new Set(phases.filter((p) => !num(p.time_s)).map((p) => p.name));
-  lines.push(num(fps) ? `영상은 초당 ${Math.round(fps)}프레임이에요${fps < rules.minFps ? ` — ${rules.minFps}프레임보다 적어 회전 속도는 쓰지 않아요.` : '.'}` : '초당 프레임 수를 몰라요.');
-  lines.push((session.video && session.video.view) === 'side' || (session.video && session.video.view) === 'front' ? `촬영 방향: ${session.video.view === 'side' ? '옆' : '정면'}.` : '촬영 방향(옆 · 정면)은 앱이 판정하지 않아 확인하지 못했어요. 매번 같은 자리에서 찍었다고 보고 진행해요.');
+  lines.push(fpsLine(fps, rules));
+  lines.push(viewLine(session.video && session.video.view));
   if (!phases.length) lines.push('동작 단계 시각이 없어(숫자만 저장한 기록) 단계 확인은 건너뛰었어요.');
   else if (missing.size) lines.push(`찾지 못한 순간: ${[...missing].map((n) => PHASE_TEXT[n] || n).join(', ')}.`);
   for (const m of session.metrics || []) {
-    let why = null;
-    if (!num(m.value)) why = '값을 재지 못했어요';
-    else if (RATE_KEYS.includes(m.key) && num(fps) && fps < rules.minFps) why = `초당 ${Math.round(fps)}프레임이라 실제보다 낮게 나와요`;
-    else if (num(m.uncertainty) && Math.abs(m.value) > 0 && m.uncertainty / Math.abs(m.value) > rules.maxRelSpread) why = `흔들림 폭 ±${m.uncertainty}${unitText(m.unit)}이 값의 ${Math.round((m.uncertainty / Math.abs(m.value)) * 100)}%라 너무 커요`;
-    else if (m.phase && missing.has(m.phase)) why = `${PHASE_TEXT[m.phase] || m.phase} 순간을 찾지 못했어요`;
-    if (why) excluded.push({ key: m.key, label: m.label, why }); else usable.push(m.key);
+    const why = metricWhy(m, fps, missing, rules);
+    if (why) excluded.push({ key: m.key, label: m.label, why });
+    else usable.push(m.key);
   }
-  // 회전 순서: 골반 · 몸통 · 손 피크가 다 잡혔고, 그 순간들을 놓치지 않았고, 초당 120프레임 이상이고, 세 피크 시각이 다 있을 때만
-  const seq = session.sequence || {}, seqOk = Array.isArray(seq.order) && seq.order.length === 3 && !['pelvis_peak', 'trunk_peak', 'hand_peak'].some((n) => missing.has(n));
-  const seqWhy = !seqOk ? '골반 · 몸통 · 손 중 가장 빠른 순간을 못 찾은 부위가 있어요'
-    : !num(fps) ? '초당 프레임 수를 몰라 순서를 가리지 않아요'
-    : fps < rules.seqMinFps ? `초당 ${Math.round(fps)}프레임이라 순서를 가리기 어려워요(${rules.seqMinFps}프레임 이상 필요)`
-    : !peakTimes(session) ? '골반 · 몸통 · 손이 가장 빨라진 시각이 없어 순서를 가리지 않아요' : null;
-  if (!seqWhy) usable.push(SEQUENCE_KEY); else excluded.push({ key: SEQUENCE_KEY, label: '회전 순서', why: seqWhy });
+  const seqWhy = sequenceWhy(session, fps, missing, rules);
+  if (seqWhy) excluded.push({ key: SEQUENCE_KEY, label: '회전 순서', why: seqWhy });
+  else usable.push(SEQUENCE_KEY);
   for (const x of excluded) lines.push(`제외: ${x.label} — ${x.why}.`);
   let stop = null;
   if (session.quality === 'low') stop = '앱이 이 기록의 신뢰도를 「낮음」으로 봤어요';
@@ -350,6 +382,18 @@ export function outputSchema(candidates, usable) {
   };
 }
 
+// AI 가 쓴 문장 하나의 첫 문제. 없으면 null · name = 「bat_hip_turn 이유」 · 「요약」처럼 문장 이름
+function textError(text, name, max) {
+  const t = typeof text === 'string' ? text.trim() : '';
+  const len = [...t].length;
+  if (!t) return `${name}${josa(name, '이', '가')} 비었어요`;
+  if (len > max) return `${name}${josa(name, '이', '가')} ${len}자예요(${max}자 이내)`;
+  if (FORBIDDEN.test(t)) return `${name}에 쓰면 안 되는 표현이 있어요: 「${t.match(FORBIDDEN)[0]}」`;
+  if (!ENDED.test(t)) return `${name} 문장이 끝나지 않았어요(「~요.」로 끝내 주세요)`;
+  if (hasEnglish(t)) return `${name}에 영어 낱말이 있어요(한국어로만 써 주세요)`;
+  return null;
+}
+
 // ── 4단계 · 검사 → [실패 이유] (빈 배열 = 통과)
 //  · banned = 0단계에서 바꾸기로 한 카드 id. 후보 중 plan 칸이 있는 카드(이어가는 카드)는 꼭 들어가야 한다
 export function validatePick(out, candidates, usable, rules = COACH_RULES, banned = []) {
@@ -362,11 +406,8 @@ export function validatePick(out, candidates, usable, rules = COACH_RULES, banne
     if (!p || !ids.has(p.card_id)) { errs.push(`후보에 없는 카드예요: ${p && p.card_id}`); continue; }
     if (seen.has(p.card_id)) errs.push(`같은 카드를 두 번 골랐어요: ${p.card_id}`);
     seen.add(p.card_id);
-    if (typeof p.reason !== 'string' || !p.reason.trim()) errs.push(`${p.card_id} 이유가 비었어요`);
-    else if ([...p.reason.trim()].length > rules.reasonMax) errs.push(`${p.card_id} 이유가 ${[...p.reason.trim()].length}자예요(${rules.reasonMax}자 이내)`);
-    else if (FORBIDDEN.test(p.reason)) errs.push(`${p.card_id} 이유에 쓰면 안 되는 표현이 있어요: 「${p.reason.match(FORBIDDEN)[0]}」`);
-    else if (!ENDED.test(p.reason.trim())) errs.push(`${p.card_id} 이유 문장이 끝나지 않았어요(「~요.」로 끝내 주세요)`);
-    else if (hasEnglish(p.reason)) errs.push(`${p.card_id} 이유에 영어 낱말이 있어요(한국어로만 써 주세요)`);
+    const reasonErr = textError(p.reason, `${p.card_id} 이유`, rules.reasonMax);
+    if (reasonErr) errs.push(reasonErr);
     const used = Array.isArray(p.numbers_used) ? p.numbers_used : [];
     if (!used.length) errs.push(`${p.card_id} 근거 숫자가 비었어요`);
     for (const k of used) if (!ok.has(k)) errs.push(`${p.card_id} 근거 숫자 ${k} 는 1단계에서 뺐거나 없는 숫자예요`);
@@ -374,12 +415,8 @@ export function validatePick(out, candidates, usable, rules = COACH_RULES, banne
   for (const c of candidates) {
     if (c.plan && !seen.has(c.card.id)) errs.push(`지난번에 이어가기로 한 카드가 빠졌어요: ${c.card.id}`);
   }
-  const s = typeof out.summary === 'string' ? out.summary.trim() : '';
-  if (!s) errs.push('요약이 비었어요');
-  else if ([...s].length > rules.summaryMax) errs.push(`요약이 ${[...s].length}자예요(${rules.summaryMax}자 이내)`);
-  else if (FORBIDDEN.test(s)) errs.push(`요약에 쓰면 안 되는 표현이 있어요: 「${s.match(FORBIDDEN)[0]}」`);
-  else if (!ENDED.test(s)) errs.push('요약 문장이 끝나지 않았어요(「~요.」로 끝내 주세요)');
-  else if (hasEnglish(s)) errs.push('요약에 영어 낱말이 있어요(한국어로만 써 주세요)');
+  const summaryErr = textError(out.summary, '요약', rules.summaryMax);
+  if (summaryErr) errs.push(summaryErr);
   return errs;
 }
 
@@ -414,9 +451,10 @@ export async function runCoach({ snapshot, cards, llm = null, plan = null, rules
   const done = (o) => ({ findings: [], candidates: [], picked: [], summary: '', source: null, check, steps, plan_check: verdict, ...o });
   if (check.stop) return done({ status: 'retake', summary: `${check.stop}. ${RETAKE}` });
 
+  // 아래 % 는 MIN_CHANGE_PCT 가 아니라 rules.minChange 로 쓴다 — 시험이 rules 를 바꿔 넘길 수 있어서
   step(2, '비교 분석', [
     prev ? `지난 기록(${String(prev.recorded_at).slice(0, 10)})과 견줬어요. 연구실 참고 범위로는 고르지 않아요.` : '지난 기록이 없어 회전 순서만 봤어요.',
-    ...(findings.length ? findings.map(findingText) : ['지난 기록과 흔들림 폭(±)보다 크게, 5% 넘게 달라진 숫자가 없어요.']),
+    ...(findings.length ? findings.map(findingText) : [`지난 기록과 흔들림 폭(±)보다 크게, ${Math.round(rules.minChange * 100)}% 넘게 달라진 숫자가 없어요.`]),
     candidates.length ? `조건이 맞는 훈련 카드 ${candidates.length}장: ${candidates.map(candidateText).join(' · ')}` : '조건이 맞는 훈련 카드가 없어요.',
     ...(changed.length ? [`지난번 훈련에서 바꾸기로 한 카드는 뺐어요: ${changed.map((v) => `「${v.card.title}」`).join(' · ')}.`] : []),
   ]);

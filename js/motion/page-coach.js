@@ -4,14 +4,14 @@
 //  · 카드마다 「근거 자세히」, 결과 화면에 「이 앱이 참고한 연구」 — 글은 전부 assets/motion/evidence.json(evidence.js)
 //  · 결과는 sl_motion_coach, 처방(0단계가 다음에 확인할 카드 · 숫자)은 sl_motion_plan, 검증 기록은 sl_motion_verify(localStorage)에만 둔다.
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
-import { summarize } from './metrics.js?v=2';
-import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=6';
+import { summarize } from './metrics.js?v=3';
+import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=7';
 import { MODEL, gpuReady, modelCached, loadModel, ask } from './coach-llm.js?v=1';
-import { currentExport, UNSAVED_ID } from './page-export.js?v=5';
-import { knownPlayerId } from './export.js?v=3';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=6';
+import { knownPlayerId } from './export.js?v=4';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
-import { state, el, node } from './page.js?v=4';
+import { state, el, node } from './page.js?v=5';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100;
 const TYPE = { bat: 'batting', pitch: 'pitching' };

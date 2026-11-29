@@ -2,6 +2,8 @@
 //  · 다른 파일은 주인 파일의 함수(setRange · useVideo · setClip · clearViews · clearRestore · requestStop …)를 불러 바꾼다
 //  · 소스 글자를 읽어 「state.칸 =」 · 「state.칸.push(」 같은 쓰기를 찾고, 주인이 아닌 파일이 쓰면 실패한다
 //  · 새 page-*.js 가 state 를 쓰기 시작하면 FILES 에 넣는다
+//  · 못 보는 쓰기: 세 단계 넘게 깊은 칸(state.a.b.c =) · 대괄호(state.a[i] =) · Object.assign · delete · ??= ||= &&= ·
+//    sort · reverse 같은 다른 메서드 · 다른 이름에 담아 쓰기(const r = state.range; r.start = …). 그렇게 쓰지 않는다
 (function () {
   var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
 
@@ -18,18 +20,18 @@
   // page.js 의 state 를 부르는 파일들
   var FILES = ['page.js', 'app.js', 'mirror-still.js', 'page-coach.js', 'page-core.js', 'page-export.js',
     'page-find.js', 'page-input.js', 'page-records.js', 'page-results.js', 'page-sync.js'];
-  // state.칸 = · state.칸.속 = · state.칸++ · state.칸 += · state.칸.push( 등 (== · === · => 는 쓰기가 아니다)
-  var WRITE = /state\.([A-Za-z0-9_]+)(?:\.[A-Za-z0-9_]+)?\s*(?:=(?![=>])|\+\+|--|[+\-*/]=)|state\.([A-Za-z0-9_]+)\.(?:push|pop|shift|unshift|splice)\(/g;
+  // state.칸 = · state.칸.속 = · state.칸++ · ++state.칸 · state.칸 += · state.칸.push( 등 (== · === · => 는 쓰기가 아니다)
+  var WRITE = /state\.([A-Za-z0-9_]+)(?:\.[A-Za-z0-9_]+)?\s*(?:=(?![=>])|\+\+|--|[+\-*/]=)|state\.([A-Za-z0-9_]+)\.(?:push|pop|shift|unshift|splice)\(|(?:\+\+|--)\s*state\.([A-Za-z0-9_]+)/g;
 
   function writesIn(text) {
     var out = [], m;
     WRITE.lastIndex = 0;
-    while ((m = WRITE.exec(text))) out.push(m[1] || m[2]);
+    while ((m = WRITE.exec(text))) out.push(m[1] || m[2] || m[3]);
     return out;
   }
 
-  test('찾는 규칙: 대입 · 속 칸 대입 · push 는 쓰기, 비교 · 화살표는 아니다', async function () {
-    eq(writesIn('state.a = 1; state.b.c = 2; state.d.push(3); state.e += 1;'), ['a', 'b', 'd', 'e'], '쓰기');
+  test('찾는 규칙: 대입 · 속 칸 대입 · push · 앞에 붙은 ++ 는 쓰기, 비교 · 화살표는 아니다', async function () {
+    eq(writesIn('state.a = 1; state.b.c = 2; state.d.push(3); state.e += 1; const t = ++state.f;'), ['a', 'b', 'd', 'e', 'f'], '쓰기');
     eq(writesIn('if (state.a === 1 || state.b == 2) f(() => state.c); const x = state.d;'), [], '읽기');
   });
 

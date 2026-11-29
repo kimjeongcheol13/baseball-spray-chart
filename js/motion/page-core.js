@@ -234,7 +234,7 @@ export async function analyze() {
     const shot = sampled.shot || { from: 0, to: sampled.frames.length - 1 }, shotFrames = sampled.frames.slice(shot.from, shot.to + 1);
     if (sampled.cuts) setRange({ start: range.start + shot.from / hz, end: range.start + (shot.to + 1) / hz });
     const aspect = el.video.videoWidth / el.video.videoHeight, kept = dropStrays(shotFrames, aspect);
-    state.clip = { frames: kept.frames, start: range.start + shot.from / hz, hz, aspect, missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped, others: sampled.others || 0, cuts: sampled.cuts || 0 };
+    setClip({ frames: kept.frames, start: range.start + shot.from / hz, hz, aspect, missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped, others: sampled.others || 0, cuts: sampled.cuts || 0 });
   } catch (e) {
     console.error('[motion] 분석 실패', e);
     setStatus('분석 엔진을 불러오거나 실행하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.', true);

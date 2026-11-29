@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0B0D12">
+<title>SprayLab Motion — 훈련 카드 검토지</title>
+<link rel="icon" href="player-logo.png">
+<link rel="stylesheet" href="css/motion.css?v=15">
+<link rel="stylesheet" href="css/motion-cards.css?v=1">
+</head>
+<body>
+<header class="mo-top">
+  <a class="mo-brand" href="motion.html"><i></i>SPRAYLAB <b>MOTION</b></a>
+  <button type="button" class="mo-btn primary mc-print" id="btnPrint">인쇄 / PDF로 저장</button>
+</header>
+
+<main class="mo mc">
+  <section class="mc-intro">
+    <h1>훈련 카드 검토 부탁드립니다</h1>
+    <p>휴대폰으로 찍은 영상의 숫자가 같은 선수의 지난 기록보다 달라졌을 때 앱이 권하는 훈련 카드 10장입니다.</p>
+    <p>연구실에서 잰 참고 범위로는 카드를 고르지 않습니다. 같은 선수의 지난 기록과 견준 차이로만 고릅니다.</p>
+    <p>모두 아직 초안입니다. 카드마다 [맞음] [고칠 필요] [틀림] 중 하나에 표시하고, 고칠 점을 메모에 적어 주세요. 확인받은 카드만 앱에서 씁니다.</p>
+  </section>
+
+  <div id="cards"></div>
+
+  <section class="mc-card mc-end">
+    <h2>검토자</h2>
+    <p class="mc-field">역할 (이름 대신, 예: 대학팀 코치)<span class="mc-line"></span></p>
+    <p class="mc-field">날짜<span class="mc-line"></span></p>
+    <p class="mc-memo">전체 의견</p>
+    <div class="mc-line"></div><div class="mc-line"></div><div class="mc-line"></div><div class="mc-line"></div>
+  </section>
+</main>
+
+<script type="module" src="js/motion/cards-print.js?v=1"></script>
+</body>
+</html>

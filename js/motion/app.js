@@ -14,7 +14,7 @@ import { setView3d } from './page-results.js?v=3';
 import { findMoments_ } from './page-find.js?v=3';
 import { save, attachVideo, toggleDuel, renderLog, drawTrendNow, saveImage } from './page-records.js?v=8';
 import { exportJson } from './page-export.js?v=6';
-import { startCoach } from './page-coach.js?v=7';
+import { startCoach } from './page-coach.js?v=9';
 import { startMirrorStill } from './mirror-still.js?v=3';
 
 // ── 연결 ───────────────────────────────────────────────────

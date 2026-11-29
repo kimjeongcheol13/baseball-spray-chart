@@ -5,7 +5,7 @@
 //  · 결과는 sl_motion_coach, 처방(0단계가 다음에 확인할 카드 · 숫자)은 sl_motion_plan, 검증 기록은 sl_motion_verify(localStorage)에만 둔다.
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
 import { summarize } from './metrics.js?v=3';
-import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=5';
+import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=7';
 import { MODEL, gpuReady, modelCached, loadModel, ask } from './coach-llm.js?v=1';
 import { currentExport, UNSAVED_ID } from './page-export.js?v=6';
 import { knownPlayerId } from './export.js?v=4';
@@ -49,7 +49,7 @@ function findPlan(playerId, cur, alias) {
 function keepPlan(res, snapshot) {
   const rec = planRecord({ res, snapshot });
   if (!rec) return null;
-  if (rec.session_id === UNSAVED_ID) return '이 기록은 아직 저장하지 않아 이번 처방을 남기지 않았어요. 기록을 저장한 뒤 다시 누르면 다음 확인에 쓰여요.';
+  if (rec.session_id === UNSAVED_ID) return '이 기록은 아직 저장하지 않아 이번 훈련 카드를 남기지 않았어요. 기록을 저장한 뒤 다시 누르면 다음 확인에 쓰여요.';
   write(PLAN_KEY, mergePlans(read(PLAN_KEY, []), rec));
   return null;
 }

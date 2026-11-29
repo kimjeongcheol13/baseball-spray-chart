@@ -2,16 +2,18 @@
 //  · 계산은 coach.js(4단계), AI 는 coach-llm.js(기기 안 web-llm), 스냅숏은 page-export.js currentExport 를 그대로 쓴다
 //  · 공개 범위: 일반 모드는 지도자가 승인(coach_approved)한 카드가 있을 때만 버튼을 보인다. 주소에 ?mode=verify 면 초안까지 쓰고 「검증용 초안」을 붙인다
 //  · 카드마다 「근거 자세히」, 결과 화면에 「이 앱이 참고한 연구」 — 글은 전부 assets/motion/evidence.json(evidence.js)
-//  · 결과는 sl_motion_coach, 검증 기록은 sl_motion_verify(localStorage)에만 둔다. 기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
+//  · 결과는 sl_motion_coach, 처방(0단계가 다음에 확인할 카드 · 숫자)은 sl_motion_plan, 검증 기록은 sl_motion_verify(localStorage)에만 둔다.
+//    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
 import { summarize } from './metrics.js?v=3';
-import { runCoach, checkMeasurements, compareSession, candidatesFor, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=4';
+import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=5';
 import { MODEL, gpuReady, modelCached, loadModel, ask } from './coach-llm.js?v=1';
-import { currentExport } from './page-export.js?v=5';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=6';
+import { knownPlayerId } from './export.js?v=4';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
 import { state, el, node } from './page.js?v=5';
 
-const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', KEEP = 100;
+const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100;
 const TYPE = { bat: 'batting', pitch: 'pitching' };
 const VERDICTS = [['right', '맞음'], ['fix', '고칠 필요'], ['wrong', '틀림']];
 const ANSWERS = [['pay', '낸다'], ['no', '안 낸다'], ['unsure', '모르겠다']];
@@ -34,6 +36,24 @@ function keepResult(sig, saved) {
   for (const k of keys.slice(KEEP)) delete all[k];
   write(RESULT_KEY, all);
 }
+
+// ── 처방 (sl_motion_plan)
+// 지난 처방: 지금 이름과, 「이름」 기록과 견주기로 연결한 다른 이름의 처방까지 본다
+function findPlan(playerId, cur, alias) {
+  const playerIds = [playerId, ...alias.map((n) => knownPlayerId(n)).filter(Boolean)];
+  return lastPlan(read(PLAN_KEY, []), { playerIds, motionType: cur.motion_type, sessionId: cur.session_id, before: cur.recorded_at });
+}
+
+// 이번 처방을 남긴다 → 남기지 않은 이유(「과정 보기」 0단계에 붙인다) | null
+//  · 저장한 기록만 남긴다: 저장 전 기록은 session_id 가 늘 UNSAVED_ID 라 서로 덮어쓰고, 나중에 저장하면 그 기록이 자기 처방과 견줘진다
+function keepPlan(res, snapshot) {
+  const rec = planRecord({ res, snapshot });
+  if (!rec) return null;
+  if (rec.session_id === UNSAVED_ID) return '이 기록은 아직 저장하지 않아 이번 처방을 남기지 않았어요. 기록을 저장한 뒤 다시 누르면 다음 확인에 쓰여요.';
+  write(PLAN_KEY, mergePlans(read(PLAN_KEY, []), rec));
+  return null;
+}
+
 
 // ── 카드 파일(assets/motion/drills_*.json) — 판단 기준은 이 파일에 있다
 const cardFiles = {};
@@ -90,14 +110,16 @@ export async function runCoachNow(alias = []) {
     const all = got.data.sessions, at = all.findIndex((s) => s.session_id === got.currentId);
     const sessions = (at < 0 ? all : all.slice(0, at + 1)).filter((s) => s.motion_type === TYPE[r.mode]);
     const snapshot = { player: { id: got.playerId }, sessions };
+    const cur = sessions[sessions.length - 1], plan = findPlan(got.playerId, cur, alias);
     // AI 가 필요한지 먼저 본다 — 다시 찍어야 하거나 맞는 카드가 없으면 모델을 받지 않는다
-    const cur = sessions[sessions.length - 1], check = checkMeasurements(cur);
-    const needAi = !check.stop && candidatesFor(compareSession(cur, sessions[sessions.length - 2] || null, check.usable), cards).length > 0;
+    const needAi = prepareCoach({ snapshot, cards, plan }).candidates.length > 0;
     let ai = { llm: null, note: null };
     if (needAi) { ai = await prepareAi(); if (!ai) { msg.textContent = ''; btn.disabled = false; return; } }
     msg.textContent = ai.llm ? 'AI 가 훈련 카드를 고르는 중…(최대 90초)' : '훈련 카드를 고르는 중…';
-    const res = await runCoach({ snapshot, cards, llm: ai.llm });
+    const res = await runCoach({ snapshot, cards, llm: ai.llm, plan });
     if (ai.note) { const s3 = res.steps.find((s) => s.n === 3); if (s3) s3.lines.unshift(ai.note); }
+    const unkept = keepPlan(res, snapshot);
+    if (unkept) res.steps.find((s) => s.n === 0).lines.push(unkept);
     // 지난 기록이 없으면 왜 없는지(이름 칸 비었음 · 첫 기록을 열었음 · 이름이 다름)를 결과 카드와 2단계에 적는다
     const name = el.player.value.trim(), others = [...new Set(loadLog().filter((e) => e.mode === r.mode).map((e) => (e.name || '').trim()).filter((n) => n && n !== name))];
     const linked = alias.length ? `${alias.map((n) => `「${n}」`).join(', ')} 기록을 같은 선수로 보고 견줬어요(저장한 이름은 그대로예요).` : null;
@@ -105,6 +127,7 @@ export async function runCoachNow(alias = []) {
       later: at < 0 ? 0 : all.slice(at + 1).filter((s) => s.motion_type === TYPE[r.mode]).length });
     if (note) { const s2 = res.steps.find((s) => s.n === 2); if (s2) s2.lines.splice(1, 0, note); }
     const saved = { at: new Date().toISOString(), verify, snapshot, status: res.status, source: res.source, summary: res.summary, note, alias, others: sessions.length > 1 ? [] : others.slice(0, 5), steps: res.steps,
+      plan_check: planCheckSummary(res.plan_check),
       picked: res.picked.map((p) => ({ card: p.card, reason: p.reason, numbers: p.numbers_used.map((k) => numberOf(cur, res.findings, k)) })) };
     keepResult(sigOf(r), saved);
     await withEvidence();
@@ -119,7 +142,8 @@ export async function runCoachNow(alias = []) {
 
 // 근거 숫자 한 줄에 쓸 값: 이번 값 · 단위 · 지난 값 (카드는 지난 기록과만 견줘서 고른다 — 참고 범위는 쓰지 않는다)
 function numberOf(cur, findings, key) {
-  if (key === SEQUENCE_KEY) { const f = findings.find((x) => x.key === key); return { key, label: '회전 순서', text: f ? f.value : '' }; }
+  // 회전 순서: 어긋났으면 그 차례, 이어가는 카드인데 이번엔 어긋나지 않았으면 그렇다고
+  if (key === SEQUENCE_KEY) { const f = findings.find((x) => x.key === key); return { key, label: '회전 순서', text: f ? f.value : '이번엔 골반부터 차례대로' }; }
   const m = cur.metrics.find((x) => x.key === key) || { label: key }, f = findings.find((x) => x.key === key && x.last !== undefined);
   return { key, label: m.label, text: `${m.value}${unitText(m.unit)}${m.uncertainty ? ` ± ${m.uncertainty}` : ''}${f ? ` · 지난 기록 ${f.last}` : ''}` };
 }
@@ -128,6 +152,7 @@ function numberOf(cur, findings, key) {
 function render(saved) {
   const card = node('article', 'mo-coach-card'), when = new Date(saved.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   if (saved.verify) card.append(node('p', 'mo-coach-draft', '검증용 초안 — 지도자 확인 전이에요'));
+  for (const line of saved.plan_check || []) card.append(node('p', 'mo-drill-note', line.text));   // 0단계 판정 (이 칸이 생기기 전 결과에는 없다)
   card.append(node('p', 'mo-coach-summary', saved.summary));
   if (saved.note) card.append(node('p', 'mo-drill-note', saved.note));
   // 이름만 달라 못 견줬으면: 같은 선수인 저장 이름을 눌러 그 기록과 견준다(그 이름이 지금 이름보다 앞서 저장한 기록과만 견줘진다)
@@ -193,7 +218,7 @@ function verifyPanel(saved) {
     const list = read(VERIFY_KEY, []), last = saved.snapshot.sessions[saved.snapshot.sessions.length - 1];
     list.push({ at: new Date().toISOString(), player_id: saved.snapshot.player.id, session_id: last.session_id, snapshot: saved.snapshot,
       evidence_version: evidence ? evidence.version : null,
-      coach: { status: saved.status, source: saved.source, summary: saved.summary, picked: saved.picked.map((p) => ({ card_id: p.card.id, evidence_level: (p.card.evidence && p.card.evidence.level) || null, reason: p.reason, numbers: p.numbers.map((n) => n.key) })), steps: saved.steps },
+      coach: { status: saved.status, source: saved.source, summary: saved.summary, plan_check: saved.plan_check || [], picked: saved.picked.map((p) => ({ card_id: p.card.id, evidence_level: (p.card.evidence && p.card.evidence.level) || null, reason: p.reason, numbers: p.numbers.map((n) => n.key) })), steps: saved.steps },
       checks: saved.picked.map((p) => ({ card_id: p.card.id, verdict: (draft.checks[p.card.id] || {}).verdict || null, memo: (draft.checks[p.card.id] || {}).memo || '' })),
       answer: draft.answer });
     done.textContent = write(VERIFY_KEY, list) ? `저장했어요(이 기기 검증 기록 ${list.length}개).` : '저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.';
@@ -216,7 +241,7 @@ const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0'
 // 검증 기록 전부(스냅숏 · 코치 결과 · 지도자 확인 · 선수 응답)를 파일 하나로. 선수 이름은 처음부터 없다(익명 ID 만)
 function exportVerify() {
   const list = read(VERIFY_KEY, []), now = new Date();
-  download(new Blob([JSON.stringify({ schema_version: '1.1', evidence_version: evidence ? evidence.version : null, exported_at: now.toISOString(), app: 'SprayLab Motion · AI 훈련 코치', pass_rule: PASS, tally: tally(list), records: list }, null, 2)], { type: 'application/json' }), `spraylab-verify_${ymd(now)}.json`);
+  download(new Blob([JSON.stringify({ schema_version: '1.2', evidence_version: evidence ? evidence.version : null, exported_at: now.toISOString(), app: 'SprayLab Motion · AI 훈련 코치', pass_rule: PASS, tally: tally(list), records: list }, null, 2)], { type: 'application/json' }), `spraylab-verify_${ymd(now)}.json`);
 }
 
 // ── 결과 카드 그림(PNG) — 기기 안 캔버스로 만들고 바로 내려받는다(올리지 않는다)
@@ -226,6 +251,7 @@ function savePng(saved) {
   const add = (text, size, color, weight = 400, gap = 10) => blocks.push({ text, size, color, weight, gap });
   add('SPRAYLAB MOTION · 훈련 방향', 26, '#4b8cf5', 700, 18);
   if (saved.verify) add('검증용 초안 — 지도자 확인 전', 26, '#f59e0b', 700, 14);
+  for (const line of saved.plan_check || []) add(line.text, 24, '#C3C9D4', 400, 12);
   add(saved.summary, 38, '#F5F7FA', 700, 28);
   for (const p of saved.picked) {
     add(p.card.title, 34, '#F5F7FA', 700, 10);

@@ -39,11 +39,15 @@ export const samePlayer = (entries, name) => entries.filter((e) => (e.name || ''
 export const savedMatch = (entries, cur) => entries.find((e) => e.mode === cur.mode && e.hand === cur.hand && e.range && cur.range
   && e.range.start === cur.range.start && e.range.end === cur.range.end && JSON.stringify(e.metrics) === JSON.stringify(cur.metrics)) || null;
 
+const readIds = (storage) => { try { return JSON.parse(storage.getItem(ID_KEY) || '{}') || {}; } catch (e) { return {}; } };
+
+// 이미 있는 익명 ID 만 찾는다(없으면 null — 새로 만들지 않는다). AI 훈련 코치가 연결한 이름의 처방을 찾을 때 쓴다
+export const knownPlayerId = (name, storage = localStorage) => readIds(storage)[(name || '').trim()] || null;
+
 // 선수 이름 → 이 기기의 익명 ID (처음 보는 이름이면 새로 만든다). 저장소를 못 쓰면 이번에만 쓰는 ID
 export function playerIdFor(name, storage = localStorage, random = () => crypto.getRandomValues(new Uint32Array(1))[0]) {
   const key = (name || '').trim(), fresh = () => 'p' + random().toString(16).padStart(8, '0');
-  let map = {};
-  try { map = JSON.parse(storage.getItem(ID_KEY) || '{}') || {}; } catch (e) { map = {}; }
+  const map = readIds(storage);
   if (map[key]) return map[key];
   map[key] = fresh();
   try { storage.setItem(ID_KEY, JSON.stringify(map)); } catch (e) { console.warn('[motion] 익명 ID 를 저장하지 못했어요', e); }

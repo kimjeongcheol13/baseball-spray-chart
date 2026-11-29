@@ -1,43 +1,17 @@
-// 동작 분석 화면 — 영상 넣기: 파일 열기 · 구간 · 끌어다 놓기 · 주소 열기 · 화면 녹화
+// 동작 분석 화면 — 영상 넣기: 파일 열기 · 끌어다 놓기 · 주소 열기 · 화면 녹화 (영상 · 구간 함수는 page.js)
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { openChecks } from './framing.js?v=2';
 import { estimateFps } from './pose.js?v=9';
 import { track } from './usage.js?v=1';
-import { videoSig } from './library.js?v=2';
 import { startCapture, settleDuration, clock, MAX_CAPTURE_S, MIN_CAPTURE_S } from './capture.js?v=1';
 import { parseLink } from './link.js?v=1';
-import { MAX_RANGE_S, MIN_RANGE_S, $, el, state, sec, setStatus, options, renderLines } from './page.js?v=5';
-import { fitCanvas, setRegion, analyze, clearResult, clearClip } from './page-core.js?v=3';
+import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=5';
+import { fitCanvas, setRegion, clearClip } from './page-core.js?v=3';
+import { analyze, clearResult } from './page-analyze.js?v=1';
 import { findMoments_ } from './page-find.js?v=3';
 import { finishLoad, clearRestore } from './page-records.js?v=8';
 
-// ── 영상 · 구간 ─────────────────────────────────────────────
-export const fileRef = (file) => ({ blob: file, name: file.name, size: file.size, sig: videoSig(file) });
-
-// 영상 요소에 파일을 올린다(분석 상태는 건드리지 않는다)
-export function showVideo(blob) {
-  if (state.url) URL.revokeObjectURL(state.url);
-  state.url = URL.createObjectURL(blob);
-  el.video.src = state.url;
-  el.stageCard.hidden = false;
-  el.attachWrap.hidden = true;
-  el.noVideo.hidden = true;
-}
-
-// 이 영상을 지금 영상으로 쓴다 · ref = fileRef(file) 모양 { blob, name, size, sig }
-export function useVideo(ref) {
-  state.file = ref;
-  showVideo(ref.blob);
-}
-
-// 영상을 내린다(영상 없이 불러온 기록을 볼 때)
-export function dropVideo() {
-  state.file = null;
-  if (state.url) { URL.revokeObjectURL(state.url); state.url = null; }
-  el.video.removeAttribute('src');
-  el.video.load();
-}
-
+// ── 영상 열기 ─────────────────────────────────────────────
 // 새 영상을 골랐다 — 앞의 분석은 지운다
 export function openVideo(file) {
   if (!file) return;
@@ -85,30 +59,6 @@ export function onVideoReady() {
   if (v.duration > MAX_RANGE_S) { findMoments_(); return; }
   setStatus(v.duration > MAX_RANGE_S ? `영상이 길어요. 한 번의 동작만 들어가게 「여기부터」 · 「여기까지」로 구간을 잡아 주세요 (최대 ${MAX_RANGE_S}초).` : '구간을 확인하고 「분석 시작」을 눌러 주세요.');
 }
-
-// 분석 구간을 바꾸고 화면 글자도 고친다
-export function setRange(range) {
-  state.range = { ...range };
-  renderRange();
-}
-
-export function renderRange() {
-  el.rangeText.textContent = `분석 구간 ${sec(state.range.start)} ~ ${sec(state.range.end)}`;
-}
-
-// edge = 'start' | 'end' 를 지금 위치로 옮긴다. 구간은 MIN~MAX 길이를 지킨다
-export function setRangeEdge(edge) {
-  const t = el.video.currentTime, d = el.video.duration, r = state.range;
-  if (edge === 'start') {
-    r.start = Math.min(t, d - MIN_RANGE_S);
-    r.end = Math.min(Math.max(r.end, r.start + MIN_RANGE_S), r.start + MAX_RANGE_S, d);
-  } else {
-    r.end = Math.max(t, MIN_RANGE_S);
-    r.start = Math.max(Math.min(r.start, r.end - MIN_RANGE_S), r.end - MAX_RANGE_S, 0);
-  }
-  renderRange();
-}
-
 
 // 길이 정보가 없는 영상의 길이를 알아낸다. 그 사이 다른 영상을 열었으면 아무것도 하지 않는다
 export async function settleVideo() {

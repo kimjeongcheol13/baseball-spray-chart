@@ -10,12 +10,15 @@ import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
 import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached } from './page-sync.js?v=8';
 import { shiftRange } from './cut.js?v=2';
 import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=2';
-import { putClip, getClip, deleteClip, clipIds, putVideo, getVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
+import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=6';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=1';
-import { EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus } from './page.js?v=5';
-import { fileRef, useVideo, dropVideo, setRange } from './page-input.js?v=4';
-import { fitCanvas, overlayScene, compute, clearResult, setClip, clearStill } from './page-core.js?v=3';
+import {
+  EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
+  fileRef, useVideo, dropVideo, setRange,
+} from './page.js?v=5';
+import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=3';
+import { compute, clearResult } from './page-analyze.js?v=1';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -163,7 +166,7 @@ async function keepAttached(id) {
 export function attachVideo(file) {
   const r = state.result;
   if (!file || !r || !state.clip) return;
-  state.restore = { range: state.range, eventIndex: r.events.auto ? null : r.events.main, name: el.player.value.trim() };
+  state.restore = { range: { ...state.range }, eventIndex: r.events.auto ? null : r.events.main, name: el.player.value.trim() };
   state.attaching = state.loadedId || null;
   clearStill();
   useVideo(fileRef(file));

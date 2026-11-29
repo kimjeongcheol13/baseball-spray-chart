@@ -4,8 +4,12 @@ import { cutVideo, canCut, MIN_VIDEO_BYTES } from './cut.js?v=2';
 import { loadLog, mergeEntries, removeEntry, updateEntry } from './store.js?v=4';
 import { getClip, putClip, getVideo, putVideo } from './db.js?v=1';
 import { el, state } from './page.js?v=5';
-import { renderLog, pruneLibrary } from './page-records.js?v=8';
 import { track } from './usage.js?v=1';
+
+// 기록 목록을 다시 그리고 정리하는 함수 — app.js 가 startSync 에 page-records.js 의 것을 넘긴다
+//  · page-records.js 가 이 파일을 부르므로, 이 파일이 page-records.js 를 부르면 서로 부르는 고리가 된다
+//  · startSync 전에는 null — 잇기를 빠뜨리면 조용히 넘어가지 않고 바로 오류가 난다
+let records = null;
 
 const SEND_KEY = 'sl_motion_send_video';   // 「영상도 다른 기기로 보내기」를 껐는지(이 기기에서만 기억)
 const MB1 = (bytes) => (bytes / 1e6).toFixed(1);
@@ -25,7 +29,8 @@ function showSync(text, withLink = false) {
 }
 
 // 페이지를 열 때: 로그인했으면 받을 것은 받고, 지울 것은 지우고, 올릴 것은 올린다
-export async function startSync() {
+export async function startSync(recordsFns) {
+  records = recordsFns;
   if (!hasSession()) { showSync(TEXT.off, true); return; }
   showSync(TEXT.busy);
   try {
@@ -35,7 +40,7 @@ export async function startSync() {
     if (plan.add.length) mergeEntries(plan.add);
     for (const id of plan.remove) removeEntry(id);
     for (const p of plan.patch) updateEntry(p.id, p.dropVideo ? { cloudVideo: p.cloudVideo, video: null } : { cloudVideo: p.cloudVideo });
-    if (plan.add.length || plan.remove.length || plan.patch.length) { renderLog(); await pruneLibrary(); }
+    if (plan.add.length || plan.remove.length || plan.patch.length) { records.renderLog(); await records.pruneLibrary(); }
     showSendVideo();
     for (const u of plan.upload) await uploadEntry(u.entry, u.withClip ? await getClip(u.entry.id).catch(() => null) : null);
     const usage = await videoUsage();
@@ -77,7 +82,7 @@ export async function syncSaved(id) {
     await uploadEntry({ ...e, cloudVideo }, null);
     el.saveMsg.textContent = `${before} 영상(${MB1(cloudVideo.size)}MB · 분석한 구간만)도 다른 기기로 보냈어요.`;
     track('motion_video_sent', { type: cloudVideo.type });
-    renderLog();
+    records.renderLog();
   } catch (err) {
     console.warn('[motion] 영상을 보내지 못함', err);
     el.saveMsg.textContent = `${before} ${isQuotaError(err) ? TEXT.full : `영상은 다른 기기로 보내지 못했어요(기록과 좌표는 보냈어요). ${TEXT.keepTab}`}`;
@@ -122,7 +127,7 @@ async function sendOldVideos(list, btn, note) {
   track('motion_video_backfill', { sent, failed, full });
   btn.remove();
   note.textContent = ` 영상 ${sent}개를 보냈어요.${failed ? ` ${failed}개는 보내지 못했어요(이 기기에 영상이 없거나 연결이 끊겼어요). 페이지를 새로고침하면 다시 보낼 수 있어요.` : ''}${full ? ` ${TEXT.full}` : ''} 다른 기기에서 페이지를 새로고침하면 보여요.`;
-  renderLog();
+  records.renderLog();
 }
 
 // 「영상 다시 고르기」로 붙여 이 기기에 저장한 영상을 다른 기기로도 보낸다(로그인 · 「영상도 다른 기기로 보내기」 켜짐일 때만) → 알림 문장 | ''
@@ -135,7 +140,7 @@ export async function syncAttached(id) {
     const cloudVideo = await uploadVideo(id, cut);
     updateEntry(id, { cloudVideo });
     await uploadEntry({ ...e, cloudVideo }, null);
-    renderLog();
+    records.renderLog();
     return `다른 기기로도 보냈어요(${MB1(cloudVideo.size)}MB · 분석한 구간만).`;
   } catch (err) {
     console.warn('[motion] 붙인 영상을 보내지 못함', err);

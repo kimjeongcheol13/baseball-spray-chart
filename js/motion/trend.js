@@ -14,22 +14,26 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const NO_NAME = '이름 없음';
 
 // 기록 → 묶음 열쇠(같은 선수 · 같은 종류 · 같은 좌우)
-export const groupKey = (e) => [e.mode, e.hand, (e.name || '').trim()].join('|');
+//  · player = 저장 이름 → 같은 선수 묶음의 대표 이름(players.js rootOf). 기본은 이름 글자 그대로
+const asIs = (name) => (name || '').trim();
+export const groupKey = (e, player = asIs) => [e.mode, e.hand, player(e.name)].join('|');
 
-// 기록 목록 → 추이를 그릴 수 있는 묶음(기록 2개 이상) [{ key, mode, hand, name, count }] (기록 많은 순)
-export function trendGroups(entries) {
+// 기록 목록 → 추이를 그릴 수 있는 묶음(기록 2개 이상) [{ key, mode, hand, name, names, count }] (기록 많은 순)
+//  · name = 대표 이름, names = 묶음에 든 저장 이름 수(다른 이름을 묶었으면 2 이상)
+export function trendGroups(entries, player = asIs) {
   const map = new Map();
   for (const e of entries) {
-    const k = groupKey(e), g = map.get(k) || { key: k, mode: e.mode, hand: e.hand, name: (e.name || '').trim() || NO_NAME, count: 0 };
-    g.count += 1; map.set(k, g);
+    const k = groupKey(e, player), g = map.get(k) || { key: k, mode: e.mode, hand: e.hand, name: player(e.name) || NO_NAME, saved: new Set(), count: 0 };
+    g.count += 1; g.saved.add(asIs(e.name)); map.set(k, g);
   }
-  return [...map.values()].filter((g) => g.count >= 2).sort((a, b) => b.count - a.count);
+  return [...map.values()].filter((g) => g.count >= 2).sort((a, b) => b.count - a.count)
+    .map(({ saved, ...g }) => ({ ...g, names: saved.size }));
 }
 
 // 한 묶음의 한 지표 → 날짜순 점 [{ at, value, spread, quality }] (값이 없는 기록은 뺀다)
-export function trendPoints(entries, key, metric) {
+export function trendPoints(entries, key, metric, player = asIs) {
   return entries
-    .filter((e) => groupKey(e) === key && e.metrics && num(e.metrics[metric]))
+    .filter((e) => groupKey(e, player) === key && e.metrics && num(e.metrics[metric]))
     .map((e) => ({ at: e.at, value: e.metrics[metric], spread: e.spread && num(e.spread[metric]) ? e.spread[metric] : null, quality: e.quality }))
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }

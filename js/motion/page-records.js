@@ -12,7 +12,8 @@ import { shiftRange } from './cut.js?v=2';
 import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=1';
 import { putClip, getClip, deleteClip, clipIds, putVideo, getVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=6';
-import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=1';
+import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=2';
+import { readPlayers, rootOf } from './players.js?v=1';
 import { EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus } from './page.js?v=4';
 import { fileRef, showVideo, renderRange } from './page-input.js?v=3';
 import { fitCanvas, overlayScene, compute, clearResult } from './page-core.js?v=2';
@@ -306,21 +307,25 @@ export function renderLog() {
 }
 
 // ── 내 기록 추이 (trend.js) ─────────────────────────────────────
+// 저장 이름 → 같은 선수 묶음의 대표 이름(players.js). 다른 이름을 묶은 선수는 한 줄로 그린다
+const playerName = () => { const links = readPlayers(); return (name) => rootOf(links, name); };
+const groupLabel = (g) => `${g.name}${g.names > 1 ? ` (이름 ${g.names}개 묶음)` : ''} · ${ROLE_TEXT[g.mode]} · ${sideText(g.mode, g.hand)} (${g.count}개)`;
+
 // 고를 수 있는 선수 · 종류 묶음과 지표를 채우고 그래프를 그린다. 고른 것은 다시 그려도 유지한다
 export function renderTrend(list) {
-  const groups = trendGroups(list);
+  const groups = trendGroups(list, playerName());
   el.trendBox.hidden = !groups.length;
   el.trendEmpty.hidden = !list.length || groups.length > 0;
   if (!groups.length) return;
   const keepGroup = groups.some((g) => g.key === el.trendGroup.value) ? el.trendGroup.value : groups[0].key, keepMetric = el.trendMetric.value || TREND_METRICS[0].key;
-  el.trendGroup.replaceChildren(...groups.map((g) => { const o = node('option', '', `${g.name} · ${ROLE_TEXT[g.mode]} · ${sideText(g.mode, g.hand)} (${g.count}개)`); o.value = g.key; return o; }));
+  el.trendGroup.replaceChildren(...groups.map((g) => { const o = node('option', '', groupLabel(g)); o.value = g.key; return o; }));
   el.trendMetric.replaceChildren(...TREND_METRICS.map((m) => { const o = node('option', '', m.name); o.value = m.key; return o; }));
   el.trendGroup.value = keepGroup; el.trendMetric.value = keepMetric;
   drawTrendNow(list);
 }
 
 export function drawTrendNow(list = loadLog()) {
-  const metric = TREND_METRICS.find((m) => m.key === el.trendMetric.value) || TREND_METRICS[0], points = trendPoints(list, el.trendGroup.value, metric.key);
+  const metric = TREND_METRICS.find((m) => m.key === el.trendMetric.value) || TREND_METRICS[0], points = trendPoints(list, el.trendGroup.value, metric.key, playerName());
   el.trendChart.replaceChildren(drawTrend(points, metric, el.trendChart.clientWidth));
   el.trendText.textContent = points.length ? trendSummary(points, metric.unit) : '이 지표가 기록된 것이 없어요.';
 }

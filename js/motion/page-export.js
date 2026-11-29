@@ -8,6 +8,7 @@ import { loadLog } from './store.js?v=4';
 import { unpackFrames } from './library.js?v=1';
 import { getClip } from './db.js?v=1';
 import { samePlayer, savedMatch, playerIdFor, buildExport, exportFileName } from './export.js?v=3';
+import { readPlayers, rootOf, namesOf } from './players.js?v=1';
 import { el, state } from './page.js?v=4';
 
 // 저장한 기록의 단계 시각용: 이 기기에 남은 관절 좌표로 다시 분석 → detail | null
@@ -30,17 +31,20 @@ export const UNSAVED_ID = 'unsaved';
 const appVersion = () => { const s = document.querySelector('script[src*="motion/app.js"]'); return s ? new URL(s.src).searchParams.get('v') : null; };
 
 // 지금 분석 + 같은 선수의 저장 기록 → { data(buildExport 결과), currentId(지금 분석의 session_id), playerId } | null
-//  · AI 훈련 코치(page-coach.js)도 이 스냅숏을 쓴다. alias = 같은 선수로 볼 다른 저장 이름들(코치의 「이 기록과 견주기」 — 저장한 이름은 그대로)
-export async function currentExport(now = new Date(), alias = []) {
+//  · 같은 선수 = 같은 이름 + players.js 로 묶은 다른 이름들. 익명 ID 는 묶음의 대표 이름으로 만든다(묶은 이름 모두 같은 ID)
+//  · AI 훈련 코치(page-coach.js)도 이 스냅숏을 쓴다
+export async function currentExport(now = new Date()) {
   const r = state.result, c = state.clip;
   if (!r || !c) return null;
   const name = el.player.value.trim();
   const cur = { id: UNSAVED_ID, at: now.toISOString(), name, mode: r.mode, hand: r.hand, fps: r.fps, quality: r.quality.level, order: r.metrics.sequence.order,
     metrics: summarize(r), spread: roundSpread(state.spread), range: { start: c.start, end: c.start + c.frames.length / c.hz } };
-  const log = loadLog(), saved = [name, ...alias.filter((n) => n !== name)].flatMap((n) => samePlayer(log, n)), match = savedMatch(saved, cur), entries = match ? saved : saved.concat(cur), details = {};
+  const links = readPlayers(), log = loadLog();
+  const saved = namesOf(links, name).flatMap((n) => samePlayer(log, n)), match = savedMatch(saved, cur);
+  const entries = match ? saved : saved.concat(cur), details = {};
   for (const e of saved) if (e !== match) details[e.id] = await savedDetail(e);
   details[match ? match.id : cur.id] = { result: r, n: c.frames.length, width: el.video.videoWidth || null, height: el.video.videoHeight || null };
-  const playerId = playerIdFor(name);
+  const playerId = playerIdFor(rootOf(links, name));
   return { data: buildExport({ entries, details, playerId, version: appVersion(), now }), currentId: String(match ? match.id : cur.id), playerId };
 }
 

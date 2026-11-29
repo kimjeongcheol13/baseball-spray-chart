@@ -25,7 +25,7 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=6');
+    C = await import('/js/motion/coach.js?v=8');
     X = await import('/js/motion/export.js?v=3');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
@@ -300,6 +300,11 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     };
     var errs = function (cardIds) { return C.validatePick(out(cardIds), cand, use, C.COACH_RULES, ['c']); };
     eq(errs(['a', 'b']), [], '이어가는 카드 a 가 있으면 통과');
+    var junk = out(['a', 'b']);
+    junk.picked[0].reason = 'velocity 곪예니'; junk.summary = 'summary';
+    eq(C.validatePick(junk, cand, use, C.COACH_RULES, ['c']), [], '이어가는 카드의 이유 · 요약은 앱이 바꿔 쓰므로 검사하지 않는다(버릴 글로 다시 묻지 않게)');
+    junk.picked[1].reason = '골반 velocity 가 낮아 골랐어요.';
+    ok(C.validatePick(junk, cand, use, C.COACH_RULES, ['c']).some(function (e) { return /b 이유에 영어 낱말/.test(e); }), '새 카드의 이유는 그대로 검사');
     ok(errs(['b']).some(function (e) { return /이어가기로 한 카드가 빠졌어요: a/.test(e); }), '이어가는 카드가 빠지면 되돌림');
     ok(errs(['a', 'c']).some(function (e) { return /바꾸기로 한 카드예요: c/.test(e); }), '바꾸기 카드가 들어가면 되돌림');
     var picked = C.outputSchema(cand, use).properties.picked;
@@ -314,6 +319,9 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     };
     var r = await C.runCoach({ snapshot: snap, cards: bat, llm: onlyHip, plan: plan('bat_head_still', headTarget(10)) });
     eq([r.source, calls, ids(r)], ['rules', 3, ['bat_head_still', 'bat_hip_turn']], '이어가는 카드를 3번 다 빼먹으면 규칙 결과(이어가는 카드 먼저)');
+    var hip = bat.filter(function (c) { return c.id === 'bat_hip_turn'; })[0], hipShort = hip.title.split(' — ')[0];
+    var mixed = '지난번 「머리 움직임 확인하기」 훈련을 이어서 해요. 「' + hipShort + '」 훈련도 더해요.';
+    eq([r.picked[0].reason, r.picked[1].reason, r.summary], ['지난번 훈련 뒤 숫자가 그대로라 한 주 더 해요.', hip.why, mixed], '규칙 결과: 이어가는 카드의 이유 · 요약은 코드 문장, 새 카드는 카드 설명');
     var input = JSON.parse(msgs[0][1].content);
     eq([input.must_include, input.must_not, input.last_plan], [['bat_head_still'], [], [{ card_id: 'bat_head_still', result: '그대로', decision: '한 주 더' }]], 'AI 입력');
     ok(!/처방/.test(msgs[0][0].content + msgs[0][1].content), 'AI 입력에 「처방」 낱말 없음(금지 표현이라 AI 가 따라 쓰면 되돌려진다)');
@@ -324,12 +332,23 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     };
     r = await C.runCoach({ snapshot: snap, cards: bat, llm: both, plan: plan('bat_head_still', headTarget(10)) });
     eq([r.source, ids(r)], ['ai', ['bat_head_still', 'bat_hip_turn']], '이어가는 카드를 넣으면 AI 결과 통과');
+    eq([r.picked[0].reason, r.picked[1].reason, r.summary], ['지난번 훈련 뒤 숫자가 그대로라 한 주 더 해요.', '골반 회전이 지난 기록보다 낮아 골랐어요.', mixed],
+      'AI 결과: 이어가는 카드의 이유와 요약은 AI 글(「머리 움직임을 한 주 더…」 · 「골반부터…」) 대신 코드 문장, 새 카드 이유는 AI 글');
+    ok(/앱이 정한 문장으로 바꿨어요/.test(stepOf(r, 4).lines.join(' ')), '4단계에 바꿨다고 남김');
     ok(/지난번 훈련\(이어갈 카드 · 바꿀 카드\)을 확인했어요 — 통과/.test(stepOf(r, 4).lines.join(' ')), '4단계에 지난번 훈련 검사 남김');
     eq(r.picked[0].numbers_used, ['head_displacement'], '이어가는 카드의 근거 숫자는 AI 가 고른 것이 아니라 그 카드의 처방 숫자');
 
     var noHead = { player: { id: 'P-1' }, sessions: [prevSession(), withMetric('head_displacement', { value: null })] };
     r = await C.runCoach({ snapshot: noHead, cards: bat, llm: both, plan: plan('bat_head_still', headTarget(13)) });
     eq([r.source, r.picked[0].numbers_used], ['ai', []], '판단 보류 카드에는 상관없는 숫자를 붙이지 않는다');
+    eq(r.picked[0].reason, '이번에 숫자를 잴 수 없어 지난번 훈련을 그대로 둬요.', '판단 보류 카드의 이유');
+
+    var better = { player: { id: 'P-1' }, sessions: [prevSession(), session()] }, hipOnly = async function () {
+      return '{"picked":[{"card_id":"bat_head_still","reason":"머리 움직임이 지난 기록보다 높아져서 곪예니 골랐어요.","numbers_used":["head_displacement"]}],"summary":"머리 움직임을 늘려야 해요."}';
+    };
+    r = await C.runCoach({ snapshot: better, cards: bat, llm: hipOnly, plan: plan('bat_head_still', headTarget(14)) });
+    eq([r.plan_check.cards[0].decision, r.picked.length, r.picked[0].reason, r.summary], ['keep', 1, '지난번 훈련 뒤 숫자가 나아져서 이어서 해요.', '지난번 「머리 움직임 확인하기」 훈련을 이어서 해요.'],
+      '나아져 계속하는 카드: AI 가 판정과 어긋나거나 깨진 문장을 써도 화면에는 코드 문장');
   });
 
   test('지난번 훈련 없음 · 처방 찾기(앞선 기록 · 같은 선수 · 같은 동작) · 쌓기(덮어쓰기 · 20개)', async function () {
@@ -341,17 +360,18 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
       plan('a', headTarget(1), { session_id: 'x1', session_at: at(10) }),
       plan('b', headTarget(1), { session_id: 'x2', session_at: at(12) }),
       plan('c', headTarget(1), { session_id: 'x3', session_at: at(25) }),                     // 지금 기록보다 뒤
-      plan('d', headTarget(1), { session_id: 'x4', session_at: at(14), player_id: 'P-2' }),   // 다른 이름(ID)
+      plan('d', headTarget(1), { session_id: 'x4', session_at: at(14), player_id: 'P-2' }),   // 묶기 전 다른 이름(ID)으로 받은 처방
       plan('e', headTarget(1), { session_id: 'x5', session_at: at(14), motion_type: 'pitching' }),
       plan('f', headTarget(1), { session_id: 's1', session_at: at(19) }),                     // 지금 기록 자신
     ];
-    var find = function (playerIds) {
-      var p = C.lastPlan(plans, { playerIds: playerIds, motionType: 'batting', sessionId: 's1', before: '2026-11-20T01:00:00.000Z' });
+    var find = function (sessionIds) {
+      var p = C.lastPlan(plans, { sessionIds: sessionIds, motionType: 'batting', sessionId: 's1', before: '2026-11-20T01:00:00.000Z' });
       return p && p.cards[0].card_id;
     };
-    eq(find(['P-1']), 'b', '앞선 기록 중 가장 최근(뒤 기록 · 다른 선수 · 다른 동작 · 지금 기록 자신은 뺀다)');
-    eq(find(['P-1', 'P-2']), 'd', '이름 연결로 넣은 다른 이름의 처방도 본다');
-    eq(find(['P-9']), null, '처방이 없으면 null');
+    var mine = ['x1', 'x2', 'x3', 'x5', 's1'];   // 이 선수의 저장 기록(x4 는 아직 묶지 않은 다른 이름의 기록)
+    eq(find(mine), 'b', '앞선 기록 중 가장 최근(뒤 기록 · 다른 선수 · 다른 동작 · 지금 기록 자신은 뺀다)');
+    eq(find(mine.concat('x4')), 'd', '다른 이름을 묶으면 그 이름 기록에서 받은 처방도 본다(익명 ID 가 달라도)');
+    eq(find(['zz']), null, '처방이 없으면 null');
 
     var list = [];
     for (var i = 1; i <= 25; i++) list = C.mergePlans(list, plan('a', headTarget(i), { session_id: 'n' + i, session_at: at(String(i).padStart(2, '0')) }));

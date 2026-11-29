@@ -10,11 +10,11 @@ import { canCapture } from './capture.js?v=1';
 import { VIEWS, el, state, setStatus } from './page.js?v=4';
 import { openVideo, onVideoReady, setRangeEdge, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=3';
 import { currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, tick, toggleMotion, renderMotionButton, playLoop, togglePlay, analyze, compute } from './page-core.js?v=2';
-import { setView3d } from './page-results.js?v=2';
+import { setView3d } from './page-results.js?v=4';
 import { findMoments_ } from './page-find.js?v=2';
-import { save, attachVideo, toggleDuel, renderLog, drawTrendNow, saveImage } from './page-records.js?v=7';
-import { exportJson } from './page-export.js?v=5';
-import { startCoach } from './page-coach.js?v=8';
+import { save, attachVideo, toggleDuel, renderLog, drawTrendNow, saveImage } from './page-records.js?v=9';
+import { exportJson } from './page-export.js?v=7';
+import { startCoach } from './page-coach.js?v=10';
 import { startMirrorStill } from './mirror-still.js?v=2';
 
 // ── 연결 ───────────────────────────────────────────────────

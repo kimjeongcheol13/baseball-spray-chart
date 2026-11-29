@@ -5,7 +5,7 @@
   var entry = function (o) { return Object.assign({ id: Math.random(), at: '2026-11-01T00:00:00Z', name: '김타자', mode: 'bat', hand: 'R', quality: 'mid', metrics: { pelvisPeak: 500, trunkPeak: 700, maxSeparation: 20 } }, o); };
 
   test('(준비) 추이 모듈을 불러온다', async function () {
-    R = await import('/js/motion/trend.js?v=1');
+    R = await import('/js/motion/trend.js?v=2');
     ok(R.trendGroups && R.trendPoints && R.trendSummary && R.drawTrend && R.TREND_METRICS.length === 3, '모듈 로드');
   });
 
@@ -14,6 +14,14 @@
     var g = R.trendGroups(list);
     eq(g.map(function (x) { return [x.name, x.mode, x.hand, x.count]; }), [['김타자', 'bat', 'R', 3], ['이름 없음', 'bat', 'R', 2]], '묶음(이름 앞뒤 공백은 같은 이름)');
     eq(R.trendGroups([entry({})]), [], '1개뿐이면 없음');
+    // 묶은 다른 이름(players.js rootOf 를 넘긴다): 한 묶음으로, 이름 수와 함께
+    var root = function (n) { return { '오승환 2023': '세인트루이스 오승환' }[(n || '').trim()] || (n || '').trim(); };
+    var two = [entry({ name: '오승환 2023', at: '2026-11-29T00:00:00Z' }), entry({ name: '세인트루이스 오승환', at: '2026-11-28T00:00:00Z', metrics: { pelvisPeak: 520 } })];
+    var g2 = R.trendGroups(two, root);
+    eq(g2.map(function (x) { return [x.name, x.names, x.count]; }), [['세인트루이스 오승환', 2, 2]], '다른 이름도 묶었으면 한 묶음');
+    eq(R.trendPoints(two, g2[0].key, 'pelvisPeak', root).map(function (p) { return p.value; }), [520, 500], '묶음의 점(날짜순)');
+    eq(R.trendGroups(two), [], '묶지 않으면 따로(1개씩이라 없음)');
+    eq(g[0].names, 1, '한 이름 묶음은 names 1');
   });
 
   test('점: 날짜순 · 값이 없는 기록은 빼고 · 흔들림 폭이 있으면 함께', async function () {

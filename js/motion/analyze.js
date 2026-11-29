@@ -5,6 +5,7 @@
 import { LM, sides, visible } from './landmarks.js?v=1';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, elevationDeg } from './geometry.js?v=1';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=2';
+import { MIN_FPS } from './rules.js?v=1';
 
 const WINDOW_BEFORE_S = 0.5;    // 임팩트 · 릴리스 앞 이만큼에서 회전 피크를 찾는다
 const WINDOW_AFTER_S = 0.15;
@@ -178,7 +179,7 @@ function assessQuality(valid, jump, win, fps, metrics) {
   const noRotation = Math.max(metrics.pelvisPeak || 0, metrics.trunkPeak || 0) < MIN_ROTATION;
   const notes = [];
   if (noRotation) notes.push('noRotation');
-  if (fps < 60) notes.push('lowFps');
+  if (fps < MIN_FPS) notes.push('lowFps');
   if (windowValid < 0.9) notes.push('lowVisibility');
   if (jumpRatio > 0.1) notes.push('jumpy');
   const tooFast = Math.max(metrics.pelvisPeak || 0, metrics.trunkPeak || 0) > TOO_FAST;

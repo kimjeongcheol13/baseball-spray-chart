@@ -1,11 +1,12 @@
 // 동작 분석 — 결과를 말로 풀어 주는 곳: 한눈에 보기 문장 · 숫자마다 읽는 법 · 참고 범위(연구에서 잰 값)
 //  · 문장은 「무슨 일이 있었는지」만 말한다. 잘했다 · 못했다는 판정은 하지 않는다(카메라 한 대로 잰 값의 정확도를 검증하지 못했다)
-//  · 문장을 가르는 경계값(분리각 15° · 35°, 속도비 0.95 · 1.05, 변화 5% · 3°)은 말을 고르기 위한 가정값이다. 평가 기준이 아니다
+//  · 문장을 가르는 경계값(분리각 15° · 35°, 속도비 0.95 · 1.05, 변화 % (rules.js) · 3°)은 말을 고르기 위한 가정값이다. 평가 기준이 아니다
 import { REFERENCE } from './reference.js?v=2';
+import { MIN_CHANGE_PCT } from './rules.js?v=1';
 
 const SEP_SMALL = 15, SEP_LARGE = 35;         // 분리각: 이보다 작으면 「거의 한 덩어리」 · 크면 「크게 먼저」
 const RATIO_SAME = 0.05;                      // 몸통/골반 속도비가 1 ± 이 안이면 「비슷」
-const CHANGE_MIN_PCT = 5, CHANGE_MIN_DEG = 3; // 지난 기록과 이만큼은 달라야 변화로 말한다
+const CHANGE_MIN_PCT = MIN_CHANGE_PCT, CHANGE_MIN_DEG = 3; // 지난 기록과 이만큼은 달라야 변화로 말한다(% 는 rules.js)
 //  · 거기에 더해, 차이가 두 기록의 흔들림 폭(±)을 더한 것보다 커야 「달라졌다」고 말한다(spread.js). 폭을 모르는 예전 기록은 이번 기록의 폭만 쓴다
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 

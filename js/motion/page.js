@@ -1,9 +1,9 @@
-// 동작 분석 화면 — 여러 파일이 같이 쓰는 것: 화면 요소(el) · 상태(state) · 상태 줄 · 바쁨 표시 · 글자 상수
+// 동작 분석 화면 — 여러 파일이 같이 쓰는 것: 화면 요소(el) · 상태(state) · 상태 줄 · 바쁨 표시 · 영상 · 구간 · 글자 상수
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { COLOR } from './overlay.js?v=7';
 import { createMirror } from './mirror.js?v=2';
-import { analyze } from './page-core.js?v=2';
-import { save } from './page-records.js?v=9';
+import { videoSig } from './library.js?v=2';
+// page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)
 
 export const MAX_RANGE_S = 12;
 // 3D 보기 방향: [yaw, pitch, 설명]
@@ -26,25 +26,77 @@ export const sideText = (mode, hand) => HAND_TEXT[hand] + (mode === 'pitch' ? '�
 export const TILE_COLOR = { pelvisPeak: COLOR.pelvis, trunkPeak: COLOR.trunk };
 
 export const $ = (id) => document.getElementById(id);
+// 화면 요소 — 화면 영역별로 묶었다
 export const el = {
+  // 동기화 · 촬영 점검
   syncMsg: $('syncMsg'), sendVideo: $('sendVideo'), sendVideoWrap: $('sendVideoWrap'), openChecks: $('openChecks'), checks: $('checks'),
-  setup: $('setup'), file: $('file'), stageCard: $('stageCard'), stage: $('stage'), video: $('video'), overlay: $('overlay'),
+  // 영상 넣기 (파일 · 끌어 놓기 · 주소 · 화면 녹화)
+  setup: $('setup'), file: $('file'), dropHint: $('dropHint'), dropMsg: $('dropMsg'),
+  linkBox: $('linkBox'), linkUrl: $('linkUrl'), link: $('btnLink'), capture: $('btnCapture'), captureMsg: $('captureMsg'),
+  // 영상 · 재생
+  stageCard: $('stageCard'), stage: $('stage'), video: $('video'), overlay: $('overlay'),
   transport: $('transport'), play: $('btnPlay'), prev: $('btnPrev'), next: $('btnNext'), seek: $('seek'), time: $('timeOut'), rate: $('rate'),
-  rangeRow: $('rangeRow'), momentRow: $('momentRow'), momentText: $('momentText'), find: $('btnFind'), momentList: $('momentList'), rangeText: $('rangeText'), start: $('btnStart'), end: $('btnEnd'),
+  // 구간 · 순간 찾기 · 선수 고르기
+  rangeRow: $('rangeRow'), rangeText: $('rangeText'), start: $('btnStart'), end: $('btnEnd'),
+  momentRow: $('momentRow'), momentText: $('momentText'), find: $('btnFind'), momentList: $('momentList'),
+  pickRow: $('pickRow'), pick: $('btnPick'), pickClear: $('btnPickClear'), pickText: $('pickText'),
+  // 분석 실행
   analyze: $('btnAnalyze'), stop: $('btnStop'), progress: $('progress'), status: $('status'),
-  results: $('results'), title: $('resultTitle'), quality: $('quality'), notes: $('notes'), tiles: $('tiles'), insights: $('insights'), refNote: $('refNote'), dropHint: $('dropHint'), dropMsg: $('dropMsg'), capture: $('btnCapture'), captureMsg: $('captureMsg'), linkBox: $('linkBox'), trendBox: $('trendBox'), trendEmpty: $('trendEmpty'), trendGroup: $('trendGroup'), trendMetric: $('trendMetric'), trendChart: $('trendChart'), trendText: $('trendText'), linkUrl: $('linkUrl'), link: $('btnLink'), chart: $('chart'), view3d: $('view3d'), view3dNote: $('view3dNote'), view3dCap: $('view3dCap'), viewVideo: $('viewVideo'), motion: $('btnMotion'), motionRate: $('motionRate'),
+  // 결과
+  results: $('results'), title: $('resultTitle'), quality: $('quality'), notes: $('notes'),
+  tiles: $('tiles'), insights: $('insights'), refNote: $('refNote'), chart: $('chart'),
+  view3d: $('view3d'), view3dNote: $('view3dNote'), view3dCap: $('view3dCap'), viewVideo: $('viewVideo'),
+  motion: $('btnMotion'), motionRate: $('motionRate'),
   goPlant: $('btnGoPlant'), goMain: $('btnGoMain'), setMain: $('btnSetMain'), autoMain: $('btnAutoMain'),
+  // 저장 · 기록 목록 · 비교
   save: $('btnSave'), image: $('btnImage'), saveMsg: $('saveMsg'), logList: $('logList'), logEmpty: $('logEmpty'),
-  player: $('playerName'), logMsg: $('logMsg'), attachWrap: $('attachWrap'), noVideo: $('noVideo'), attach: $('fileAttach'), compareBox: $('compareBox'), compare: $('compare'), pickRow: $('pickRow'), pick: $('btnPick'), pickClear: $('btnPickClear'), pickText: $('pickText'),
-  duelBox: $('duelBox'), duelNone: $('duelNone'), duelPlay: $('btnDuel'), duelRate: $('duelRate'), duelTime: $('duelTime'), duelA: $('duelA'), duelB: $('duelB'), duelVideoA: $('duelVideoA'), duelVideoB: $('duelVideoB'), duelVideos: $('duelVideos'), duelNameA: $('duelNameA'), duelNameB: $('duelNameB'),
+  player: $('playerName'), logMsg: $('logMsg'), attachWrap: $('attachWrap'), noVideo: $('noVideo'), attach: $('fileAttach'),
+  compareBox: $('compareBox'), compare: $('compare'),
+  // 추이 그래프
+  trendBox: $('trendBox'), trendEmpty: $('trendEmpty'), trendGroup: $('trendGroup'), trendMetric: $('trendMetric'),
+  trendChart: $('trendChart'), trendText: $('trendText'),
+  // 두 기록 나란히 보기
+  duelBox: $('duelBox'), duelNone: $('duelNone'), duelPlay: $('btnDuel'), duelRate: $('duelRate'), duelTime: $('duelTime'),
+  duelA: $('duelA'), duelB: $('duelB'), duelVideoA: $('duelVideoA'), duelVideoB: $('duelVideoB'), duelVideos: $('duelVideos'),
+  duelNameA: $('duelNameA'), duelNameB: $('duelNameB'),
 };
 export const ctx = el.overlay.getContext('2d');
 export const mirror = createMirror($('viewVideo'));   // 동작 다시 보기의 「영상 + 선」 화면
 
-// clip = 뽑아 둔 포즈 { frames, start, hz, aspect(영상 가로/세로), missing(사람을 못 찾은 장 수), strays(엉뚱한 곳에 잡혀 뺀 장 수) }
-// region = 분석할 선수 영역(화면 비율 네모 · 없으면 화면 전체) · picking = 선수를 고르는 중 · drag = 끌고 있는 네모의 두 점
-// file = 지금 영상 { blob, name, size, sig } · restore = 불러오는 중인 기록 { range, eventIndex } · still = 영상 없이 볼 때 고른 프레임 · compare = 비교할 기록 id 들 · result = analyzeMotion 결과 · liveFrame = 분석 도중 방금 읽은 프레임
-export const state = { spread: null, url: null, range: { start: 0, end: 0 }, clip: null, result: null, chart: null, view3d: null, busy: false, stopping: false, liveFrame: null, readStart: 0, loop: null, file: null, restore: null, still: null, compare: [], capture: null, autoRun: false, duel: null, duelToken: 0, region: null, picking: false, drag: null };
+// 화면 상태 — 모든 page-*.js 가 읽지만, 칸마다 바꾸는 파일은 하나다(아래 묶음 이름의 파일)
+//  · 다른 파일은 그 파일의 함수를 불러 바꾼다. tests/motion-state-owner.test.js 가 지킨다
+export const state = {
+  // page.js — 영상 원본 · 구간
+  file: null,          // 지금 영상 { blob, name, size, sig }
+  url: null,           // 영상 blob 주소
+  range: { start: 0, end: 0 },   // 분석 구간(초)
+  // page-input.js — 화면 녹화 · 끌어 놓은 영상 바로 분석
+  capture: null,       // 화면 녹화 중일 때 녹화기
+  autoRun: false,
+  // page-core.js — 선수 고르기 · 뽑아 둔 포즈 · 재생
+  region: null,        // 분석할 선수 영역(화면 비율 네모 · 없으면 화면 전체)
+  picking: false,      // 선수를 고르는 중
+  drag: null,          // 끌고 있는 네모의 두 점
+  clip: null,          // 뽑아 둔 포즈 { frames, start, hz, aspect(영상 가로/세로), missing(못 찾은 장 수), strays(엉뚱한 곳이라 뺀 장 수) }
+  still: null,         // 영상 없이 볼 때 고른 프레임
+  loop: null,          // 동작 반복 재생 구간
+  // page-analyze.js — 분석 결과
+  result: null,        // analyzeMotion 결과
+  spread: null,        // 흔들림 폭(±)
+  readStart: 0,
+  // page.js — 바쁨 표시
+  busy: false, stopping: false,
+  liveFrame: null,     // 분석 도중 방금 읽은 프레임
+  // page-results.js — 결과 그림 · 촬영 점검
+  chart: null, view3d: null,
+  framing: null,       // 촬영 점검 값(저장할 때 같이 넣는다)
+  // page-records.js — 저장한 기록
+  restore: null,       // 불러오는 중인 기록 { range, eventIndex, name }
+  loadedId: null,      // 지금 불러온 기록 id
+  attaching: null,     // 「영상 다시 고르기」로 붙인 영상을 저장할 기록 id
+  compare: [],         // 비교할 기록 id 들
+  duel: null, duelToken: 0,
+};
 
 export function node(tag, cls, text) {
   const e = document.createElement(tag);
@@ -71,6 +123,65 @@ export function setBusy(busy) {
   el.analyze.disabled = busy;
   el.stop.hidden = el.progress.hidden = !busy;
   if (!busy) state.liveFrame = null;
+}
+
+// 「중단」 버튼 — 도는 분석 · 찾기가 다음 프레임에서 멈춘다
+export function requestStop() {
+  state.stopping = true;
+}
+
+// 분석 · 찾기 도중 방금 읽은 프레임(화면에 겹쳐 그린다)
+export function setLiveFrame(frame) {
+  state.liveFrame = frame;
+}
+
+// ── 영상 · 구간 ─────────────────────────────────────────────
+export const fileRef = (file) => ({ blob: file, name: file.name, size: file.size, sig: videoSig(file) });
+
+// 영상 요소에 파일을 올린다(분석 상태는 건드리지 않는다)
+export function showVideo(blob) {
+  if (state.url) URL.revokeObjectURL(state.url);
+  state.url = URL.createObjectURL(blob);
+  el.video.src = state.url;
+  el.stageCard.hidden = false;
+  el.attachWrap.hidden = true;
+  el.noVideo.hidden = true;
+}
+
+// 이 영상을 지금 영상으로 쓴다 · ref = fileRef(file) 모양 { blob, name, size, sig }
+export function useVideo(ref) {
+  state.file = ref;
+  showVideo(ref.blob);
+}
+
+// 영상을 내린다(영상 없이 불러온 기록을 볼 때)
+export function dropVideo() {
+  state.file = null;
+  if (state.url) { URL.revokeObjectURL(state.url); state.url = null; }
+  el.video.removeAttribute('src');
+  el.video.load();
+}
+
+// 분석 구간을 바꾸고 화면 글자도 고친다
+export function setRange(range) {
+  state.range = { ...range };
+  renderRange();
+}
+
+export function renderRange() {
+  el.rangeText.textContent = `분석 구간 ${sec(state.range.start)} ~ ${sec(state.range.end)}`;
+}
+
+// edge = 'start' | 'end' 를 지금 위치로 옮긴다. 구간은 MIN~MAX 길이를 지킨다
+export function setRangeEdge(edge) {
+  const t = el.video.currentTime, d = el.video.duration, { start, end } = state.range;
+  if (edge === 'start') {
+    const s = Math.min(t, d - MIN_RANGE_S);
+    setRange({ start: s, end: Math.min(Math.max(end, s + MIN_RANGE_S), s + MAX_RANGE_S, d) });
+  } else {
+    const e = Math.max(t, MIN_RANGE_S);
+    setRange({ start: Math.max(Math.min(start, e - MIN_RANGE_S), e - MAX_RANGE_S, 0), end: e });
+  }
 }
 
 // 점검 · 풀이 문장 목록을 그린다 · lines = [{ tone: 'good' | 'warn' | 'info', text }]

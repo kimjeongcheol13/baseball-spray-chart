@@ -1,22 +1,25 @@
 // 동작 분석 화면 — 저장 · 불러오기 · 기록 목록 · 비교 · 나란히 보기 · 내 기록 추이 · 이미지 저장
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { roundFraming } from './framing.js?v=1';
+import { roundFraming } from './framing.js?v=2';
 import { track } from './usage.js?v=1';
-import { analyzeMotion } from './analyze.js?v=5';
-import { roundSpread } from './spread.js?v=2';
+import { analyzeMotion } from './analyze.js?v=6';
+import { roundSpread } from './spread.js?v=3';
 import { drawOverlay } from './overlay.js?v=7';
-import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=2';
+import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=3';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached } from './page-sync.js?v=7';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached } from './page-sync.js?v=8';
 import { shiftRange } from './cut.js?v=2';
-import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=1';
-import { putClip, getClip, deleteClip, clipIds, putVideo, getVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
+import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=2';
+import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=6';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=2';
 import { readPlayers, rootOf } from './players.js?v=1';
-import { EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus } from './page.js?v=4';
-import { fileRef, showVideo, renderRange } from './page-input.js?v=3';
-import { fitCanvas, overlayScene, compute, clearResult } from './page-core.js?v=2';
+import {
+  EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
+  fileRef, useVideo, dropVideo, setRange,
+} from './page.js?v=5';
+import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=3';
+import { compute, clearResult } from './page-analyze.js?v=1';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -107,15 +110,12 @@ export async function loadEntry(e) {
   clearResult();
   el.setup.elements.mode.value = e.mode; el.setup.elements.hand.value = e.hand; el.setup.elements.slow.value = String(clip.slow);
   const frames = unpackFrames(clip), offset = video ? video.offset : 0;   // 다른 기기에서 받은 영상은 분석 구간만 담겨 있어 시간을 그만큼 당긴다
-  state.clip = { frames, start: clip.start - offset, hz: clip.hz, aspect: clip.aspect, missing: frames.filter((f) => !f.world).length };
+  setClip({ frames, start: clip.start - offset, hz: clip.hz, aspect: clip.aspect, missing: frames.filter((f) => !f.world).length });
   state.restore = { range: shiftRange(e.range, offset), eventIndex: clip.eventIndex, name: e.name };
   state.loadedId = e.id; state.attaching = null;   // 「영상 다시 고르기」로 붙인 영상을 이 기록에 저장할 때 쓴다
-  state.still = null;
   el.player.value = e.name || '';
-  if (video) { state.file = { blob: video.blob, name: video.name, size: video.size, sig: video.sig }; showVideo(video.blob); return; }
-  state.file = null;
-  if (state.url) { URL.revokeObjectURL(state.url); state.url = null; }
-  el.video.removeAttribute('src'); el.video.load();
+  if (video) { useVideo({ blob: video.blob, name: video.name, size: video.size, sig: video.sig }); return; }
+  dropVideo();
   el.stage.style.setProperty('--ar', String(clip.aspect));
   el.stageCard.hidden = false;
   finishLoad();
@@ -125,12 +125,16 @@ export async function loadEntry(e) {
 export const NO_VIDEO_TEXT = '영상 없이 넘어온 기록이라 뼈대만 보여요 · 아래 안내를 봐 주세요';
 export const NO_VIDEO_HELP = '영상은 그 기록을 저장한 기기 · 브라우저 안에만 있어요(같은 컴퓨터라도 크롬 · 엣지 · 웨일은 저장소가 따로예요 · 바탕화면 바로가기는 기본 브라우저로 열려요). 그 브라우저에서 동작 분석을 열고 「이 기기 영상 … 다른 기기로 보내기」를 누른 뒤 여기서 새로고침하면 영상도 보여요. 영상 파일이 이 컴퓨터에 있으면 「영상 다시 고르기」로 붙여도 되고, 붙인 영상은 이 기록에 저장돼요.';
 
+// 새 영상을 골라 불러오던 기록을 그만둔다
+export function clearRestore() {
+  state.restore = null;
+}
+
 // 불러온 기록을 화면에 올린다(영상이 준비됐거나, 영상 없이 볼 때)
 export function finishLoad() {
   const { range, eventIndex, name } = state.restore, v = el.video, hasVideo = !!v.videoWidth;
   state.restore = null;
-  state.range = { ...range };
-  renderRange();
+  setRange(range);
   fitCanvas();
   compute(eventIndex);
   el.attachWrap.hidden = hasVideo;
@@ -163,11 +167,10 @@ async function keepAttached(id) {
 export function attachVideo(file) {
   const r = state.result;
   if (!file || !r || !state.clip) return;
-  state.restore = { range: state.range, eventIndex: r.events.auto ? null : r.events.main, name: el.player.value.trim() };
+  state.restore = { range: { ...state.range }, eventIndex: r.events.auto ? null : r.events.main, name: el.player.value.trim() };
   state.attaching = state.loadedId || null;
-  state.file = fileRef(file);
-  state.still = null;
-  showVideo(file);
+  clearStill();
+  useVideo(fileRef(file));
 }
 
 export const whenText = (e) => new Date(e.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });

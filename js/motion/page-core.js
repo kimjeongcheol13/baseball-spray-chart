@@ -1,17 +1,10 @@
-// 동작 분석 화면 — 재생 · 프레임 · 그리기 · 선수 고르기 · 분석 · 다시 계산
+// 동작 분석 화면 — 재생 · 프레임 · 그리기 · 선수 고르기 (분석 실행은 page-analyze.js)
+//  · page.js 만 부른다 — 여러 page-*.js 가 이 파일을 부른다
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { track } from './usage.js?v=1';
-import { analyzeMotion } from './analyze.js?v=5';
-import { estimateSpread } from './spread.js?v=2';
-import { loadLandmarker, estimateFps, samplePoses } from './pose.js?v=9';
 import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=7';
-import { formatValue, sequenceText, FAIL_TEXT } from './metrics.js?v=2';
+import { formatValue, sequenceText } from './metrics.js?v=3';
 import { loopRange, nearestPose, pickRegion } from './view.js?v=3';
-import { dropStrays } from './track.js?v=3';
-import { NO_WRAPPED_TEXT, ROLE_TEXT, DOWNLOAD_MB, $, el, ctx, mirror, state, sec, options, setStatus, setBusy } from './page.js?v=4';
-import { renderRange } from './page-input.js?v=3';
-import { renderResult } from './page-results.js?v=4';
-import { MB } from './page-records.js?v=9';
+import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=5';
 
 // ── 재생 · 프레임 ───────────────────────────────────────────
 // 지금 영상 위치에 해당하는 프레임 번호. 분석 구간 밖이면 null
@@ -21,6 +14,21 @@ export function currentIndex() {
   if (!el.video.videoWidth) return state.still;   // 영상 없이 불러온 기록: 고른 프레임을 그대로 보여 준다
   const i = Math.floor((el.video.currentTime - c.start) * c.hz);
   return i >= 0 && i < c.frames.length ? i : null;
+}
+
+// 뽑아 둔 포즈를 바꾼다 — 영상 없이 볼 때 고른 프레임은 처음으로
+export function setClip(clip) {
+  state.clip = clip;
+  state.still = null;
+}
+
+export function clearClip() {
+  setClip(null);
+}
+
+// 영상 없이 볼 때 고른 프레임을 잊는다(영상을 다시 붙일 때)
+export function clearStill() {
+  state.still = null;
 }
 
 export function seekToFrame(i) {
@@ -122,6 +130,11 @@ export function onPickDown(e) {
   draw();
 }
 
+export function onPickCancel() {
+  state.drag = null;
+  draw();
+}
+
 export function onPickMove(e) {
   if (!state.drag) return;
   state.drag.b = stagePoint(e);
@@ -175,6 +188,19 @@ export function toggleMotion() {
   v.play().catch((e) => { console.warn('[motion] 동작 재생 실패', e); state.loop = null; setStatus('영상을 재생하지 못했어요.', true); });
 }
 
+// 영상이 멈췄다 — 동작 반복도 끝
+export function onPause() {
+  el.play.textContent = '재생';
+  state.loop = null;
+  renderMotionButton();
+  tick();
+}
+
+// 동작 반복을 끝낸다(결과를 지울 때)
+export function clearLoop() {
+  state.loop = null;
+}
+
 export const renderMotionButton = () => { el.motion.textContent = state.loop && !el.video.paused ? '■ 멈춤' : '▶ 동작 재생'; };
 
 export function playLoop() {
@@ -188,75 +214,3 @@ export function togglePlay() {
   el.video.play().catch((e) => { console.warn('[motion] 재생 실패', e); setStatus('영상을 재생하지 못했어요.', true); });
 }
 
-// ── 분석 ───────────────────────────────────────────────────
-export async function analyze() {
-  if (state.busy || !el.video.videoWidth) return;
-  const opt = options(), range = { ...state.range };
-  clearResult();
-  setBusy(true);
-  try {
-    setStatus(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
-    const landmarker = await loadLandmarker(opt.model);
-    const hz = await estimateFps(el.video);
-    setStatus('동작을 읽는 중…');
-    state.readStart = performance.now();
-    const sampled = await samplePoses(el.video, landmarker, { start: range.start, end: range.end, hz, region: state.region, onProgress, onRetry: () => setStatus('네모 안의 다른 사람이 잡혔어요. 감싼 선수를 다시 찾는 중…'), shouldStop: () => state.stopping });
-    if (sampled.stopped) { setStatus('분석을 중단했어요.'); return; }
-    // 구간 안에서 화면이 바뀌었으면 가장 긴 장면만 남기고, 구간 표시도 그 장면으로 줄인다
-    const shot = sampled.shot || { from: 0, to: sampled.frames.length - 1 }, shotFrames = sampled.frames.slice(shot.from, shot.to + 1);
-    if (sampled.cuts) { state.range = { start: range.start + shot.from / hz, end: range.start + (shot.to + 1) / hz }; renderRange(); }
-    const aspect = el.video.videoWidth / el.video.videoHeight, kept = dropStrays(shotFrames, aspect);
-    state.clip = { frames: kept.frames, start: range.start + shot.from / hz, hz, aspect, missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped, others: sampled.others || 0, cuts: sampled.cuts || 0 };
-  } catch (e) {
-    console.error('[motion] 분석 실패', e);
-    setStatus('분석 엔진을 불러오거나 실행하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.', true);
-    return;
-  } finally {
-    setBusy(false);
-  }
-  compute(null);
-  if (state.result) track('motion_analyze', { mode: state.result.mode, quality: state.result.quality.level, picked: Boolean(state.region), fps: Math.round(state.result.fps) });
-}
-
-export function onProgress(done, total, frame) {
-  state.liveFrame = frame;
-  el.progress.value = done / total;
-  const left = Math.round(((performance.now() - state.readStart) / done) * (total - done) / 1000);
-  setStatus(`동작을 읽는 중… ${done} / ${total} 프레임${done >= 5 ? ` · 약 ${left}초 남음` : ''}`);
-  draw();
-}
-
-// 뽑아 둔 포즈로 지표를 계산해 화면에 올린다. eventIndex = 임팩트 · 릴리스를 직접 정한 프레임(null 이면 자동)
-export function compute(eventIndex) {
-  const c = state.clip, opt = options();
-  if (!c) return;
-  const input = { frames: c.frames, mode: opt.mode, hand: opt.hand, fps: c.hz * opt.slow, aspect: c.aspect, eventIndex }, result = analyzeMotion(input);
-  if (!result.ok) {
-    clearResult();
-    // 네모 안에 사람은 있었지만 감싼 선수는 아니었던 경우: 다른 사람을 대신 분석하지 않고 그렇게 알린다
-    const wrongPerson = result.reason === 'noPose' && state.region && state.clip.others > 0;
-    setStatus(wrongPerson ? NO_WRAPPED_TEXT : FAIL_TEXT[result.reason] || '분석하지 못했어요.', true);
-    return;
-  }
-  state.result = result;
-  state.spread = estimateSpread(input, result);   // 숫자마다 흔들림 폭(±) — 화면 · 문장 · 저장에 함께 쓴다
-  const strays = c.strays ? ` · 선수와 떨어진 곳에 잡힌 ${c.strays}프레임은 뺐어요` : '';
-  // 선수를 고르지 않고 분석하면 화면에서 가장 크게 보이는 사람이 잡힌다 → 다른 사람이 잡혔을 때 할 일을 알려 준다
-  const who = state.region ? (c.others ? ` · 네모 안의 다른 사람이 잡힌 ${c.others}프레임은 뺐어요` : '') : ' · 다른 사람이 분석됐으면 「선수 고르기」로 감싼 뒤 다시 분석해 주세요';
-  // 구간 안에서 화면이 바뀌었으면(카메라 전환) 가장 긴 장면만 분석했다고 알린다
-  const cut = c.cuts ? ` · 구간 안에서 화면이 ${c.cuts}번 바뀌어 가장 긴 장면만 분석했어요(구간도 그 장면으로 줄였어요)` : '';
-  setStatus(`분석 끝 · ${c.frames.length} 프레임 중 ${c.frames.length - c.missing}프레임에서 선수를 찾았어요${strays}${who}${cut}`);
-  renderResult();
-  seekToFrame(result.events.main);
-}
-
-export function clearResult() {
-  state.result = null; state.spread = null;
-  if (state.chart) { state.chart.destroy(); state.chart = null; }
-  if (state.view3d) { state.view3d.destroy(); state.view3d = null; }
-  state.loop = null;
-  el.view3dNote.textContent = '';
-  el.results.hidden = true;
-  el.saveMsg.textContent = '';
-  draw();
-}

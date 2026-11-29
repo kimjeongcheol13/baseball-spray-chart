@@ -1,19 +1,25 @@
 // 동작 분석 화면 — 결과 화면: 숫자 칸 · 한눈에 보기 · 참고 범위 · 3D 방향
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { framingOf, framingChecks } from './framing.js?v=1';
-import { separationStill, rivalEvents } from './spread.js?v=2';
+import { framingOf, framingChecks } from './framing.js?v=2';
+import { separationStill, rivalEvents } from './spread.js?v=3';
 import { createChart } from './chart.js?v=7';
 import { createSkeleton3D } from './skeleton3d.js?v=6';
-import { metricList, eventName, formatValue, sequenceText, QUALITY_TEXT, noteText } from './metrics.js?v=2';
+import { metricList, eventName, formatValue, sequenceText, QUALITY_TEXT, noteText } from './metrics.js?v=3';
 import { loadLog } from './store.js?v=4';
 import { readPlayers, samePerson } from './players.js?v=1';
 import { loopRange } from './view.js?v=3';
-import { summaryLines, readText, referenceLine } from './insight.js?v=4';
+import { summaryLines, readText, referenceLine } from './insight.js?v=5';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=4';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=2';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=5';
+import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=3';
 
 // ── 결과 화면 ───────────────────────────────────────────────
+// 그래프 · 3D 를 치운다(결과를 지울 때)
+export function clearViews() {
+  if (state.chart) { state.chart.destroy(); state.chart = null; }
+  if (state.view3d) { state.view3d.destroy(); state.view3d = null; }
+}
+
 export function renderResult() {
   const r = state.result, ev = eventName(r.mode), how = r.events.auto ? '추정' : '직접 지정';
   el.title.textContent = `3. ${ROLE_TEXT[r.mode]} 분석 결과 (${sideText(r.mode, r.hand)})`;

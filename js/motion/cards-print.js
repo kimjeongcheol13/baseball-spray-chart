@@ -2,16 +2,18 @@
 //  · 서버로는 아무것도 보내지 않는다. 체크칸 · 메모 줄은 종이에 손으로 쓰는 칸이다
 //  · 다 그리면 #cards[data-count] = 그린 카드 수 (tests/motion-cards.test.js 가 본다)
 import { loadEvidence } from './evidence.js?v=2';
+import { COACH_RULES } from './coach.js?v=8';
+import { MIN_CHANGE_PCT } from './rules.js?v=1';
 
 const FILES = [['batting', '타격'], ['pitching', '투구']];
-// when 조건 → 쉬운 말. 판정 규칙은 coach.js compareSession 과 같다(차이가 흔들림 폭 합보다 크고 5% 넘을 때 · 회전 순서는 120fps 이상 · 2프레임)
+// when 조건 → 쉬운 말. 숫자는 coach.js · rules.js 기준을 그대로 읽는다(여기에 따로 적지 않는다)
 const WHAT = {
   pelvis_peak_velocity: '골반 회전 속도', trunk_peak_velocity: '몸통 회전 속도', max_hip_shoulder_separation: '골반과 어깨 사이 꼬임(최대 분리각)',
   stride_length: '앞발 내딛기 폭', head_displacement: '머리 움직임',
 };
 const IS = { lower_than_last: '지난 기록보다 줄었을 때', higher_than_last: '지난 기록보다 커졌을 때' };
-const RULE = '차이가 측정 흔들림(±)보다 크고 5% 넘게 달라졌을 때만 권해요.';
-const SEQ_RULE = '초당 120프레임 이상 영상에서, 뒤 부위가 2프레임 이상 먼저 가장 빨라졌을 때만 봐요.';
+const RULE = `차이가 측정 흔들림(±)보다 크고 ${MIN_CHANGE_PCT}% 넘게 달라졌을 때만 권해요.`;
+const SEQ_RULE = `초당 ${COACH_RULES.seqMinFps}프레임 이상 영상에서, 뒤 부위가 ${COACH_RULES.seqMinFrames}프레임 이상 먼저 가장 빨라졌을 때만 봐요.`;
 
 const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const josa = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? '이' : '가'; };

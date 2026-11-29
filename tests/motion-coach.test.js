@@ -25,7 +25,7 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=4');
+    C = await import('/js/motion/coach.js?v=6');
     X = await import('/js/motion/export.js?v=3');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
@@ -204,7 +204,7 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     ok([C.noPrevReason({ name: '' }), C.noPrevReason({ name: 'a', later: 2 }), C.noPrevReason({ name: 'a', others: ['b'] })].every(function (x) { return ENDS.test(x) || /」$/.test(x); }), '문장 끝');
   });
 
-  // ── 0단계 · 지난 처방 확인
+  // ── 0단계 · 지난번 훈련 확인
   var pelvisTarget = function (value) { return { key: 'pelvis_peak_velocity', is: 'lower_than_last', value: value, uncertainty: 10 }; };
   var withMetric = function (key, o) { return session({ metrics: session().metrics.map(function (m) { return m.key === key ? Object.assign({}, m, o) : m; }) }); };
   var ids = function (r) { return r.picked.map(function (p) { return p.card.id; }); };
@@ -233,7 +233,7 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
 
     var cur = withMetric('pelvis_peak_velocity', { label: '골반 회전 피크' }), use = C.checkMeasurements(cur).usable;
     var v = C.judgePlan(plan('bat_hip_turn', pelvisTarget(450)), cur, use, [], bat);
-    eq(v.lines, ['지난 처방(2026-11-15 기록)을 이번 숫자로 확인했어요.', '지난 처방 「하체부터 돌리기」: 골반 회전 피크 450 → 500°/s, 나아졌어요 → 계속해요.'], '코드가 쓰는 문장');
+    eq(v.lines, ['지난번 훈련(2026-11-15 기록)을 이번 숫자로 확인했어요.', '지난번 훈련 「하체부터 돌리기」: 골반 회전 피크 450 → 500°/s, 나아졌어요 → 계속해요.'], '코드가 쓰는 문장');
 
     var twice = plan('bat_head_still', headTarget(10));
     twice.cards[0].same_count = 1;
@@ -275,7 +275,7 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     var held = await C.runCoach({ snapshot: noHead, cards: bat, plan: plan('bat_head_still', headTarget(13)) });
     eq([held.plan_check.cards[0].decision, ids(held)[0]], ['hold', 'bat_head_still'], '머리를 못 잰 기록 → 판단 보류, 카드는 유지');
     eq(C.planRecord({ res: held, snapshot: noHead }).cards[0].targets, [headTarget(13)], '판단 보류 카드의 숫자는 그때 값 그대로');
-    eq(C.planRecord({ res: { status: 'none', plan_check: { plan: null } }, snapshot: snap }), null, '지난 처방도 없고 고른 카드도 없으면 남기지 않는다');
+    eq(C.planRecord({ res: { status: 'none', plan_check: { plan: null } }, snapshot: snap }), null, '지난번 훈련도 없고 고른 카드도 없으면 남기지 않는다');
 
     var low = { player: { id: 'P-1' }, sessions: [prevSession(), session({ quality: 'low' })] };
     var retake = await C.runCoach({ snapshot: low, cards: bat, plan: plan('bat_hip_turn', pelvisTarget(450)) });
@@ -287,13 +287,13 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     eq([dropped.status, dropped.plan_check.cards[0].decision], ['none', 'change'], '처방 카드를 다 바꾸기로 하고 새 후보도 없음 → none');
     var empty = C.planRecord({ res: dropped, snapshot: flat });
     eq([empty.session_id, empty.cards], ['s1', []], '빈 처방을 남긴다 — 다음 기록이 옛 처방과 다시 견줘져 그만둔 카드가 되살아나지 않게');
-    eq(C.judgePlan(empty, session(), C.checkMeasurements(session()).usable, [], bat).lines[1], '지난 처방에서 이어갈 카드가 없어요.', '빈 처방을 확인하면');
+    eq(C.judgePlan(empty, session(), C.checkMeasurements(session()).usable, [], bat).lines[1], '지난번 훈련에서 이어갈 카드가 없어요.', '빈 처방을 확인하면');
 
     var lone = C.rulePick([{ card: bat[4], findings: [], plan: { targets: [{ key: 'head_displacement', result: 'same' }] } }]);
     eq([lone.picked[0].numbers_used, lone.summary], [['head_displacement'], '지난번 「머리 움직임 확인하기」 훈련을 이어서 해요.'], '이어가는 카드뿐이면: 근거 숫자는 처방 숫자, 요약은 이어간다는 문장');
   });
 
-  test('4단계 검사: 이어가는 카드가 빠지거나 바꾸기 카드가 들어가면 되돌림 · AI 입력에 지난 처방', async function () {
+  test('4단계 검사: 이어가는 카드가 빠지거나 바꾸기 카드가 들어가면 되돌림 · AI 입력에 지난번 훈련', async function () {
     var cand = [{ card: { id: 'a' }, findings: [], plan: { targets: [] } }, { card: { id: 'b' }, findings: [] }], use = ['pelvis_peak_velocity'];
     var out = function (cardIds) {
       return { picked: cardIds.map(function (id) { return { card_id: id, reason: '골반 회전이 낮게 나와 골랐어요.', numbers_used: ['pelvis_peak_velocity'] }; }), summary: '골반 회전을 먼저 연습해요.' };
@@ -324,7 +324,7 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     };
     r = await C.runCoach({ snapshot: snap, cards: bat, llm: both, plan: plan('bat_head_still', headTarget(10)) });
     eq([r.source, ids(r)], ['ai', ['bat_head_still', 'bat_hip_turn']], '이어가는 카드를 넣으면 AI 결과 통과');
-    ok(/지난 처방\(이어갈 카드 · 바꿀 카드\)을 확인했어요 — 통과/.test(stepOf(r, 4).lines.join(' ')), '4단계에 지난 처방 검사 남김');
+    ok(/지난번 훈련\(이어갈 카드 · 바꿀 카드\)을 확인했어요 — 통과/.test(stepOf(r, 4).lines.join(' ')), '4단계에 지난번 훈련 검사 남김');
     eq(r.picked[0].numbers_used, ['head_displacement'], '이어가는 카드의 근거 숫자는 AI 가 고른 것이 아니라 그 카드의 처방 숫자');
 
     var noHead = { player: { id: 'P-1' }, sessions: [prevSession(), withMetric('head_displacement', { value: null })] };
@@ -332,9 +332,9 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     eq([r.source, r.picked[0].numbers_used], ['ai', []], '판단 보류 카드에는 상관없는 숫자를 붙이지 않는다');
   });
 
-  test('지난 처방 없음 · 처방 찾기(앞선 기록 · 같은 선수 · 같은 동작) · 쌓기(덮어쓰기 · 20개)', async function () {
+  test('지난번 훈련 없음 · 처방 찾기(앞선 기록 · 같은 선수 · 같은 동작) · 쌓기(덮어쓰기 · 20개)', async function () {
     var r = await C.runCoach({ snapshot: { player: { id: 'P-1' }, sessions: [prevSession(), session()] }, cards: bat });
-    eq([stepOf(r, 0).lines, r.plan_check.cards], [['처음 받는 훈련 방향이에요.'], []], '지난 처방이 없으면');
+    eq([stepOf(r, 0).lines, r.plan_check.cards], [['처음 받는 훈련 방향이에요.'], []], '지난번 훈련이 없으면');
 
     var at = function (day) { return '2026-11-' + day + 'T00:00:00.000Z'; };
     var plans = [

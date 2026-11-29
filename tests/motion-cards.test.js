@@ -14,7 +14,7 @@
       if (r && r.dataset.count) { root = r; break; }
     }
     ok(root, '5초 안에 다 그리지 못함');
-    var bat = (await (await fetch('/assets/motion/drills_batting.json?v=2')).json()).cards, pitch = (await (await fetch('/assets/motion/drills_pitching.json?v=2')).json()).cards;
+    var bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards, pitch = (await (await fetch('/assets/motion/drills_pitching.json?v=3')).json()).cards;
     var ids = bat.concat(pitch).map(function (c) { return c.id; }), cards = root.querySelectorAll('.mc-card');
     eq(root.dataset.count, '10', '카드 10장');
     eq([].map.call(cards, function (c) { return c.dataset.id; }).join(','), ids.join(','), '타격 5장 → 투구 5장, 파일 순서');

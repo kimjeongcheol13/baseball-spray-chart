@@ -1,7 +1,7 @@
 {
-  "version": 2,
+  "version": 3,
   "motion_type": "pitching",
-  "evidence_version": "2026-11-28",
+  "evidence_version": "2026-11-29",
   "note": "팔 · 손목 지표(throwing_elbow_angle · arm_slot_angle)는 휴대폰 영상으로 정확히 재기 어려워 카드에 쓰지 않는다. when 은 하나라도 맞으면 후보가 된다. is = lower_than_last | higher_than_last | sequence_off. 참고 범위(below_ref · above_ref)로는 카드를 고르지 않는다 — 연구실 장비 값과 휴대폰 값은 장비가 달라 바로 견줄 수 없다(docs/EVIDENCE.md). evidence.refs = assets/motion/evidence.json 의 논문 id, evidence.level = 그 파일의 levels. 승인 절차는 docs/COACH.md",
   "cards": [
     {
@@ -30,7 +30,14 @@
           "dowling2022",
           "covarrubias2023",
           "luera2020",
-          "fortenbaugh2009"
+          "fortenbaugh2009",
+          "leenen2022",
+          "vandergraaff2018",
+          "oyama2026",
+          "nebel2025",
+          "kageyama2014",
+          "orishimo2023",
+          "wada2025"
         ]
       }
     },
@@ -58,7 +65,14 @@
         "refs": [
           "luera2020",
           "covarrubias2023",
-          "fortenbaugh2009"
+          "fortenbaugh2009",
+          "vandergraaff2018",
+          "oyama2026",
+          "nebel2025",
+          "kageyama2014",
+          "orishimo2023",
+          "wada2025",
+          "tanaka2022"
         ]
       }
     },
@@ -85,7 +99,11 @@
         "summary": "대학 투수 335명을 잰 연구에서 분리각과 구속의 관계는 약했어요(상관계수 최대 0.16). 연구들은 주로 앞발 착지 순간의 값을 써서, 앱의 최대 분리각과 재는 방식이 달라요.",
         "refs": [
           "jump2025",
-          "giordano2024"
+          "giordano2024",
+          "oyama2026",
+          "orishimo2023",
+          "wada2025",
+          "chockalingam2026"
         ]
       }
     },
@@ -117,7 +135,10 @@
           "fortenbaugh2009",
           "fleisig2018",
           "fleisig1999",
-          "fleisig2021"
+          "fleisig2021",
+          "leenen2022",
+          "vandergraaff2018",
+          "tanaka2022"
         ]
       }
     },

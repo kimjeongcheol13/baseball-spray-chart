@@ -45,4 +45,29 @@
     var full = { getItem: function () { return null; }, setItem: function () { throw new Error('꽉 참'); } };
     eq(P.writePlayers({}, full), false, '저장 못 하면 false');
   });
+
+  test('예전 「견주기」 묶음 옮기기: 결과를 만든 기록의 이름 + alias · 처음 한 번만 · 새 결과 · 저장 전 기록은 건너뜀', async function () {
+    var log = [{ id: 3, name: Y23 }, { id: 2, name: STL }, { id: 1, name: SS }];
+    // 예전 결과 모양: snapshot.sessions 의 마지막 = 결과를 만든 기록(session_id 는 기록 번호 글자), alias = 같이 견준 이름
+    var old = function (sessionId, alias) { return { at: 'x', snapshot: { sessions: [{ session_id: 'p' }, { session_id: sessionId }] }, alias: alias }; };
+    var results = [
+      old('3', [STL]),                                   // 「오승환 2023」에서 세인트루이스와 견줌
+      old('2', [SS]),                                    // 「세인트루이스」에서 2011 삼성과 견줌
+      old('unsaved', ['나성범']),                         // 저장 전 기록 — 이름을 알 수 없음
+      old('99', ['이도윤']),                              // 지운 기록
+      old('3', []),                                      // 견주기 없이 받은 결과
+      { name: Y23, alias: ['최동원'], snapshot: { sessions: [{ session_id: '3' }] } },   // 새 결과(이미 묶음으로 만든 것)
+    ];
+    eq(P.oldLinkPairs(results, log), [[Y23, STL], [STL, SS]], '옮길 쌍');
+    var s = store();
+    eq(P.migrateOldLinks(results, log, s), 2, '처음엔 옮긴다');
+    var links = P.readPlayers(s);
+    eq([P.namesOf(links, Y23).sort(), s.getItem(P.MIGRATED_KEY)], [[STL, Y23, SS].sort(), '1'], '셋이 한 선수 · 옮겼다는 표시(sl_ 키)');
+    P.writePlayers(P.unlinkName(links, Y23), s);
+    eq([P.migrateOldLinks(results, log, s), P.samePerson(P.readPlayers(s), Y23, STL)], [0, false], '두 번째부터는 안 옮긴다 — 사용자가 푼 묶음이 되살아나지 않게');
+    var e = store();
+    eq([P.migrateOldLinks([old('unsaved', [STL])], log, e), e.getItem(P.MIGRATED_KEY), e.getItem(P.PLAYERS_KEY)], [0, '1', null], '옮길 것이 없어도 표시만 남긴다');
+    var broken = { getItem: function () { return null; }, setItem: function () { throw new Error('꽉 참'); } };
+    eq(P.migrateOldLinks(results, log, broken), 0, '저장 못 하면 0(표시도 못 남겨 다음에 다시)');
+  });
 })();

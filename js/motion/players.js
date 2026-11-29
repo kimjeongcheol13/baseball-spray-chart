@@ -56,3 +56,37 @@ export function readPlayers(storage = localStorage) {
 export function writePlayers(links, storage = localStorage) {
   try { storage.setItem(PLAYERS_KEY, JSON.stringify(links)); return true; } catch (e) { console.warn('[motion] 같은 선수 묶음을 저장하지 못했어요', e); return false; }
 }
+
+// ── 예전 「「이름」 기록과 견주기」(한 번만 묶고 잊던 버튼)로 묶었던 이름 옮기기 — 이 기기에서 처음 한 번만
+//  · 그 버튼으로 받은 코치 결과(sl_motion_coach 값)에는 같이 견준 이름(alias)과, 결과를 만든 기록 번호(스냅숏의 마지막 기록)가 남아 있다
+//  · 기록 번호로 저장 기록(sl_motion_log)의 이름을 찾아 alias 와 묶는다. 저장 전 기록 · 지운 기록은 이름을 알 수 없어 건너뛴다
+//  · 새 결과(name 칸이 있음)는 이미 이 묶음으로 만든 것이라 보지 않는다
+export const MIGRATED_KEY = 'sl_motion_players_old';
+
+// 옛 코치 결과들 + 저장 기록 → 묶을 이름 쌍 [[결과를 만든 이름, 같이 견준 이름], ...]
+export function oldLinkPairs(results, log) {
+  const nameOf = new Map(log.map((e) => [String(e.id), clean(e.name)]));
+  return results.filter((r) => r && !('name' in r) && Array.isArray(r.alias)).flatMap((r) => {
+    const sessions = (r.snapshot && r.snapshot.sessions) || [], last = sessions[sessions.length - 1];
+    const name = last ? nameOf.get(String(last.session_id)) : '';
+    return name ? r.alias.map((other) => [name, other]) : [];
+  });
+}
+
+// 이름 쌍들을 차례로 묶는다 → 새 links
+export const linkPairs = (links, pairs) => pairs.reduce((acc, [name, other]) => linkNames(acc, name, other), links);
+
+// 처음 한 번 옮긴다 → 옮긴 쌍 수. 옮겼다는 표시(MIGRATED_KEY)를 남겨, 나중에 사용자가 푼 묶음을 되살리지 않는다
+//  · 저장소를 못 쓰면 표시도 남기지 않는다(다음에 다시 해 본다)
+export function migrateOldLinks(results, log, storage = localStorage) {
+  try {
+    if (storage.getItem(MIGRATED_KEY)) return 0;
+    const pairs = oldLinkPairs(results, log);
+    if (pairs.length && !writePlayers(linkPairs(readPlayers(storage), pairs), storage)) return 0;
+    storage.setItem(MIGRATED_KEY, '1');
+    return pairs.length;
+  } catch (e) {
+    console.warn('[motion] 예전 같은 선수 묶음을 옮기지 못했어요', e);
+    return 0;
+  }
+}

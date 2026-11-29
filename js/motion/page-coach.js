@@ -8,7 +8,7 @@ import { summarize } from './metrics.js?v=2';
 import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=8';
 import { MODEL, gpuReady, modelCached, loadModel, ask } from './coach-llm.js?v=1';
 import { currentExport, UNSAVED_ID } from './page-export.js?v=7';
-import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord } from './players.js?v=1';
+import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
 import { renderTrend } from './page-records.js?v=9';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
@@ -318,6 +318,8 @@ function savePng(saved) {
 }
 
 export function startCoach() {
+  // 예전 「견주기」로 묶었던 이름을 같은 선수 묶음으로 옮긴다(처음 한 번). app.js 가 기록 목록 · 추이보다 먼저 부른다
+  migrateOldLinks(Object.values(read(RESULT_KEY, {})), loadLog());
   btn.addEventListener('click', () => runCoachNow());
   if (verifyMode()) document.body.dataset.verify = '1';
   // 결과 화면(숫자 칸)이 새로 그려질 때마다 버튼 · 지난 결과 · 「이 앱이 참고한 연구」를 맞춘다 — page-results.js 를 고치지 않고 따라간다

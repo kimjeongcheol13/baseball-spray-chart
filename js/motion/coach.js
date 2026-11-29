@@ -114,7 +114,7 @@ export function candidatesFor(findings, cards) {
   }).filter(Boolean).sort((a, b) => b.score - a.score);
 }
 
-// ── 0단계 · 지난 처방 확인
+// ── 0단계 · 지난번 훈련 확인
 //  처방 = 지난번 코치가 고른 카드와, 그 카드를 고르게 만든 숫자(target). page-coach.js 가 sl_motion_plan 에 둔다:
 //  { at, player_id, motion_type, session_id, session_at, cards: [{ card_id, targets: [{ key, is, value, uncertainty }], same_count }] }
 export const RESULT_LABEL = { better: '나아짐', same: '그대로', worse: '나빠짐', unknown: '잴 수 없음' };
@@ -188,14 +188,14 @@ function targetText(t) {
   return `${t.label} ${t.value} → ${t.now}${unitText(t.unit)}`;
 }
 
-// 「지난 처방 「하체부터 돌리기」: 골반 회전 피크 520 → 575°/s, 나아졌어요 → 계속해요.」 — AI 가 아니라 코드가 쓴다
+// 「지난번 훈련 「하체부터 돌리기」: 골반 회전 피크 520 → 575°/s, 나아졌어요 → 계속해요.」 — AI 가 아니라 코드가 쓴다
 function verdictText(card, targets, result, decision, sameCount) {
   const repeated = decision === 'change' && result === 'same';
   const then = repeated ? `${sameCount + 1}번 연속 그대로라 ${DECISION_TEXT.change}` : DECISION_TEXT[decision];
-  return `지난 처방 「${shortTitle(card)}」: ${targets.map(targetText).join(' · ')}, ${RESULT_TEXT[result]} → ${then}`;
+  return `지난번 훈련 「${shortTitle(card)}」: ${targets.map(targetText).join(' · ')}, ${RESULT_TEXT[result]} → ${then}`;
 }
 
-// 지난 처방 → { plan, cards: [{ card_id, card, targets, result, decision, same_count, text }], lines(「과정 보기」 0단계) }
+// 지난번 훈련 → { plan, cards: [{ card_id, card, targets, result, decision, same_count, text }], lines(「과정 보기」 0단계) }
 //  · cards = 지금 쓸 수 있는 카드 목록(카드 파일에서 빠졌거나 공개 범위 밖인 처방 카드는 건너뛴다)
 export function judgePlan(plan, cur, usable, findings, cards, rules = COACH_RULES) {
   if (!plan) return { plan: null, cards: [], lines: ['처음 받는 훈련 방향이에요.'] };
@@ -210,8 +210,8 @@ export function judgePlan(plan, cur, usable, findings, cards, rules = COACH_RULE
     const { decision, same_count } = decide(result, sameCount, rules);
     judged.push({ card_id: card.id, card, targets, result, decision, same_count, text: verdictText(card, targets, result, decision, sameCount) });
   }
-  const head = `지난 처방(${String(plan.session_at).slice(0, 10)} 기록)을 이번 숫자로 확인했어요.`;
-  const body = judged.length ? judged.map((c) => c.text) : ['지난 처방에서 이어갈 카드가 없어요.'];
+  const head = `지난번 훈련(${String(plan.session_at).slice(0, 10)} 기록)을 이번 숫자로 확인했어요.`;
+  const body = judged.length ? judged.map((c) => c.text) : ['지난번 훈련에서 이어갈 카드가 없어요.'];
   return { plan, cards: judged, lines: [head, ...body] };
 }
 
@@ -257,8 +257,8 @@ function planCard(candidate, cur) {
 
 // runCoach 결과 → 다음 확인에 쓸 처방 기록 | null
 //  · ok = 고른 카드를 남긴다
-//  · none 인데 지난 처방이 있었으면(카드를 다 바꾸기로 했으면) 빈 처방을 남긴다 — 안 남기면 다음 기록이 옛 처방과 다시 견줘져 그만둔 카드가 되살아난다
-//  · retake 는 남기지 않는다 — 다시 찍은 기록이 지난 처방을 확인해야 한다
+//  · none 인데 지난번 훈련이 있었으면(카드를 다 바꾸기로 했으면) 빈 처방을 남긴다 — 안 남기면 다음 기록이 옛 처방과 다시 견줘져 그만둔 카드가 되살아난다
+//  · retake 는 남기지 않는다 — 다시 찍은 기록이 지난번 훈련을 확인해야 한다
 export function planRecord({ res, snapshot, at = new Date().toISOString() }) {
   const endsChain = res.status === 'none' && Boolean(res.plan_check && res.plan_check.plan);
   if (res.status !== 'ok' && !endsChain) return null;
@@ -278,9 +278,9 @@ export function mergePlans(plans, rec, keep = COACH_RULES.planKeep) {
   return [...others.filter((p) => !samePlayer(p)), ...mine];
 }
 
-// 2단계 후보 한 줄: 「하체부터 돌리기 — 골반 회전」(지난 기록보다 낮아짐, 지난 처방 계속)
+// 2단계 후보 한 줄: 「하체부터 돌리기 — 골반 회전」(지난 기록보다 낮아짐, 지난번 훈련 계속)
 function candidateText(c) {
-  const why = [...c.findings.map((f) => IS_TEXT[f.is]), ...(c.plan ? [`지난 처방 ${DECISION_LABEL[c.plan.decision]}`] : [])];
+  const why = [...c.findings.map((f) => IS_TEXT[f.is]), ...(c.plan ? [`지난번 훈련 ${DECISION_LABEL[c.plan.decision]}`] : [])];
   return `「${c.card.title}」(${why.join(', ')})`;
 }
 
@@ -293,7 +293,7 @@ export function findingText(f) {
 
 // ── 0 · 1 · 2단계를 한 번에 → { cur, prev, check, findings, verdict, candidates }
 //  · runCoach 와 page-coach.js(AI 파일이 필요한지 먼저 볼 때)가 같은 계산을 쓴다
-//  · 다시 찍어야 하는 기록이면 비교하지 않고, 지난 처방 숫자도 전부 「잴 수 없음」(판단 보류)으로 본다
+//  · 다시 찍어야 하는 기록이면 비교하지 않고, 지난번 훈련 숫자도 전부 「잴 수 없음」(판단 보류)으로 본다
 export function prepareCoach({ snapshot, cards, plan = null, rules = COACH_RULES }) {
   const sessions = snapshot.sessions || [];
   const cur = sessions[sessions.length - 1];
@@ -404,12 +404,12 @@ const parseJson = (text) => { try { return JSON.parse(String(text).trim().replac
 
 // 전체 실행 → { status: 'ok' | 'retake' | 'none', source: 'ai' | 'rules' | null, picked: [{ card, reason, numbers_used }], summary, findings, check, steps }
 //  · llm = async (messages, schema) → 글자 | null(AI 없이). timeout = (ms) → 그만큼 뒤에 끝나는 Promise (시험에서 바꿔 끼운다)
-//  · plan = 0단계에서 확인할 지난 처방(lastPlan) | null. 결과의 plan_check = 0단계 판정(judgePlan)
+//  · plan = 0단계에서 확인할 지난번 훈련(lastPlan) | null. 결과의 plan_check = 0단계 판정(judgePlan)
 export async function runCoach({ snapshot, cards, llm = null, plan = null, rules = COACH_RULES, timeout = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const { prev, check, findings, verdict, candidates } = prepareCoach({ snapshot, cards, plan, rules });
   const changed = changedCards(verdict), banned = changed.map((v) => v.card_id);
   const steps = [], step = (n, title, lines) => steps.push({ n, title, lines });
-  step(0, '지난 처방 확인', verdict.lines);
+  step(0, '지난번 훈련 확인', verdict.lines);
   step(1, '측정 점검', check.lines);
   const done = (o) => ({ findings: [], candidates: [], picked: [], summary: '', source: null, check, steps, plan_check: verdict, ...o });
   if (check.stop) return done({ status: 'retake', summary: `${check.stop}. ${RETAKE}` });
@@ -418,7 +418,7 @@ export async function runCoach({ snapshot, cards, llm = null, plan = null, rules
     prev ? `지난 기록(${String(prev.recorded_at).slice(0, 10)})과 견줬어요. 연구실 참고 범위로는 고르지 않아요.` : '지난 기록이 없어 회전 순서만 봤어요.',
     ...(findings.length ? findings.map(findingText) : ['지난 기록과 흔들림 폭(±)보다 크게, 5% 넘게 달라진 숫자가 없어요.']),
     candidates.length ? `조건이 맞는 훈련 카드 ${candidates.length}장: ${candidates.map(candidateText).join(' · ')}` : '조건이 맞는 훈련 카드가 없어요.',
-    ...(changed.length ? [`지난 처방에서 바꾸기로 한 카드는 뺐어요: ${changed.map((v) => `「${v.card.title}」`).join(' · ')}.`] : []),
+    ...(changed.length ? [`지난번 훈련에서 바꾸기로 한 카드는 뺐어요: ${changed.map((v) => `「${v.card.title}」`).join(' · ')}.`] : []),
   ]);
   if (!candidates.length) return done({ status: 'none', findings, summary: prev ? '지금 숫자로는 따로 권할 훈련이 없어요. 같은 조건으로 꾸준히 찍어 지난 기록과 견줘 보세요.'
     : '지난 기록이 있어야 견줘서 골라 드려요. 같은 자리 · 같은 조건으로 한 번 더 찍어 주세요.' });
@@ -434,7 +434,7 @@ export async function runCoach({ snapshot, cards, llm = null, plan = null, rules
   };
   const rules_ = () => rulePick(candidates, rules);
   if (!llm) {
-    const order = candidates.some((c) => c.plan) ? '지난 처방에서 이어가는 카드를 먼저 넣고, 남는 칸은 차이가 큰 순서로' : '차이가 큰 순서로';
+    const order = candidates.some((c) => c.plan) ? '지난번 훈련에서 이어가는 카드를 먼저 넣고, 남는 칸은 차이가 큰 순서로' : '차이가 큰 순서로';
     step(3, '훈련 방향', [`AI 없이 받기라 규칙으로 골랐어요: ${order} 카드를 고르고, 설명은 카드에 적힌 문장을 그대로 써요.`]);
     return finish(rules_(), 'rules', ['규칙 결과라 AI 검사는 하지 않았어요.']);
   }
@@ -454,7 +454,7 @@ export async function runCoach({ snapshot, cards, llm = null, plan = null, rules
     const out = parseJson(text), errs = validatePick(out, candidates, check.usable, rules, banned);
     lines3.push(`${attempt ? `다시 ${attempt}번째: ` : ''}AI 가 후보 ${candidates.length}장 중 ${out && Array.isArray(out.picked) ? out.picked.map((p) => p && p.card_id).join(', ') : '(읽을 수 없는 답)'} 을 골랐어요.`);
     if (!errs.length) {
-      const planCheck = verdict.plan ? ', 지난 처방(이어갈 카드 · 바꿀 카드)' : '';
+      const planCheck = verdict.plan ? ', 지난번 훈련(이어갈 카드 · 바꿀 카드)' : '';
       step(3, '훈련 방향 (AI)', lines3);
       return finish(out, 'ai', [...lines4, `후보 안의 카드인지, 근거 숫자, 글자 수, 쓰면 안 되는 표현${planCheck}을 확인했어요 — 통과.`]);
     }

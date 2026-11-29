@@ -3,7 +3,7 @@
 //  · 화면 연결은 영역별로 나눴다: page.js(공통 상태) · page-input.js(영상 넣기) · page-core.js(재생 · 그리기) · page-find.js(순간 찾기)
 //    · page-analyze.js(분석 실행) · page-results.js(결과) · page-records.js(기록 · 비교 · 추이) · page-sync.js(다른 기기와 잇기)
 //    · 부르는 방향은 한쪽뿐이다: page-input → page-records → page-analyze → page-results → page-core → page.js
-//      (page-find · page-sync · page-export 는 page.js 만, page-coach 는 page-export 를 더 부른다)
+//      (page-find · page-sync · page-export 는 page.js 만, page-coach 는 page-export · page-records 를 더 부른다)
 //      (서로 부르면 ?v= 가 줄줄이 오른다 — tests/motion-imports.test.js 가 막는다). 여기는 버튼을 잇고 시작만 한다
 //  · 모듈 파일을 고치면 그 파일을 부르는 import 의 ?v= 와 motion.html 의 app.js?v= 를 함께 올린다
 import { startSync, rememberSendVideo } from './page-sync.js?v=8';

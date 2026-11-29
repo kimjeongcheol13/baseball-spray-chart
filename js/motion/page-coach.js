@@ -112,13 +112,14 @@ function playersFor(name, mode, hasPrev) {
   return { names, linked, others: (hasPrev ? shared : [...shared, ...rest]).slice(0, OTHERS_MAX) };
 }
 
-// 묶기 · 풀기를 저장하고 코치와 내 기록 추이를 다시 그린다. name = 결과 카드를 만든 이름(이름 칸은 그 뒤에 바뀌었을 수 있다)
+// 묶기 · 풀기를 저장하고 코치와 내 기록 추이를 다시 그린다
 function relink(next) {
   if (btn.disabled) return;
   if (!writePlayers(next)) { msg.textContent = '같은 선수 묶음을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'; return; }
   renderTrend(loadLog());
   runCoachNow();
 }
+// name = 결과 카드를 만든 이름(이름 칸은 그 뒤에 바뀌었을 수 있다)
 const linkTo = (name, other) => relink(linkNames(readPlayers(), name, other));
 const unlinkMe = (name) => relink(unlinkName(readPlayers(), name));
 

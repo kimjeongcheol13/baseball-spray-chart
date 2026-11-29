@@ -380,5 +380,7 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     list = C.mergePlans(list, plan('z', headTarget(0), { session_id: 'n25', session_at: at(25) }));
     eq(list.filter(function (p) { return p.session_id === 'n25'; }).map(function (p) { return p.cards[0].card_id; }), ['z'], '같은 session_id 는 덮어쓴다');
     eq(C.mergePlans(list, plan('q', headTarget(0), { player_id: 'P-2', session_id: 'n1' })).length, 21, '다른 선수는 따로 센다');
+    var relinked = C.mergePlans(list, plan('r', headTarget(0), { player_id: 'P-2', session_id: 'n25', session_at: at(25) }));
+    eq(relinked.filter(function (p) { return p.session_id === 'n25'; }).map(function (p) { return [p.player_id, p.cards[0].card_id]; }), [['P-2', 'r']], '같은 기록을 묶은 뒤(익명 ID 가 바뀜) 다시 받으면 옛 처방을 지운다');
   });
 })();

@@ -309,10 +309,12 @@ export function planRecord({ res, snapshot, at = new Date().toISOString() }) {
   };
 }
 
-// 처방 목록에 하나 더한다: 같은 선수 · 동작 · session_id 는 덮어쓰고, 선수당 · 동작당 최근 planKeep 개만 남긴다
+// 처방 목록에 하나 더한다: 같은 동작 · session_id(= 기록 번호) 는 덮어쓰고, 선수당 · 동작당 최근 planKeep 개만 남긴다
+//  · 덮어쓰기에 선수 ID 는 보지 않는다 — 같은 기록을 묶은 뒤 다시 받으면 익명 ID 가 바뀌어, 옛 처방이 따로 남으면 그것이 다시 뽑힌다
 export function mergePlans(plans, rec, keep = COACH_RULES.planKeep) {
   const samePlayer = (p) => p.player_id === rec.player_id && p.motion_type === rec.motion_type;
-  const others = (plans || []).filter((p) => !(samePlayer(p) && p.session_id === rec.session_id));
+  const sameRecord = (p) => p.motion_type === rec.motion_type && p.session_id === rec.session_id;
+  const others = (plans || []).filter((p) => !sameRecord(p));
   const mine = [...others.filter(samePlayer), rec].sort((a, b) => newestFirst(a.session_at, b.session_at)).slice(0, keep);
   return [...others.filter((p) => !samePlayer(p)), ...mine];
 }

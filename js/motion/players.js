@@ -77,13 +77,17 @@ export function oldLinkPairs(results, log) {
 export const linkPairs = (links, pairs) => pairs.reduce((acc, [name, other]) => linkNames(acc, name, other), links);
 
 // 처음 한 번 옮긴다 → 옮긴 쌍 수. 옮겼다는 표시(MIGRATED_KEY)를 남겨, 나중에 사용자가 푼 묶음을 되살리지 않는다
-//  · 저장소를 못 쓰면 표시도 남기지 않는다(다음에 다시 해 본다)
+//  · 표시를 먼저 쓴다 — 묶음만 써지고 표시가 못 써지면 다음에 또 옮겨 푼 묶음이 되살아난다
+//  · 묶음을 못 쓰면 표시를 지운다(다음에 다시 해 본다)
 export function migrateOldLinks(results, log, storage = localStorage) {
   try {
     if (storage.getItem(MIGRATED_KEY)) return 0;
-    const pairs = oldLinkPairs(results, log);
-    if (pairs.length && !writePlayers(linkPairs(readPlayers(storage), pairs), storage)) return 0;
     storage.setItem(MIGRATED_KEY, '1');
+    const pairs = oldLinkPairs(results, log);
+    if (pairs.length && !writePlayers(linkPairs(readPlayers(storage), pairs), storage)) {
+      storage.removeItem(MIGRATED_KEY);
+      return 0;
+    }
     return pairs.length;
   } catch (e) {
     console.warn('[motion] 예전 같은 선수 묶음을 옮기지 못했어요', e);

@@ -2,7 +2,7 @@
 (function () {
   var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
   var P;
-  var store = function () { var m = {}; return { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); } }; };
+  var store = function () { var m = {}; return { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; } }; };
   var STL = '세인트루이스 시절 오승환', Y23 = '오승환 2023', SS = '20110605 삼성 시절 오승환';
 
   test('(준비) 같은 선수 모듈을 불러온다', async function () {
@@ -69,5 +69,8 @@
     eq([P.migrateOldLinks([old('unsaved', [STL])], log, e), e.getItem(P.MIGRATED_KEY), e.getItem(P.PLAYERS_KEY)], [0, '1', null], '옮길 것이 없어도 표시만 남긴다');
     var broken = { getItem: function () { return null; }, setItem: function () { throw new Error('꽉 참'); } };
     eq(P.migrateOldLinks(results, log, broken), 0, '저장 못 하면 0(표시도 못 남겨 다음에 다시)');
+    var noLinks = store(), set = noLinks.setItem;
+    noLinks.setItem = function (k, v) { if (k === P.PLAYERS_KEY) throw new Error('꽉 참'); set(k, v); };
+    eq([P.migrateOldLinks(results, log, noLinks), noLinks.getItem(P.MIGRATED_KEY)], [0, null], '묶음을 못 쓰면 표시를 지워 다음에 다시');
   });
 })();

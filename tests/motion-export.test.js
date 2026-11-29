@@ -11,7 +11,7 @@
   var store = function () { var m = {}; return { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); } }; };
 
   test('(준비) 내보내기 모듈을 불러온다', async function () {
-    X = await import('/js/motion/export.js?v=2');
+    X = await import('/js/motion/export.js?v=3');
     ok(X.buildExport && X.samePlayer && X.savedMatch && X.playerIdFor && X.exportFileName, '모듈 로드');
   });
 
@@ -47,6 +47,9 @@
     var a = X.playerIdFor('김타자', s, rnd), a2 = X.playerIdFor(' 김타자 ', s, rnd), c = X.playerIdFor('박투수', s, rnd);
     eq([a, a2, c], ['p0000abc1', 'p0000abc1', 'p0000abc2'], '같은 이름은 같은 ID');
     ok(s.getItem('sl_motion_export_ids').indexOf('p0000abc1') > 0, '이 기기에 저장(sl_ 키)');
+    var before = s.getItem('sl_motion_export_ids');
+    eq([X.knownPlayerId(' 김타자', s), X.knownPlayerId('처음 보는 이름', s)], ['p0000abc1', null], 'knownPlayerId: 있는 ID 만 찾는다');
+    eq(s.getItem('sl_motion_export_ids'), before, 'knownPlayerId 는 새 ID 를 만들지 않는다');
     eq(X.exportFileName('p0000abc1', new Date(2026, 10, 28, 9, 5)), 'spraylab-motion_p0000abc1_20261128-0905.json', '파일 이름');
   });
 })();

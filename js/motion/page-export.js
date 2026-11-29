@@ -7,7 +7,7 @@ import { summarize } from './metrics.js?v=2';
 import { loadLog } from './store.js?v=4';
 import { unpackFrames } from './library.js?v=1';
 import { getClip } from './db.js?v=1';
-import { samePlayer, savedMatch, playerIdFor, buildExport, exportFileName } from './export.js?v=2';
+import { samePlayer, savedMatch, playerIdFor, buildExport, exportFileName } from './export.js?v=3';
 import { el, state } from './page.js?v=4';
 
 // 저장한 기록의 단계 시각용: 이 기기에 남은 관절 좌표로 다시 분석 → detail | null
@@ -24,6 +24,9 @@ async function savedDetail(e) {
   }
 }
 
+// 아직 저장하지 않은 지금 분석의 session_id (AI 훈련 코치는 이 기록의 처방을 남기지 않는다)
+export const UNSAVED_ID = 'unsaved';
+
 const appVersion = () => { const s = document.querySelector('script[src*="motion/app.js"]'); return s ? new URL(s.src).searchParams.get('v') : null; };
 
 // 지금 분석 + 같은 선수의 저장 기록 → { data(buildExport 결과), currentId(지금 분석의 session_id), playerId } | null
@@ -32,7 +35,7 @@ export async function currentExport(now = new Date(), alias = []) {
   const r = state.result, c = state.clip;
   if (!r || !c) return null;
   const name = el.player.value.trim();
-  const cur = { id: 'unsaved', at: now.toISOString(), name, mode: r.mode, hand: r.hand, fps: r.fps, quality: r.quality.level, order: r.metrics.sequence.order,
+  const cur = { id: UNSAVED_ID, at: now.toISOString(), name, mode: r.mode, hand: r.hand, fps: r.fps, quality: r.quality.level, order: r.metrics.sequence.order,
     metrics: summarize(r), spread: roundSpread(state.spread), range: { start: c.start, end: c.start + c.frames.length / c.hz } };
   const log = loadLog(), saved = [name, ...alias.filter((n) => n !== name)].flatMap((n) => samePlayer(log, n)), match = savedMatch(saved, cur), entries = match ? saved : saved.concat(cur), details = {};
   for (const e of saved) if (e !== match) details[e.id] = await savedDetail(e);

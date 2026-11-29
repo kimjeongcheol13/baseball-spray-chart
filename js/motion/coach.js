@@ -159,16 +159,23 @@ const DECISION_TEXT = {
   change: '다른 훈련으로 바꿔요.',
   hold: '판단을 미루고 카드는 그대로 둬요. 이 숫자가 잡히게 다시 찍어 주세요.',
 };
+// 이어가는 카드의 이유 — AI 가 아니라 코드가 쓴다(작은 AI 가 판정과 어긋나거나 깨진 문장을 써도 4단계 검사는 글자 수 · 금지 표현만 본다)
+const PLAN_REASON = {
+  keep: '지난번 훈련 뒤 숫자가 나아져서 이어서 해요.',
+  more: '지난번 훈련 뒤 숫자가 그대로라 한 주 더 해요.',
+  hold: '이번에 숫자를 잴 수 없어 지난번 훈련을 그대로 둬요.',
+};
 // 카드에 숫자가 여럿이면 이 순서로 앞에 있는 판정이 카드 판정이 된다(하나라도 나빠지면 나빠짐)
 const RESULT_PRIORITY = ['worse', 'better', 'same', 'unknown'];
 const newestFirst = (a, b) => (a < b ? 1 : a > b ? -1 : 0);
 const shortTitle = (card) => card.title.split(' — ')[0];
 const metricOf = (session, key) => (session.metrics || []).find((m) => m.key === key) || null;
 
-// 같은 선수(이름 연결로 넣은 다른 이름의 ID 포함) · 같은 동작에서, 지금 기록보다 앞선 기록의 가장 최근 처방 | null
+// 같은 선수 · 같은 동작에서, 지금 기록보다 앞선 기록의 가장 최근 처방 | null
+//  · 같은 선수의 처방 = 처방을 받은 기록(session_id)이 sessionIds(이 선수의 저장 기록들) 안에 있는 것 — 이름을 묶거나 풀어 익명 ID 가 바뀌어도 그대로 찾는다
 //  · 시각은 모두 toISOString() 글자라 글자 비교가 곧 시간 비교다
-export function lastPlan(plans, { playerIds, motionType, sessionId, before }) {
-  const earlier = (plans || []).filter((p) => playerIds.includes(p.player_id)
+export function lastPlan(plans, { sessionIds, motionType, sessionId, before }) {
+  const earlier = (plans || []).filter((p) => sessionIds.includes(p.session_id)
     && p.motion_type === motionType
     && p.session_id !== sessionId
     && p.session_at < before);
@@ -302,10 +309,12 @@ export function planRecord({ res, snapshot, at = new Date().toISOString() }) {
   };
 }
 
-// 처방 목록에 하나 더한다: 같은 선수 · 동작 · session_id 는 덮어쓰고, 선수당 · 동작당 최근 planKeep 개만 남긴다
+// 처방 목록에 하나 더한다: 같은 동작 · session_id(= 기록 번호) 는 덮어쓰고, 선수당 · 동작당 최근 planKeep 개만 남긴다
+//  · 덮어쓰기에 선수 ID 는 보지 않는다 — 같은 기록을 묶은 뒤 다시 받으면 익명 ID 가 바뀌어, 옛 처방이 따로 남으면 그것이 다시 뽑힌다
 export function mergePlans(plans, rec, keep = COACH_RULES.planKeep) {
   const samePlayer = (p) => p.player_id === rec.player_id && p.motion_type === rec.motion_type;
-  const others = (plans || []).filter((p) => !(samePlayer(p) && p.session_id === rec.session_id));
+  const sameRecord = (p) => p.motion_type === rec.motion_type && p.session_id === rec.session_id;
+  const others = (plans || []).filter((p) => !sameRecord(p));
   const mine = [...others.filter(samePlayer), rec].sort((a, b) => newestFirst(a.session_at, b.session_at)).slice(0, keep);
   return [...others.filter((p) => !samePlayer(p)), ...mine];
 }
@@ -396,8 +405,10 @@ function textError(text, name, max) {
 
 // ── 4단계 · 검사 → [실패 이유] (빈 배열 = 통과)
 //  · banned = 0단계에서 바꾸기로 한 카드 id. 후보 중 plan 칸이 있는 카드(이어가는 카드)는 꼭 들어가야 한다
+//  · 이어가는 카드의 이유와(이어가는 카드가 있으면) 요약은 앱이 바꿔 쓰므로 검사하지 않는다 — 버릴 글 때문에 AI 에게 다시 묻지 않게
 export function validatePick(out, candidates, usable, rules = COACH_RULES, banned = []) {
   const errs = [], ids = new Set(candidates.map((c) => c.card.id)), ok = new Set(usable);
+  const kept = new Set(candidates.filter((c) => c.plan).map((c) => c.card.id));
   if (!out || typeof out !== 'object' || !Array.isArray(out.picked)) return ['JSON 모양이 아니에요(picked 목록이 없어요)'];
   if (!out.picked.length || out.picked.length > rules.maxPick) errs.push(`카드는 1~${rules.maxPick}장이어야 해요(${out.picked.length}장)`);
   const seen = new Set();
@@ -406,7 +417,7 @@ export function validatePick(out, candidates, usable, rules = COACH_RULES, banne
     if (!p || !ids.has(p.card_id)) { errs.push(`후보에 없는 카드예요: ${p && p.card_id}`); continue; }
     if (seen.has(p.card_id)) errs.push(`같은 카드를 두 번 골랐어요: ${p.card_id}`);
     seen.add(p.card_id);
-    const reasonErr = textError(p.reason, `${p.card_id} 이유`, rules.reasonMax);
+    const reasonErr = kept.has(p.card_id) ? null : textError(p.reason, `${p.card_id} 이유`, rules.reasonMax);
     if (reasonErr) errs.push(reasonErr);
     const used = Array.isArray(p.numbers_used) ? p.numbers_used : [];
     if (!used.length) errs.push(`${p.card_id} 근거 숫자가 비었어요`);
@@ -415,7 +426,7 @@ export function validatePick(out, candidates, usable, rules = COACH_RULES, banne
   for (const c of candidates) {
     if (c.plan && !seen.has(c.card.id)) errs.push(`지난번에 이어가기로 한 카드가 빠졌어요: ${c.card.id}`);
   }
-  const summaryErr = textError(out.summary, '요약', rules.summaryMax);
+  const summaryErr = kept.size ? null : textError(out.summary, '요약', rules.summaryMax);
   if (summaryErr) errs.push(summaryErr);
   return errs;
 }
@@ -425,16 +436,25 @@ export function validatePick(out, candidates, usable, rules = COACH_RULES, banne
 export function rulePick(candidates, rules = COACH_RULES) {
   const top = candidates.slice(0, rules.maxPick);
   return {
-    picked: top.map((c) => ({ card_id: c.card.id, reason: c.card.why, numbers_used: candidateKeys(c) })),
-    summary: ruleSummary(top),
+    picked: top.map((c) => ({ card_id: c.card.id, reason: reasonOf(c, c.card.why), numbers_used: candidateKeys(c) })),
+    summary: summaryOf(top, findingSummary(top)),
   };
 }
 
-// 요약: 고른 카드 중 이번에 달라진 숫자가 있으면 가장 크게 달라진 것, 없으면(이어가는 카드뿐) 그 카드를 이어간다는 문장
-function ruleSummary(top) {
+// 규칙 요약: 고른 카드 중 이번에 가장 크게 달라진 숫자
+function findingSummary(top) {
   const withFinding = top.find((c) => c.findings.length);
-  if (withFinding) return findingText(withFinding.findings.slice().sort((a, b) => b.size - a.size)[0]);
-  return top.length ? `지난번 「${shortTitle(top[0].card)}」 훈련을 이어서 해요.` : '';
+  return withFinding ? findingText(withFinding.findings.slice().sort((a, b) => b.size - a.size)[0]) : '';
+}
+
+// 이어가는 카드가 있으면 그 카드의 이유와 전체 요약은 코드가 쓴다 — 규칙 결과는 rulePick, AI 결과는 runCoach 의 withPlanText 가 이 두 함수를 쓴다
+//  · written = AI 가 쓴 글(또는 카드 설명 · 규칙 요약). 이어가는 카드가 없으면 그대로 쓴다
+const reasonOf = (c, written) => (c.plan ? PLAN_REASON[c.plan.decision] : written);
+function summaryOf(top, written) {
+  const kept = top.filter((c) => c.plan), added = top.filter((c) => !c.plan);
+  if (!kept.length) return written;
+  const titles = (list) => list.map((c) => `「${shortTitle(c.card)}」`).join(' · ');
+  return `지난번 ${titles(kept)} 훈련을 이어서 해요.${added.length ? ` ${titles(added)} 훈련도 더해요.` : ''}`;
 }
 
 const parseJson = (text) => { try { return JSON.parse(String(text).trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch (e) { return null; } };
@@ -470,10 +490,17 @@ export async function runCoach({ snapshot, cards, llm = null, plan = null, rules
     return { status: 'ok', source, findings, candidates, check, steps, plan_check: verdict, summary: out.summary,
       picked: out.picked.map((p) => ({ card: byId.get(p.card_id).card, reason: p.reason, numbers_used: numbersFor(p) })) };
   };
+  // AI 결과의 이어가는 카드 이유 · 요약을 코드 문장으로 바꾼다(규칙 결과는 rulePick 이 이미 바꿨다)
+  const withPlanText = (out) => {
+    const top = out.picked.map((p) => byId.get(p.card_id));
+    return { summary: summaryOf(top, out.summary), picked: out.picked.map((p, i) => ({ ...p, reason: reasonOf(top[i], p.reason) })) };
+  };
+  const hasPlan = candidates.some((c) => c.plan);
+  const order = hasPlan ? '지난번 훈련에서 이어가는 카드를 먼저 넣고, 남는 칸은 차이가 큰 순서로' : '차이가 큰 순서로';
+  const howWritten = hasPlan ? '설명은 카드에 적힌 문장(이어가는 카드는 앱이 정한 문장)' : '설명은 카드에 적힌 문장';
   const rules_ = () => rulePick(candidates, rules);
   if (!llm) {
-    const order = candidates.some((c) => c.plan) ? '지난번 훈련에서 이어가는 카드를 먼저 넣고, 남는 칸은 차이가 큰 순서로' : '차이가 큰 순서로';
-    step(3, '훈련 방향', [`AI 없이 받기라 규칙으로 골랐어요: ${order} 카드를 고르고, 설명은 카드에 적힌 문장을 그대로 써요.`]);
+    step(3, '훈련 방향', [`AI 없이 받기라 규칙으로 골랐어요: ${order} 카드를 고르고, ${howWritten}을 써요.`]);
     return finish(rules_(), 'rules', ['규칙 결과라 AI 검사는 하지 않았어요.']);
   }
   const lines3 = [], lines4 = [], started = Date.now();
@@ -493,23 +520,24 @@ export async function runCoach({ snapshot, cards, llm = null, plan = null, rules
     lines3.push(`${attempt ? `다시 ${attempt}번째: ` : ''}AI 가 후보 ${candidates.length}장 중 ${out && Array.isArray(out.picked) ? out.picked.map((p) => p && p.card_id).join(', ') : '(읽을 수 없는 답)'} 을 골랐어요.`);
     if (!errs.length) {
       const planCheck = verdict.plan ? ', 지난번 훈련(이어갈 카드 · 바꿀 카드)' : '';
+      const byCode = out.picked.some((p) => byId.get(p.card_id).plan) ? ' 이어가는 카드의 이유와 요약은 AI 글 대신 앱이 정한 문장으로 바꿨어요(그 글은 검사하지 않았어요).' : '';
       step(3, '훈련 방향 (AI)', lines3);
-      return finish(out, 'ai', [...lines4, `후보 안의 카드인지, 근거 숫자, 글자 수, 쓰면 안 되는 표현${planCheck}을 확인했어요 — 통과.`]);
+      return finish(withPlanText(out), 'ai', [...lines4, `후보 안의 카드인지, 근거 숫자, 글자 수, 쓰면 안 되는 표현${planCheck}을 확인했어요 — 통과.${byCode}`]);
     }
     lines4.push(`되돌림 ${attempt + 1}: ${errs.join(' / ')}`);
     feedback = errs.join(' / ');
   }
   step(3, '훈련 방향 (AI)', lines3);
-  return finish(rules_(), 'rules', [...lines4, 'AI 결과를 쓰지 못해 규칙 결과로 바꿨어요(차이가 큰 순서 · 카드 설명 그대로).']);
+  return finish(rules_(), 'rules', [...lines4, `AI 결과를 쓰지 못해 규칙 결과로 바꿨어요(${order} · ${howWritten}).`]);
 }
 
-// 지난 기록을 못 찾은 이유(결과 카드 · 「과정 보기」에 보인다) — 앱은 선수를 영상으로 알아보지 않고 「선수 이름」 글자로만 묶는다
+// 지난 기록을 못 찾은 이유(결과 카드 · 「과정 보기」에 보인다) — 앱은 선수를 영상으로 알아보지 않는다. 이름 글자가 같거나 사용자가 묶은 이름만 같은 선수(players.js)
 //  · name = 지금 이름 칸, later = 같은 이름 · 같은 동작에서 지금 기록보다 나중에 저장한 기록 수, others = 같은 동작의 다른 저장 이름들, motion = '타격' | '투구'
 export function noPrevReason({ name, later = 0, others = [], motion = '' }) {
   if (!name) return '선수 이름 칸이 비어 있어 지난 기록을 찾지 못했어요. 저장할 때 쓴 이름을 똑같이 넣고 다시 눌러 주세요.';
   if (later > 0) return `지금 연 기록이 「${name}」의 첫 ${motion} 기록이라 견줄 지난 기록이 없어요. 나중에 저장한 기록을 열고 눌러 주세요.`;
   const list = others.slice(0, 5).map((n) => `「${n}」`).join(', ');
-  return `「${name}」 이름으로 저장한 다른 ${motion} 기록이 없어요. 이름이 한 글자라도(띄어쓰기 포함) 다르면 다른 선수로 봐요.${list ? ` 저장된 다른 이름: ${list}` : ''}`;
+  return `「${name}」 이름으로 저장한 다른 ${motion} 기록이 없어요. 이름이 한 글자라도(띄어쓰기 포함) 다르면 다른 선수로 봐요.${list ? ` 저장된 다른 이름: ${list}. 같은 선수면 아래에서 묶어 주세요.` : ''}`;
 }
 
 // 공개 범위: 일반 모드는 지도자가 승인한 카드만, 검증 모드(?mode=verify)는 초안까지

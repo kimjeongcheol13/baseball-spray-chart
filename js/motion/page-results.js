@@ -6,6 +6,7 @@ import { createChart } from './chart.js?v=7';
 import { createSkeleton3D } from './skeleton3d.js?v=6';
 import { metricList, eventName, formatValue, sequenceText, QUALITY_TEXT, noteText } from './metrics.js?v=3';
 import { loadLog } from './store.js?v=4';
+import { readPlayers, samePerson } from './players.js?v=1';
 import { loopRange } from './view.js?v=3';
 import { summaryLines, readText, referenceLine } from './insight.js?v=5';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
@@ -99,10 +100,11 @@ export function cautionOf(r) {
 }
 
 // 촬영 점검(framing.js): 선수 크기 · 화면 밖으로 나간 부위 · 지난 기록과 같은 자리였는지. 저장할 때 쓰려고 state.framing 에 둔다
+//  · 지난 기록 = 같은 선수(이름 칸이 비었으면 아무 선수)의 가장 최근 기록. 같은 선수는 players.js 로 묶은 다른 이름도 포함
 export function renderFramingChecks(r) {
   state.framing = framingOf(state.clip.frames, state.clip.aspect);
-  const name = el.player.value.trim();
-  const prev = loadLog().find((e) => e.mode === r.mode && e.hand === r.hand && e.framing && (!name || e.name === name));
+  const name = el.player.value.trim(), links = readPlayers();
+  const prev = loadLog().find((e) => e.mode === r.mode && e.hand === r.hand && e.framing && (!name || samePerson(links, e.name, name)));
   renderLines(el.checks, framingChecks(state.framing, prev ? prev.framing : null));
 }
 

@@ -5,15 +5,16 @@
 //  · 결과는 sl_motion_coach, 처방(0단계가 다음에 확인할 카드 · 숫자)은 sl_motion_plan, 검증 기록은 sl_motion_verify(localStorage)에만 둔다.
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
 import { summarize } from './metrics.js?v=3';
-import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=7';
+import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=8';
 import { MODEL, gpuReady, modelCached, loadModel, ask } from './coach-llm.js?v=1';
-import { currentExport, UNSAVED_ID } from './page-export.js?v=6';
-import { knownPlayerId } from './export.js?v=4';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=7';
+import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
+import { renderTrend } from './page-records.js?v=9';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
 import { state, el, node } from './page.js?v=5';
 
-const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100;
+const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;
 const TYPE = { bat: 'batting', pitch: 'pitching' };
 const VERDICTS = [['right', '맞음'], ['fix', '고칠 필요'], ['wrong', '틀림']];
 const ANSWERS = [['pay', '낸다'], ['no', '안 낸다'], ['unsure', '모르겠다']];
@@ -38,10 +39,10 @@ function keepResult(sig, saved) {
 }
 
 // ── 처방 (sl_motion_plan)
-// 지난 처방: 지금 이름과, 「이름」 기록과 견주기로 연결한 다른 이름의 처방까지 본다
-function findPlan(playerId, cur, alias) {
-  const playerIds = [playerId, ...alias.map((n) => knownPlayerId(n)).filter(Boolean)];
-  return lastPlan(read(PLAN_KEY, []), { playerIds, motionType: cur.motion_type, sessionId: cur.session_id, before: cur.recorded_at });
+// 지난 처방: 이 선수의 저장 기록(같은 이름 + 묶은 이름, all = 스냅숏의 기록들)에서 받은 처방 — 익명 ID 가 아니라 기록 번호로 찾는다
+function findPlan(cur, all) {
+  const sessionIds = all.map((s) => s.session_id);
+  return lastPlan(read(PLAN_KEY, []), { sessionIds, motionType: cur.motion_type, sessionId: cur.session_id, before: cur.recorded_at });
 }
 
 // 이번 처방을 남긴다 → 남기지 않은 이유(「과정 보기」 0단계에 붙인다) | null
@@ -100,17 +101,39 @@ async function prepareAi() {
   return engine ? { llm: ask, note: null } : { llm: null, note: 'AI 를 불러오지 못해(메모리 부족 등) AI 없이 받았어요.' };
 }
 
-// alias = 같은 선수로 볼 다른 저장 이름(결과 카드의 「「이름」 기록과 견주기」 버튼). 저장한 기록 이름은 바꾸지 않는다
-export async function runCoachNow(alias = []) {
+// ── 같은 선수 (players.js) — 저장 이름이 달라도 한 번 묶으면 이 기기에서 계속 같은 선수로 본다. 저장한 이름은 바꾸지 않는다
+// 지금 이름 → { names: 묶음의 이름 전부, linked: 묶은 다른 이름들, others: 「같은 선수로 묶기」 버튼에 보일 이름들 }
+//  · others: 같은 낱말(예: 오승환)이 든 이름 먼저. 지난 기록이 이미 있으면 같은 낱말이 든 이름만 권한다
+function playersFor(name, mode, hasPrev) {
+  const names = namesOf(readPlayers(), name), linked = names.filter((n) => n !== name);
+  if (!name) return { names, linked, others: [] };
+  const savedNames = [...new Set(loadLog().filter((e) => e.mode === mode).map((e) => (e.name || '').trim()))];
+  const { shared, rest } = splitByWord(name, savedNames.filter((n) => n && !names.includes(n)));
+  return { names, linked, others: (hasPrev ? shared : [...shared, ...rest]).slice(0, OTHERS_MAX) };
+}
+
+// 묶기 · 풀기를 저장하고 코치와 내 기록 추이를 다시 그린다
+function relink(next) {
+  if (btn.disabled) return;
+  if (!writePlayers(next)) { msg.textContent = '같은 선수 묶음을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'; return; }
+  renderTrend(loadLog());
+  runCoachNow();
+}
+// name = 결과 카드를 만든 이름(이름 칸은 그 뒤에 바뀌었을 수 있다)
+const linkTo = (name, other) => relink(linkNames(readPlayers(), name, other));
+const unlinkMe = (name) => relink(unlinkName(readPlayers(), name));
+
+export async function runCoachNow() {
   const r = state.result;
-  if (!r) return;
+  if (!r || btn.disabled) return;   // 결과가 없거나 이미 도는 중(묶기 버튼 두 번 누름 등)
   btn.disabled = true; msg.textContent = '숫자를 모으는 중…';
   try {
-    const verify = verifyMode(), got = await currentExport(new Date(), alias), cards = usableCards(await cardsFor(r.mode), verify);
+    const verify = verifyMode(), got = await currentExport(new Date()), cards = usableCards(await cardsFor(r.mode), verify);
     const all = got.data.sessions, at = all.findIndex((s) => s.session_id === got.currentId);
     const sessions = (at < 0 ? all : all.slice(0, at + 1)).filter((s) => s.motion_type === TYPE[r.mode]);
     const snapshot = { player: { id: got.playerId }, sessions };
-    const cur = sessions[sessions.length - 1], plan = findPlan(got.playerId, cur, alias);
+    const name = el.player.value.trim(), players = playersFor(name, r.mode, sessions.length > 1);
+    const cur = sessions[sessions.length - 1], plan = findPlan(cur, all);
     // AI 가 필요한지 먼저 본다 — 다시 찍어야 하거나 맞는 카드가 없으면 모델을 받지 않는다
     const needAi = prepareCoach({ snapshot, cards, plan }).candidates.length > 0;
     let ai = { llm: null, note: null };
@@ -121,14 +144,17 @@ export async function runCoachNow(alias = []) {
     const unkept = keepPlan(res, snapshot);
     if (unkept) res.steps.find((s) => s.n === 0).lines.push(unkept);
     // 지난 기록이 없으면 왜 없는지(이름 칸 비었음 · 첫 기록을 열었음 · 이름이 다름)를 결과 카드와 2단계에 적는다
-    const name = el.player.value.trim(), others = [...new Set(loadLog().filter((e) => e.mode === r.mode).map((e) => (e.name || '').trim()).filter((n) => n && n !== name))];
-    const linked = alias.length ? `${alias.map((n) => `「${n}」`).join(', ')} 기록을 같은 선수로 보고 견줬어요(저장한 이름은 그대로예요).` : null;
-    const note = sessions.length > 1 ? linked : noPrevReason({ name, motion: r.mode === 'bat' ? '타격' : '투구', others,
+    const { linked, others } = players;
+    const linkedNote = linked.length ? `${linked.map((n) => `「${n}」`).join(', ')} 이름도 같은 선수로 묶여 있어요(저장한 이름은 그대로예요).` : null;
+    const note = sessions.length > 1 ? linkedNote : noPrevReason({ name, motion: r.mode === 'bat' ? '타격' : '투구', others,
       later: at < 0 ? 0 : all.slice(at + 1).filter((s) => s.motion_type === TYPE[r.mode]).length });
     if (note) { const s2 = res.steps.find((s) => s.n === 2); if (s2) s2.lines.splice(1, 0, note); }
-    const saved = { at: new Date().toISOString(), verify, snapshot, status: res.status, source: res.source, summary: res.summary, note, alias, others: sessions.length > 1 ? [] : others.slice(0, 5), steps: res.steps,
+    const saved = {
+      at: new Date().toISOString(), verify, snapshot, status: res.status, source: res.source, summary: res.summary, steps: res.steps,
+      name, note, alias: linked, others,   // name = 이 결과를 만든 이름, alias = 같은 선수로 묶인 다른 이름들, others = 묶기 버튼에 보일 이름들
       plan_check: planCheckSummary(res.plan_check),
-      picked: res.picked.map((p) => ({ card: p.card, reason: p.reason, numbers: p.numbers_used.map((k) => numberOf(cur, res.findings, k)) })) };
+      picked: res.picked.map((p) => ({ card: p.card, reason: p.reason, numbers: p.numbers_used.map((k) => numberOf(cur, res.findings, k)) })),
+    };
     keepResult(sigOf(r), saved);
     await withEvidence();
     msg.textContent = '';
@@ -149,17 +175,25 @@ function numberOf(cur, findings, key) {
 }
 
 // ── 결과 카드
+function button(label, onClick) {
+  const b = node('button', 'mo-btn', label);
+  b.type = 'button'; b.addEventListener('click', onClick);
+  return b;
+}
+const actionRow = (buttons) => { const row = node('div', 'mo-actions'); row.append(...buttons); return row; };
+
 function render(saved) {
   const card = node('article', 'mo-coach-card'), when = new Date(saved.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   if (saved.verify) card.append(node('p', 'mo-coach-draft', '검증용 초안 — 지도자 확인 전이에요'));
   for (const line of saved.plan_check || []) card.append(node('p', 'mo-drill-note', line.text));   // 0단계 판정 (이 칸이 생기기 전 결과에는 없다)
   card.append(node('p', 'mo-coach-summary', saved.summary));
   if (saved.note) card.append(node('p', 'mo-drill-note', saved.note));
-  // 이름만 달라 못 견줬으면: 같은 선수인 저장 이름을 눌러 그 기록과 견준다(그 이름이 지금 이름보다 앞서 저장한 기록과만 견줘진다)
-  if (saved.others && saved.others.length) {
-    const pick = node('div', 'mo-actions');
-    pick.append(...saved.others.map((n) => { const b = node('button', 'mo-btn', `「${n}」 기록과 견주기`); b.type = 'button'; b.addEventListener('click', () => runCoachNow([n])); return b; }));
-    card.append(node('p', 'mo-hint', '같은 선수라면 아래 이름을 눌러 그 기록과 견줘요. 저장한 이름은 바뀌지 않아요.'), pick);
+  const owner = saved.name ?? el.player.value.trim();   // 이름 칸이 생기기 전 결과에는 name 이 없다
+  if (owner && saved.alias && saved.alias.length) card.append(actionRow([button('이 이름 묶음 풀기', () => unlinkMe(owner))]));
+  // 같은 선수인데 이름이 다른 기록: 눌러 묶으면 이 기기에서 계속 같은 선수로 본다(지금 이름보다 앞서 저장한 기록과 견줘진다)
+  if (owner && saved.others && saved.others.length) {
+    card.append(node('p', 'mo-hint', '같은 선수라면 이름을 눌러 묶어 주세요. 한 번 묶으면 이 기기에서 계속 같은 선수로 봐요(코치 · 내 기록 추이 · 숫자 내보내기). 저장한 이름은 바뀌지 않아요.'),
+      actionRow(saved.others.map((n) => button(`같은 선수로 묶기: 「${n}」`, () => linkTo(owner, n)))));
   }
   for (const p of saved.picked) {
     const sec = node('section', 'mo-drill'), ol = node('ol');
@@ -285,6 +319,8 @@ function savePng(saved) {
 }
 
 export function startCoach() {
+  // 예전 「견주기」로 묶었던 이름을 같은 선수 묶음으로 옮긴다(처음 한 번). app.js 가 기록 목록 · 추이보다 먼저 부른다
+  migrateOldLinks(Object.values(read(RESULT_KEY, {})), loadLog());
   btn.addEventListener('click', () => runCoachNow());
   if (verifyMode()) document.body.dataset.verify = '1';
   // 결과 화면(숫자 칸)이 새로 그려질 때마다 버튼 · 지난 결과 · 「이 앱이 참고한 연구」를 맞춘다 — page-results.js 를 고치지 않고 따라간다

@@ -1,15 +1,15 @@
 // 동작 분석 화면 — 영상 넣기: 파일 열기 · 구간 · 끌어다 놓기 · 주소 열기 · 화면 녹화
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { openChecks } from './framing.js?v=1';
+import { openChecks } from './framing.js?v=2';
 import { estimateFps } from './pose.js?v=9';
 import { track } from './usage.js?v=1';
-import { videoSig } from './library.js?v=1';
+import { videoSig } from './library.js?v=2';
 import { startCapture, settleDuration, clock, MAX_CAPTURE_S, MIN_CAPTURE_S } from './capture.js?v=1';
 import { parseLink } from './link.js?v=1';
-import { MAX_RANGE_S, MIN_RANGE_S, $, el, state, sec, setStatus, options, renderLines } from './page.js?v=4';
-import { fitCanvas, setRegion, analyze, clearResult } from './page-core.js?v=2';
-import { findMoments_ } from './page-find.js?v=2';
-import { finishLoad } from './page-records.js?v=7';
+import { MAX_RANGE_S, MIN_RANGE_S, $, el, state, sec, setStatus, options, renderLines } from './page.js?v=5';
+import { fitCanvas, setRegion, analyze, clearResult } from './page-core.js?v=3';
+import { findMoments_ } from './page-find.js?v=3';
+import { finishLoad } from './page-records.js?v=8';
 
 // ── 영상 · 구간 ─────────────────────────────────────────────
 export const fileRef = (file) => ({ blob: file, name: file.name, size: file.size, sig: videoSig(file) });

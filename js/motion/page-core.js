@@ -1,17 +1,17 @@
 // 동작 분석 화면 — 재생 · 프레임 · 그리기 · 선수 고르기 · 분석 · 다시 계산
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion } from './analyze.js?v=5';
-import { estimateSpread } from './spread.js?v=2';
+import { analyzeMotion } from './analyze.js?v=6';
+import { estimateSpread } from './spread.js?v=3';
 import { loadLandmarker, estimateFps, samplePoses } from './pose.js?v=9';
 import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=7';
-import { formatValue, sequenceText, FAIL_TEXT } from './metrics.js?v=2';
+import { formatValue, sequenceText, FAIL_TEXT } from './metrics.js?v=3';
 import { loopRange, nearestPose, pickRegion } from './view.js?v=3';
 import { dropStrays } from './track.js?v=3';
-import { NO_WRAPPED_TEXT, ROLE_TEXT, DOWNLOAD_MB, $, el, ctx, mirror, state, sec, options, setStatus, setBusy } from './page.js?v=4';
-import { renderRange } from './page-input.js?v=3';
-import { renderResult } from './page-results.js?v=2';
-import { MB } from './page-records.js?v=7';
+import { NO_WRAPPED_TEXT, ROLE_TEXT, DOWNLOAD_MB, $, el, ctx, mirror, state, sec, options, setStatus, setBusy } from './page.js?v=5';
+import { renderRange } from './page-input.js?v=4';
+import { renderResult } from './page-results.js?v=3';
+import { MB } from './page-records.js?v=8';
 
 // ── 재생 · 프레임 ───────────────────────────────────────────
 // 지금 영상 위치에 해당하는 프레임 번호. 분석 구간 밖이면 null

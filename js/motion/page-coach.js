@@ -3,13 +3,13 @@
 //  · 공개 범위: 일반 모드는 지도자가 승인(coach_approved)한 카드가 있을 때만 버튼을 보인다. 주소에 ?mode=verify 면 초안까지 쓰고 「검증용 초안」을 붙인다
 //  · 카드마다 「근거 자세히」, 결과 화면에 「이 앱이 참고한 연구」 — 글은 전부 assets/motion/evidence.json(evidence.js)
 //  · 결과는 sl_motion_coach, 검증 기록은 sl_motion_verify(localStorage)에만 둔다. 기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
-import { summarize } from './metrics.js?v=2';
-import { runCoach, checkMeasurements, compareSession, candidatesFor, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=3';
+import { summarize } from './metrics.js?v=3';
+import { runCoach, checkMeasurements, compareSession, candidatesFor, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=4';
 import { MODEL, gpuReady, modelCached, loadModel, ask } from './coach-llm.js?v=1';
-import { currentExport } from './page-export.js?v=4';
+import { currentExport } from './page-export.js?v=5';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
-import { state, el, node } from './page.js?v=4';
+import { state, el, node } from './page.js?v=5';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', KEEP = 100;
 const TYPE = { bat: 'batting', pitch: 'pitching' };

@@ -46,7 +46,7 @@ AI 에게는 카드의 긴 설명(why)을 주지 않고 제목만 준다(주면 
 
 ### 승인 절차
 
-1. 지도자가 검증 모드(아래)로 실제 선수 기록에 카드를 써 보고 [맞음] [고칠 필요] [틀림]과 메모를 남긴다.
+1. 지도자가 검증 모드(아래)로 실제 선수 기록에 카드를 써 보고 [맞음] [고칠 필요] [틀림]과 메모를 남긴다. 카드 10장만 종이로 먼저 검토받을 때는 검토지 `https://kimjeongcheol13.github.io/baseball-spray-chart/motion-cards.html` 을 인쇄(또는 PDF로 저장)해 보낸다 — 카드 파일 · 근거 목록을 그대로 읽어 그린다.
 2. 검증 기록 파일을 보고 카드 문장 · 조건을 고친다(PR).
 3. 지도자가 확인한 카드만 `evidence.status` 를 `coach_approved` 로 바꾸고 `evidence.approved_by`(이름 대신 역할, 예: 「대학팀 코치」) · `evidence.approved_at`(날짜)을 적는다(PR).
 4. 카드 파일을 고치면 `drills_*.json` 의 `version` 과 `page-coach.js` 의 `drills_*.json?v=`, importer 의 `?v=` 를 올린다. `evidence.json` 을 고치면 그 `version` 과 `evidence.json?v=` 를 올린다.

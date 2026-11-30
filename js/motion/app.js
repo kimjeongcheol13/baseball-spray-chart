@@ -23,6 +23,7 @@ import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, s
 import { exportJson } from './page-export.js?v=7';
 import { startCoach } from './page-coach.js?v=10';
 import { startMirrorStill } from './mirror-still.js?v=3';
+import { startTileFold } from './tile-fold.js?v=1';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다
@@ -143,6 +144,7 @@ function bind() {
   bindResults();
   bindRecords();
   startCoach();
+  startTileFold(el.tiles);
   startMirrorStill();
   bindResize();
 }

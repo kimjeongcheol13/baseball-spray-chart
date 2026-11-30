@@ -99,6 +99,7 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .mo-tile { background: var(--mo-raised); border: 0; border-radius: 16px; padding: 16px; min-width: 0; }
 .mo-tile.wide { grid-column: 1 / -1; }
+.mo-tile-more { display: none; }
 .mo-tile-label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--mo-ink2); }
 .mo-tile-label i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .mo-tile-value { margin-top: 6px; font: 600 36px/1.05 var(--mo-num); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
@@ -209,8 +210,15 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
   .mo-field { grid-template-columns: minmax(0, 1fr); }
   .mo-field select { width: 100%; }
   .mo-view-pair { grid-template-columns: 1fr; }
-  /* 숫자 칸에 설명이 붙어 두 칸으로는 글이 잘게 끊긴다 → 한 줄에 하나씩 */
-  .mo-tiles { grid-template-columns: 1fr; }
+  /* 숫자 칸: 두 칸씩 놓고 설명 2줄은 접는다. 칸을 누르면(tile-fold.js 의 투명 버튼) 그 칸만 한 줄을 다 쓰며 펼쳐진다 */
+  .mo-tile:not(.wide) { position: relative; padding-right: 30px; }
+  .mo-tile:not(.wide):not(.open) :is(.mo-tile-help, .mo-tile-read) { display: none; }
+  .mo-tile.open { grid-column: 1 / -1; }
+  .mo-tile-value { font-size: 32px; }
+  .mo-tile-more { display: block; position: absolute; inset: 0; width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 16px; background: transparent; color: var(--mo-ink3); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .mo-tile-more::after { content: '⌄'; position: absolute; top: 12px; right: 12px; font-size: 16px; line-height: 1; }
+  .mo-tile.open .mo-tile-more::after { content: '⌃'; top: 18px; }
+  .mo-tile-more:focus-visible { outline: 2px solid var(--mo-acc); outline-offset: -2px; }
 }
 
 @media (min-width: 900px) {

@@ -100,6 +100,8 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-tile { background: var(--mo-raised); border: 0; border-radius: 16px; padding: 16px; min-width: 0; }
 .mo-tile.wide { grid-column: 1 / -1; }
 .mo-tile-more { display: none; }
+/* 동작 다시 보기의 「영상 + 선 | 3D 뼈대」 고르기 — 폰에서만 보인다(아래 @media), 넓은 화면은 두 화면을 나란히 */
+.mo-pane-pick { display: none; }
 .mo-tile-label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--mo-ink2); }
 .mo-tile-label i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .mo-tile-value { margin-top: 6px; font: 600 36px/1.05 var(--mo-num); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
@@ -210,6 +212,14 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
   .mo-field { grid-template-columns: minmax(0, 1fr); }
   .mo-field select { width: 100%; }
   .mo-view-pair { grid-template-columns: 1fr; }
+  /* 두 화면을 위아래로 쌓지 않고 하나씩: 고른 쪽만 보인다(JS 없이 radio + :has). 숨긴 캔버스는 다시 보일 때 ResizeObserver 가 새로 그린다
+     :has 를 모르는 브라우저는 고르기를 안 보이고 예전처럼 둘 다 쌓는다(누르면 아무 일 없는 버튼을 보이지 않게) */
+  @supports selector(:has(*)) {
+    .mo-pane-pick { display: grid; margin-top: 12px; }
+    .mo-card:has(input[name="pane"][value="video"]:checked) .mo-view-pair > .mo-view3d:not(.mo-view-video),
+    .mo-card:has(input[name="pane"][value="video"]:checked) :is([data-view], #view3dCap),
+    .mo-card:has(input[name="pane"][value="3d"]:checked) .mo-view-pair > .mo-view-video { display: none; }
+  }
   /* 숫자 칸: 두 칸씩 놓고 설명 2줄은 접는다. 칸을 누르면(tile-fold.js 의 투명 버튼) 그 칸만 한 줄을 다 쓰며 펼쳐진다 */
   .mo-tile:not(.wide) { position: relative; padding-right: 30px; }
   .mo-tile:not(.wide):not(.open) :is(.mo-tile-help, .mo-tile-read) { display: none; }

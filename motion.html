@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/motion.css?v=16">
+<link rel="stylesheet" href="css/motion.css?v=17">
 </head>
 <body>
 <header class="mo-top">
@@ -172,7 +172,11 @@
     </div>
     <div class="mo-card">
       <h2>동작 다시 보기 · 3D</h2>
-      <p class="mo-hint">「동작 재생」을 누르면 준비 동작부터 마무리까지 되풀이해요. 왼쪽은 실제 영상에 선을 겹친 화면, 오른쪽은 같은 순간의 3D 뼈대예요. 초록 = 앞(투수 쪽) 팔다리, 주황 = 뒤, 파랑 = 골반선, 빨강 = 어깨선. 깊이는 추정치예요.</p>
+      <p class="mo-hint">「동작 재생」을 누르면 준비 동작부터 마무리까지 되풀이해요. 「영상 + 선」은 실제 영상에 선을 겹친 화면, 「3D 뼈대」는 같은 순간의 3D 뼈대예요. 초록 = 앞(투수 쪽) 팔다리, 주황 = 뒤, 파랑 = 골반선, 빨강 = 어깨선. 깊이는 추정치예요.</p>
+      <fieldset class="mo-seg mo-pane-pick" aria-label="보는 화면">
+        <label><input type="radio" name="pane" value="video" checked><span>영상 + 선</span></label>
+        <label><input type="radio" name="pane" value="3d"><span>3D 뼈대</span></label>
+      </fieldset>
       <div class="mo-actions">
         <button type="button" class="mo-btn primary" id="btnMotion">▶ 동작 재생</button>
         <select id="motionRate" aria-label="동작 재생 속도">

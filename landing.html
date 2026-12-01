@@ -202,13 +202,13 @@
     .cta-band .bg { background-position: 70% 100%; }   /* the players below the buttons */
     .cta-band .shade { background: linear-gradient(180deg, rgba(11,13,18,.92) 0%, rgba(11,13,18,.72) 50%, rgba(11,13,18,.2) 100%); }
   }
-  @media (max-width: 720px) {   /* 폰 터치 타겟 44×44px: 위 메뉴 로고 · 게임원 기록 가져오기 버튼, 아래 링크 */
+  @media (max-width: 720px) {   /* 폰 터치 타겟 44×44px: 위 메뉴 로고 · 동작 분석 시작 버튼, 아래 링크 */
     .motion-strip { flex-direction: column; align-items: flex-start; gap: 20px; padding: 24px 20px; } .motion-strip h3 { font-size: 22px; }
     footer .links { flex-wrap: wrap; gap: 0 20px; }
     .nav .brand, footer .links a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
     .nav .btn-sm { height: 44px; }
     h1 { font-size: min(42px, calc((100vw - 40px) / 9.2)); }   /* 헤드라인 한 줄(약 8.9em, 줄 안은 &nbsp;)이 폰 폭에 들어가게 — 두 줄 유지 */
-    .cta-band .btns { flex-wrap: wrap; }   /* 가져오기 · 업데이트 소식 두 버튼이 폰 폭을 넘지 않게 */
+    .cta-band .btns { flex-wrap: wrap; }   /* 동작 분석 · 가져오기 · 업데이트 소식 버튼이 폰 폭을 넘지 않게 */
   }
   @media (max-width: 339px) {
     .paste pre { padding: 16px 14px; font-size: 10.5px; }   /* 320px 폭(1세대 iPhone SE)에서 샘플 줄 끝(3내안)이 가로 스크롤로 잘리던 것 */
@@ -232,7 +232,7 @@
     <div>
       <div class="kicker">타자 · 투수 · 장비 없이 폰 영상 하나로</div>
       <h1>폰&nbsp;영상&nbsp;하나로,<br>스윙·투구&nbsp;동작을&nbsp;봅니다</h1>
-      <p class="lead">측정 장비가 필요 없습니다. 타격이나 투구를 찍은 영상을 고르면 관절 각도, 골반 · 몸통 회전 속도, 회전 순서가 나옵니다. 경기 기록과 스프레이차트도 같은 앱에서.</p>
+      <p class="lead">측정 장비가 필요 없습니다. 타격이나 투구를 찍은 영상을 고르면 관절 각도, 골반 · 몸통 회전 속도, 회전 순서를 추정해 보여 줍니다. 경기 기록과 스프레이차트도 같은 앱에서.</p>
       <div class="cta"><a class="btn btn-red js-motion" data-cta="hero" href="motion.html">동작 분석 시작</a><a class="btn btn-ghost" href="#import">경기 기록 · 스프레이차트</a><small>장비 없음 · 기본 무료 · 가입 없음</small><a class="app-open" href="index.html?app=1">앱 바로 열기 →</a></div>
     <div class="chips">
       <div class="chip"><span>Season AVG</span><b class="num">.333</b></div>
@@ -377,7 +377,7 @@
   var t = setInterval(function () { if (p && p.renderer) { h.classList.add('live-on'); clearInterval(t); } else if (++n > 600) clearInterval(t); }, 100);
   var nav = document.querySelector('.nav'), onScroll = function () { nav.classList.toggle('scrolled', scrollY > 40); };
   addEventListener('scroll', onScroll, { passive: true }); onScroll();
-  // 전환 측정(GA4, js/analytics.js): 게임원 기록 가져오기 버튼 클릭(앱 쪽 gameone_import_open 과 짝), 업데이트 소식 버튼 클릭, 섹션 첫 진입(화면 위쪽 절반에 들어올 때) 1회
+  // 전환 측정(GA4, js/analytics.js): 게임원 기록 가져오기 버튼 클릭(앱 쪽 gameone_import_open 과 짝), 동작 분석 링크 · 버튼 클릭(motion_click), 업데이트 소식 버튼 클릭, 섹션 첫 진입(화면 위쪽 절반에 들어올 때) 1회
   var track = function (n, p) { if (typeof window.gtag === 'function') window.gtag('event', n, p); };
   document.addEventListener('click', function (e) {
     var a = e.target.closest('.js-start');

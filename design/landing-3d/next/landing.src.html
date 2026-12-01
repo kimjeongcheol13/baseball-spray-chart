@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SprayLab — 탭하거나 붙여넣으면 타구 차트가 그려진다</title>
-<meta name="description" content="카메라도 측정 장비도 필요 없습니다. 게임원 기록을 붙여넣거나 폰에서 탭하면 선수별 스프레이차트가 나옵니다. 장비 없음 · 기본 무료 · 가입 없음.">
+<title>SprayLab — 폰 영상 하나로 보는 스윙 · 투구 동작</title>
+<meta name="description" content="측정 장비 없이 폰 영상 하나로 타자의 스윙, 투수의 투구 동작을 봅니다. 관절 각도 · 골반 · 몸통 회전 속도 · 회전 순서. 경기 기록과 스프레이차트도 함께. 기본 무료 · 가입 없음.">
 <meta name="theme-color" content="#0B0D12">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/landing/img/icon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/landing/img/icon-192.png">
@@ -12,15 +12,15 @@
 <link rel="canonical" href="https://kimjeongcheol13.github.io/baseball-spray-chart/landing.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SprayLab">
-<meta property="og:title" content="SprayLab — 탭하거나 붙여넣으면 타구 차트가 그려진다">
-<meta property="og:description" content="카메라도 측정 장비도 필요 없습니다. 게임원 기록을 붙여넣거나 폰에서 탭하면 선수별 스프레이차트가 나옵니다. 장비 없음 · 기본 무료 · 가입 없음.">
+<meta property="og:title" content="SprayLab — 폰 영상 하나로 보는 스윙 · 투구 동작">
+<meta property="og:description" content="측정 장비 없이 폰 영상 하나로 타자의 스윙, 투수의 투구 동작을 봅니다. 관절 각도 · 골반 · 몸통 회전 속도 · 회전 순서. 경기 기록과 스프레이차트도 함께. 기본 무료 · 가입 없음.">
 <meta property="og:url" content="https://kimjeongcheol13.github.io/baseball-spray-chart/landing.html">
 <meta property="og:image" content="https://kimjeongcheol13.github.io/baseball-spray-chart/assets/landing/img/og.jpg?v=7">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="SprayLab — 탭하거나 붙여넣으면 타구 차트가 그려진다">
-<meta name="twitter:description" content="카메라도 측정 장비도 필요 없습니다. 게임원 기록을 붙여넣거나 폰에서 탭하면 선수별 스프레이차트가 나옵니다. 장비 없음 · 기본 무료 · 가입 없음.">
+<meta name="twitter:title" content="SprayLab — 폰 영상 하나로 보는 스윙 · 투구 동작">
+<meta name="twitter:description" content="측정 장비 없이 폰 영상 하나로 타자의 스윙, 투수의 투구 동작을 봅니다. 관절 각도 · 골반 · 몸통 회전 속도 · 회전 순서. 경기 기록과 스프레이차트도 함께. 기본 무료 · 가입 없음.">
 <meta name="twitter:image" content="https://kimjeongcheol13.github.io/baseball-spray-chart/assets/landing/img/og.jpg?v=7">
 <link rel="preload" as="image" href="assets/landing/img/hero_close.jpg" media="(min-width: 1024px)" fetchpriority="high">
 <link rel="preload" as="image" href="assets/landing/img/hero_close_m.jpg" media="(max-width: 1023px)" fetchpriority="high">
@@ -126,6 +126,14 @@
   .feat li::before { content: ''; display: inline-block; width: 7px; height: 7px; background: var(--red); margin-right: 12px; vertical-align: 2px; }
   .feat.rev > :first-child { order: 2; }
   .feat .go-cta { margin-top: 28px; }
+  /* 동작 분석(베타) 안내 띠 — motion.html 로 간다 */
+  .menu sup { margin-left: 4px; font-size: 9px; font-weight: 800; letter-spacing: .08em; color: var(--red-2); }
+  .motion-strip { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 32px; background: var(--ink-2); border: 1px solid var(--line); border-radius: 10px; }
+  .motion-strip:hover { border-color: rgba(255,255,255,.3); }
+  .motion-strip h3 { margin-top: 10px; font-size: 26px; line-height: 1.2; letter-spacing: -.03em; font-weight: 800; }
+  .motion-strip p { margin-top: 10px; font-size: 16px; color: var(--fg-2); max-width: 34em; }
+  .motion-strip .btn { flex: none; }
+  #motion { padding-bottom: 0; }   /* 바로 아래 가져오기 구역의 위 여백과 겹치지 않게 */
   .panel { background: var(--ink-2); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   .panel .hd { display: flex; justify-content: space-between; align-items: baseline; padding: 20px 24px; border-bottom: 1px solid var(--line); }
   .panel .hd b { font-size: 18px; font-weight: 800; } .panel .hd b span { font-weight: 500; color: var(--fg-3); margin-left: 8px; } .panel .hd small { font-size: 12px; letter-spacing: .12em; font-weight: 700; color: var(--fg-3); }
@@ -195,6 +203,8 @@
     .cta-band .shade { background: linear-gradient(180deg, rgba(11,13,18,.92) 0%, rgba(11,13,18,.72) 50%, rgba(11,13,18,.2) 100%); }
   }
   @media (max-width: 720px) {   /* 폰 터치 타겟 44×44px: 위 메뉴 로고 · 게임원 기록 가져오기 버튼, 아래 링크 */
+    .motion-strip { flex-direction: column; align-items: flex-start; gap: 20px; padding: 24px 20px; } .motion-strip h3 { font-size: 22px; }
+    footer .links { flex-wrap: wrap; gap: 0 20px; }
     .nav .brand, footer .links a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
     .nav .btn-sm { height: 44px; }
     h1 { font-size: min(42px, calc((100vw - 40px) / 9.2)); }   /* 헤드라인 한 줄(약 8.9em, 줄 안은 &nbsp;)이 폰 폭에 들어가게 — 두 줄 유지 */
@@ -210,8 +220,8 @@
 
 <header class="nav"><div class="wrap">
   <a class="brand" href="#"><i></i>SPRAYLAB</a>
-  <nav class="menu"><a href="#import">가져오기</a><a href="#how">사용법</a><a href="#live">필드</a><a href="#features">기능</a><a href="#compare">비교</a></nav>
-  <a class="btn btn-white btn-sm js-start" data-cta="nav" href="index.html?go=1">게임원 기록 가져오기</a>
+  <nav class="menu"><a class="js-motion" data-cta="nav" href="motion.html">동작 분석<sup>BETA</sup></a><a href="#import">가져오기</a><a href="#how">사용법</a><a href="#live">필드</a><a href="#features">기능</a><a href="#compare">비교</a></nav>
+  <a class="btn btn-white btn-sm js-motion" data-cta="nav_btn" href="motion.html">동작 분석 시작</a>
 </div></header>
 
 <section class="hero">
@@ -220,10 +230,10 @@
   <div class="shade"></div>
   <div class="wrap">
     <div>
-      <div class="kicker">사회인야구 · 리틀야구 · 장비 없이 폰으로</div>
-      <h1>탭하거나&nbsp;붙여넣으면,<br>타구&nbsp;차트가&nbsp;그려집니다</h1>
-      <p class="lead">카메라도 측정 장비도 필요 없습니다. 게임원 기록을 붙여넣거나 폰에서 탭하면 선수별 스프레이차트가 나옵니다.</p>
-      <div class="cta"><a class="btn btn-red js-start" data-cta="hero" href="index.html?go=1">게임원 기록 가져오기</a><a class="btn btn-ghost" href="#import">어떻게 쓰나요</a><small>장비 없음 · 기본 무료 · 가입 없음</small><a class="app-open" href="index.html?app=1">앱 바로 열기 →</a></div>
+      <div class="kicker">타자 · 투수 · 장비 없이 폰 영상 하나로</div>
+      <h1>폰&nbsp;영상&nbsp;하나로,<br>스윙·투구&nbsp;동작을&nbsp;봅니다</h1>
+      <p class="lead">측정 장비가 필요 없습니다. 타격이나 투구를 찍은 영상을 고르면 관절 각도, 골반 · 몸통 회전 속도, 회전 순서가 나옵니다. 경기 기록과 스프레이차트도 같은 앱에서.</p>
+      <div class="cta"><a class="btn btn-red js-motion" data-cta="hero" href="motion.html">동작 분석 시작</a><a class="btn btn-ghost" href="#import">경기 기록 · 스프레이차트</a><small>장비 없음 · 기본 무료 · 가입 없음</small><a class="app-open" href="index.html?app=1">앱 바로 열기 →</a></div>
     <div class="chips">
       <div class="chip"><span>Season AVG</span><b class="num">.333</b></div>
       <div class="chip"><span>OPS</span><b class="num">1.050</b></div>
@@ -234,10 +244,17 @@
 </section>
 
 <section class="ticker"><div class="wrap">
-  <div><b class="num">.333 / .467 / .583</b><span>타율 · 출루율 · 장타율, 타석마다 갱신</span></div>
-  <div><b class="num">OPS · wOBA · ISO</b><span>세이버메트릭스 지표 자동 계산</span></div>
-  <div><b>당김 · 센터 · 밀어</b><span>타구 방향 분포와 코스별 핫존</span></div>
-  <div><b>PNG · 엑셀 · QR</b><span>리포트와 데이터 내보내기</span></div>
+  <div><b>타자 · 투수</b><span>타격 영상도, 투구 영상도 분석</span></div>
+  <div><b>골반 › 몸통</b><span>회전 순서와 회전 속도(°/s)</span></div>
+  <div><b>지난번의 나</b><span>같은 선수 기록을 날짜순으로 견주기</span></div>
+  <div><b>스프레이차트</b><span>경기 기록 · 타구 방향 · 지표도 함께</span></div>
+</div></section>
+
+<section class="sec" id="motion"><div class="wrap">
+  <a class="motion-strip js-motion" data-cta="motion" href="motion.html">
+    <div><div class="kicker">Motion · Beta</div><h3>타자도, 투수도<br>영상 하나로 동작을 봅니다</h3><p>타격이나 투구 영상을 고르면 관절 각도, 골반 · 몸통 회전 속도, 회전 순서를 추정합니다. 같은 선수의 지난 기록과 나란히 견줄 수 있습니다. 측정 장비 없이, 영상은 이 기기 안에서 분석합니다.</p></div>
+    <span class="btn btn-red">동작 분석 시작</span>
+  </a>
 </div></section>
 
 <section class="sec" id="import"><div class="wrap">
@@ -339,15 +356,15 @@
   <div class="bg"></div><div class="shade"></div>
   <div class="wrap">
     <div class="kicker">Get started</div>
-    <h2>지난 경기 기록부터 차트로 바꿔 보세요</h2>
-    <p class="sub">게임원 박스스코어 복사 한 번이면 됩니다. 새 기능 소식은 이메일로 받아볼 수 있습니다.</p>
-    <div class="btns"><a class="btn btn-red js-start" data-cta="bottom" href="index.html?go=1">게임원 기록 가져오기</a><a class="btn btn-ghost js-waitlist" data-cta="bottom" href="https://forms.gle/SXjKaEDBpHqoa2s88" target="_blank" rel="noopener">업데이트 소식 받기</a></div>
+    <h2>폰&nbsp;영상&nbsp;하나로<br>시작해&nbsp;보세요</h2>
+    <p class="sub">타격이든 투구든 폰 영상 하나면 됩니다. 경기 기록은 게임원 박스스코어 복사 한 번으로 가져옵니다. 새 기능 소식은 이메일로 받아볼 수 있습니다.</p>
+    <div class="btns"><a class="btn btn-red js-motion" data-cta="bottom" href="motion.html">동작 분석 시작</a><a class="btn btn-ghost js-start" data-cta="bottom" href="index.html?go=1">게임원 기록 가져오기</a><a class="btn btn-ghost js-waitlist" data-cta="bottom" href="https://forms.gle/SXjKaEDBpHqoa2s88" target="_blank" rel="noopener">업데이트 소식 받기</a></div>
   </div>
 </section>
 
 <footer><div class="wrap">
   <div><span class="brand" style="font-size:14px"><i></i>SPRAYLAB</span> &nbsp;·&nbsp; Your Swing, Visualized</div>
-  <div class="links"><a href="https://www.instagram.com/spraylab2026/" target="_blank" rel="noopener">Instagram</a><a href="https://github.com/kimjeongcheol13/baseball-spray-chart" target="_blank" rel="noopener">GitHub</a><a href="privacy.html">개인정보처리방침</a></div>
+  <div class="links"><a href="https://www.instagram.com/spraylab2026/" target="_blank" rel="noopener">Instagram</a><a href="https://github.com/kimjeongcheol13/baseball-spray-chart" target="_blank" rel="noopener">GitHub</a><a class="js-motion" data-cta="footer" href="motion.html">동작 분석(베타)</a><a href="privacy.html">개인정보처리방침</a></div>
   <div>© 2026 SprayLab</div>
 </div></footer>
 
@@ -366,12 +383,14 @@
     if (a) track('gameone_cta_click', { cta: a.getAttribute('data-cta'), from: 'landing' });
     a = e.target.closest('.js-waitlist');
     if (a) track('waitlist_click', { cta: a.getAttribute('data-cta') });
+    a = e.target.closest('.js-motion');
+    if (a) track('motion_click', { cta: a.getAttribute('data-cta'), from: 'landing' });
   });
   if ('IntersectionObserver' in window) {
     var io = new IntersectionObserver(function (es) {
       es.forEach(function (en) { if (en.isIntersecting) { io.unobserve(en.target); track('section_view', { section: en.target.getAttribute('data-sv') }); } });
     }, { rootMargin: '0px 0px -50% 0px' });
-    [['import', '#import'], ['how', '#how'], ['live', '#live'], ['features', '#features'], ['compare', '#compare'], ['cta', '.cta-band']].forEach(function (s) {
+    [['motion', '#motion'], ['import', '#import'], ['how', '#how'], ['live', '#live'], ['features', '#features'], ['compare', '#compare'], ['cta', '.cta-band']].forEach(function (s) {
       var el = document.querySelector(s[1]); if (el) { el.setAttribute('data-sv', s[0]); io.observe(el); }
     });
   }

@@ -7,20 +7,21 @@ import { roundSpread } from './spread.js?v=4';
 import { drawOverlay } from './overlay.js?v=7';
 import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=4';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached } from './page-sync.js?v=9';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached } from './page-sync.js?v=10';
 import { shiftRange } from './cut.js?v=2';
 import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=3';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=7';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=2';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=1';
+import { renderGames } from './page-games.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=6';
-import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=4';
-import { compute, clearResult } from './page-analyze.js?v=3';
+} from './page.js?v=7';
+import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=5';
+import { compute, clearResult } from './page-analyze.js?v=4';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -308,6 +309,7 @@ export function renderLog() {
   el.logList.replaceChildren(...groups);
   renderCompare(list);
   renderTrend(list);
+  renderGames(list);
 }
 
 // ── 내 기록 추이 (trend.js) ─────────────────────────────────────

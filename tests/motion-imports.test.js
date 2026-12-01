@@ -10,6 +10,8 @@
   // from '…' · import '…' · import('…') — 따옴표는 ' " ` 모두
   var IMPORT = /\bfrom\s*(['"`])([^'"`]+)\1|\bimport\s*\(?\s*(['"`])([^'"`]+)\3/g;
   var LOCAL = /^\.\/([A-Za-z0-9_.-]+\.js)(?:\?v=(\d+))?$/;
+  // 기록 앱과 잇는 곳(gamelink.js)만 기록 앱의 계산 모듈(js/features, ?v= 필수)을 부를 수 있다 — 숫자를 기록 앱과 똑같이 내려고
+  var SHARED = { 'gamelink.js': /^\.\.\/features\/(games|batdata|pitchcalc)\.js\?v=\d+$/ };
 
   var dropComments = function (text) { return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1'); };
 
@@ -38,7 +40,7 @@
       ok(res.ok, name + ' 를 읽지 못했어요');
       var found = importsIn(await res.text());
       graph[name] = found.list.map(function (x) { return x.name; });
-      found.odd.forEach(function (p) { odd.push(name + ': ' + p); });
+      found.odd.forEach(function (p) { if (!(SHARED[name] && SHARED[name].test(p))) odd.push(name + ': ' + p); });
       found.list.forEach(function (x) {
         var byV = versions[x.name] = versions[x.name] || {};
         (byV[x.v] = byV[x.v] || []).push(name);

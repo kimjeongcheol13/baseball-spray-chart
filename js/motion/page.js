@@ -55,6 +55,7 @@ export const el = {
   // 추이 그래프
   trendBox: $('trendBox'), trendEmpty: $('trendEmpty'), trendGroup: $('trendGroup'), trendMetric: $('trendMetric'),
   trendChart: $('trendChart'), trendText: $('trendText'),
+  gameBox: $('gameBox'), gamePick: $('gamePick'), gameStats: $('gameStats'), gameWarn: $('gameWarn'),
   spotBox: $('spotBox'), spotTitle: $('spotTitle'), spotHelp: $('spotHelp'), spotChart: $('spotChart'), spotText: $('spotText'),
   // 두 기록 나란히 보기
   duelBox: $('duelBox'), duelNone: $('duelNone'), duelPlay: $('btnDuel'), duelRate: $('duelRate'), duelTime: $('duelTime'),

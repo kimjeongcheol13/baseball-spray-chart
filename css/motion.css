@@ -326,3 +326,28 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 @media (max-width: 720px) {
   .mo-evidence-badge { margin: 2px 0 0; }
 }
+
+/* 실험 측정(베타): 찍는 차례 · 결과 · 영상 위 찍은 점 */
+.mo-exp > .mo-hint { margin: 0 0 10px; }
+.mo-exp-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.mo-exp-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.mo-exp-row .mo-field { display: grid; gap: 4px; }
+.mo-exp-row select { min-height: 44px; border-radius: var(--mo-r-ctl); background: var(--mo-raised); color: var(--mo-ink); border: 0; padding: 0 10px; font: inherit; }
+.mo-exp-step { display: flex; align-items: center; gap: 8px; }
+.mo-exp-step output { font-size: 13px; color: var(--mo-ink2); font-variant-numeric: tabular-nums; }
+.mo-exp-steps { margin: 10px 0; padding-left: 20px; display: grid; gap: 8px; }
+.mo-exp-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mo-exp-what { flex: 1 1 12em; color: var(--mo-ink); }
+.mo-exp-got { font-size: 12px; color: var(--mo-teal); font-variant-numeric: tabular-nums; }
+.mo-exp-input { display: grid; gap: 4px; max-width: 28em; }
+.mo-exp-result { margin: 12px 0 6px; font-size: 16px; font-weight: 700; color: var(--mo-ink); }
+.mo-exp-result:empty { display: none; }
+.mo-exp-notes { margin: 0 0 10px; padding-left: 18px; display: grid; gap: 4px; font-size: 12px; color: var(--mo-ink3); }
+.mo-exp-notes .warn { color: var(--mo-amber); }
+.mo-exp-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mo-exp-marks.on { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.mo-exp-marks line { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-width: 3; }
+.mo-exp-marks line.dot { stroke-width: 14; }
+.mo-exp-marks .ruler { stroke: #fff; stroke-dasharray: 6 6; }
+.mo-exp-marks .ruler.dot { stroke-dasharray: none; }
+.mo-exp-marks .ball { stroke: var(--mo-amber); }

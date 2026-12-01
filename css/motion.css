@@ -102,6 +102,7 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 /* 동작 다시 보기의 「영상 + 선 | 3D 뼈대」 고르기 — 폰에서만 보인다(아래 @media), 넓은 화면은 두 화면을 나란히 */
 .mo-pane-pick { display: none; }
 .mo-fold-btn { display: none; }
+.mo-jump { display: none; }
 .mo-tile-label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--mo-ink2); }
 .mo-tile-label i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .mo-tile-value { margin-top: 6px; font: 600 36px/1.05 var(--mo-num); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
@@ -230,6 +231,9 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
   #results > .mo-card.mo-actions .mo-check { font-size: 13px; }
   /* 알림은 한 줄로 줄여 줄이 높아지지 않게(화면 읽기는 전체를 읽는다). 비었을 때는 줄을 차지하지 않되 읽기 영역에서는 빼지 않는다 */
   #results > .mo-card.mo-actions .mo-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 맨 위 「저장한 기록 N개 보기 ↓」(log-jump.js 가 기록이 있을 때만 hidden 을 푼다) */
+  .mo-jump:not([hidden]) { display: inline-flex; align-items: center; min-height: 44px; margin-top: 12px; padding: 0 16px; border-radius: 999px; background: var(--mo-raised); color: var(--mo-ink); font-size: 14px; font-weight: 700; text-decoration: none; }
+  .mo-jump:focus-visible { outline: 2px solid var(--mo-acc); outline-offset: 2px; }
   #saveMsg:empty { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
   /* 두 화면을 위아래로 쌓지 않고 하나씩: 고른 쪽만 보인다(JS 없이 radio + :has). 숨긴 캔버스는 다시 보일 때 ResizeObserver 가 새로 그린다
      :has 를 모르는 브라우저는 고르기를 안 보이고 예전처럼 둘 다 쌓는다(누르면 아무 일 없는 버튼을 보이지 않게) */

@@ -7,7 +7,9 @@
 // 투구 거리(투수판 앞 끝 → 홈플레이트 뒤 끝). 공은 투수판보다 앞에서 놓으니 날아간 거리는 이보다 짧다
 export const PITCH_DISTANCE = { pro: 18.44, little: 14.02 };
 export const RELEASE_AHEAD_M = 1.5;   // 공을 놓는 곳이 투수판보다 앞선 거리(보통 1.5m 안팎) — 기본 날아간 거리 = 투구 거리 − 이것
-export const DEFAULT_FLIGHT_M = Math.round((PITCH_DISTANCE.pro - RELEASE_AHEAD_M) * 100) / 100;
+// 리그의 기본 날아간 거리(투구 거리 − 놓는 곳이 앞선 거리)
+export const flightFor = (league) => Math.round((PITCH_DISTANCE[league] - RELEASE_AHEAD_M) * 100) / 100;
+export const DEFAULT_FLIGHT_M = flightFor('pro');
 export const FPS_CHOICES = [24, 25, 30, 50, 60, 120, 240];   // 자동으로 재는 값(signal.js COMMON_FPS) + 고속 촬영
 // 이 범위를 벗어나면 숫자 옆에 「다시 확인」을 붙인다(찍은 프레임 · 거리 · 촬영 속도가 틀렸을 때가 많다)
 export const SANE = { pitchKmh: [40, 170], rpm: [300, 3500], exitKmh: [20, 200], launchDeg: [-60, 80], breakCm: [-80, 80] };
@@ -77,11 +79,18 @@ export function launch({ a, b, ruler, fps, slow, size }) {
 // 포수 뒤 한 대로 찍은 영상: 홈플레이트 양 끝(폭 17인치)으로 홈 거리의 크기를 알고, 카메라 ~ 홈 거리로 앞쪽(투수 쪽) 크기를 키운다
 //  · 공은 홈 쪽으로 고른 빠르기로 온다고 본다(공기 저항으로 끝에 조금 느려지는 것은 따지지 않는다)
 //  · 첫 공 = 공을 놓은 순간(홈에서 flightM 앞), 마지막 공 = 홈에 닿은 순간. 그 사이 공은 시각으로 거리를 나눈다
+//    구속을 넣으면 홈 도착부터 거꾸로 세어 첫 공이 놓는 순간이 아니어도 된다(흰 공이 흰 유니폼에 가려 안 보일 때)
+//  · 시각이 틀어진 영상(카톡 · SNS · 화면 녹화)은 고치지 않는다: 시각 없이 공 모양으로 맞춰 보면(합성 시험) 놓는 순간 공을 3px 잘못 찍은 것과
+//    구별이 안 되고, 틀린 휨을 좁은 범위로 내놓았다. 시각대로 맞춘 길에서 공이 흩어지면 offPath 로 알린다
 //  · 휨 = 놓는 순간의 방향 · 빠르기로 곧게 날아갔을 때보다 홈에서 얼마나 비켜 갔는지(놓는 순간부터 홈까지 — TrackMan IVB 방식). 떠오름 = 세로 휨에서 중력을 뺀 것
 export const PLATE_WIDTH_M = 0.432;
 export const GRAVITY = 9.81;
 const MAX_ROLL_DEG = 30;   // 폰이 이보다 기울었다면 홈플레이트 끝을 잘못 찍은 것
 const MIN_BALLS = 3;   // 휜 정도(가속도)를 알려면 공이 셋 이상 있어야 한다
+const AVG_OF_RELEASE = 0.95;  // 날아간 동안 평균 속도 ÷ 놓는 순간 속도(구속계 값) — 공기 저항으로 홈까지 8% 안팎 느려진다(Statcast 95.4mph → 평균 0.946)
+const KMH_ERR = 3;            // 넣은 구속이 틀렸을 수 있는 정도(km/h) — 범위에 넣는다
+const START_SLACK = 0.1;      // 구속으로 센 첫 공 자리가 놓는 곳보다 날아간 거리의 이만큼 넘게 멀면 구속 · 거리가 틀렸다
+const quadAt = (c, u) => c[0] + c[1] * u + c[2] * u * u;
 const TAP_ERR = 0.003; // 공 자리 흔들림(영상 폭 비율) — 공에 err(px) 가 없을 때(테스트 · 직접 부를 때)
 export const SNAP_ERR_PX = 1;   // 공 덩어리 가운데로 맞춘 자리의 흔들림(영상 px)
 const OFF_PATH_PX = 1;          // 공(넷 이상)이 맞춘 길에서 흩어진 정도가 이만큼(영상 px)을 넘으면 잘못 찍은 공이 있다고 본다
@@ -131,10 +140,9 @@ function leveler(roll, { width, height }) {
 }
 
 // 맞춘 이차식에서 공마다 몇 px(그 공 자리의 영상 px) 벗어났나. 공이 셋이면 길이 공을 다 지나 늘 0
-function offsPx(ts, pts, aheads, fx, fy, geo) {
-  const at = (c, t) => c[0] + c[1] * t + c[2] * t * t;
+function offsPx(us, pts, aheads, fx, fy, geo) {
   return pts.map((p, i) => {
-    const offM = Math.hypot(p.x - at(fx, ts[i]), p.y - at(fy, ts[i]));
+    const offM = Math.hypot(p.x - quadAt(fx, us[i]), p.y - quadAt(fy, us[i]));
     return offM / pxScale(aheads[i], geo);
   });
 }
@@ -142,16 +150,40 @@ function offsPx(ts, pts, aheads, fx, fy, geo) {
 // 공들이 길에서 흩어진 정도(px) — 이차식 세 칸을 맞추고 남은 자유도로 나눈다. 공이 셋이면 잴 수 없어 0
 const scatterPx = (offs) => (offs.length > 3 ? Math.sqrt(offs.reduce((s, d) => s + d * d, 0) / (offs.length - 3)) : 0);
 
-// list = 시각 순서 공(첫 = 놓는 순간 · 끝 = 홈 도착) → 반올림 전 { hb, ivb, drop(cm), flightS } | null
-function fitMovement(list, { geo, flightM, slow }) {
-  const ts = list.map((b) => (b.t - list[0].t) / slow), flightS = ts[ts.length - 1];
-  if (!ts.every((t, i) => i === 0 || t > ts[i - 1])) return null;   // 같은 프레임 둘 · 순서가 바뀐 공
-  const aheads = ts.map((t) => flightM * (1 - t / flightS)), pts = list.map((b, i) => toWorld(b, aheads[i], geo));
-  const fx = fitQuadratic(ts, pts.map((p) => p.x)), fy = fitQuadratic(ts, pts.map((p) => p.y));
+// u = 놓는 곳(0) ~ 홈(1) 사이 어디쯤인지. 홈 앞 거리 = 날아간 거리 × (1 − u) 로 실제 자리를 구해 가로 · 세로를 u 의 이차식으로 맞춘다
+//  · 이차 항 = ½ · 가속도 · 비행 시간² = 그 방향 휨(m). 떠오름만 중력 처짐(½ g T²)을 더하느라 비행 시간이 든다
+function fitAlong(list, us, { geo, flightM }) {
+  const aheads = us.map((u) => flightM * (1 - u)), pts = list.map((b, i) => toWorld(b, aheads[i], geo));
+  const fx = fitQuadratic(us, pts.map((p) => p.x)), fy = fitQuadratic(us, pts.map((p) => p.y));
   if (!fx || !fy) return null;
-  const bend = (c2) => c2 * flightS * flightS * 100;   // ½·가속도·T² = c2·T² (m → cm)
-  const offs = offsPx(ts, pts, aheads, fx, fy, geo);
-  return { hb: bend(fx[2]), ivb: bend(fy[2] + GRAVITY / 2), drop: -bend(fy[2]), flightS, offs };
+  return { fx, fy, us, offs: offsPx(us, pts, aheads, fx, fy, geo) };
+}
+
+// 구속(구속계 값)으로 센 비행 시간(초)
+const kmhFlightS = (flightM, kmh) => flightM / (kmh / MS_TO_KMH * AVG_OF_RELEASE);
+
+// 비행 시간(초): 구속을 넣었으면 그걸로, 아니면 놓는 순간 ~ 홈 도착 시각으로
+function flightTime(list, { flightM, slow, kmh }) {
+  if (kmh > 0) return kmhFlightS(flightM, kmh);
+  return (list[list.length - 1].t - list[0].t) / slow;
+}
+
+// 시각으로 u: 홈 도착에서 거꾸로 센다 — 구속을 넣었으면 첫 공이 놓는 순간이 아니어도 된다(공이 투수 몸에 가려 안 보일 때)
+function timedAlong(list, flightS, slow) {
+  const end = list[list.length - 1].t;
+  return list.map((b) => 1 - (end - b.t) / slow / flightS);
+}
+
+// list = 시각 순서 공(끝 = 홈 도착) → 반올림 전 { hb, ivb, drop(cm), flightS, offs, startAlong } | null
+function fitPitch(list, opts) {
+  if (!list.every((b, i) => i === 0 || b.t > list[i - 1].t)) return null;   // 같은 프레임 둘 · 순서가 바뀐 공
+  const flightS = flightTime(list, opts);
+  if (!(flightS > 0)) return null;
+  const fit = fitAlong(list, timedAlong(list, flightS, opts.slow), opts);
+  if (!fit) return null;
+  const cm = (m) => m * 100;
+  const ivb = cm(fit.fy[2] + GRAVITY / 2 * flightS * flightS);
+  return { hb: cm(fit.fx[2]), ivb, drop: -cm(fit.fy[2]), flightS, offs: fit.offs, startAlong: fit.us[0] };
 }
 
 // 놓는 순간 공 자리가 얼마나 틀렸을 수 있나(화면 비율 ex, ey): 그 공의 err(px)와 공들이 길에서 흩어진 정도 × SCATTER_K 중 큰 것
@@ -173,28 +205,44 @@ function wobbles(list, fps, { ex, ey }) {
   ];
 }
 
+// 넣은 숫자가 틀렸을 때: 구속 ±KMH_ERR(넣었으면) · 카메라 거리 ±cameraErrM(투수판으로 쟀으면 찍은 자리 흔들림만큼)
+function inputWobbles(opts, cameraErrM) {
+  const kmh = opts.kmh > 0 ? [-KMH_ERR, KMH_ERR].map((d) => ({ ...opts, kmh: opts.kmh + d })) : [];
+  const camera = (d) => ({ ...opts, geo: { ...opts.geo, cameraM: opts.geo.cameraM + d } });
+  return cameraErrM > 0 ? [...kmh, camera(-cameraErrM), camera(cameraErrM)] : kmh;
+}
+
 // 값과 흔든 값들 → { cm, low, high }
 function spread(base, tries, key) {
   const vals = [base, ...tries].map((r) => r[key]);
   return { cm: round(base[key]), low: round(Math.min(...vals)), high: round(Math.max(...vals)) };
 }
 
+// 보여 줘도 되는 값인가: 폰 기울기 · 휨 · 평균 구속이 실제로 날 수 있는 범위, 구속을 넣었으면 첫 공이 놓는 곳보다 멀지 않다
+function saneMove({ roll, hb, ivb, avgKmh, startAlong }) {
+  if (Math.abs(roll * DEG) > MAX_ROLL_DEG || startAlong < -START_SLACK) return false;
+  return inRange(hb.cm, SANE.breakCm) && inRange(ivb.cm, SANE.breakCm) && inRange(avgKmh, SANE.pitchKmh);
+}
+
 // balls = [{ t, x, y }](영상 시각 순서와 상관없이) · plate = { p, q } 홈플레이트 양 끝 · cameraM = 카메라 ~ 홈 거리 · flightM = 놓는 곳 ~ 홈 거리
+//  · kmh = 구속(구속계, 없으면 0) — 넣으면 첫 공이 놓는 순간이 아니어도 된다(처음 보인 공부터 찍는다)
+//  · cameraErrM = 카메라 거리가 틀렸을 수 있는 정도(m, 투수판으로 쟀을 때 — cameraFromRubber 의 범위) — 범위에 넣는다
 //  → { hb(화면 오른쪽 +), ivb(떠오름, 위 +): 각 { cm, low, high } · dropCm(실제로 떨어진 양, 아래 +) · avgKmh · flightS · balls
-//      · offPath(한 공이 다른 공들의 길에서 벗어남 — 잘못 찍은 공) · sane } | null
-export function movement({ balls, plate, cameraM, flightM, size, fps, slow }) {
+//      · offPath(한 공이 다른 공들의 길에서 벗어남 — 잘못 찍은 공 · 시각이 틀어진 영상) · sane } | null
+export function movement({ balls, plate, cameraM, flightM, size, fps, slow, kmh = 0, cameraErrM = 0 }) {
   const px = platePixels(plate, size);
   if (balls.length < MIN_BALLS || !px || !(cameraM > 0) || !(flightM > 0) || !(fps > 0) || !(slow > 0)) return null;
   const roll = rollOf(plate, size), list = balls.map(leveler(roll, size)).sort((a, b) => a.t - b.t);
-  const opts = { geo: { mPerPx: PLATE_WIDTH_M / px, cameraM, size }, flightM, slow };
-  const base = fitMovement(list, opts);
+  const opts = { geo: { mPerPx: PLATE_WIDTH_M / px, cameraM, size }, flightM, slow, kmh };
+  const base = fitPitch(list, opts);
   if (!base) return null;
-  const tries = wobbles(list, fps, startErr(list, base.offs, size)).map((l) => fitMovement(l, opts)).filter(Boolean);
-  const hb = spread(base, tries, 'hb'), ivb = spread(base, tries, 'ivb'), avgKmh = flightM / base.flightS * MS_TO_KMH;
-  const level = Math.abs(roll * DEG) <= MAX_ROLL_DEG;
-  const sane = level && inRange(hb.cm, SANE.breakCm) && inRange(ivb.cm, SANE.breakCm) && inRange(avgKmh, SANE.pitchKmh);
+  const moved = wobbles(list, fps, startErr(list, base.offs, size)).map((l) => fitPitch(l, opts));
+  const tries = moved.concat(inputWobbles(opts, cameraErrM).map((o) => fitPitch(list, o))).filter(Boolean);
+  const hb = spread(base, tries, 'hb'), ivb = spread(base, tries, 'ivb');
+  const avgKmh = round(flightM / base.flightS * MS_TO_KMH);
+  const sane = saneMove({ roll, hb, ivb, avgKmh, startAlong: base.startAlong });
   const offPath = scatterPx(base.offs) > OFF_PATH_PX;
-  return { hb, ivb, dropCm: round(base.drop), avgKmh: round(avgKmh), flightS: base.flightS, balls: list.length, offPath, sane };
+  return { hb, ivb, dropCm: round(base.drop), avgKmh, flightS: base.flightS, balls: list.length, offPath, sane };
 }
 
 // 가로 휨(화면 오른쪽 +) → 투수 팔 쪽 + 로 바꾼다. 포수 뒤에서 보면 우투수의 팔 쪽은 화면 왼쪽
@@ -223,6 +271,31 @@ const SIZE_RANGE = [0.4, 2];   // 계산한 공 반지름의 이 배수 안만 �
 // 홈플레이트 두 끝 사이 화면 길이(영상 px)
 export const platePixels = (plate, size) => (plate ? length(delta(plate.p, plate.q, size)) : 0);
 
+// ── 투수판으로 카메라 거리(줄자 대신) ──
+// 폭을 아는 둘이 멀수록 작게 보인다: (투수판 px ÷ 폭) ÷ (홈 px ÷ 폭) = 카메라 거리 ÷ (카메라 거리 + 홈 앞 모서리 ~ 투수판)
+export const RUBBER_WIDTH_M = { pro: 0.61, little: 0.457 };   // 투수판 앞 모서리 폭(정식 24인치 · 리틀 18인치)
+const PLATE_DEPTH_M = 0.432;   // 홈플레이트 뒤 꼭짓점 ~ 앞 모서리(17인치) — 투구 거리는 뒤 꼭짓점까지 잰다
+const MIN_RUBBER_PX = 8;       // 투수판이 이보다 작게 보이면 한 px 틀림이 거리를 12% 넘게 바꾼다 — 계산하지 않는다
+const MAX_CAMERA_ERR = 0.3;    // 찍은 자리 흔들림으로 거리가 이 비율 넘게 흔들리면(투수판이 화면에서 너무 작다) 계산하지 않는다
+
+// 투수판이 rubberPx 로 보일 때 카메라 거리(m) | null(투수판이 홈플레이트보다 크게 보임 — 잘못 찍음)
+function cameraAt(rubberPx, platePx, league) {
+  const k = (rubberPx / RUBBER_WIDTH_M[league]) / (platePx / PLATE_WIDTH_M), gap = PITCH_DISTANCE[league] - PLATE_DEPTH_M;
+  return k > 0 && k < 1 ? k * gap / (1 - k) : null;
+}
+
+// plate · rubber = { p, q } 두 끝(화면 비율) · league = 'pro' | 'little' · tapPx = 투수판 끝을 찍은 자리가 틀렸을 수 있는 정도(영상 px)
+//  → { m, low, high }(카메라 ~ 홈플레이트 거리 m, 0.1 단위 — 투수판 길이 ±tapPx 일 때) | null
+//  · 투수판은 화면에서 작아(폰 화면 8px 안팎) 한 끝이 틀리면 거리가 그대로 따라 틀린다 → 범위를 함께 넘겨 무브먼트 범위에 넣는다
+export function cameraFromRubber({ plate, rubber, league, size, tapPx = 1 }) {
+  const platePx = platePixels(plate, size), rubberPx = platePixels(rubber, size);
+  if (!platePx || !RUBBER_WIDTH_M[league] || rubberPx < MIN_RUBBER_PX) return null;
+  const [m, low, high] = [0, -tapPx, tapPx].map((d) => cameraAt(rubberPx + d, platePx, league));
+  if (m === null || low === null || high === null || (high - low) / 2 > MAX_CAMERA_ERR * m) return null;
+  const tenth = (v) => Math.round(v * 10) / 10;
+  return { m: tenth(m), low: tenth(low), high: tenth(high) };
+}
+
 // 공이 홈 앞 aheadM = [가장 먼, 가장 가까운](m) 사이에 있을 때 보일 반지름 범위(영상 px) → [lo, hi] | null(홈플레이트 · 거리를 아직 모름)
 //  · 공은 홈에서 멀수록 작다. 놓는 순간 = [flightM, flightM], 홈 도착 = [0, 0] — page 의 aheadOf
 export function ballSizeRange({ platePx, cameraM, aheadM }) {
@@ -231,8 +304,14 @@ export function ballSizeRange({ platePx, cameraM, aheadM }) {
   return [radius(aheadM[0]) * SIZE_RANGE[0], radius(aheadM[1]) * SIZE_RANGE[1]];
 }
 
-// 사이 공이 홈 앞 몇 m 인가: 놓는 · 도착 시각 사이를 고른 빠르기로 나눈다(movement 와 같은 가정) — 두 순간을 아직 안 찍었으면 null
-export function aheadAt(t, start, end, flightM) {
+// 공이 홈 앞 몇 m 인가(movement 와 같은 가정 — 고른 빠르기) | null(아직 모름)
+//  · 구속을 넣었으면 홈 도착에서 거꾸로 센다(첫 공이 놓는 순간이 아닐 수 있다) — 도착만 찍으면 된다
+//  · 아니면 놓는 · 도착 시각 사이를 나눈다 — 두 순간을 다 찍어야 한다
+export function aheadAt(t, start, end, flightM, { kmh = 0, slow = 1 } = {}) {
+  if (kmh > 0 && end) {
+    const ahead = flightM * (end.t - t) / slow / kmhFlightS(flightM, kmh);
+    return Math.min(flightM, Math.max(0, ahead));
+  }
   if (!start || !end || !(end.t > start.t)) return null;
   const f = Math.min(1, Math.max(0, (t - start.t) / (end.t - start.t)));
   return flightM * (1 - f);
@@ -345,11 +424,29 @@ const isBallShaped = (b, width, [minR, maxR]) => {
   return !b.edge && b.cells.length >= MIN_CELLS && r >= minR && r <= maxR && elongation(b.cells, width) <= MAX_LONG;
 };
 
+// 3칸 넓이 최대 · 최소(가로 다음 세로) — 가장자리 칸은 안쪽 칸만 본다
+function slide3(v, width, height, pick) {
+  const rows = new Float32Array(v.length), out = new Float32Array(v.length);
+  for (let i = 0; i < v.length; i++) {
+    const x = i % width;
+    rows[i] = pick(v[i], x > 0 ? v[i - 1] : v[i], x < width - 1 ? v[i + 1] : v[i]);
+  }
+  for (let i = 0; i < v.length; i++) {
+    const y = Math.floor(i / width);
+    out[i] = pick(rows[i], y > 0 ? rows[i - width] : rows[i], y < height - 1 ? rows[i + width] : rows[i]);
+  }
+  return out;
+}
+
+// 백네트 그물처럼 2px 이하 어두운 줄을 메운다(밝은 쪽으로 넓혔다 다시 좁힌다) — 밝은 공 모양은 그대로 둔다
+//  · 공과 흰 유니폼 · 판 사이가 1px 뿐이면 둘이 붙어 공을 못 찾는다(빨간 점) — 그물 뒤 공을 맞추는 값으로 받아들인다
+const fillThinDark = (lum, width, height) => slide3(slide3(lum, width, height, Math.max), width, height, Math.min);
+
 // img = ImageData(누른 곳 둘레를 잘라 온 것) · (tx, ty) = 그 안에서 누른 자리(px) · size = [lo, hi] 공 반지름 범위(px, ballSizeRange)
 //  → { x, y, r, peak }(px, 잘라 온 그림 기준 · peak = 둘레보다 밝은 정도) | null
 export function findBall(img, tx, ty, size) {
   const { width, height } = img;
-  const v = aboveSurround(luminance(img), width, height, Math.max(4, Math.round(2 * size[1])));
+  const v = aboveSurround(fillThinDark(luminance(img), width, height), width, height, Math.max(4, Math.round(2 * size[1])));
   const cut = Math.max(MIN_CONTRAST, SPREAD_K * medianAbs(v));
   const reach = Math.max(width, height) / TAP_REACH_DIV;
   const score = (c) => c.peak / (1 + (Math.hypot(c.x - tx, c.y - ty) / reach) ** 2);

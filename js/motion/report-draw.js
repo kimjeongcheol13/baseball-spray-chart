@@ -16,7 +16,7 @@ const TONE_COLOR = { good: D.good, warn: D.xbh, info: D.tx3 };
 export function wrap(c, text, maxW) {
   const lines = [];
   let line = '';
-  for (const word of String(text).split(/(?<=\s)/)) {
+  for (const word of String(text).match(/\S+\s*|\s+/g) || []) {   // 낱말 + 뒤 공백 (뒤를 보는 정규식은 옛 iOS Safari 가 파일째 못 읽는다)
     if (c.measureText(line + word).width <= maxW) { line += word; continue; }
     if (line) lines.push(line.trimEnd());
     line = '';
@@ -97,11 +97,15 @@ function metricRow(c, row, y) {
   font(c, '600', 40, FONT.num); c.fillStyle = D.tx; c.fillText(row.value, right - tw, y);
   const sub = [row.ref && row.ref.text, row.delta].filter(Boolean);
   if (!sub.length) return y + ROW_H;
-  let x = X + IN;
   font(c, '500', 19, FONT.kr); c.textAlign = 'left';
-  if (row.ref) { c.fillStyle = POS_COLOR[row.ref.position] || D.tx3; c.fillText(row.ref.text, x, y + 34); x += c.measureText(row.ref.text).width; }
-  if (row.delta) { c.fillStyle = D.tx3; c.fillText((row.ref ? '  ·  ' : '') + row.delta, x, y + 34); }
-  return y + ROW_H + 30;   // 작은 줄이 있으면 그만큼 더 내려간다
+  let x = X + IN, sy = y + 34;
+  if (row.ref) { c.fillStyle = POS_COLOR[row.ref.position] || D.tx3; c.fillText(row.ref.text, x, sy); x += c.measureText(row.ref.text).width; }
+  if (row.delta) {
+    let t = (row.ref ? '  ·  ' : '') + row.delta;
+    if (x + c.measureText(t).width > X + CW - IN) { x = X + IN; sy += 28; t = row.delta; }   // 한 줄에 안 들어가면 다음 줄로
+    c.fillStyle = D.tx3; c.fillText(t, x, sy);
+  }
+  return sy + ROW_H - 4;   // 작은 줄이 있으면 그만큼 더 내려간다
 }
 
 function metricsCard(c, m, y) {

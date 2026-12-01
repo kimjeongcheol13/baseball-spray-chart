@@ -4,9 +4,10 @@
 import { track } from './usage.js?v=1';
 import { drawOverlay } from './overlay.js?v=7';
 import { loadLog } from './store.js?v=4';
-import { readPlayers, samePerson, rootOf, namesOf } from './players.js?v=1';
+import { summarize } from './metrics.js?v=5';
+import { readPlayers, rootOf, namesOf } from './players.js?v=1';
 import { readGames, gameStats } from './gamelink.js?v=1';
-import { reportModel, reportFileName } from './report.js?v=1';
+import { reportModel, reportFileName, pickRecords } from './report.js?v=1';
 import { drawReport } from './report-draw.js?v=1';
 import { cautionOf } from './page-results.js?v=7';
 import { seekToFrame } from './page-core.js?v=6';
@@ -15,14 +16,11 @@ import { el, state, sideText } from './page.js?v=8';
 const SEEK_WAIT_MS = 2000;   // 동작 순간으로 옮긴 영상이 그 장면을 그릴 때까지 기다리는 최대 시간
 const STILL_H = 720;         // 영상이 없을 때(다른 기기에서 온 기록) 뼈대만 그리는 사진 높이
 
-// 지금 기록 = 불러온 저장 기록(있으면) · 같은 선수의 지난 기록 = 그보다 앞서 저장한 같은 동작 · 같은 방향 기록
-//  · 같은 선수 = 같은 이름 + players.js 로 묶은 다른 이름(이름 칸이 비었으면 아무 선수 — 화면 숫자 칸과 같다)
+// 지금 분석의 저장 기록 · 같은 선수의 지난 기록 (규칙은 report.js pickRecords)
 function records(r, name) {
-  const log = loadLog(), links = readPlayers();
-  const self = log.find((e) => e.id === state.loadedId) || null;
-  const older = self ? log.slice(log.indexOf(self) + 1) : log;
-  const prev = older.find((e) => e.mode === r.mode && e.hand === r.hand && e.metrics && (!name || samePerson(links, e.name, name))) || null;
-  return { self, prev, links };
+  const c = state.clip, links = readPlayers();
+  const cur = { mode: r.mode, hand: r.hand, metrics: summarize(r), range: { start: c.start, end: c.start + c.frames.length / c.hz } };
+  return { ...pickRecords(loadLog(), cur, name, links), links };
 }
 
 // 기록 앱의 같은 선수 성적 | null (이름이 없거나 못 읽으면 칸을 뺀다)
@@ -39,14 +37,19 @@ function waitSeek(video) {
   });
 }
 
-// 임팩트 · 릴리스 순간 사진(영상 + 뼈대) 캔버스 | null. 영상이 없으면 뼈대만
+// 임팩트 · 릴리스 순간 사진(영상 + 뼈대) 캔버스 | null. 영상이 없거나 그 장면으로 못 옮겼으면 뼈대만(다른 장면에 뼈대를 겹치지 않게)
 async function eventPhoto(r) {
   const c = state.clip, i = r.events.main, frame = c && i !== null ? c.frames[i] : null;
   if (!frame) return null;
-  const v = el.video, hasVideo = !!v.videoWidth;
-  const wait = hasVideo ? waitSeek(v) : null;
-  seekToFrame(i);
-  if (wait) await wait;
+  const v = el.video;
+  let hasVideo = !!v.videoWidth;
+  if (hasVideo) {
+    v.pause();   // 「동작 재생」 중이면 옮긴 뒤에도 영상이 흘러간다
+    const wait = waitSeek(v);
+    seekToFrame(i);
+    await wait;
+    hasVideo = Math.abs(v.currentTime - (c.start + (i + 0.5) / c.hz)) < 0.5 / c.hz;
+  } else seekToFrame(i);
   const h = hasVideo ? v.videoHeight : STILL_H, w = hasVideo ? v.videoWidth : Math.round(STILL_H * c.aspect);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h });
   const layer = Object.assign(document.createElement('canvas'), { width: w, height: h });

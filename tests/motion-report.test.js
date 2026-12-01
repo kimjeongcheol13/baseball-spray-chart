@@ -51,6 +51,19 @@
     eq(m.rows[0].ref, { text: '참고 범위 580~766°/s', position: null }, '신뢰도 낮음이면 위치는 말하지 않는다');
   });
 
+  test('지난 기록 고르기: 방금 저장한 · 다시 연 기록은 자기 자신과 견주지 않는다 · 같은 선수만', async function () {
+    var rec = function (id, name, pelvis, start) { return { id: id, name: name, mode: 'pitch', hand: 'R', range: { start: start, end: start + 2 }, metrics: { pelvisPeak: pelvis } }; };
+    var log = [rec(4, '김투수', 700, 4), rec(3, '이투수', 690, 3), rec(2, '김투수', 650, 2), rec(1, '김투수', 600, 1)];   // 최신이 앞
+    var cur = function (pelvis, start) { return { mode: 'pitch', hand: 'R', range: { start: start, end: start + 2 }, metrics: { pelvisPeak: pelvis, armAngle: 40 } }; };
+    var pick = function (c, name) { var p = R.pickRecords(log, c, name, {}); return [p.self && p.self.id, p.prev && p.prev.id]; };
+    eq(pick(cur(700, 4), '김투수'), [4, 2], '방금 저장한 기록(4) → 지난 기록은 그 앞의 김투수(2), 이투수(3)는 건너뜀');
+    eq(pick(cur(650, 2), '김투수'), [2, 1], '다시 연 예전 기록(2) → 그보다 앞선 기록(1)');
+    eq(pick(cur(710, 9), '김투수'), [null, 4], '아직 저장 안 한 분석 → 가장 최근 김투수');
+    eq(pick(cur(710, 9), ''), [null, 4], '이름이 비면 아무 선수');
+    eq(pick(cur(710, 9), '박투수'), [null, null], '기록 없는 선수');
+    eq(R.pickRecords(log, cur(700, 4), '김 투수', { '김 투수': '김투수', '김투수': '김투수' }).prev.id, 2, '묶은 다른 이름도 같은 선수');
+  });
+
   test('줄 나누기: 폭 안에 들어오고, 글자는 하나도 빠지지 않는다', async function () {
     var c = document.createElement('canvas').getContext('2d');
     c.font = '500 22px sans-serif';

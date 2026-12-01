@@ -4,6 +4,8 @@
 import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT } from './metrics.js?v=5';
 import { summaryLines, referenceLine } from './insight.js?v=6';
 import { GAME_ROWS, gameWarnings } from './gamelink.js?v=1';
+import { savedMatch } from './export.js?v=6';
+import { samePerson } from './players.js?v=1';
 
 const ROLE = { bat: '타자', pitch: '투수' };
 const MAX_LINES = 3;   // 「한눈에 보기」는 앞의 세 줄만(화면의 풀이 목록과 같은 순서)
@@ -44,6 +46,17 @@ export function reportModel({ result: r, spread, prev = null, caution = {}, name
     game: gameBlock(stats, r.mode),
     note: REPORT_NOTE,
   };
+}
+
+// 지금 분석의 저장 기록(self)과 같은 선수의 지난 기록(prev) — log 는 최신이 앞
+//  · cur = { mode, hand, range, metrics(summarize 결과) }. self = 지금 분석과 똑같이 저장된 기록(export.js savedMatch — JSON 내보내기와 같은 규칙).
+//    방금 저장했거나 불러온 기록이면 찾고, 아직 저장하지 않은 분석이면 null
+//  · prev = self 보다 먼저 저장한 같은 동작 · 같은 방향 기록 중 가장 최근. 같은 선수 = players.js 로 묶은 이름까지, 이름이 비었으면 아무 선수
+export function pickRecords(log, cur, name, links) {
+  const self = savedMatch(log, cur);
+  const older = self ? log.slice(log.indexOf(self) + 1) : log;
+  const prev = older.find((e) => e.mode === cur.mode && e.hand === cur.hand && e.metrics && (!name || samePerson(links, e.name, name))) || null;
+  return { self, prev };
 }
 
 // 내려받을 파일 이름: spraylab-pitch-report-2026-12-01.png

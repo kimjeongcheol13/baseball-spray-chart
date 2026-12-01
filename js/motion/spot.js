@@ -5,7 +5,7 @@ import { COLOR } from './overlay.js?v=7';
 import { groupKey } from './trend.js?v=2';
 
 const NS = 'http://www.w3.org/2000/svg';
-const H = 240, MIN_W = 280, DEFAULT_W = 640, PAD = { l: 44, r: 14, t: 14, b: 34 };
+const H = 240, MIN_W = 280, DEFAULT_W = 640, PAD = { l: 44, r: 14, t: 28, b: 34 };
 export const SPOT = {
   pitch: { front: 'releaseFront', height: 'releaseHeight', name: '릴리스 지점', toward: '타자 쪽', color: COLOR.rear },
   bat: { front: 'contactFront', height: 'contactHeight', name: '컨택 포인트', toward: '투수 쪽', color: COLOR.lead },
@@ -66,12 +66,12 @@ export function drawSpot(points, mode, width = DEFAULT_W) {
     const v = R.y0 + ((R.y1 - R.y0) * k) / 3, yy = y(v);
     svg.append(el('line', { x1: PAD.l, x2: W - PAD.r, y1: yy, y2: yy, class: 'mo-ch-grid' }), el('text', { x: PAD.l - 6, y: yy + 4, 'text-anchor': 'end', class: 'mo-ch-tick' }, String(Math.round(v))));
   }
-  const zero = x(0), tick = (attrs, text) => el('text', { class: 'mo-ch-tick', ...attrs }, text);
+  const zero = x(0), label = (attrs, text) => el('text', { class: 'mo-ch-label', ...attrs }, text);
   svg.append(
     el('line', { x1: zero, x2: zero, y1: PAD.t, y2: PAD.t + ih, class: 'mo-ch-zero' }),
-    tick({ x: zero, y: H - 18, 'text-anchor': 'middle' }, '앞발'),
-    tick({ x: W - PAD.r, y: H - 4, 'text-anchor': 'end' }, `앞 거리(%) → ${s.toward}`),
-    tick({ x: PAD.l, y: H - 4 }, '↑ 높이(%)'),
+    label({ x: zero, y: H - 18, 'text-anchor': 'middle' }, '앞발'),
+    label({ x: W - PAD.r, y: H - 4, 'text-anchor': 'end' }, `앞 거리(%) → ${s.toward}`),
+    label({ x: PAD.l, y: 14 }, '↑ 높이(%)'),
   );
   points.forEach((p, i) => {
     const last = i === points.length - 1, fade = p.quality === 'low' ? 0.3 : 0.35 + (0.65 * (i + 1)) / points.length;

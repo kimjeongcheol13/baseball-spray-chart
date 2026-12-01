@@ -4,7 +4,10 @@
 //  · page.js 의 state 는 읽기만 한다(분석했으면 그때 잰 fps 를 쓴다). 화면의 영상은 넘기기 · 찍기 말고는 건드리지 않는다
 import { track } from './usage.js?v=1';
 import { estimateFps } from './pose.js?v=10';
-import { FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide, findBall, ballMaxR, SNAP_ERR_PX } from './experiments.js?v=2';
+import {
+  FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
+  findBall, ballSizeRange, aheadAt, platePixels, SNAP_ERR_PX,
+} from './experiments.js?v=2';
 import { $, el, state, node, options, setStatus } from './page.js?v=8';
 
 // 잴 것 — steps: 찍을 차례(tap = 영상에서 공 · 끝점을 누른다, 아니면 지금 프레임 시각만 · place = 자리만 쓰고 시각은 안 쓴다
@@ -38,8 +41,8 @@ const KINDS = {
     steps: [
       { key: 'p', text: '홈플레이트 한쪽 끝', tap: true, place: true }, { key: 'q', text: '홈플레이트 다른 쪽 끝', tap: true, place: true },
       { key: 'start', text: '공을 놓은 순간의 공', tap: true, ball: true },
-      { key: 'mid', text: '그 사이 공 (4번쯤 · 잘못 찍은 공을 잡아내요)', tap: true, multi: true, ball: true },
       { key: 'end', text: '홈에 닿는 순간의 공', tap: true, ball: true },
+      { key: 'mid', text: '그 사이 공 (3번 이상 · 잘못 찍은 공을 잡아내요)', tap: true, multi: true, ball: true },
     ],
     inputs: [
       { key: 'camera', label: '카메라 ~ 홈플레이트 거리 (m)', value: '', step: '0.1' },
@@ -48,11 +51,11 @@ const KINDS = {
     ready: (m) => !!(m.start && m.end && (m.mid || []).length),
     fail: '홈플레이트 두 끝을 찍고 카메라 거리를 넣어 주세요.',
     outside: '사이 공은 놓는 순간과 홈에 닿는 순간 사이 프레임에서 찍어 주세요. 「마지막 지우기」로 방금 찍은 공을 지울 수 있어요.',
-    lost: '놓는 순간 · 홈에 닿는 순간 · 사이 공(하나 이상)을 영상에서 찾아야 계산해요. 빨간 점은 공을 못 찾은 자리예요 — 공 위를 다시 눌러 주세요. 공이 흰 유니폼 · 배경과 겹쳐 안 보이는 영상으로는 잴 수 없어요.',
+    lost: '놓는 순간 · 홈에 닿는 순간 · 사이 공 3개 이상을 영상에서 찾아야 계산해요. 빨간 점은 공을 못 찾은 자리예요 — 공 위를 다시 눌러 주세요. 공이 흰 유니폼 · 배경과 겹쳐 안 보이는 영상으로는 잴 수 없어요.',
     notes: [
       '포수 뒤(백네트 뒤) 가운데에서 투수를 정면으로, 폰을 수평으로 고정해 찍어요. 홈플레이트 양 끝이 보여야 해요.',
       '120 · 240fps 슬로모션으로 찍어요. 홈에 닿는 프레임이 ±1 틀리면 일반 영상(30fps)은 떠오름이 50cm 넘게 흔들려요.',
-      '공을 누르면 그 둘레에서 공을 찾아 가운데로 맞춰요(점이 공 위에 오는지 보세요). 못 찾으면 누른 자리를 써서 범위가 넓어져요.',
+      '홈플레이트 두 끝과 카메라 거리를 먼저 넣고 공을 눌러요. 그 둘레에서 이 순간 공 크기의 둥근 덩어리를 찾아 가운데로 맞춰요(점이 공 위에 오는지 보세요). 못 찾으면 빨간 점이 되고 계산에 안 써요.',
       '공을 놓은 순간과 홈에 닿는 순간을 꼭 그 프레임에서 찍어요(거리를 이 두 순간으로 나눠요). 카메라 거리는 줄자로 재 주세요 — 틀리면 휨이 크게 틀려요.',
       '휨 = 놓는 순간의 방향 그대로 곧게 갔을 때보다 홈에서 비켜 간 거리예요. 떠오름은 중력으로 떨어진 만큼을 뺀 값이고, 공기 저항은 따지지 않아요.',
     ],
@@ -156,7 +159,7 @@ const stepOf = (key) => kind().steps.find((s) => s.key === key);
 
 // 영상 위를 누른 자리(0~1)를 지금 프레임 시각과 함께 찍는다. 여러 번 찍는 차례는 켜 둔 채 목록에 더한다(같은 프레임이면 바꾼다)
 function onTap(e) {
-  if (!exp.armed) return;
+  if (!exp.armed || el.video.seeking) return;   // 넘기는 중이면 화면 그림이 아직 앞 프레임이다
   const r = $('expMarks').getBoundingClientRect();
   const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
   const plain = { t: frameCenter(frameOf(el.video.currentTime)), x, y };
@@ -171,10 +174,13 @@ function onTap(e) {
 // 공을 찾았는지 바로 알린다(공 차례만)
 function snapNote(mark) {
   if (mark.snapped === undefined) return '';
-  return mark.snapped ? ' 공을 찾아 가운데로 맞췄어요.' : ' 여기서 공을 찾지 못했어요(빨간 점) — 공 위를 다시 눌러 주세요.';
+  if (mark.snapped) return ' 공을 찾아 가운데로 맞췄어요.';
+  if (mark.needSetup) return ' 공을 찾으려면 홈플레이트 두 끝과 카메라 거리를 먼저 넣고 다시 눌러 주세요(빨간 점).';
+  return ' 여기서 공을 찾지 못했어요(빨간 점) — 공 위를 다시 눌러 주세요.';
 }
 
 // 누른 곳 둘레(화면 SNAP_CSS px)를 지금 프레임에서 잘라 공을 찾는다 → 공 가운데로 옮긴 mark(snapped, err = 1px) | 누른 자리(snapped: false)
+//  · 공 크기는 찍는 차례(놓는 순간 · 사이 · 홈 도착)와 홈플레이트 · 카메라 거리로 정한다(experiments.js ballSizeRange)
 const SNAP_CSS = 24;   // 손가락이 공에서 벗어나는 정도(화면 px)
 let snapCanvas = null;
 
@@ -186,16 +192,40 @@ function framePatch(x0, y0, w, h) {
   return g.getImageData(0, 0, w, h);
 }
 
-function snapToBall(mark, rect) {
-  const { width, height } = videoSize(), scale = width / rect.width, r = Math.round(SNAP_CSS * scale);
-  const cx = mark.x * width, cy = mark.y * height;
+// 지금 차례의 공이 홈 앞 몇 m 범위에 있나 [먼, 가까운]: 놓는 순간 · 홈 도착은 정해져 있고, 사이 공은 두 순간을 찍었으면 시각으로
+function aheadOf(key, t) {
+  const flightM = inputValue('flight');
+  if (key === 'start') return [flightM, flightM];
+  if (key === 'end') return [0, 0];
+  const a = aheadAt(t, exp.marks.start, exp.marks.end, flightM);
+  return a === null ? [flightM, 0] : [a, a];
+}
+
+// 지금 차례에 공이 보일 반지름 범위(영상 px) | null(홈플레이트 · 거리를 아직 안 넣음)
+function expectedBallSize(t) {
+  const m = exp.marks, plate = m.p && m.q ? { p: m.p, q: m.q } : null;
+  const platePx = platePixels(plate, videoSize());
+  return ballSizeRange({ platePx, cameraM: inputValue('camera'), aheadM: aheadOf(exp.armed, t) });
+}
+
+// 누른 곳(영상 px cx, cy) 둘레 r 네모 — 영상 밖은 자른다
+function patchRect(cx, cy, r, { width, height }) {
   const x0 = Math.max(0, Math.round(cx - r)), y0 = Math.max(0, Math.round(cy - r));
-  const w = Math.min(width, Math.round(cx + r)) - x0, h = Math.min(height, Math.round(cy + r)) - y0;
-  const m = exp.marks, platePx = m.p && m.q ? Math.hypot((m.q.x - m.p.x) * width, (m.q.y - m.p.y) * height) : 0;
+  return { x0, y0, w: Math.min(width, Math.round(cx + r)) - x0, h: Math.min(height, Math.round(cy + r)) - y0 };
+}
+
+function snapToBall(mark, rect) {
+  const size = expectedBallSize(mark.t);
+  if (!size) return { ...mark, snapped: false, needSetup: true };
+  const video = videoSize(), cx = mark.x * video.width, cy = mark.y * video.height;
+  const box = patchRect(cx, cy, SNAP_CSS * video.width / rect.width, video);
   let hit = null;
-  try { hit = w > 2 && h > 2 && findBall(framePatch(x0, y0, w, h), cx - x0, cy - y0, ballMaxR(platePx, width)); } catch { hit = null; }
-  if (!hit) return { ...mark, err: scale, snapped: false };
-  return { ...mark, x: (x0 + hit.x) / width, y: (y0 + hit.y) / height, err: SNAP_ERR_PX, snapped: true };
+  try {
+    if (box.w > 2 && box.h > 2) hit = findBall(framePatch(box.x0, box.y0, box.w, box.h), cx - box.x0, cy - box.y0, size);
+  } catch { hit = null; }   // 영상 그림을 못 읽는 브라우저 — 못 찾은 것으로
+  if (!hit) return { ...mark, snapped: false };
+  const x = (box.x0 + hit.x) / video.width, y = (box.y0 + hit.y) / video.height;
+  return { ...mark, x, y, err: SNAP_ERR_PX, snapped: true };
 }
 
 function addToList(key, mark) {
@@ -220,11 +250,13 @@ const inputValue = (key) => Number($('expInputs').querySelector(`input[data-key=
 const videoSize = () => ({ width: el.video.videoWidth, height: el.video.videoHeight });
 
 // 무브먼트 공: 영상에서 찾은 공만 쓴다(못 찾은 공은 손가락 오차가 공 휨만큼 커서 범위로도 못 감싼다)
+//  · 사이 공이 셋 이상(공 다섯)이어야 놓는 순간 공을 잘못 맞춘 것이 길 흩어짐으로 드러난다(셋이면 길이 공을 다 지나 못 잰다)
+const MIN_FOUND_MIDS = 3;
 const foundMids = (m) => (m.mid || []).filter((b) => b.snapped);
 
 // 계산이 안 되는 까닭 | null. 사이 공이 두 순간 밖이면 안 된다(첫 · 마지막 공을 거리의 두 끝으로 쓰기 때문)
 function moveProblem(m) {
-  if (!m.start.snapped || !m.end.snapped || !foundMids(m).length) return KINDS.move.lost;
+  if (!m.start.snapped || !m.end.snapped || foundMids(m).length < MIN_FOUND_MIDS) return KINDS.move.lost;
   return foundMids(m).every((b) => b.t > m.start.t && b.t < m.end.t) ? null : KINDS.move.outside;
 }
 
@@ -364,8 +396,9 @@ function renderMarks() {
   const dot = (p, cls) => `<line class="${cls} dot" ${pt(p)} x2="${p.x * 1000 + 0.01}" y2="${p.y * 1000}"/>`;   // 길이 0 은 옛 WebKit 이 안 그린다
   if (m.p && m.q) parts.push(seg(m.p, m.q, 'ruler'));
   if (m.a && m.b && m.a.x !== undefined && m.b.x !== undefined) parts.push(seg(m.a, m.b, 'ball'));
-  const balls = [m.start, ...(m.mid || []), m.end].filter(Boolean).sort((a, b) => a.t - b.t);
-  balls.slice(1).forEach((b, i) => parts.push(seg(balls[i], b, 'ball')));   // 무브먼트: 찍은 공을 시각 순서로 잇는다
+  const balls = [m.start, ...(m.mid || []), m.end].filter(Boolean);
+  const path = balls.filter((b) => b.snapped !== false).sort((a, b) => a.t - b.t);   // 길은 찾은 공으로만
+  path.slice(1).forEach((b, i) => parts.push(seg(path[i], b, 'ball')));   // 무브먼트: 찍은 공을 시각 순서로 잇는다
   for (const [key, cls] of [['p', 'ruler'], ['q', 'ruler'], ['a', 'ball'], ['b', 'ball']]) if (m[key] && m[key].x !== undefined) parts.push(dot(m[key], cls));
   balls.forEach((b) => parts.push(dot(b, b.snapped === false ? 'ball lost' : 'ball')));   // 빨간 점 = 공을 못 찾은 자리
   const open = $('expBox').open;

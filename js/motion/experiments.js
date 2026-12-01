@@ -81,9 +81,10 @@ export function launch({ a, b, ruler, fps, slow, size }) {
 export const PLATE_WIDTH_M = 0.432;
 export const GRAVITY = 9.81;
 const MIN_BALLS = 3;   // 휜 정도(가속도)를 알려면 공이 셋 이상 있어야 한다
-const TAP_ERR = 0.003; // 공 자리 흔들림(화면 폭 · 높이 비율)을 page 가 따로 안 넘겼을 때 쓴다
+const TAP_ERR = 0.003; // 공 자리 흔들림(영상 폭 비율) — 공에 err(px) 가 없을 때(테스트 · 직접 부를 때)
 export const SNAP_ERR_PX = 1;   // 공 덩어리 가운데로 맞춘 자리의 흔들림(영상 px)
-const OFF_PATH_PX = 1;          // 공(넷 이상)이 맞춘 길에서 이만큼(영상 px) 넘게 벗어나면 잘못 찍은 공이 있다고 본다
+const OFF_PATH_PX = 1;          // 공(넷 이상)이 맞춘 길에서 흩어진 정도가 이만큼(영상 px)을 넘으면 잘못 찍은 공이 있다고 본다
+const SCATTER_K = 3;            // 공들이 길에서 흩어진 정도(px)의 몇 배를 놓는 순간 공 자리 흔들림으로 보나
 
 // 3×3 연립방정식(크라메르) — 세 칸짜리 이차식 맞추기에만 쓴다
 const det3 = (a) => a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
@@ -112,11 +113,17 @@ function toWorld(ball, ahead, geo) {
   return { x: (ball.x - 0.5) * geo.size.width * s, y: -(ball.y - 0.5) * geo.size.height * s };
 }
 
-// 맞춘 이차식에서 가장 많이 벗어난 공이 몇 px 떨어졌나(공이 셋이면 늘 0)
-function worstOffPx(ts, pts, aheads, fx, fy, geo) {
+// 맞춘 이차식에서 공마다 몇 px(그 공 자리의 영상 px) 벗어났나. 공이 셋이면 길이 공을 다 지나 늘 0
+function offsPx(ts, pts, aheads, fx, fy, geo) {
   const at = (c, t) => c[0] + c[1] * t + c[2] * t * t;
-  return Math.max(...pts.map((p, i) => Math.hypot(p.x - at(fx, ts[i]), p.y - at(fy, ts[i])) / pxScale(aheads[i], geo)));
+  return pts.map((p, i) => {
+    const offM = Math.hypot(p.x - at(fx, ts[i]), p.y - at(fy, ts[i]));
+    return offM / pxScale(aheads[i], geo);
+  });
 }
+
+// 공들이 길에서 흩어진 정도(px) — 이차식 세 칸을 맞추고 남은 자유도로 나눈다. 공이 셋이면 잴 수 없어 0
+const scatterPx = (offs) => (offs.length > 3 ? Math.sqrt(offs.reduce((s, d) => s + d * d, 0) / (offs.length - 3)) : 0);
 
 // list = 시각 순서 공(첫 = 놓는 순간 · 끝 = 홈 도착) → 반올림 전 { hb, ivb, drop(cm), flightS } | null
 function fitMovement(list, { geo, flightM, slow }) {
@@ -126,16 +133,22 @@ function fitMovement(list, { geo, flightM, slow }) {
   const fx = fitQuadratic(ts, pts.map((p) => p.x)), fy = fitQuadratic(ts, pts.map((p) => p.y));
   if (!fx || !fy) return null;
   const bend = (c2) => c2 * flightS * flightS * 100;   // ½·가속도·T² = c2·T² (m → cm)
-  const offPx = worstOffPx(ts, pts, aheads, fx, fy, geo);
-  return { hb: bend(fx[2]), ivb: bend(fy[2] + GRAVITY / 2), drop: -bend(fy[2]), flightS, offPx };
+  const offs = offsPx(ts, pts, aheads, fx, fy, geo);
+  return { hb: bend(fx[2]), ivb: bend(fy[2] + GRAVITY / 2), drop: -bend(fy[2]), flightS, offs };
 }
 
-// 찍은 것이 조금 틀렸을 때를 다시 계산해 볼 목록: 놓는 · 도착 프레임 ±1, 놓는 순간 공 자리 ±TAP_ERR
-//  · 놓는 순간의 공이 가장 멀어(카메라 거리의 4~5배) 같은 손떨림도 가장 크게 커진다 — 사이 공은 흔들어 보지 않는다
-//  · 공마다 err(영상 px)가 있으면 그만큼(공을 찾아 맞췄으면 1px, 못 찾았으면 손가락 오차)
-function wobbles(list, fps, size) {
-  const last = list.length - 1, frame = 1 / fps, start = list[0];
-  const ex = start.err ? start.err / size.width : TAP_ERR, ey = start.err ? start.err / size.height : TAP_ERR;
+// 놓는 순간 공 자리가 얼마나 틀렸을 수 있나(화면 비율 ex, ey): 그 공의 err(px)와 공들이 길에서 흩어진 정도 × SCATTER_K 중 큰 것
+//  · 놓는 순간 공은 맞춘 길이 끌려가 따라가므로(가장 멀리 혼자 있다) 자기 벗어남이 작게 보인다 → 다른 공들의 흩어짐으로 잰다
+function startErr(list, offs, size) {
+  const own = list[0].err ?? TAP_ERR * size.width;
+  const px = Math.max(own, SCATTER_K * scatterPx(offs));
+  return { ex: px / size.width, ey: px / size.height };
+}
+
+// 찍은 것이 조금 틀렸을 때를 다시 계산해 볼 목록: 놓는 · 도착 프레임 ±1, 놓는 순간 공 자리 ±(ex, ey)
+//  · 놓는 순간의 공이 가장 멀어(카메라 거리의 4~5배) 같은 흔들림도 가장 크게 커진다 — 사이 공은 흔들어 보지 않는다
+function wobbles(list, fps, { ex, ey }) {
+  const last = list.length - 1, frame = 1 / fps;
   const nudge = (i, key, d) => list.map((b, k) => (k === i ? { ...b, [key]: b[key] + d } : b));
   return [
     nudge(0, 't', -frame), nudge(0, 't', frame), nudge(last, 't', -frame), nudge(last, 't', frame),
@@ -154,15 +167,15 @@ function spread(base, tries, key) {
 //      · offPath(한 공이 다른 공들의 길에서 벗어남 — 잘못 찍은 공) · sane } | null
 export function movement({ balls, plate, cameraM, flightM, size, fps, slow }) {
   const list = [...balls].sort((a, b) => a.t - b.t);
-  const px = plate ? length(delta(plate.p, plate.q, size)) : 0;
+  const px = platePixels(plate, size);
   if (list.length < MIN_BALLS || !px || !(cameraM > 0) || !(flightM > 0) || !(fps > 0) || !(slow > 0)) return null;
   const opts = { geo: { mPerPx: PLATE_WIDTH_M / px, cameraM, size }, flightM, slow };
   const base = fitMovement(list, opts);
   if (!base) return null;
-  const tries = wobbles(list, fps, size).map((l) => fitMovement(l, opts)).filter(Boolean);
+  const tries = wobbles(list, fps, startErr(list, base.offs, size)).map((l) => fitMovement(l, opts)).filter(Boolean);
   const hb = spread(base, tries, 'hb'), ivb = spread(base, tries, 'ivb'), avgKmh = flightM / base.flightS * MS_TO_KMH;
   const sane = inRange(hb.cm, SANE.breakCm) && inRange(ivb.cm, SANE.breakCm) && inRange(avgKmh, SANE.pitchKmh);
-  const offPath = base.offPx > OFF_PATH_PX;
+  const offPath = scatterPx(base.offs) > OFF_PATH_PX;
   return { hb, ivb, dropCm: round(base.drop), avgKmh: round(avgKmh), flightS: base.flightS, balls: list.length, offPath, sane };
 }
 
@@ -177,14 +190,33 @@ export function armSide(hb, hand) {
 
 // ── 공 자리 맞추기 ─────────────────────────────────────────────
 // 손가락으로 누른 자리는 영상 px 로 몇 px 씩 틀린다(놓는 순간 공은 지름 5px 안팎) → 누른 곳 둘레에서 공 덩어리를 찾아 가운데로 옮긴다
-//  · 공 = 바로 둘레(가로세로 4×maxR 칸 평균)보다 확 밝은 작은 덩어리. 투수 몸 · 유니폼 앞에 있어도 둘레와 견주니 찾는다
-//  · 둘레보다 가장 많이 밝은 덩어리를 쓴다(흰 공 > 흙 · 잔디 얼룩). maxR 보다 크거나, 길쭉하거나(선 · 홈플레이트 가장자리),
-//    잘라 온 그림 가장자리에 닿으면 공이 아니라고 본다
+//  · 공 후보 = 바로 둘레(가로세로 4×maxR 칸 평균)보다 확 밝고, 이 차례에 공이 보일 크기이고, 둥근 덩어리
+//    (투수 몸 · 유니폼 앞이어도 둘레와 견주니 찾는다. 선 · 홈플레이트 가장자리는 길쭉해서, 큰 판은 크기로 빠진다)
+//  · 후보 가운데 누른 곳에 가장 가까운 것을 쓴다(더 밝은 등번호 · 단추가 옆에 있어도 사람이 누른 쪽)
+export const BALL_RADIUS_M = 0.0365;
 const MIN_CONTRAST = 25;   // 둘레 평균보다 이만큼(밝기 0~255) 이상 밝아야 공 후보
 const SPREAD_K = 4;        // 둘레와의 차이가 흔들리는 정도(가운데값)의 몇 배를 넘어야 하나
-const MAX_LONG = 3;        // 긴 쪽 / 짧은 쪽 폭이 이보다 크면 공이 아니다(움직여 번진 공도 이 안)
+const MAX_LONG = 3;        // 긴 쪽 / 짧은 쪽 폭이 이보다 크면 공이 아니다(많이 번진 공은 못 찾고 빨간 점이 된다)
+const MIN_CELLS = 3;       // 한두 칸짜리 반짝임은 공이 아니다
+const SIZE_RANGE = [0.4, 2];   // 계산한 공 반지름의 이 배수 안만 공(문턱 밑 가장자리가 빠져 작게 · 번져 크게 보인다)
 
-const median = (arr) => Float32Array.from(arr).sort()[arr.length >> 1];
+// 홈플레이트 두 끝 사이 화면 길이(영상 px)
+export const platePixels = (plate, size) => (plate ? length(delta(plate.p, plate.q, size)) : 0);
+
+// 공이 홈 앞 aheadM = [가장 먼, 가장 가까운](m) 사이에 있을 때 보일 반지름 범위(영상 px) → [lo, hi] | null(홈플레이트 · 거리를 아직 모름)
+//  · 공은 홈에서 멀수록 작다. 놓는 순간 = [flightM, flightM], 홈 도착 = [0, 0] — page 의 aheadOf
+export function ballSizeRange({ platePx, cameraM, aheadM }) {
+  if (!platePx || !(cameraM > 0) || !aheadM.every((a) => a >= 0)) return null;
+  const geo = { mPerPx: PLATE_WIDTH_M / platePx, cameraM }, radius = (a) => BALL_RADIUS_M / pxScale(a, geo);
+  return [radius(aheadM[0]) * SIZE_RANGE[0], radius(aheadM[1]) * SIZE_RANGE[1]];
+}
+
+// 사이 공이 홈 앞 몇 m 인가: 놓는 · 도착 시각 사이를 고른 빠르기로 나눈다(movement 와 같은 가정) — 두 순간을 아직 안 찍었으면 null
+export function aheadAt(t, start, end, flightM) {
+  if (!start || !end || !(end.t > start.t)) return null;
+  const f = Math.min(1, Math.max(0, (t - start.t) / (end.t - start.t)));
+  return flightM * (1 - f);
+}
 
 function luminance({ data, width, height }) {
   const lum = new Float32Array(width * height);
@@ -192,41 +224,74 @@ function luminance({ data, width, height }) {
   return lum;
 }
 
-// 칸마다 「밝기 − 둘레(반지름 box 네모) 평균」. 합 그림(integral image)으로 한 번에
-function aboveSurround(lum, width, height, box) {
-  const sum = new Float64Array((width + 1) * (height + 1)), at = (x, y) => sum[y * (width + 1) + x];
-  for (let y = 0; y < height; y++) {
-    for (let x = 0, row = 0; x < width; x++) { row += lum[y * width + x]; sum[(y + 1) * (width + 1) + x + 1] = at(x + 1, y) + row; }
+// |값| 의 가운데값 — 밝기 차이는 0~255 라 칸 수 세기로 한 번에(정렬보다 빠르다)
+function medianAbs(v) {
+  const bins = new Uint32Array(256);
+  for (const x of v) bins[Math.min(255, Math.floor(Math.abs(x)))]++;
+  for (let b = 0, seen = 0; b < 256; b++) {
+    seen += bins[b];
+    if (seen > v.length / 2) return b;
   }
-  const out = new Float32Array(lum.length);
+  return 255;
+}
+
+// 합 그림(integral image): sum[(y)(width+1)+x] = (0,0)~(x-1,y-1) 네모 안 밝기 합
+function integral(lum, width, height) {
+  const w1 = width + 1, sum = new Float64Array(w1 * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let row = 0;
+    for (let x = 0; x < width; x++) {
+      row += lum[y * width + x];
+      sum[(y + 1) * w1 + x + 1] = sum[y * w1 + x + 1] + row;
+    }
+  }
+  return sum;
+}
+
+// 칸마다 「밝기 − 둘레(반지름 box 네모, 그림 밖은 자른다) 평균」
+function aboveSurround(lum, width, height, box) {
+  const sum = integral(lum, width, height), w1 = width + 1, out = new Float32Array(lum.length);
+  const boxSum = (x0, y0, x1, y1) => sum[y1 * w1 + x1] - sum[y1 * w1 + x0] - sum[y0 * w1 + x1] + sum[y0 * w1 + x0];
   for (let y = 0; y < height; y++) {
     const y0 = Math.max(0, y - box), y1 = Math.min(height, y + box + 1);
     for (let x = 0; x < width; x++) {
       const x0 = Math.max(0, x - box), x1 = Math.min(width, x + box + 1);
-      const mean = (at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0)) / ((x1 - x0) * (y1 - y0));
-      out[y * width + x] = lum[y * width + x] - mean;
+      out[y * width + x] = lum[y * width + x] - boxSum(x0, y0, x1, y1) / ((x1 - x0) * (y1 - y0));
     }
   }
   return out;
 }
 
-// 문턱보다 큰 칸을 이웃끼리 묶는다(4방향) → [{ cells: [i…], edge: 가장자리에 닿음 }]
+// 칸 i 의 4방향 이웃(그림 안만)
+function neighbors(i, width, height) {
+  const x = i % width, out = [];
+  if (x > 0) out.push(i - 1);
+  if (x < width - 1) out.push(i + 1);
+  if (i >= width) out.push(i - width);
+  if (i < width * (height - 1)) out.push(i + width);
+  return out;
+}
+
+function onEdge(i, width, height) {
+  const x = i % width, y = (i - x) / width;
+  return x === 0 || y === 0 || x === width - 1 || y === height - 1;
+}
+
+// 문턱보다 큰 칸을 이웃끼리 묶는다 → [{ cells: [i…], edge: 가장자리에 닿음 }]
 function brightBlobs(v, width, height, cut) {
   const seen = new Uint8Array(v.length), blobs = [];
   for (let s = 0; s < v.length; s++) {
     if (seen[s] || v[s] <= cut) continue;
     const cells = [], stack = [s];
-    let edge = false;
     seen[s] = 1;
     while (stack.length) {
-      const i = stack.pop(), x = i % width, y = (i - x) / width;
+      const i = stack.pop();
       cells.push(i);
-      if (x === 0 || y === 0 || x === width - 1 || y === height - 1) edge = true;
-      for (const j of [x > 0 && i - 1, x < width - 1 && i + 1, y > 0 && i - width, y < height - 1 && i + width]) {
-        if (j !== false && !seen[j] && v[j] > cut) { seen[j] = 1; stack.push(j); }
+      for (const j of neighbors(i, width, height)) {
+        if (!seen[j] && v[j] > cut) { seen[j] = 1; stack.push(j); }
       }
     }
-    blobs.push({ cells, edge });
+    blobs.push({ cells, edge: cells.some((i) => onEdge(i, width, height)) });
   }
   return blobs;
 }
@@ -241,29 +306,34 @@ function elongation(cells, width) {
   return Math.sqrt((mid + half) / (mid - half));
 }
 
-// 덩어리 가운데: 둘레보다 밝은 만큼으로 무게를 줘서 px 보다 잘게. peak = 가장 밝은 칸이 둘레보다 밝은 정도
+// 덩어리 가운데: 가장 밝은 칸의 절반 이상인 칸만, 둘레보다 밝은 만큼으로 무게를 줘서 px 보다 잘게(칸 가운데 = +0.5)
+//  · 절반 밑을 빼야 공에 붙은 흐린 띠(몸 · 판 가장자리)가 가운데를 끌지 않는다
 function blobCenter(cells, v, width) {
-  let sw = 0, sx = 0, sy = 0, peak = 0;
-  for (const i of cells) {
-    const x = i % width;
-    sw += v[i]; sx += v[i] * (x + 0.5); sy += v[i] * ((i - x) / width + 0.5); peak = Math.max(peak, v[i]);
+  const half = Math.max(...cells.map((i) => v[i])) / 2;
+  let sw = 0, sx = 0, sy = 0;
+  for (const i of cells.filter((c) => v[c] >= half)) {
+    const x = i % width, y = (i - x) / width;
+    sw += v[i];
+    sx += v[i] * (x + 0.5);
+    sy += v[i] * (y + 0.5);
   }
-  return { x: sx / sw, y: sy / sw, r: Math.sqrt(cells.length / Math.PI), peak };
+  return { x: sx / sw, y: sy / sw, r: Math.sqrt(cells.length / Math.PI) };
 }
 
-// img = ImageData(누른 곳 둘레를 잘라 온 것) · (tx, ty) = 그 안에서 누른 자리(px, 밝기가 같으면 가까운 쪽) · maxR = 공으로 볼 가장 큰 반지름(px)
-//  → { x, y, r, peak }(px, 잘라 온 그림 기준) | null
-export function findBall(img, tx, ty, maxR) {
-  const v = aboveSurround(luminance(img), img.width, img.height, Math.max(4, Math.round(2 * maxR)));
-  const cut = Math.max(MIN_CONTRAST, SPREAD_K * median(v.map(Math.abs)));
-  const maxCells = Math.PI * maxR * maxR, dist = (c) => Math.hypot(c.x - tx, c.y - ty);
-  const balls = brightBlobs(v, img.width, img.height, cut)
-    .filter((b) => !b.edge && b.cells.length <= maxCells && elongation(b.cells, img.width) <= MAX_LONG)
-    .map((b) => blobCenter(b.cells, v, img.width));
-  return balls.sort((a, b) => b.peak - a.peak || dist(a) - dist(b))[0] || null;
-}
+const isBallShaped = (b, width, [minR, maxR]) => {
+  const r = Math.sqrt(b.cells.length / Math.PI);
+  return !b.edge && b.cells.length >= MIN_CELLS && r >= minR && r <= maxR && elongation(b.cells, width) <= MAX_LONG;
+};
 
-// 공으로 볼 가장 큰 반지름(영상 px): 홈플레이트를 찍었으면 그 폭의 비율(공 지름 7.3cm / 판 43.2cm, 홈 앞이 가장 크다), 아니면 영상 폭 비율
-export function ballMaxR(platePx, videoWidth) {
-  return platePx ? platePx * 0.0365 / PLATE_WIDTH_M * 1.5 : videoWidth * 0.02;
+// img = ImageData(누른 곳 둘레를 잘라 온 것) · (tx, ty) = 그 안에서 누른 자리(px) · size = [lo, hi] 공 반지름 범위(px, ballSizeRange)
+//  → { x, y, r }(px, 잘라 온 그림 기준) | null
+export function findBall(img, tx, ty, size) {
+  const { width, height } = img;
+  const v = aboveSurround(luminance(img), width, height, Math.max(4, Math.round(2 * size[1])));
+  const cut = Math.max(MIN_CONTRAST, SPREAD_K * medianAbs(v));
+  const dist = (c) => Math.hypot(c.x - tx, c.y - ty);
+  const balls = brightBlobs(v, width, height, cut)
+    .filter((b) => isBallShaped(b, width, size))
+    .map((b) => blobCenter(b.cells, v, width));
+  return balls.sort((a, b) => dist(a) - dist(b))[0] || null;
 }

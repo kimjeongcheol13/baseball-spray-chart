@@ -2,7 +2,7 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { COLOR } from './overlay.js?v=7';
 import { createMirror } from './mirror.js?v=2';
-import { videoSig } from './library.js?v=2';
+import { videoSig } from './library.js?v=3';
 // page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)
 
 export const MAX_RANGE_S = 12;
@@ -55,6 +55,7 @@ export const el = {
   // 추이 그래프
   trendBox: $('trendBox'), trendEmpty: $('trendEmpty'), trendGroup: $('trendGroup'), trendMetric: $('trendMetric'),
   trendChart: $('trendChart'), trendText: $('trendText'),
+  spotBox: $('spotBox'), spotTitle: $('spotTitle'), spotHelp: $('spotHelp'), spotChart: $('spotChart'), spotText: $('spotText'),
   // 두 기록 나란히 보기
   duelBox: $('duelBox'), duelNone: $('duelNone'), duelPlay: $('btnDuel'), duelRate: $('duelRate'), duelTime: $('duelTime'),
   duelA: $('duelA'), duelB: $('duelB'), duelVideoA: $('duelVideoA'), duelVideoB: $('duelVideoB'), duelVideos: $('duelVideos'),

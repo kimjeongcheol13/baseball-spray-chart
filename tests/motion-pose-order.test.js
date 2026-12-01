@@ -1,0 +1,52 @@
+// 동작 분석 — 프레임 읽는 순서 (js/motion/pose.js samplePoses)
+//  · 엔진(VIDEO 모드)은 앞 프레임의 추적을 이어 받는다. 읽는 순서 · 시각 간격 · 시작 상태가 매번 같아야 같은 영상은 같은 숫자가 나온다
+//  · 재생하며 읽던 때는 옆 프레임 그림이 들어가 같은 구간도 분석할 때마다 골반 피크가 61~947°/s 로 흔들렸다(2026-12-01)
+(function () {
+  var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
+  var P;
+
+  // 가짜 영상: 캔버스에 currentTime 을 달고, 위치를 옮기면 잠시 뒤 seeked 를 알린다
+  function fakeVideo() {
+    var v = Object.assign(document.createElement('canvas'), { width: 40, height: 30 }), t = 0;
+    Object.defineProperty(v, 'currentTime', { get: function () { return t; }, set: function (x) { t = x; setTimeout(function () { v.dispatchEvent(new Event('seeked')); }, 5); } });
+    v.videoWidth = 40; v.videoHeight = 30; v.pause = function () {};
+    // 재생하며 읽으면 옆 프레임 그림이 들어간다 — 읽는 동안 재생하면 실패로 적는다
+    v.played = 0; v.play = function () { v.played++; return Promise.resolve(); }; v.requestVideoFrameCallback = function () { v.played++; return 0; };
+    return v;
+  }
+  // 가짜 엔진: 받은 그림이 빈 화면(64×36)인지 · 그때 영상 시각 · 넘겨받은 시각을 적는다
+  function fakeLandmarker(video, calls) {
+    return {
+      setOptions: async function () {},
+      detectForVideo: function (img, ts) {
+        calls.push({ blank: img.width === 64 && img.height === 36, t: img === video ? video.currentTime : null, ts: ts });
+        return { landmarks: [], worldLandmarks: [] };
+      },
+    };
+  }
+  // 가상 시간에서는 애니메이션 프레임이 안 올 때가 있어 읽는 동안만 타이머로 바꾼다(runners.test.js 와 같은 방법)
+  async function read() {
+    var video = fakeVideo(), calls = [], raf = window.requestAnimationFrame;
+    window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 16); };
+    try { await P.samplePoses(video, fakeLandmarker(video, calls), { start: 1, end: 1.2, hz: 30 }); } finally { window.requestAnimationFrame = raf; }
+    eq(video.played, 0, '재생하지 않고 위치를 옮겨 읽는다');
+    return calls;
+  }
+
+  test('(준비) 포즈 모듈을 불러온다', async function () {
+    P = await import('/js/motion/pose.js?v=10');
+    ok(P.samplePoses, '모듈 로드');
+  });
+
+  test('읽기: 빈 화면으로 추적을 끊고 시작 · 칸 0, 1, 2… 를 차례대로 · 시각 간격은 언제나 한 칸', async function () {
+    var calls = await read(), frames = calls.slice(1);
+    ok(calls[0].blank, '첫 호출은 빈 화면');
+    eq(frames.map(function (c) { return Math.round((c.t - 1) * 30 - 0.5); }), [0, 1, 2, 3, 4], '칸 순서(0.2초 × 30 = 5.99… → 5칸)');
+    eq(frames.map(function (c, i) { return c.ts - (i ? frames[i - 1].ts : calls[0].ts); }), [33, 33, 33, 33, 33], '시각 간격(ms)');
+  });
+
+  test('읽기: 두 번 읽어도 엔진이 받는 순서 · 간격이 같다', async function () {
+    var shape = function (calls) { return calls.map(function (c, i) { return [c.blank, c.t, i ? c.ts - calls[i - 1].ts : 0]; }); };
+    eq(shape(await read()), shape(await read()), '같은 순서 · 같은 간격');
+  });
+})();

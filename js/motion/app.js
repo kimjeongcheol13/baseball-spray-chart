@@ -11,17 +11,17 @@ import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { canCapture } from './capture.js?v=1';
 import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=7';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=8';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=10';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
 } from './page-core.js?v=5';
-import { analyze, compute } from './page-analyze.js?v=4';
+import { analyze, compute } from './page-analyze.js?v=6';
 import { setView3d } from './page-results.js?v=6';
-import { findMoments_ } from './page-find.js?v=5';
-import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, saveImage } from './page-records.js?v=13';
+import { findMoments_ } from './page-find.js?v=7';
+import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, saveImage } from './page-records.js?v=15';
 import { exportJson } from './page-export.js?v=9';
-import { startCoach } from './page-coach.js?v=14';
+import { startCoach } from './page-coach.js?v=16';
 import { startMirrorStill } from './mirror-still.js?v=5';
 import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=1';

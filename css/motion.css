@@ -353,3 +353,4 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-exp-marks .ruler { stroke: #fff; stroke-dasharray: 6 6; }
 .mo-exp-marks .ruler.dot { stroke-dasharray: none; }
 .mo-exp-marks .ball { stroke: var(--mo-amber); }
+.mo-exp-marks .ball.lost { stroke: var(--mo-red); }

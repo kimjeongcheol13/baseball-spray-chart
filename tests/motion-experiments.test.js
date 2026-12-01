@@ -91,4 +91,65 @@
     eq(X.movement(Object.assign({}, base, { cameraM: 0 })), null, '카메라 거리 없음');
     eq(X.movement(Object.assign({}, base, { balls: [balls[0], balls[0], balls[2]] })), null, '같은 프레임 둘');
   });
+  // 둘레 = 흙색(밝기 110 ± 흔들림), 공 = 흰 원(가장자리는 4×4 나눠 칠해 px 보다 잘게), 큰 흰 판(가장자리에 닿음)
+  function patch(w, h, ball, slab) {
+    var data = new Uint8ClampedArray(w * h * 4), seed = 7;
+    var noise = function () { seed = (seed * 16807) % 2147483647; return (seed / 2147483647 - 0.5) * 16; };
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var cover = 0;
+      for (var sy = 0; sy < 4; sy++) for (var sx = 0; sx < 4; sx++) {
+        var px = x + (sx + 0.5) / 4, py = y + (sy + 0.5) / 4;
+        if (ball && Math.hypot(px - ball.x, py - ball.y) < ball.r) cover++;
+      }
+      var v = 110 + noise() + cover / 16 * 130;
+      if (slab && x >= slab.x0 && y <= slab.y1) v = 235;
+      var i = 4 * (y * w + x); data[i] = data[i + 1] = data[i + 2] = v; data[i + 3] = 255;
+    }
+    return { data: data, width: w, height: h };
+  }
+
+  test('공 자리 맞추기: 누른 곳이 몇 px 틀려도 공 가운데를 px 보다 잘게 찾는다', async function () {
+    var b = X.findBall(patch(60, 60, { x: 31.3, y: 27.6, r: 2.6 }), 24, 34, 6);
+    eq(Math.abs(b.x - 31.3) < 0.3 && Math.abs(b.y - 27.6) < 0.3, true, '0.3px 안 (' + b.x.toFixed(2) + ', ' + b.y.toFixed(2) + ')');
+  });
+
+  test('공 자리 맞추기: 가장자리에 닿는 흰 판(유니폼 · 홈플레이트)은 공으로 안 보고, 공이 없으면 null', async function () {
+    var b = X.findBall(patch(60, 60, { x: 20.5, y: 40.2, r: 2.5 }, { x0: 40, y1: 20 }), 45, 15, 6);
+    eq(Math.abs(b.x - 20.5) < 0.3 && Math.abs(b.y - 40.2) < 0.3, true, '판 옆의 공');
+    eq(X.findBall(patch(60, 60, null, { x0: 40, y1: 20 }), 45, 15, 6), null, '판만 있음');
+    eq(X.findBall(patch(60, 60, null, null), 30, 30, 6), null, '흙만 있음');
+  });
+
+  test('공 자리 맞추기: 더 밝은 흰 선(홈플레이트 가장자리)이 가까이 있어도 둥근 공을 고른다', async function () {
+    var img = patch(80, 80, { x: 40.3, y: 25.8, r: 4 }, null), d = img.data;
+    for (var y = 55; y < 59; y++) for (var x = 12; x < 68; x++) { var i = 4 * (y * 80 + x); d[i] = d[i + 1] = d[i + 2] = 255; }
+    var b = X.findBall(img, 40, 50, 8);
+    eq(!!b && Math.abs(b.x - 40.3) < 0.4 && Math.abs(b.y - 25.8) < 0.4, true, '선 말고 공 ' + (b ? b.x.toFixed(2) + ', ' + b.y.toFixed(2) : 'null'));
+  });
+
+  test('공 자리 맞추기: 공이 투수 몸(둘레보다 밝은 큰 판) 앞에 있어도 찾는다', async function () {
+    var img = patch(120, 120, null, null), d = img.data;
+    for (var y = 30; y < 110; y++) for (var x = 35; x < 90; x++) { var i = 4 * (y * 120 + x); d[i] = d[i + 1] = d[i + 2] = 150; }
+    for (var yy = 0; yy < 120; yy++) for (var xx = 0; xx < 120; xx++) {
+      var c = Math.max(0, Math.min(1, 2.5 - Math.hypot(xx + 0.5 - 60.4, yy + 0.5 - 50.7)));
+      if (c > 0) { var k = 4 * (yy * 120 + xx); d[k] = d[k + 1] = d[k + 2] = d[k] + c * 95; }
+    }
+    var b = X.findBall(img, 52, 58, 6);
+    eq(!!b && Math.abs(b.x - 60.4) < 0.4 && Math.abs(b.y - 50.7) < 0.4, true, '몸 앞 공 ' + (b ? b.x.toFixed(2) + ', ' + b.y.toFixed(2) : 'null'));
+  });
+
+  test('무브먼트: 공을 맞춘 놓는 순간(err 1px)은 손가락 오차보다 범위가 좁다', async function () {
+    var v = catcherView(), base = { plate: v.plate, cameraM: 4, flightM: 16.94, size: v.size, fps: 240, slow: 1 };
+    var raw = [0, 0.1, 0.2, 0.3, 0.45].map(v.ball);
+    var snapped = raw.map(function (b, i) { return i ? b : Object.assign({ err: 1 }, b); });
+    var wide = X.movement(Object.assign({ balls: raw }, base)), tight = X.movement(Object.assign({ balls: snapped }, base));
+    eq(tight.hb.high - tight.hb.low < (wide.hb.high - wide.hb.low) / 2, true, '가로 휨 ' + (tight.hb.high - tight.hb.low) + ' vs ' + (wide.hb.high - wide.hb.low));
+  });
+  test('무브먼트: 공 하나를 몇 px 잘못 찍으면 offPath(길에서 벗어남)가 켜진다', async function () {
+    var v = catcherView(), base = { plate: v.plate, cameraM: 4, flightM: 16.94, size: v.size, fps: 240, slow: 1 };
+    var balls = [0, 0.09, 0.18, 0.27, 0.36, 0.45].map(v.ball);
+    eq(X.movement(Object.assign({ balls: balls }, base)).offPath, false, '바로 찍음');
+    var bad = balls.slice(); bad[2] = Object.assign({}, bad[2], { x: bad[2].x + 3 / 1280 });
+    eq(X.movement(Object.assign({ balls: bad }, base)).offPath, true, '사이 공 3px 어긋남');
+  });
 })();

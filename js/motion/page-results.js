@@ -4,14 +4,14 @@ import { framingOf, framingChecks } from './framing.js?v=2';
 import { separationStill, rivalEvents } from './spread.js?v=4';
 import { createChart } from './chart.js?v=7';
 import { createSkeleton3D } from './skeleton3d.js?v=6';
-import { metricList, eventName, formatValue, sequenceText, QUALITY_TEXT, noteText } from './metrics.js?v=4';
+import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText } from './metrics.js?v=5';
 import { loadLog } from './store.js?v=4';
 import { readPlayers, samePerson } from './players.js?v=1';
 import { loopRange } from './view.js?v=3';
 import { summaryLines, readText, referenceLine } from './insight.js?v=6';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=7';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=5';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=8';
+import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=6';
 
 // ── 결과 화면 ───────────────────────────────────────────────
 // 그래프 · 3D 를 치운다(결과를 지울 때)
@@ -58,14 +58,6 @@ export function setView3d(name) {
 }
 
 
-// 지난 기록 대비 문구. 비교할 기록이나 값이 없으면 ''
-export function deltaText(prev, key, value) {
-  const before = prev && prev.metrics[key];
-  if (typeof before !== 'number' || typeof value !== 'number') return '';
-  const d = Math.round(value) - before;
-  return `지난 기록 ${before} · ${d > 0 ? '+' : ''}${d}`;
-}
-
 export function tile(m, value, prev, r) {
   const box = node('div', 'mo-tile'), label = node('div', 'mo-tile-label'), val = node('div', 'mo-tile-value', formatValue(value));
   if (TILE_COLOR[m.key]) { const dot = node('i'); dot.style.background = TILE_COLOR[m.key]; label.append(dot); }
@@ -87,9 +79,7 @@ export function sequenceTile(seq) {
   const box = node('div', 'mo-tile wide'), label = node('div', 'mo-tile-label');
   label.append(node('span', '', '회전 순서 (최고 속도에 닿은 차례)'));
   box.append(label, node('div', 'mo-tile-value', sequenceText(seq.order)));
-  const gap = seq.pelvisToTrunkMs === null ? '' : `골반 → 몸통 ${Math.round(seq.pelvisToTrunkMs)}ms · `;
-  const verdict = seq.proximalToDistal === null ? '피크를 찾지 못한 부위가 있어요' : seq.proximalToDistal ? '골반부터 차례로 나왔어요' : '골반 → 몸통 → 손 순서가 아니에요';
-  box.append(node('div', 'mo-tile-help', `${gap}${verdict} · 이 영상은 ${Math.round(seq.resolutionMs)}ms 간격까지만 구분돼요`));
+  box.append(node('div', 'mo-tile-help', sequenceNote(seq)));
   return box;
 }
 

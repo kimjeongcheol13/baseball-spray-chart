@@ -5,11 +5,11 @@ import { track } from './usage.js?v=1';
 import { analyzeMotion } from './analyze.js?v=7';
 import { estimateSpread } from './spread.js?v=4';
 import { loadLandmarker, estimateFps, samplePoses } from './pose.js?v=10';
-import { FAIL_TEXT } from './metrics.js?v=4';
+import { FAIL_TEXT } from './metrics.js?v=5';
 import { dropStrays } from './track.js?v=3';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=7';
-import { setClip, seekToFrame, clearLoop, draw } from './page-core.js?v=5';
-import { renderResult, clearViews } from './page-results.js?v=6';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=8';
+import { setClip, seekToFrame, clearLoop, draw } from './page-core.js?v=6';
+import { renderResult, clearViews } from './page-results.js?v=7';
 
 export async function analyze() {
   if (state.busy || !el.video.videoWidth) return;

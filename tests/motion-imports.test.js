@@ -1,7 +1,7 @@
 // 동작 분석 모듈(js/motion)의 import
 //  · 서로 부르는 고리가 없다 — 고리가 있으면 한 파일만 고쳐도 고리 안 모든 파일의 ?v= 를 올려야 한다
 //  · 같은 모듈은 어디서나 같은 ?v= 로 부른다 — 다르면 브라우저가 두 벌을 만들어 상태(page.js state)가 둘로 갈린다
-//  · 같은 폴더(./)의 모듈은 언제나 ?v= 를 붙인다 — './x.js' 와 './x.js?v=1' 도 서로 다른 두 벌이다
+//  · 같은 폴더(./)의 모듈은 언제나 ?v= 를 붙인다 — './x.js' 와 './x.js?v=2' 도 서로 다른 두 벌이다
 //  · 화면 입구(motion.html 의 app.js · motion-cards.html 의 cards-print.js)에서 시작해 import 를 따라간다
 //  · 주석은 지우고 읽는다. . 으로 시작하지 않는 주소(CDN · ${…} 로 만든 주소)는 이 폴더 모듈이 아니라 보지 않는다
 (function () {
@@ -11,7 +11,8 @@
   var IMPORT = /\bfrom\s*(['"`])([^'"`]+)\1|\bimport\s*\(?\s*(['"`])([^'"`]+)\3/g;
   var LOCAL = /^\.\/([A-Za-z0-9_.-]+\.js)(?:\?v=(\d+))?$/;
   // 기록 앱과 잇는 곳(gamelink.js)만 기록 앱의 계산 모듈(js/features, ?v= 필수)을 부를 수 있다 — 숫자를 기록 앱과 똑같이 내려고
-  var SHARED = { 'gamelink.js': /^\.\.\/features\/(games|batdata|pitchcalc)\.js\?v=\d+$/ };
+  // 한 장 리포트 그리기(report-draw.js)는 기록 앱 이미지와 같은 카드 · 글꼴 · 로고(imgkit.js)를 쓴다
+  var SHARED = { 'gamelink.js': /^\.\.\/features\/(games|batdata|pitchcalc)\.js\?v=\d+$/, 'report-draw.js': /^\.\.\/features\/imgkit\.js\?v=\d+$/ };
 
   var dropComments = function (text) { return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1'); };
 

@@ -218,15 +218,17 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
   .mo-field { grid-template-columns: minmax(0, 1fr); }
   .mo-field select { width: 100%; }
   .mo-view-pair { grid-template-columns: 1fr; }
-  /* 저장 줄(이름 · 기록 저장 · 이미지 저장): 결과를 보는 동안 화면 아래에 붙어 있다(결과 묶음 #results 안에서만 — 지나가면 제자리로) */
+  /* 저장 줄(이름 · 기록 저장 · 이미지 저장 · 한 장 리포트 저장): 결과를 보는 동안 화면 아래에 붙어 있다(결과 묶음 #results 안에서만 — 지나가면 제자리로) */
   #results > .mo-card.mo-actions {
     position: sticky; bottom: 0; z-index: 5; margin: 0 -16px; flex-wrap: wrap; gap: 8px;
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0;
     background: var(--mo-card); border-top: 1px solid var(--mo-line2); box-shadow: 0 -10px 24px rgba(0, 0, 0, .5);
   }
   /* 글자 16px: 아이폰은 16px 보다 작은 칸을 누르면 화면을 확대한다 */
-  #results > .mo-card.mo-actions .mo-input { flex: 1 1 0; min-width: 0; font-size: 16px; }
+  /* 이름 칸은 9em 밑으로 줄지 않는다 → 버튼이 넘치면 다음 줄로 내려가 그 줄을 나눠 채운다(폰 폭에 따라 한 줄 · 두 줄) */
+  #results > .mo-card.mo-actions .mo-input { flex: 1 1 0; min-width: 9em; font-size: 16px; }
   #results > .mo-card.mo-actions .mo-btn { padding: 0 12px; }
+  #results > .mo-card.mo-actions .mo-btn:not(.primary) { flex: 1 0 auto; }
   #results > .mo-card.mo-actions :is(.mo-check, .mo-status) { flex: 1 0 100%; }
   #results > .mo-card.mo-actions .mo-check { font-size: 13px; }
   /* 알림은 한 줄로 줄여 줄이 높아지지 않게(화면 읽기는 전체를 읽는다). 비었을 때는 줄을 차지하지 않되 읽기 영역에서는 빼지 않는다 */

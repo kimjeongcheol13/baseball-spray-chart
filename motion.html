@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/motion.css?v=18">
+<link rel="stylesheet" href="css/motion.css?v=19">
 </head>
 <body>
 <header class="mo-top">
@@ -227,7 +227,11 @@
       <h2>두 기록 비교 · 영상 + 3D</h2>
       <p class="mo-warn" id="duelNone" role="status" hidden></p>
       <div id="duelBox" hidden>
-        <p class="mo-hint">임팩트 · 릴리스 순간을 맞춰 두 기록을 함께 보여 줘요. 기록마다 왼쪽은 실제 영상에 선을 겹친 화면, 오른쪽은 3D 뼈대예요. 처음에는 그 순간에 멈춰 있고, 「나란히 재생」을 누르면 준비 동작부터 마무리까지 같이 움직여요. 3D 는 끌어서 돌릴 수 있어요.</p>
+        <p class="mo-hint">임팩트 · 릴리스 순간을 맞춰 두 기록을 함께 보여 줘요. 기록마다 「영상 + 선」은 실제 영상에 선을 겹친 화면, 「3D 뼈대」는 같은 순간의 3D 뼈대예요. 처음에는 그 순간에 멈춰 있고, 「나란히 재생」을 누르면 준비 동작부터 마무리까지 같이 움직여요. 3D 는 끌어서 돌릴 수 있어요.</p>
+        <fieldset class="mo-seg mo-pane-pick" aria-label="비교해서 보는 화면">
+          <label><input type="radio" name="duelPane" value="video" checked><span>영상 + 선</span></label>
+          <label><input type="radio" name="duelPane" value="3d"><span>3D 뼈대</span></label>
+        </fieldset>
         <div class="mo-actions">
           <button type="button" class="mo-btn primary" id="btnDuel">▶ 나란히 재생</button>
           <select id="duelRate" aria-label="나란히 재생 속도">
@@ -280,6 +284,6 @@
     </div>
   </form>
 </dialog>
-<script type="module" src="js/motion/app.js?v=44"></script>
+<script type="module" src="js/motion/app.js?v=45"></script>
 </body>
 </html>

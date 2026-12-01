@@ -11,7 +11,7 @@
   var store = function () { var m = {}; return { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); } }; };
 
   test('(준비) 내보내기 모듈을 불러온다', async function () {
-    X = await import('/js/motion/export.js?v=4');
+    X = await import('/js/motion/export.js?v=5');
     ok(X.buildExport && X.samePlayer && X.savedMatch && X.playerIdFor && X.exportFileName, '모듈 로드');
   });
 
@@ -30,11 +30,12 @@
     var p = out.sessions[0], key = function (s, k) { return s.metrics.find(function (m) { return m.key === k; }); };
     eq(p.phases, [{ name: 'foot_strike', time_s: 0.5 }, { name: 'ball_release', time_s: 0.7 }, { name: 'pelvis_peak', time_s: 0.583 }, { name: 'trunk_peak', time_s: 0.633 }, { name: 'hand_peak', time_s: 0.7 }], '투구 단계 시각(실제 초)');
     eq(p.video, { fps: 120, width: 1920, height: 1080, duration_s: 1.2, view: 'unknown' }, '영상 정보');
-    eq(p.metrics.map(function (m) { return m.key; }), ['pelvis_peak_velocity', 'trunk_peak_velocity', 'max_hip_shoulder_separation', 'stride_length', 'lead_knee_angle', 'trunk_tilt', 'throwing_elbow_angle', 'arm_slot_angle', 'pelvis_to_trunk_peak_gap'], '투구 key');
+    eq(p.metrics.map(function (m) { return m.key; }), ['pelvis_peak_velocity', 'trunk_peak_velocity', 'max_hip_shoulder_separation', 'stride_length', 'lead_knee_angle', 'trunk_tilt', 'throwing_elbow_angle', 'arm_slot_angle', 'release_point_forward', 'release_point_height', 'pelvis_to_trunk_peak_gap'], '투구 key');
     eq(key(p, 'pelvis_peak_velocity'), { key: 'pelvis_peak_velocity', label: '골반 회전 피크', value: 650, unit: 'deg/s', uncertainty: null, phase: null, ref_range: [580, 766], ref_source: 'Dowling 외 2022 (Orthop J Sports Med) https://pmc.ncbi.nlm.nih.gov/articles/PMC9720809/' }, '투구 골반 · 참고 범위');
     eq([key(p, 'throwing_elbow_angle').phase, key(p, 'arm_slot_angle').phase, key(p, 'lead_knee_angle').phase, key(p, 'max_hip_shoulder_separation').value, key(p, 'trunk_peak_velocity').ref_range, key(p, 'pelvis_to_trunk_peak_gap').value], ['foot_strike', 'ball_release', 'ball_release', null, null, 50], '잰 순간 · 없는 값 null');
     var b = out.sessions[1];
-    eq(b.metrics.map(function (m) { return m.key; }), ['pelvis_peak_velocity', 'trunk_peak_velocity', 'max_hip_shoulder_separation', 'stride_length', 'lead_knee_angle', 'trunk_tilt', 'head_displacement', 'pelvis_to_trunk_peak_gap'], '타격 key');
+    eq(b.metrics.map(function (m) { return m.key; }), ['pelvis_peak_velocity', 'trunk_peak_velocity', 'max_hip_shoulder_separation', 'stride_length', 'lead_knee_angle', 'trunk_tilt', 'head_displacement', 'contact_point_forward', 'contact_point_height', 'pelvis_to_trunk_peak_gap'], '타격 key');
+    eq([key(p, 'release_point_height').value, key(p, 'release_point_height').phase, key(b, 'contact_point_forward').phase, key(b, 'contact_point_forward').unit], [null, 'ball_release', 'contact', 'pct_leg_length'], '손 위치: 예전 기록은 값 없음 · 잰 순간 · 단위');
     eq([key(b, 'pelvis_peak_velocity').uncertainty, key(b, 'max_hip_shoulder_separation').ref_range, key(b, 'lead_knee_angle').phase, key(b, 'stride_length').unit], [40, null, 'contact', 'pct_leg_length'], '타격 흔들림 폭 · 참고 범위 · 잰 순간');
     eq([b.phases, b.video, b.sequence, key(b, 'pelvis_to_trunk_peak_gap').value], [[], { fps: 120, width: null, height: null, duration_s: null, view: 'unknown' }, { order: ['pelvis', 'trunk', 'hand'], estimated: true }, null], '좌표가 없는 기록은 단계 · 길이를 비운다');
   });
@@ -43,6 +44,8 @@
     var saved = [entry({})];
     ok(X.savedMatch(saved, entry({ id: 'unsaved' })) === saved[0], '같은 구간 · 같은 숫자 = 저장된 것');
     eq([X.savedMatch(saved, entry({ id: 'unsaved', metrics: Object.assign({}, saved[0].metrics, { leadKnee: 161 }) })), X.savedMatch(saved, entry({ id: 'unsaved', range: { start: 1, end: 4 } }))], [null, null], '숫자나 구간이 다르면 새 기록');
+    var reopened = entry({ id: 'unsaved', metrics: Object.assign({ contactFront: 4, contactHeight: 120 }, saved[0].metrics) });
+    ok(X.savedMatch(saved, reopened) === saved[0], '새 지표가 생기기 전에 저장한 기록을 다시 열어도 같은 기록');
     var s = store(), n = 0, rnd = function () { n += 1; return 0xabc0 + n; };
     var a = X.playerIdFor('김타자', s, rnd), a2 = X.playerIdFor(' 김타자 ', s, rnd), c = X.playerIdFor('박투수', s, rnd);
     eq([a, a2, c], ['p0000abc1', 'p0000abc1', 'p0000abc2'], '같은 이름은 같은 ID');

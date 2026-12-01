@@ -2,24 +2,25 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { roundFraming } from './framing.js?v=2';
 import { track } from './usage.js?v=1';
-import { analyzeMotion } from './analyze.js?v=6';
-import { roundSpread } from './spread.js?v=3';
+import { analyzeMotion } from './analyze.js?v=7';
+import { roundSpread } from './spread.js?v=4';
 import { drawOverlay } from './overlay.js?v=7';
-import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=3';
+import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=4';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached } from './page-sync.js?v=8';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached } from './page-sync.js?v=9';
 import { shiftRange } from './cut.js?v=2';
-import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=2';
+import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=3';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=7';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=2';
+import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=5';
-import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=3';
-import { compute, clearResult } from './page-analyze.js?v=2';
+} from './page.js?v=6';
+import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=4';
+import { compute, clearResult } from './page-analyze.js?v=3';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -331,6 +332,18 @@ export function drawTrendNow(list = loadLog()) {
   const metric = TREND_METRICS.find((m) => m.key === el.trendMetric.value) || TREND_METRICS[0], points = trendPoints(list, el.trendGroup.value, metric.key, playerName());
   el.trendChart.replaceChildren(drawTrend(points, metric, el.trendChart.clientWidth));
   el.trendText.textContent = points.length ? trendSummary(points, metric.unit) : '이 지표가 기록된 것이 없어요.';
+  drawSpotNow(list);
+}
+
+// 고른 묶음의 릴리스 지점(투수) · 컨택 포인트(타자) 흩어짐 (spot.js). 손 위치가 있는 기록이 없으면 칸을 숨긴다
+function drawSpotNow(list) {
+  const key = el.trendGroup.value, mode = key.split('|')[0], points = spotPoints(list, key, mode, playerName());
+  el.spotBox.hidden = !SPOT[mode] || !points.length;
+  if (el.spotBox.hidden) return;
+  el.spotTitle.textContent = `${SPOT[mode].name} 흩어짐`;
+  el.spotHelp.textContent = SPOT_HELP[mode];
+  el.spotChart.replaceChildren(drawSpot(points, mode, el.spotChart.clientWidth));
+  el.spotText.textContent = spotSummary(points, mode);
 }
 
 // 지금 프레임 + 뼈대 + 요약 패널을 한 장의 PNG 로 내려받는다

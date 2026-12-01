@@ -35,8 +35,8 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=6'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=2');
-    M = await import('/js/motion/metrics.js?v=3'); ST = await import('/js/motion/store.js?v=4');
+    A = await import('/js/motion/analyze.js?v=7'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=2');
+    M = await import('/js/motion/metrics.js?v=4'); ST = await import('/js/motion/store.js?v=4');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog, '모듈 로드');
   });
 
@@ -86,6 +86,23 @@
     ok(typeof r.metrics.elbowAtPlant === 'number', '착지 팔꿈치');
     eq('headMove' in r.metrics, false, '투구에는 머리 이동이 없다');
     ok(typeof run({ fps: 120, mode: 'bat' }).metrics.headMove === 'number', '타격에는 머리 이동이 있다');
+  });
+
+  // 손 위치(analyze.js handSpot): 가짜 골격의 릴리스 손목 ≈ (0, −1.1) · 앞 발목 (0.7, 0.9) · 뒤 발목 (−0.2, 0.9)
+  //  → 앞 거리 ≈ −0.7 · 높이 ≈ 2.0 (다리 길이로 나눈 값이라 비율로 본다). 타격은 두 손목 가운데 ≈ (0.05, −0.7) → −0.65 · 1.6
+  test('손 위치: 릴리스 · 컨택의 앞 거리 · 높이(앞 발목 기준), 두 발이 붙어 앞쪽을 모르면 앞 거리만 비운다', async function () {
+    var p = run({ fps: 120 }).metrics, b = run({ fps: 120, mode: 'bat' }).metrics;
+    ok(p.releaseHeight > 0 && p.releaseFront < 0, '릴리스 ' + [p.releaseFront, p.releaseHeight]);
+    near(p.releaseFront / p.releaseHeight, -0.35, 0.06, '릴리스 앞 거리 / 높이');
+    near(b.contactFront / b.contactHeight, -0.41, 0.06, '컨택 앞 거리 / 높이');
+    eq(['releaseFront' in b, 'contactFront' in p], [false, false], '투구 · 타격 키가 섞이지 않는다');
+    var l = run({ fps: 120, hand: 'L', turn: -1 }).metrics;
+    near(l.releaseFront / l.releaseHeight, p.releaseFront / p.releaseHeight, 0.02, '좌투도 같은 비율(다리 길이는 골반 방향 따라 조금 다르다)');
+    ok(l.releaseHeight > 0 && l.releaseFront < 0, '좌투 부호');
+    var together = clip(120).map(function (f) { var w = f.world.slice(); w[28] = Object.assign({}, w[27]); return { world: w, image: f.image }; });
+    var t = A.analyzeMotion({ frames: together, mode: 'pitch', hand: 'R', fps: 120, aspect: 1 }).metrics;
+    eq(t.releaseFront, null, '두 발목이 같은 자리면 앞 거리 없음');
+    ok(typeof t.releaseHeight === 'number', '높이는 있다');
   });
 
   test('좌투 · 반대 방향으로 돌아도 값과 순서가 같다 (타깃 쪽 회전이 +)', async function () {
@@ -172,8 +189,8 @@
     eq(run({ fps: 120, eventIndex: 9999 }).events.main, 119, '범위를 넘으면 마지막 프레임');
   });
 
-  test('지표 정의: 타격 7개 · 투구 8개, 저장용 요약은 반올림한 숫자만', async function () {
-    eq([M.metricList('bat').length, M.metricList('pitch').length], [7, 8], '지표 수');
+  test('지표 정의: 타격 9개 · 투구 10개, 저장용 요약은 반올림한 숫자만', async function () {
+    eq([M.metricList('bat').length, M.metricList('pitch').length], [9, 10], '지표 수');
     eq(M.sequenceText(['pelvis', 'trunk', 'hand']), '골반 › 몸통 › 손(추정)', '순서 문구');
     eq([M.formatValue(785.6), M.formatValue(null), M.formatValue(NaN)], ['786', '–', '–'], '값 표시');
     var s = M.summarize(run({ fps: 120 }));
@@ -218,7 +235,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=3');
+    var SP = await import('/js/motion/spread.js?v=4');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -263,7 +280,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=3');
+    var SP = await import('/js/motion/spread.js?v=4');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다

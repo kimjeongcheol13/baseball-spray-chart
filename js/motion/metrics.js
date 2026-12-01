@@ -14,6 +14,8 @@ const BY_MODE = {
     { key: 'leadKnee', label: '임팩트 앞무릎', unit: '°', help: '임팩트 때 앞다리가 펴진 정도 (180° = 완전히 폄)' },
     { key: 'trunkTilt', label: '임팩트 몸통 기울기', unit: '°', help: '골반 → 어깨 선이 수직에서 기운 각' },
     { key: 'headMove', label: '머리 이동', unit: '%', help: '착지 → 임팩트 사이 머리가 움직인 거리 · 다리 길이 대비' },
+    { key: 'contactFront', label: '컨택 앞 거리', unit: '%', help: '임팩트 때 두 손(배트 끝 아님)이 앞발보다 투수 쪽으로 나간 거리 · 다리 길이 대비 (뒤면 −)' },
+    { key: 'contactHeight', label: '컨택 높이', unit: '%', help: '임팩트 때 두 손이 앞 발목보다 높은 정도 · 다리 길이 대비' },
   ],
   pitch: [
     { key: 'stride', label: '스트라이드 폭', unit: '%', help: '두 발 사이 거리 · 다리 길이 대비' },
@@ -21,6 +23,8 @@ const BY_MODE = {
     { key: 'trunkTilt', label: '릴리스 몸통 기울기', unit: '°', help: '골반 → 어깨 선이 수직에서 기운 각' },
     { key: 'elbowAtPlant', label: '착지 팔꿈치', unit: '°', help: '앞발이 닿는 순간 던지는 팔 팔꿈치 각' },
     { key: 'armAngle', label: '릴리스 팔 높이', unit: '°', help: '어깨 → 손목 선이 수평 위로 올라간 각' },
+    { key: 'releaseFront', label: '릴리스 앞 거리', unit: '%', help: '공을 놓을 때 손목이 앞발보다 타자 쪽으로 나간 거리(익스텐션 추정) · 다리 길이 대비 (뒤면 −)' },
+    { key: 'releaseHeight', label: '릴리스 높이', unit: '%', help: '공을 놓을 때 손목이 앞 발목보다 높은 정도 · 다리 길이 대비' },
   ],
 };
 

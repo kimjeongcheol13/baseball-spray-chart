@@ -68,10 +68,15 @@
 | `head_displacement` | 머리 이동 | pct_leg_length | null (착지 → 임팩트 사이) | ○ | – | – | 없음 |
 | `throwing_elbow_angle` | 착지 팔꿈치 | deg | foot_strike | – | ○ | – | 없음 |
 | `arm_slot_angle` | 릴리스 팔 높이 | deg | ball_release | – | ○ | – | 없음 |
+| `release_point_forward` | 릴리스 앞 거리 | pct_leg_length | ball_release | – | ○ | – | 없음 |
+| `release_point_height` | 릴리스 높이 | pct_leg_length | ball_release | – | ○ | – | 없음 |
+| `contact_point_forward` | 컨택 앞 거리 | pct_leg_length | contact | ○ | – | – | 없음 |
+| `contact_point_height` | 컨택 높이 | pct_leg_length | contact | ○ | – | – | 없음 |
 | `pelvis_to_trunk_peak_gap` | 골반 → 몸통 피크 간격 | ms | null | ○ | ○ | – | 없음 |
 
 - `pct_leg_length` = 다리 길이(엉덩이 → 무릎 → 발목) 대비 %.
 - `stride_length` 는 구간 안 두 발목 사이 수평 거리의 최댓값. `head_displacement` 는 착지(없으면 구간 시작) → 임팩트 사이 코 위치가 움직인 거리.
+- `release_point_*` · `contact_point_*` 는 임팩트 · 릴리스 한 프레임 안에서 잰 손 위치다(투구 = 던지는 손목, 타격 = 두 손목의 가운데 · 배트 끝이 아니다). 기준점은 앞 발목. `*_forward` = 뒤 발목 → 앞 발목 수평 방향으로 손이 앞발보다 나간 거리(뒤쪽이면 음수, 두 발목이 다리 길이의 20%도 안 벌어졌으면 null), `*_height` = 손이 앞 발목보다 높은 정도. 2026-12 에 더한 key 라 그 전 기록에는 값이 없다(null).
 - `pelvis_to_trunk_peak_gap` = `trunk_peak` − `pelvis_peak` (ms, 음수면 몸통이 먼저). 좌표가 이 기기에 없는 저장 기록은 null(앱이 저장해 두지 않는 값이다). 한 프레임 간격(1000 / fps ms)보다 작은 차이는 가릴 수 없다.
 
 ### 흔들림 폭 (`js/motion/spread.js`)

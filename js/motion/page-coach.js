@@ -7,12 +7,12 @@
 import { summarize } from './metrics.js?v=4';
 import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=9';
 import { MODEL, gpuReady, modelCached, loadModel, ask } from './coach-llm.js?v=1';
-import { currentExport, UNSAVED_ID } from './page-export.js?v=8';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=9';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=12';
+import { renderTrend } from './page-records.js?v=13';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
-import { state, el, node } from './page.js?v=6';
+import { state, el, node } from './page.js?v=7';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;
 const TYPE = { bat: 'batting', pitch: 'pitching' };

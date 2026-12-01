@@ -7,9 +7,9 @@ import { estimateSpread } from './spread.js?v=4';
 import { loadLandmarker, estimateFps, samplePoses } from './pose.js?v=9';
 import { FAIL_TEXT } from './metrics.js?v=4';
 import { dropStrays } from './track.js?v=3';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=6';
-import { setClip, seekToFrame, clearLoop, draw } from './page-core.js?v=4';
-import { renderResult, clearViews } from './page-results.js?v=5';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=7';
+import { setClip, seekToFrame, clearLoop, draw } from './page-core.js?v=5';
+import { renderResult, clearViews } from './page-results.js?v=6';
 
 export async function analyze() {
   if (state.busy || !el.video.videoWidth) return;

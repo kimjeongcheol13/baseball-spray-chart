@@ -181,6 +181,9 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-moments .mo-btn { font-variant-numeric: tabular-nums; }
 .mo-moments .mo-btn[aria-pressed="true"] { background: var(--mo-ink); color: var(--mo-bg); }
 .mo-trend { margin-top: 12px; }
+.mo-game { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 16px; margin: 12px 0 0; }
+.mo-game dt { font-size: 13px; font-weight: 700; color: var(--mo-ink2); }
+.mo-game dd { margin: 0; font: 600 15px var(--mo-mono); color: var(--mo-ink); overflow-wrap: anywhere; }
 .mo-trend-svg { display: block; max-width: 100%; height: auto; }
 .mo-log { list-style: none; margin: 0; padding: 0; }
 .mo-log li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 10px 0; border-top: 1px solid var(--mo-line); }

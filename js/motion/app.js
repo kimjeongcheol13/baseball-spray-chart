@@ -6,24 +6,25 @@
 //      (page-find · page-sync · page-export 는 page.js 만, page-coach 는 page-export · page-records 를 더 부른다)
 //      (서로 부르면 ?v= 가 줄줄이 오른다 — tests/motion-imports.test.js 가 막는다). 여기는 버튼을 잇고 시작만 한다
 //  · 모듈 파일을 고치면 그 파일을 부르는 import 의 ?v= 와 motion.html 의 app.js?v= 를 함께 올린다
-import { startSync, rememberSendVideo } from './page-sync.js?v=9';
+import { startSync, rememberSendVideo } from './page-sync.js?v=10';
 import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { canCapture } from './capture.js?v=1';
-import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=6';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=7';
+import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=7';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=8';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
-} from './page-core.js?v=4';
-import { analyze, compute } from './page-analyze.js?v=3';
-import { setView3d } from './page-results.js?v=5';
-import { findMoments_ } from './page-find.js?v=4';
-import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, saveImage } from './page-records.js?v=12';
-import { exportJson } from './page-export.js?v=8';
-import { startCoach } from './page-coach.js?v=13';
-import { startMirrorStill } from './mirror-still.js?v=4';
+} from './page-core.js?v=5';
+import { analyze, compute } from './page-analyze.js?v=4';
+import { setView3d } from './page-results.js?v=6';
+import { findMoments_ } from './page-find.js?v=5';
+import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, saveImage } from './page-records.js?v=13';
+import { exportJson } from './page-export.js?v=9';
+import { startCoach } from './page-coach.js?v=14';
+import { startMirrorStill } from './mirror-still.js?v=5';
 import { startTileFold } from './tile-fold.js?v=1';
+import { renderGames } from './page-games.js?v=1';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다
@@ -112,6 +113,7 @@ function bindRecords() {
   el.attach.addEventListener('change', () => attachVideo(el.attach.files[0]));
   el.trendGroup.addEventListener('change', () => { track('motion_trend'); drawTrendNow(); });
   el.trendMetric.addEventListener('change', () => { track('motion_trend'); drawTrendNow(); });
+  el.gamePick.addEventListener('change', () => { track('motion_games'); renderGames(); });
   el.duelPlay.addEventListener('click', toggleDuel);
   el.duelRate.addEventListener('change', () => { if (state.duel) state.duel.setRate(Number(el.duelRate.value)); });
   for (const b of document.querySelectorAll('[data-duel-view]')) b.addEventListener('click', () => setDuelView(b.dataset.duelView));

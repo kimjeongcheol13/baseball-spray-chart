@@ -4,7 +4,7 @@
 //  · 기본은 full · VIDEO 모드. 실제 실내 타격장 스윙 42프레임에서 잰 값(2026-11-22): full 이 heavy 보다 관절을 더 잡았고(평균 28.8 대 22.0개)
 //    4배 빨랐다. VIDEO 모드의 손목은 IMAGE 모드의 한 프레임 전보다 같은 프레임에 더 가까워 지연이 없었고, 사람을 찾은 프레임도 많았다(29 대 18).
 //    검출 기준을 0.3 으로 낮추면 오히려 덜 찾았다(23프레임) — 기본값(0.5)을 둔다
-import { DEFAULT_FPS, fpsFromMediaTimes } from './signal.js?v=2';
+import { DEFAULT_FPS, fpsFromMediaTimes } from './signal.js?v=3';
 import { mapToFrame } from './view.js?v=3';
 import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=3';
 
@@ -46,9 +46,30 @@ export function loadLandmarker(model) {
   return landmarkers.get(model);
 }
 
-// 잠깐 재생해 프레임 간격을 재서 영상 fps 를 추정한다(못 재면 30). 끝나면 멈춰 둔다
+// 영상(주소)마다 잰 fps — 한 번 60 으로 재면 그 뒤로는 다시 재지 않고 같은 값을 쓴다
+//  · 분석마다 다시 재면, 바쁠 때 잰 값이 달라져(60 · 30) 같은 영상 · 같은 구간인데 숫자가 달라졌다(2026-12-02)
+//  · 바쁘면 작게만 나오므로 지금까지 잰 값 중 큰 쪽을 기억하고, 60(최대)이 아니면 다음에 또 잰다
+//  · 재는 중이면 그 결과를 함께 기다린다(같은 영상을 두 곳에서 동시에 재지 않게)
+const fpsOf = new Map();
+const FPS_CAP = 60;
+
+// 영상 fps 를 추정한다(못 재면 30 — 이때는 기억하지 않고 다음에 다시 잰다)
 export function estimateFps(video) {
-  if (typeof video.requestVideoFrameCallback !== 'function') return Promise.resolve(DEFAULT_FPS);
+  const key = video.currentSrc || video.src;
+  const known = fpsOf.get(key);
+  if (known instanceof Promise || known === FPS_CAP) return Promise.resolve(known);
+  const job = measureFps(video).then((fps) => {
+    const best = Math.max(fps || 0, known || 0);
+    if (best && key) fpsOf.set(key, best); else fpsOf.delete(key);
+    return best || DEFAULT_FPS;
+  }).catch((e) => { console.warn('[motion] fps 를 못 쟀다', e); fpsOf.delete(key); return DEFAULT_FPS; });
+  if (key) fpsOf.set(key, job);
+  return job;
+}
+
+// 잠깐 재생해 프레임 간격을 잰다(못 재면 null). 끝나면 멈춰 둔다
+function measureFps(video) {
+  if (typeof video.requestVideoFrameCallback !== 'function') return Promise.resolve(null);
   return new Promise((resolve) => {
     const times = [];
     let done = false;

@@ -77,12 +77,22 @@ const COMMON_FPS = [24, 25, 30, 50, 60];
 export const DEFAULT_FPS = 30;
 
 // 재생하며 받은 프레임 시각(초)들 → 영상 fps. 흔한 값으로 맞추고 60 을 넘으면 60 (분석 표본 수 상한)
+//  · 잴 수 없으면 null(부르는 쪽이 DEFAULT_FPS 로 쓰되, 기억해 두지는 않는다)
+//  · 바쁘면 브라우저가 프레임을 건너뛰어 간격이 두 배 · 세 배가 된다 → 가장 짧은 간격 무리(NEAR_SHORTEST 배 안쪽)만 쓴다
+//    (모든 간격의 가운데 값을 쓰면 절반 넘게 건너뛸 때 60fps 영상이 30 으로 나왔다 — Cole 투구 영상, 2026-12-02)
+//  · 튀게 짧은 간격 몇 개(시각 흔들림 · 화면 녹화 덧프레임)는 무리로 치지 않는다 — 둘 이상, 전체의 MIN_SHARE 이상이어야 한다
+//    (60 은 한 번 기억하면 다시 안 재므로, 30fps 영상을 60 으로 잘못 재면 계속 틀린다)
+const NEAR_SHORTEST = 1.5;
+const MIN_SHARE = 0.25;
 export function fpsFromMediaTimes(times) {
   const gaps = [];
   for (let i = 1; i < times.length; i++) if (times[i] - times[i - 1] > 1e-4) gaps.push(times[i] - times[i - 1]);
-  if (gaps.length < 3) return DEFAULT_FPS;
+  if (gaps.length < 3) return null;
   gaps.sort((a, b) => a - b);
-  const fps = 1 / gaps[Math.floor(gaps.length / 2)];
+  const need = Math.max(2, Math.ceil(gaps.length * MIN_SHARE));
+  const near = gaps.map((g) => gaps.filter((h) => h >= g && h < g * NEAR_SHORTEST)).find((c) => c.length >= need);
+  if (!near) return null;
+  const fps = 1 / near[Math.floor(near.length / 2)];
   if (fps >= 60) return 60;
   return COMMON_FPS.reduce((best, f) => (Math.abs(f - fps) < Math.abs(best - fps) ? f : best), DEFAULT_FPS);
 }

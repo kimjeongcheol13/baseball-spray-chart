@@ -4,7 +4,7 @@
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
 import { LM, sides, visible } from './landmarks.js?v=1';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, elevationDeg } from './geometry.js?v=1';
-import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=2';
+import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=3';
 import { MIN_FPS } from './rules.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다

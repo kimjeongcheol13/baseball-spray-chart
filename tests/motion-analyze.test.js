@@ -35,7 +35,7 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=7'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=2');
+    A = await import('/js/motion/analyze.js?v=8'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=2');
     M = await import('/js/motion/metrics.js?v=5'); ST = await import('/js/motion/store.js?v=4');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog, '모듈 로드');
   });
@@ -158,6 +158,22 @@
     eq([d.values, d.jump], [[0, 2, null, 4, null, 6], [false, false, true, false, false, false]], 'dropJumps');
     var many = A.dropJumps([0, 180, 180, 180, 180, 180, 180, 180], 1 / 120);
     eq(many.values[6], 180, '연달아 튀면 실제 자세로 받아들인다');
+    // 몇 프레임 뒤집혔다 돌아오면 통째로 뺀다(k1.mp4 골반 · 30fps). 앞 값과만 견주면 -12 부터는 두 칸 사이로 나눠 재서 남았다
+    var flip = A.dropJumps([-148, -149, -150, -152, -23, -12, -11, -10, -104, -113, -120, -125], 1 / 30);
+    eq(flip.values, [-148, -149, -150, -152, null, null, null, null, -104, -113, -120, -125], '튀었다 돌아온 네 프레임');
+    eq(flip.jump.filter(Boolean).length, 4, '뺀 표시');
+    var gapFlip = A.dropJumps([-148, -149, -150, -152, null, -23, null, -12, -104, -113, -120, -125], 1 / 30);
+    eq(gapFlip.values, [-148, -149, -150, -152, null, null, null, null, -104, -113, -120, -125], '빈 프레임 바로 뒤 튐도');
+    var before = [-140, -141, -142, -143, -144, -145, -146, -147, -148, -150];
+    var longFlip = A.dropJumps(before.concat([-23, -12, -11, -10, -9, -8], [-104, -113, -120, -125]), 1 / 30);
+    eq(longFlip.values, before.concat([null, null, null, null, null, null], [-104, -113, -120, -125]), '5프레임보다 긴 뒤집힘도');
+    // 뒤집힌 쪽이 양옆을 합친 것보다 길면 어느 쪽이 맞는지 모르므로 빼지 않는다
+    var major = A.dropJumps([-150, -152, -23, -12, -11, -10, -9, -104], 1 / 30);
+    eq(major.values.slice(3, 7), [-12, -11, -10, -9], '뒤집힌 쪽이 더 길면 그대로');
+    var drop = A.dropJumps([0, 30, null, 90, 120, null, 180, 210], 1 / 30);
+    eq(drop.values, [0, 30, null, 90, 120, null, 180, 210], '빈칸을 건넌 빠른(900°/s) 실제 회전은 그대로');
+    var turn = A.dropJumps([0, 30, 60, 90, 115, 140, 160, 175, 170], 1 / 30);
+    eq(turn.values, [0, 30, 60, 90, 115, 140, 160, 175, 170], '빠르지만(900°/s) 이어지는 회전은 그대로');
     ok(M.noteText('jumpy', { jumpRatio: 0.2, windowValid: 1 }).indexOf('20%') >= 0, '안내 문구');
   });
 
@@ -235,7 +251,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=4');
+    var SP = await import('/js/motion/spread.js?v=5');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -280,7 +296,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=4');
+    var SP = await import('/js/motion/spread.js?v=5');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다

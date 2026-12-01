@@ -31,16 +31,28 @@ export function trendGroups(entries, player = asIs) {
 }
 
 // 한 묶음의 한 지표 → 날짜순 점 [{ at, value, spread, quality }] (값이 없는 기록은 뺀다)
-export function trendPoints(entries, key, metric, player = asIs) {
+// isOld = 계산 규칙이 바뀌기 전 숫자인가(analyze.js oldCalc 를 page-records.js 가 넘긴다 — 이 파일이 계산 규칙 판에 묶이지 않게)
+export function trendPoints(entries, key, metric, player = asIs, isOld = () => false) {
   return entries
     .filter((e) => groupKey(e, player) === key && e.metrics && num(e.metrics[metric]))
-    .map((e) => ({ at: e.at, value: e.metrics[metric], spread: e.spread && num(e.spread[metric]) ? e.spread[metric] : null, quality: e.quality }))
+    .map((e) => ({ at: e.at, value: e.metrics[metric], spread: e.spread && num(e.spread[metric]) ? e.spread[metric] : null, quality: e.quality, old: isOld(e) }))
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
 
-// 처음 → 최근 한 줄 요약 · 신뢰도 낮은 기록은 요약에서 뺀다(그래프에는 옅게 남긴다)
+// 옅은 점의 이유(말풍선)
+const note = (p) => (p.old ? ' · 예전 계산' : p.quality === 'low' ? ' · 신뢰도 낮음' : '');
+
+// 요약에서 빼고 그래프에는 옅게 남기는 기록: 신뢰도 낮음 · 계산 규칙이 바뀌기 전 숫자만 남은 것(다시 계산할 데이터가 없었다)
+const faint = (p) => p.quality === 'low' || p.old;
+
+// 처음 → 최근 한 줄 요약(옅은 기록은 뺀다)
 export function trendSummary(points, unit) {
-  const usable = points.filter((p) => p.quality !== 'low');
+  const usable = points.filter((p) => !faint(p));
+  const oldNote = usable.length >= 2 && points.some((p) => p.old) ? ' 계산 방식이 바뀌기 전 숫자만 남은 기록(옅은 점)은 빼고 견줬어요.' : '';
+  return summaryOf(usable, unit) + oldNote;
+}
+
+function summaryOf(usable, unit) {
   if (usable.length < 2) return '신뢰도 보통 이상인 기록이 2개 이상 쌓이면 처음과 최근을 견줘 드려요.';
   const a = usable[0], b = usable[usable.length - 1], d = Math.round(b.value - a.value), margin = (a.spread || 0) + (b.spread || 0);
   const head = `처음 ${Math.round(a.value)} → 최근 ${Math.round(b.value)}${unit} (${d > 0 ? '+' : ''}${d})`;
@@ -79,9 +91,9 @@ export function drawTrend(points, metric, width = DEFAULT_W) {
   }
   svg.append(el('polyline', { points: points.map((p, i) => `${x(i)},${y(p.value)}`).join(' '), class: 'mo-ch-line', stroke: metric.color }));
   points.forEach((p, i) => {
-    const g = el('g', { opacity: p.quality === 'low' ? 0.4 : 1 });
+    const g = el('g', { opacity: faint(p) ? 0.4 : 1 });
     if (p.spread) g.append(el('line', { x1: x(i), x2: x(i), y1: y(p.value - p.spread), y2: y(p.value + p.spread), stroke: metric.color, 'stroke-width': 2, 'stroke-linecap': 'round', opacity: 0.55 }));
-    g.append(el('circle', { cx: x(i), cy: y(p.value), r: 4.5, fill: metric.color, class: 'mo-ch-dot' }), el('title', {}, `${shortDate(p.at)} · ${Math.round(p.value)}${p.spread ? ` ± ${p.spread}` : ''}${metric.unit}${p.quality === 'low' ? ' · 신뢰도 낮음' : ''}`));
+    g.append(el('circle', { cx: x(i), cy: y(p.value), r: 4.5, fill: metric.color, class: 'mo-ch-dot' }), el('title', {}, `${shortDate(p.at)} · ${Math.round(p.value)}${p.spread ? ` ± ${p.spread}` : ''}${metric.unit}${note(p)}`));
     svg.append(g);
     // 날짜는 기록이 많으면 처음 · 끝 · 몇 개만
     if (points.length <= 8 || i === 0 || i === points.length - 1 || i % Math.ceil(points.length / 6) === 0) svg.append(el('text', { x: x(i), y: H - 10, 'text-anchor': 'middle', class: 'mo-ch-tick' }, shortDate(p.at)));

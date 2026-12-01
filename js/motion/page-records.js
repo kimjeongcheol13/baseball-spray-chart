@@ -2,18 +2,18 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { roundFraming } from './framing.js?v=2';
 import { track } from './usage.js?v=1';
-import { analyzeMotion } from './analyze.js?v=7';
-import { roundSpread } from './spread.js?v=4';
+import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=8';
+import { roundSpread, estimateSpread } from './spread.js?v=5';
 import { drawOverlay } from './overlay.js?v=7';
 import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=5';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached } from './page-sync.js?v=11';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=12';
 import { shiftRange } from './cut.js?v=2';
 import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=4';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=7';
-import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=2';
-import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=1';
+import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=3';
+import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=2';
 import { renderGames } from './page-games.js?v=2';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
@@ -21,7 +21,7 @@ import {
   fileRef, useVideo, dropVideo, setRange,
 } from './page.js?v=8';
 import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=6';
-import { compute, clearResult } from './page-analyze.js?v=7';
+import { compute, clearResult } from './page-analyze.js?v=8';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -70,7 +70,7 @@ export async function pruneLibrary() {
 export async function save() {
   const r = state.result, c = state.clip;
   if (!r || !c) return;
-  const entry = { id: Date.now(), at: new Date().toISOString(), name: el.player.value.trim(), mode: r.mode, hand: r.hand, fps: r.fps, quality: r.quality.level,
+  const entry = { id: Date.now(), at: new Date().toISOString(), name: el.player.value.trim(), mode: r.mode, hand: r.hand, fps: r.fps, calc: ANALYSIS_V, quality: r.quality.level,
     order: r.metrics.sequence.order, metrics: summarize(r), spread: roundSpread(state.spread), framing: roundFraming(state.framing), range: { start: c.start, end: c.start + c.frames.length / c.hz }, hasData: false, video: null };
   if (!addEntry(entry)) { el.saveMsg.textContent = '저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'; return; }
   track('motion_save', { mode: entry.mode, quality: entry.quality });
@@ -227,7 +227,8 @@ export function renderCompare(list) {
   const extra = [['회전 순서', sequenceText(a.order), sequenceText(b.order)], ['신뢰도', QUALITY_TEXT[a.quality] || '–', QUALITY_TEXT[b.quality] || '–']];
   for (const [label, va, vb] of extra) { const tr = node('tr'), th = node('th', '', label); th.scope = 'row'; tr.append(th, compareCell(va), compareCell(vb), compareCell('')); body.append(tr); }
   const thead = node('thead'); thead.append(head); table.append(thead, body);
-  el.compare.replaceChildren(table, node('p', 'mo-hint', '신뢰도가 낮은 기록의 값은 참고만 해 주세요. 촬영 위치가 다르면 값도 달라져요.'));
+  const old = [a, b].some(oldCalc) ? ' 계산 방식이 바뀌기 전 숫자인 기록이 있어, 차이를 그대로 믿기 어려워요.' : '';
+  el.compare.replaceChildren(table, node('p', 'mo-hint', `신뢰도가 낮은 기록의 값은 참고만 해 주세요. 촬영 위치가 다르면 값도 달라져요.${old}`));
   renderDuel(a, b);
 }
 
@@ -249,12 +250,42 @@ export function duelVideo(blob) {
   });
 }
 
+// 저장한 다시 보기 데이터 → 분석에 넣을 값(저장할 때와 같은 조건)
+const clipInput = (e, clip) => ({ frames: unpackFrames(clip), mode: e.mode, hand: e.hand, fps: clip.hz * clip.slow, aspect: clip.aspect, eventIndex: clip.eventIndex });
+
+// 계산 규칙이 바뀌기 전에 저장한 기록 → 지금 규칙으로 다시 계산한 칸들 | null(이 기기에 다시 보기 데이터가 없거나 분석이 안 됨)
+//  · 다른 기기에서 온 기록은 서버에서 데이터를 받아 이 기기에 둔다(clipFor). 다시 계산하면 calc 가 올라 다시 받지 않는다
+//    (분석이 안 되는 기록은 열 때마다 이 기기 데이터로 다시 해 본다 — 계산만, 받지는 않는다)
+//  · ponytail: 예전 기록이 많으면 처음 한 번 그만큼 받는다(기록당 수백 KB) — 문제가 되면 서버에 이미 다시 계산한 숫자를 먼저 받아 쓴다
+async function recalcPatch(e) {
+  const clip = e.hasData ? await clipFor(e) : null;
+  if (!clip) return null;
+  const input = clipInput(e, clip), r = analyzeMotion(input);
+  if (!r.ok) return null;
+  const spread = roundSpread(estimateSpread(input, r));
+  return { calc: ANALYSIS_V, quality: r.quality.level, order: r.metrics.sequence.order, metrics: summarize(r), spread };
+}
+
+// 페이지를 열 때: 예전 규칙으로 계산한 기록을 다시 계산해 고쳐 두고, 로그인했으면 서버에도 고친다
+//  · 다시 보기 데이터가 없는 기록(숫자만 저장)은 그대로 두고, 추이 그래프에서 옅게 · 요약에서 빼서 보인다(trend.js)
+export async function refreshOldEntries() {
+  let changed = false;
+  for (const e of loadLog().filter(oldCalc)) {
+    const patch = await recalcPatch(e).catch((err) => { console.warn('[motion] 예전 기록을 다시 계산하지 못했어요', err); return null; });
+    if (!patch || !updateEntry(e.id, patch)) continue;
+    changed = true;
+    await syncUpdated(e.id, patch);
+    await new Promise((r) => setTimeout(r));   // 기록 하나마다 화면이 멈추지 않게 한 번 쉰다
+  }
+  if (changed) renderLog();
+}
+
 // 기록 하나를 나란히 보기용으로 되살린다 → duel.js 의 side · 다시 보기 데이터가 없으면 null
 export async function duelSide(e) {
   const clip = e.hasData ? await clipFor(e) : null;
   if (!clip) return null;
-  const frames = unpackFrames(clip);
-  const r = analyzeMotion({ frames, mode: e.mode, hand: e.hand, fps: clip.hz * clip.slow, aspect: clip.aspect, eventIndex: clip.eventIndex });
+  const input = clipInput(e, clip), frames = input.frames;
+  const r = analyzeMotion(input);
   if (!r.ok) return null;
   const stored = await videoFor(e);
   return { frames, main: r.events.main, fps: r.fps, hz: clip.hz, start: clip.start - (stored ? stored.offset : 0), slow: clip.slow, hand: e.hand, video: await duelVideo(stored && stored.blob) };
@@ -331,7 +362,7 @@ export function renderTrend(list) {
 }
 
 export function drawTrendNow(list = loadLog()) {
-  const metric = TREND_METRICS.find((m) => m.key === el.trendMetric.value) || TREND_METRICS[0], points = trendPoints(list, el.trendGroup.value, metric.key, playerName());
+  const metric = TREND_METRICS.find((m) => m.key === el.trendMetric.value) || TREND_METRICS[0], points = trendPoints(list, el.trendGroup.value, metric.key, playerName(), oldCalc);
   el.trendChart.replaceChildren(drawTrend(points, metric, el.trendChart.clientWidth));
   el.trendText.textContent = points.length ? trendSummary(points, metric.unit) : '이 지표가 기록된 것이 없어요.';
   drawSpotNow(list);

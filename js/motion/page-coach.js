@@ -7,11 +7,12 @@
 import { summarize } from './metrics.js?v=5';
 import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=9';
 import { MODEL, gpuReady, modelCached, loadModel, ask } from './coach-llm.js?v=1';
-import { currentExport, UNSAVED_ID } from './page-export.js?v=10';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=11';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=16';
+import { renderTrend } from './page-records.js?v=17';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=8';
 import { state, el, node } from './page.js?v=8';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;
@@ -40,9 +41,10 @@ function keepResult(sig, saved) {
 
 // ── 처방 (sl_motion_plan)
 // 지난 처방: 이 선수의 저장 기록(같은 이름 + 묶은 이름, all = 스냅숏의 기록들)에서 받은 처방 — 익명 ID 가 아니라 기록 번호로 찾는다
+//  · 계산 규칙이 바뀌기 전에 남긴 처방은 쓰지 않는다 — 처방 숫자(기준값)가 예전 규칙으로 잰 값이라 지금 숫자와 견줄 수 없다
 function findPlan(cur, all) {
-  const sessionIds = all.map((s) => s.session_id);
-  return lastPlan(read(PLAN_KEY, []), { sessionIds, motionType: cur.motion_type, sessionId: cur.session_id, before: cur.recorded_at });
+  const sessionIds = all.map((s) => s.session_id), plans = read(PLAN_KEY, []).filter((p) => !oldCalc(p));
+  return lastPlan(plans, { sessionIds, motionType: cur.motion_type, sessionId: cur.session_id, before: cur.recorded_at });
 }
 
 // 이번 처방을 남긴다 → 남기지 않은 이유(「과정 보기」 0단계에 붙인다) | null
@@ -51,7 +53,7 @@ function keepPlan(res, snapshot) {
   const rec = planRecord({ res, snapshot });
   if (!rec) return null;
   if (rec.session_id === UNSAVED_ID) return '이 기록은 아직 저장하지 않아 이번 훈련 카드를 남기지 않았어요. 기록을 저장한 뒤 다시 누르면 다음 확인에 쓰여요.';
-  write(PLAN_KEY, mergePlans(read(PLAN_KEY, []), rec));
+  write(PLAN_KEY, mergePlans(read(PLAN_KEY, []), { ...rec, calc: ANALYSIS_V }));
   return null;
 }
 
@@ -130,7 +132,11 @@ export async function runCoachNow() {
   try {
     const verify = verifyMode(), got = await currentExport(new Date()), cards = usableCards(await cardsFor(r.mode), verify);
     const all = got.data.sessions, at = all.findIndex((s) => s.session_id === got.currentId);
-    const sessions = (at < 0 ? all : all.slice(0, at + 1)).filter((s) => s.motion_type === TYPE[r.mode]);
+    const mine = (at < 0 ? all : all.slice(0, at + 1)).filter((s) => s.motion_type === TYPE[r.mode]);
+    // 계산 규칙이 바뀌기 전 숫자(다시 계산 못 한 기록)는 지난 기록으로 견주지 않는다 — 지금 기록은 남긴다
+    const oldIds = new Set(loadLog().filter(oldCalc).map((e) => String(e.id)));
+    const sessions = mine.filter((s) => s.session_id === got.currentId || !oldIds.has(s.session_id));
+    const skippedOld = mine.length - sessions.length;
     const snapshot = { player: { id: got.playerId }, sessions };
     const name = el.player.value.trim(), players = playersFor(name, r.mode, sessions.length > 1);
     const cur = sessions[sessions.length - 1], plan = findPlan(cur, all);
@@ -146,7 +152,8 @@ export async function runCoachNow() {
     // 지난 기록이 없으면 왜 없는지(이름 칸 비었음 · 첫 기록을 열었음 · 이름이 다름)를 결과 카드와 2단계에 적는다
     const { linked, others } = players;
     const linkedNote = linked.length ? `${linked.map((n) => `「${n}」`).join(', ')} 이름도 같은 선수로 묶여 있어요(저장한 이름은 그대로예요).` : null;
-    const note = sessions.length > 1 ? linkedNote : noPrevReason({ name, motion: r.mode === 'bat' ? '타격' : '투구', others,
+    const oldNote = `계산 방식이 바뀌기 전에 저장한 기록 ${skippedOld}개는 숫자를 다시 계산할 데이터가 없어 견주지 않았어요.`;
+    const note = sessions.length > 1 ? linkedNote : skippedOld ? oldNote : noPrevReason({ name, motion: r.mode === 'bat' ? '타격' : '투구', others,
       later: at < 0 ? 0 : all.slice(at + 1).filter((s) => s.motion_type === TYPE[r.mode]).length });
     if (note) { const s2 = res.steps.find((s) => s.n === 2); if (s2) s2.lines.splice(1, 0, note); }
     const saved = {

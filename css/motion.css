@@ -212,6 +212,20 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
   .mo-field { grid-template-columns: minmax(0, 1fr); }
   .mo-field select { width: 100%; }
   .mo-view-pair { grid-template-columns: 1fr; }
+  /* 저장 줄(이름 · 기록 저장 · 이미지 저장): 결과를 보는 동안 화면 아래에 붙어 있다(결과 묶음 #results 안에서만 — 지나가면 제자리로) */
+  #results > .mo-card.mo-actions {
+    position: sticky; bottom: 0; z-index: 5; margin: 0 -16px; flex-wrap: wrap; gap: 8px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0;
+    background: var(--mo-card); border-top: 1px solid var(--mo-line2); box-shadow: 0 -10px 24px rgba(0, 0, 0, .5);
+  }
+  /* 글자 16px: 아이폰은 16px 보다 작은 칸을 누르면 화면을 확대한다 */
+  #results > .mo-card.mo-actions .mo-input { flex: 1 1 0; min-width: 0; font-size: 16px; }
+  #results > .mo-card.mo-actions .mo-btn { padding: 0 12px; }
+  #results > .mo-card.mo-actions :is(.mo-check, .mo-status) { flex: 1 0 100%; }
+  #results > .mo-card.mo-actions .mo-check { font-size: 13px; }
+  /* 알림은 한 줄로 줄여 줄이 높아지지 않게(화면 읽기는 전체를 읽는다). 비었을 때는 줄을 차지하지 않되 읽기 영역에서는 빼지 않는다 */
+  #results > .mo-card.mo-actions .mo-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #saveMsg:empty { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
   /* 두 화면을 위아래로 쌓지 않고 하나씩: 고른 쪽만 보인다(JS 없이 radio + :has). 숨긴 캔버스는 다시 보일 때 ResizeObserver 가 새로 그린다
      :has 를 모르는 브라우저는 고르기를 안 보이고 예전처럼 둘 다 쌓는다(누르면 아무 일 없는 버튼을 보이지 않게) */
   @supports selector(:has(*)) {

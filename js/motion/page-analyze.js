@@ -47,6 +47,8 @@ export async function analyze() {
   }
   compute(null);
   const r = state.result;
+  // 결과는 영상 카드 아래에 생긴다 → 폰에서는 화면 두 장 넘게 아래라 끝난 줄 모르기 쉽다. 새로 분석했을 때만 결과로 내려간다(기록 불러오기 · 좌우 바꾸기는 그대로)
+  if (r) el.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), fps: Math.round(r.fps) });
 }
 

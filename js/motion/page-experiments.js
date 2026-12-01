@@ -6,7 +6,7 @@ import { track } from './usage.js?v=1';
 import { estimateFps } from './pose.js?v=10';
 import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
-  findBall, ballSizeRange, aheadAt, platePixels, SNAP_ERR_PX,
+  findBall, ballSizeRange, aheadAt, platePixels, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
 } from './experiments.js?v=2';
 import { $, el, state, node, options, setStatus } from './page.js?v=8';
 
@@ -52,8 +52,10 @@ const KINDS = {
     fail: '홈플레이트 두 끝을 찍고 카메라 거리를 넣어 주세요.',
     outside: '사이 공은 놓는 순간과 홈에 닿는 순간 사이 프레임에서 찍어 주세요. 「마지막 지우기」로 방금 찍은 공을 지울 수 있어요.',
     lost: '놓는 순간 · 홈에 닿는 순간 · 사이 공 3개 이상을 영상에서 찾아야 계산해요. 빨간 점은 공을 못 찾은 자리예요 — 공 위를 다시 눌러 주세요. 공이 흰 유니폼 · 배경과 겹쳐 안 보이는 영상으로는 잴 수 없어요.',
+    insane: '계산한 휨이나 평균 구속이 실제 공이 날 수 있는 범위를 벗어나 숫자를 보여 주지 않아요. 홈플레이트 끝 · 카메라 거리 · 놓는 순간과 홈에 닿는 순간 프레임을 확인해 주세요. 카톡 · SNS 로 받거나 화면 녹화한 영상이면 시간이 틀어져 있어요 — 폰에 찍힌 원본을 넣어 주세요.',
     notes: [
-      '포수 뒤(백네트 뒤) 가운데에서 투수를 정면으로, 폰을 수평으로 고정해 찍어요. 홈플레이트 양 끝이 보여야 해요.',
+      '포수 뒤(백네트 뒤) 가운데에서 투수를 정면으로 찍어요. 홈플레이트 양 끝이 보여야 해요. 폰은 삼각대 · 펜스에 기대 고정하는 게 가장 좋고, 조금 기울거나 흔들린 것은 홈플레이트 · 배경으로 맞춰요.',
+      '폰에 찍힌 원본 파일을 넣어요. 카톡 · SNS 로 주고받거나 화면 녹화한 영상은 프레임이 빠지거나 겹쳐 시간이 틀어져 잴 수 없어요.',
       '120 · 240fps 슬로모션으로 찍어요. 홈에 닿는 프레임이 ±1 틀리면 일반 영상(30fps)은 떠오름이 50cm 넘게 흔들려요.',
       '홈플레이트 두 끝과 카메라 거리를 먼저 넣고 공을 눌러요. 그 둘레에서 이 순간 공 크기의 둥근 덩어리를 찾아 가운데로 맞춰요(점이 공 위에 오는지 보세요). 못 찾으면 빨간 점이 되고 계산에 안 써요.',
       '공을 놓은 순간과 홈에 닿는 순간을 꼭 그 프레임에서 찍어요(거리를 이 두 순간으로 나눠요). 카메라 거리는 줄자로 재 주세요 — 틀리면 휨이 크게 틀려요.',
@@ -76,7 +78,8 @@ const KINDS = {
 };
 
 // probed = fps 를 잰(재는 중인) 영상 주소 · picked = 사람이 fps 를 직접 골랐다(잰 값으로 덮지 않는다)
-const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, tracked: new Set() };
+//  · shakeRef = 무브먼트 흔들림 기준 프레임 { t, frame }(처음 찍은 프레임, 지우면 없앤다)
+const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, tracked: new Set(), shakeRef: null };
 
 const kindsFor = (mode) => Object.keys(KINDS).filter((k) => KINDS[k].mode === mode);
 const kind = () => KINDS[exp.kind];
@@ -162,7 +165,7 @@ function onTap(e) {
   if (!exp.armed || el.video.seeking) return;   // 넘기는 중이면 화면 그림이 아직 앞 프레임이다
   const r = $('expMarks').getBoundingClientRect();
   const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
-  const plain = { t: frameCenter(frameOf(el.video.currentTime)), x, y };
+  const plain = withShake({ t: frameCenter(frameOf(el.video.currentTime)), x, y });
   const mark = stepOf(exp.armed).ball ? snapToBall(plain, r) : plain;
   if (stepOf(exp.armed).multi) { addToList(exp.armed, mark); render(); return; }
   exp.marks[exp.armed] = mark;
@@ -171,9 +174,14 @@ function onTap(e) {
   render();
 }
 
-// 공을 찾았는지 바로 알린다(공 차례만)
+// 공을 찾았는지(공 차례) · 흔들림을 못 쟀는지 바로 알린다
 function snapNote(mark) {
-  if (mark.snapped === undefined) return '';
+  const shake = mark.shakeLost ? ' 이 프레임은 화면 흔들림을 재지 못해 안 흔들렸다고 보고 계산해요.' : '';
+  if (mark.snapped === undefined) return shake;
+  return ballNote(mark) + shake;
+}
+
+function ballNote(mark) {
   if (mark.snapped) return ' 공을 찾아 가운데로 맞췄어요.';
   if (mark.needSetup) return ' 공을 찾으려면 홈플레이트 두 끝과 카메라 거리를 먼저 넣고 다시 눌러 주세요(빨간 점).';
   return ' 여기서 공을 찾지 못했어요(빨간 점) — 공 위를 다시 눌러 주세요.';
@@ -191,6 +199,34 @@ function framePatch(x0, y0, w, h) {
   g.drawImage(el.video, x0, y0, w, h, 0, 0, w, h);
   return g.getImageData(0, 0, w, h);
 }
+
+// ── 흔들림 ──
+// 무브먼트는 처음 찍은 프레임을 기준으로, 찍는 프레임마다 화면이 밀린 양을 재 둔다(mark.sx · sy = 영상 비율, 계산할 때 뺀다)
+//  · 점은 지금 프레임의 공 위에 그대로 그린다(공 위에 오는지 사람이 본다)
+//  · 못 재면(무늬 없음 · 가림 · 그물 무늬) 안 흔들렸다고 보고(삼각대 영상은 그게 맞다) shakeLost 로 경고만 붙인다
+let shakeCanvas = null;
+
+function shrunkFrame() {
+  const v = el.video, k = Math.min(1, SHAKE_WIDTH / v.videoWidth);
+  const w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
+  shakeCanvas = shakeCanvas || document.createElement('canvas');
+  Object.assign(shakeCanvas, { width: w, height: h });
+  const g = shakeCanvas.getContext('2d', { willReadFrequently: true });
+  g.drawImage(v, 0, 0, w, h);
+  return g.getImageData(0, 0, w, h);
+}
+
+function withShake(mark) {
+  if (exp.kind !== 'move') return mark;
+  let frame = null;
+  try { frame = shrunkFrame(); } catch { return { ...mark, sx: 0, sy: 0, shakeLost: true }; }   // 영상 그림을 못 읽는 브라우저
+  if (!exp.shakeRef) exp.shakeRef = { t: mark.t, frame };
+  if (mark.t === exp.shakeRef.t) return { ...mark, sx: 0, sy: 0 };
+  const s = measureShake(exp.shakeRef.frame, frame);
+  return s ? { ...mark, sx: s.dx / frame.width, sy: s.dy / frame.height } : { ...mark, sx: 0, sy: 0, shakeLost: true };
+}
+
+const steady = (mark) => ({ ...mark, x: mark.x - (mark.sx || 0), y: mark.y - (mark.sy || 0) });
 
 // 지금 차례의 공이 홈 앞 몇 m 범위에 있나 [먼, 가까운]: 놓는 순간 · 홈 도착은 정해져 있고, 사이 공은 두 순간을 찍었으면 시각으로
 function aheadOf(key, t) {
@@ -239,9 +275,15 @@ function dropLast(key) {
   render();
 }
 
-function clearMarks() {
+// 찍은 것 · 흔들림 기준을 함께 잊는다(그리지는 않는다)
+function resetMarks() {
   exp.marks = {};
+  exp.shakeRef = null;
   exp.armed = null;
+}
+
+function clearMarks() {
+  resetMarks();
   render();
 }
 
@@ -260,7 +302,8 @@ function moveProblem(m) {
   return foundMids(m).every((b) => b.t > m.start.t && b.t < m.end.t) ? null : KINDS.move.outside;
 }
 
-const pitchPath = (m) => [m.start, ...foundMids(m), m.end];
+const usedMarks = (m) => [m.p, m.q, m.start, ...foundMids(m), m.end];
+const pitchPath = (m) => [m.start, ...foundMids(m), m.end].map(steady);
 
 function compute() {
   const m = exp.marks, base = { fps: fps(), slow: options().slow };
@@ -269,8 +312,10 @@ function compute() {
   if (exp.kind === 'spin') return spinRate({ ...base, t1: m.a.t, t2: m.b.t, turns: inputValue('turns') });
   const plate = m.p && m.q ? { p: m.p, q: m.q } : null;
   if (exp.kind === 'move') {
+    if (!plate) return null;
     if (moveProblem(m)) return null;
-    return movement({ ...base, balls: pitchPath(m), plate, cameraM: inputValue('camera'), flightM: inputValue('flight'), size: videoSize() });
+    const level = { p: steady(m.p), q: steady(m.q) };
+    return movement({ ...base, balls: pitchPath(m), plate: level, cameraM: inputValue('camera'), flightM: inputValue('flight'), size: videoSize() });
   }
   const ruler = plate ? { ...plate, meters: inputValue('cm') / 100 } : null;
   return launch({ ...base, a: m.a, b: m.b, ruler, size: videoSize() });
@@ -292,10 +337,10 @@ function moveText(r) {
 // 무브먼트 주의: 이상한 값 · 범위를 넓히는 두 까닭(느린 영상 · 놓는 순간 공을 못 찾음)
 function moveWarnings(r) {
   return [
-    !r.sane && '휨이나 평균 구속이 이상해요. 홈플레이트 끝 · 카메라 거리 · 놓는 순간과 홈에 닿는 순간의 프레임을 다시 확인해 주세요.',
     fps() * options().slow < 120 && '범위를 좁히려면 120 · 240fps 슬로모션으로 찍어 주세요.',
     foundMids(exp.marks).length < exp.marks.mid.length && '찾지 못한 사이 공(빨간 점)은 빼고 계산했어요.',
     r.offPath && '점 하나가 공이 날아간 길에서 벗어나 있어요. 점마다 공 위에 있는지 보고 다시 찍어 주세요.',
+    usedMarks(exp.marks).some((b) => b.shakeLost) && '화면 흔들림을 재지 못한 프레임이 있어요. 폰을 고정해 찍었다면 괜찮고, 손에 들고 찍었다면 범위보다 틀릴 수 있어요.',
   ].filter(Boolean);
 }
 
@@ -323,6 +368,10 @@ function renderResult() {
     out.textContent = kind().ready(exp.marks) ? failText() : '';
     return [];
   }
+  if (exp.kind === 'move' && !r.sane) {   // 말이 안 되는 휨을 그럴듯한 숫자로 보여 주지 않는다
+    out.textContent = KINDS.move.insane;
+    return [];
+  }
   const [text, warn] = resultText(r);
   out.textContent = `추정 · ${text}`;
   if (!exp.tracked.has(exp.kind)) { exp.tracked.add(exp.kind); track('motion_experiment', { kind: exp.kind }); }
@@ -341,7 +390,7 @@ function pickKind(k) {
 // ── 그리기 ───────────────────────────────────────────────────
 function renderKinds() {
   const box = $('expKinds'), list = kindsFor(options().mode);
-  if (!list.includes(exp.kind)) { exp.kind = list[0]; exp.marks = {}; exp.armed = null; renderInputs(); }
+  if (!list.includes(exp.kind)) { exp.kind = list[0]; resetMarks(); renderInputs(); }
   box.replaceChildren(...list.map((k) => {
     const b = node('button', 'mo-btn' + (k === exp.kind ? ' primary' : ''), KINDS[k].label);
     b.type = 'button';

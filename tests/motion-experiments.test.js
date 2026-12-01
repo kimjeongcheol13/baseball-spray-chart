@@ -179,4 +179,73 @@
     var r = X.movement(Object.assign({ balls: balls }, base));
     eq([r.hb.low <= 30 && r.hb.high >= 30, r.ivb.low <= 61 && r.ivb.high >= 61, r.offPath], [true, true, true], '가로 ' + r.hb.low + '~' + r.hb.high + ' · 떠오름 ' + r.ivb.low + '~' + r.ivb.high);
   });
+
+  test('무브먼트: 폰이 10° 기울어도 홈플레이트 모서리로 되돌려 같은 휨을 낸다(어느 끝을 먼저 찍어도)', async function () {
+    var v = catcherView(), W = v.size.width, H = v.size.height, a = 10 * Math.PI / 180;
+    var tilt = function (p) {
+      var dx = (p.x - 0.5) * W, dy = (p.y - 0.5) * H;
+      return Object.assign({}, p, { x: 0.5 + (Math.cos(a) * dx - Math.sin(a) * dy) / W, y: 0.5 + (Math.sin(a) * dx + Math.cos(a) * dy) / H });
+    };
+    var balls = [0, 0.1, 0.2, 0.3, 0.45].map(v.ball).map(tilt), base = { cameraM: 4, flightM: 16.94, size: v.size, fps: 60, slow: 1 };
+    var r = X.movement(Object.assign({ balls: balls, plate: { p: tilt(v.plate.p), q: tilt(v.plate.q) } }, base));
+    eq([r.hb.cm, r.ivb.cm, r.dropCm], [30, 61, 39], '기울어도 정답');
+    var swapped = X.movement(Object.assign({ balls: balls, plate: { p: tilt(v.plate.q), q: tilt(v.plate.p) } }, base));
+    eq([swapped.hb.cm, swapped.ivb.cm], [30, 61], '끝 순서 바꿔도 같음');
+    var side = X.movement(Object.assign({ balls: balls, plate: { p: v.plate.p, q: { x: v.plate.p.x + 0.01, y: v.plate.p.y + 0.1 } } }, base));
+    eq(side.sane, false, '40° 넘게 기운 홈플레이트(끝을 잘못 찍음)는 다시 확인');
+  });
+
+  // 흙 · 잔디 얼룩 화면(무늬 있음) — (ox, oy) 만큼 밀어 그린다(얼룩 가장자리 1px 을 부드럽게 칠해 px 보다 잘게)
+  //  · mover = 움직이는 사람(흰 네모) · net = 그물 칸 간격(px, 화면과 같이 밀린다) · faint = 얼룩 밝기 차(기본 ±60)
+  function field(w, h, ox, oy, opt) {
+    var v = new Float32Array(w * h).fill(100), seed = 11, o = opt || {};
+    var rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (var k = 0; k < w * h / 220; k++) {
+      var sx = rnd() * w + ox, sy = rnd() * h + oy, r = 3 + rnd() * 14, val = 120 + (rnd() - 0.5) * 2 * (o.faint || 60);
+      for (var y = Math.max(0, Math.floor(sy - r - 1)); y < Math.min(h, sy + r + 2); y++) {
+        for (var x = Math.max(0, Math.floor(sx - r - 1)); x < Math.min(w, sx + r + 2); x++) {
+          var cover = Math.max(0, Math.min(1, r + 1 - Math.hypot(x - sx, y - sy)));
+          v[y * w + x] = val * cover + v[y * w + x] * (1 - cover);
+        }
+      }
+    }
+    var data = new Uint8ClampedArray(w * h * 4);
+    for (var i = 0; i < w * h; i++) {
+      var x0 = i % w, y0 = (i - x0) / w, c = v[i];
+      if (o.net) {
+        var gx = (((x0 - ox) % o.net) + o.net) % o.net, gy = (((y0 - oy) % o.net) + o.net) % o.net;
+        if (gx < 3 || gy < 3) c = 40;
+      }
+      if (o.mover && Math.abs(x0 - o.mover.x) < 60 && Math.abs(y0 - o.mover.y) < 90) c = 230;
+      data[4 * i] = data[4 * i + 1] = data[4 * i + 2] = c; data[4 * i + 3] = 255;
+    }
+    return { data: data, width: w, height: h };
+  }
+
+  test('흔들림: 실제 크기(720 폭)에서 밀린 양을 px 보다 잘게 찾고, 움직이는 사람이 있어도 가운데값으로 버틴다', async function () {
+    var ref = field(720, 405, 0, 0, { mover: { x: 360, y: 150 } });
+    [[25.6, -17.2], [-38, 30], [3.3, 0.4]].forEach(function (d) {
+      var s = X.measureShake(ref, field(720, 405, d[0], d[1], { mover: { x: 420, y: 130 } }));
+      eq(!!s && Math.abs(s.dx - d[0]) < 0.3 && Math.abs(s.dy - d[1]) < 0.3, true, d + ' → ' + (s ? s.dx.toFixed(2) + ', ' + s.dy.toFixed(2) : 'null'));
+    });
+    var still = X.measureShake(ref, ref);
+    eq(Math.abs(still.dx) < 0.05 && Math.abs(still.dy) < 0.05, true, '안 흔들림');
+    var flat = { data: new Uint8ClampedArray(720 * 405 * 4).fill(120), width: 720, height: 405 };
+    eq(X.measureShake(flat, flat), null, '무늬 없는 화면은 못 잰다');
+  });
+
+  test('흔들림: 백네트 그물(되풀이 무늬)이 덮으면 한 칸 엇갈린 값 대신 못 잰다', async function () {
+    var ref = field(720, 405, 0, 0, { net: 26, faint: 4 });   // 그물 뒤 흐릿한 배경
+    [[9.5, -6], [-14, 11], [20, 0]].forEach(function (d) {
+      var s = X.measureShake(ref, field(720, 405, d[0], d[1], { net: 26, faint: 4 }));
+      eq(!s || (Math.abs(s.dx - d[0]) < 0.5 && Math.abs(s.dy - d[1]) < 0.5), true, d + ' → ' + (s ? s.dx.toFixed(2) + ', ' + s.dy.toFixed(2) : 'null'));
+    });
+  });
+
+  test('공 자리 맞추기: 손가락이 빗나가 희미한 얼룩을 눌러도 옆의 또렷한 공을 고른다', async function () {
+    var img = patch(120, 120, { x: 60.4, y: 60.3, r: 2.5 }, null), d = img.data;
+    for (var y = 71; y < 74; y++) for (var x = 44; x < 47; x++) { var i = 4 * (y * 120 + x); d[i] = d[i + 1] = d[i + 2] = 150; }   // 희미한 얼룩(+40)
+    var b = X.findBall(img, 45, 72, [1, 5]);   // 공에서 19px(잘라 온 폭의 1/6) 빗나감
+    eq(!!b && Math.abs(b.x - 60.4) < 0.4 && Math.abs(b.y - 60.3) < 0.4, true, '또렷한 공 ' + (b ? b.x.toFixed(1) + ', ' + b.y.toFixed(1) : 'null'));
+  });
 })();

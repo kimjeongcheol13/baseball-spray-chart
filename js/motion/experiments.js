@@ -80,6 +80,7 @@ export function launch({ a, b, ruler, fps, slow, size }) {
 //  · 휨 = 놓는 순간의 방향 · 빠르기로 곧게 날아갔을 때보다 홈에서 얼마나 비켜 갔는지(놓는 순간부터 홈까지 — TrackMan IVB 방식). 떠오름 = 세로 휨에서 중력을 뺀 것
 export const PLATE_WIDTH_M = 0.432;
 export const GRAVITY = 9.81;
+const MAX_ROLL_DEG = 30;   // 폰이 이보다 기울었다면 홈플레이트 끝을 잘못 찍은 것
 const MIN_BALLS = 3;   // 휜 정도(가속도)를 알려면 공이 셋 이상 있어야 한다
 const TAP_ERR = 0.003; // 공 자리 흔들림(영상 폭 비율) — 공에 err(px) 가 없을 때(테스트 · 직접 부를 때)
 export const SNAP_ERR_PX = 1;   // 공 덩어리 가운데로 맞춘 자리의 흔들림(영상 px)
@@ -111,6 +112,22 @@ const pxScale = (ahead, { mPerPx, cameraM }) => mPerPx * (cameraM + ahead) / cam
 function toWorld(ball, ahead, geo) {
   const s = pxScale(ahead, geo);
   return { x: (ball.x - 0.5) * geo.size.width * s, y: -(ball.y - 0.5) * geo.size.height * s };
+}
+
+// 홈플레이트 앞 모서리는 땅과 나란하다 → 화면에서 기운 만큼 폰이 기울었다. 공 자리를 화면 가운데를 축으로 그만큼 되돌린다
+//  · 기울기가 MAX_ROLL_DEG 를 넘으면 홈플레이트 끝을 잘못 찍었다고 본다(sane = false)
+function rollOf({ p, q }, { width, height }) {
+  const a = Math.atan2((q.y - p.y) * height, (q.x - p.x) * width);
+  if (a > Math.PI / 2) return a - Math.PI;   // 어느 끝을 먼저 찍어도 같은 기울기
+  return a <= -Math.PI / 2 ? a + Math.PI : a;
+}
+
+function leveler(roll, { width, height }) {
+  const c = Math.cos(roll), s = Math.sin(roll);
+  return (b) => {
+    const dx = (b.x - 0.5) * width, dy = (b.y - 0.5) * height;
+    return { ...b, x: 0.5 + (c * dx + s * dy) / width, y: 0.5 + (c * dy - s * dx) / height };
+  };
 }
 
 // 맞춘 이차식에서 공마다 몇 px(그 공 자리의 영상 px) 벗어났나. 공이 셋이면 길이 공을 다 지나 늘 0
@@ -166,15 +183,16 @@ function spread(base, tries, key) {
 //  → { hb(화면 오른쪽 +), ivb(떠오름, 위 +): 각 { cm, low, high } · dropCm(실제로 떨어진 양, 아래 +) · avgKmh · flightS · balls
 //      · offPath(한 공이 다른 공들의 길에서 벗어남 — 잘못 찍은 공) · sane } | null
 export function movement({ balls, plate, cameraM, flightM, size, fps, slow }) {
-  const list = [...balls].sort((a, b) => a.t - b.t);
   const px = platePixels(plate, size);
-  if (list.length < MIN_BALLS || !px || !(cameraM > 0) || !(flightM > 0) || !(fps > 0) || !(slow > 0)) return null;
+  if (balls.length < MIN_BALLS || !px || !(cameraM > 0) || !(flightM > 0) || !(fps > 0) || !(slow > 0)) return null;
+  const roll = rollOf(plate, size), list = balls.map(leveler(roll, size)).sort((a, b) => a.t - b.t);
   const opts = { geo: { mPerPx: PLATE_WIDTH_M / px, cameraM, size }, flightM, slow };
   const base = fitMovement(list, opts);
   if (!base) return null;
   const tries = wobbles(list, fps, startErr(list, base.offs, size)).map((l) => fitMovement(l, opts)).filter(Boolean);
   const hb = spread(base, tries, 'hb'), ivb = spread(base, tries, 'ivb'), avgKmh = flightM / base.flightS * MS_TO_KMH;
-  const sane = inRange(hb.cm, SANE.breakCm) && inRange(ivb.cm, SANE.breakCm) && inRange(avgKmh, SANE.pitchKmh);
+  const level = Math.abs(roll * DEG) <= MAX_ROLL_DEG;
+  const sane = level && inRange(hb.cm, SANE.breakCm) && inRange(ivb.cm, SANE.breakCm) && inRange(avgKmh, SANE.pitchKmh);
   const offPath = scatterPx(base.offs) > OFF_PATH_PX;
   return { hb, ivb, dropCm: round(base.drop), avgKmh: round(avgKmh), flightS: base.flightS, balls: list.length, offPath, sane };
 }
@@ -192,11 +210,13 @@ export function armSide(hb, hand) {
 // 손가락으로 누른 자리는 영상 px 로 몇 px 씩 틀린다(놓는 순간 공은 지름 5px 안팎) → 누른 곳 둘레에서 공 덩어리를 찾아 가운데로 옮긴다
 //  · 공 후보 = 바로 둘레(가로세로 4×maxR 칸 평균)보다 확 밝고, 이 차례에 공이 보일 크기이고, 둥근 덩어리
 //    (투수 몸 · 유니폼 앞이어도 둘레와 견주니 찾는다. 선 · 홈플레이트 가장자리는 길쭉해서, 큰 판은 크기로 빠진다)
-//  · 후보 가운데 누른 곳에 가장 가까운 것을 쓴다(더 밝은 등번호 · 단추가 옆에 있어도 사람이 누른 쪽)
+//  · 후보 점수 = 둘레보다 밝은 정도 ÷ (1 + (누른 곳에서 거리 / 잘라 온 폭의 1/6)²)
+//    누른 쪽을 믿되(멀리 있는 더 밝은 단추는 안 고른다), 손가락이 빗나가 누른 곳 바로 옆 희미한 얼룩(몸 모서리)보다 또렷한 공을 고른다
 export const BALL_RADIUS_M = 0.0365;
 const MIN_CONTRAST = 25;   // 둘레 평균보다 이만큼(밝기 0~255) 이상 밝아야 공 후보
 const SPREAD_K = 4;        // 둘레와의 차이가 흔들리는 정도(가운데값)의 몇 배를 넘어야 하나
 const MAX_LONG = 3;        // 긴 쪽 / 짧은 쪽 폭이 이보다 크면 공이 아니다(많이 번진 공은 못 찾고 빨간 점이 된다)
+const TAP_REACH_DIV = 6;   // 누른 곳 믿음이 반이 되는 거리 = 잘라 온 폭 ÷ 이것
 const MIN_CELLS = 3;       // 한두 칸짜리 반짝임은 공이 아니다
 const SIZE_RANGE = [0.4, 2];   // 계산한 공 반지름의 이 배수 안만 공(문턱 밑 가장자리가 빠져 작게 · 번져 크게 보인다)
 
@@ -309,7 +329,7 @@ function elongation(cells, width) {
 // 덩어리 가운데: 가장 밝은 칸의 절반 이상인 칸만, 둘레보다 밝은 만큼으로 무게를 줘서 px 보다 잘게(칸 가운데 = +0.5)
 //  · 절반 밑을 빼야 공에 붙은 흐린 띠(몸 · 판 가장자리)가 가운데를 끌지 않는다
 function blobCenter(cells, v, width) {
-  const half = Math.max(...cells.map((i) => v[i])) / 2;
+  const peak = Math.max(...cells.map((i) => v[i])), half = peak / 2;
   let sw = 0, sx = 0, sy = 0;
   for (const i of cells.filter((c) => v[c] >= half)) {
     const x = i % width, y = (i - x) / width;
@@ -317,7 +337,7 @@ function blobCenter(cells, v, width) {
     sx += v[i] * (x + 0.5);
     sy += v[i] * (y + 0.5);
   }
-  return { x: sx / sw, y: sy / sw, r: Math.sqrt(cells.length / Math.PI) };
+  return { x: sx / sw, y: sy / sw, r: Math.sqrt(cells.length / Math.PI), peak };
 }
 
 const isBallShaped = (b, width, [minR, maxR]) => {
@@ -326,14 +346,185 @@ const isBallShaped = (b, width, [minR, maxR]) => {
 };
 
 // img = ImageData(누른 곳 둘레를 잘라 온 것) · (tx, ty) = 그 안에서 누른 자리(px) · size = [lo, hi] 공 반지름 범위(px, ballSizeRange)
-//  → { x, y, r }(px, 잘라 온 그림 기준) | null
+//  → { x, y, r, peak }(px, 잘라 온 그림 기준 · peak = 둘레보다 밝은 정도) | null
 export function findBall(img, tx, ty, size) {
   const { width, height } = img;
   const v = aboveSurround(luminance(img), width, height, Math.max(4, Math.round(2 * size[1])));
   const cut = Math.max(MIN_CONTRAST, SPREAD_K * medianAbs(v));
-  const dist = (c) => Math.hypot(c.x - tx, c.y - ty);
+  const reach = Math.max(width, height) / TAP_REACH_DIV;
+  const score = (c) => c.peak / (1 + (Math.hypot(c.x - tx, c.y - ty) / reach) ** 2);
   const balls = brightBlobs(v, width, height, cut)
     .filter((b) => isBallShaped(b, width, size))
     .map((b) => blobCenter(b.cells, v, width));
-  return balls.sort((a, b) => dist(a) - dist(b))[0] || null;
+  return balls.sort((a, b) => score(b) - score(a))[0] || null;
+}
+
+// ── 흔들림 맞추기 ─────────────────────────────────────────────
+// 손에 든 폰 · 심판 카메라는 공이 나는 동안 화면이 몇~수십 px 밀린다 → 공 자리를 기준 프레임 화면으로 옮긴다
+//  · 화면 16곳(4×4)의 무늬 네모를 기준 프레임에서 떠 두고, 지금 프레임에서 어디로 밀렸나 찾는다
+//  · 움직이는 투수 · 타자 · 무늬 없는 잔디는 덜 닮아 빠지고, 남은 곳의 가운데값을 쓴다
+//  · 폰이 도는 흔들림은 화면 어디서나 같은 px 만큼 밀어 맞춘다(폰이 옆으로 옮겨 간 것은 못 맞춘다 → 길 벗어남 경고)
+export const SHAKE_WIDTH = 720;   // 흔들림은 이 폭으로 줄인 화면에서 잰다(빠르게 · 소수점 px 로 잰다)
+const SHAKE_GRID = [0.15, 0.38, 0.62, 0.85];
+const SHAKE_BOX = 0.06;       // 무늬 네모 반 폭(영상 폭 비율)
+const SHAKE_MAX = 0.06;       // 찾을 밀림 한도(영상 폭 비율)
+const SHAKE_MIN_NCC = 0.9;    // 이보다 덜 닮으면 그곳은 뺀다(움직이는 사람 · 가림)
+const SHAKE_MIN_STD = 4;      // 무늬 네모 밝기가 이보다 고르면(하늘 · 맨땅) 맞출 무늬가 없다
+const MIN_STEADY = 3;         // 밀림을 잰 곳이 이보다 적으면 못 쟀다
+const COARSE_CELLS = 16;      // 거칠게 찾을 때 밀림 한도가 이 칸 수쯤 되게 줄인다
+const AMBIG_GAP = 2;          // 이 칸(줄인 그림) 넘게 떨어진 곳의 산꼭대기는 「다른 자리」
+const AMBIG_MARGIN = 0.1;     // 다른 자리가 가장 닮은 곳보다 이만큼도 안 낮으면 되풀이 무늬(백네트 그물)라 그곳은 뺀다
+
+const SHAKE_ANCHORS = SHAKE_GRID.flatMap((y) => SHAKE_GRID.map((x) => ({ x, y })));
+
+// 기준점(0~1) 둘레 무늬 네모와 그것을 찾을 넓은 네모(영상 px, 둘 다 영상 안) | null(영상이 너무 작음)
+function shakeRects(at, { width, height }) {
+  const half = Math.round(SHAKE_BOX * width), pad = Math.round(SHAKE_MAX * width);
+  const side = 2 * half, need = side + 2 * pad;
+  if (need > width || need > height) return null;
+  const clamp = (v, max) => Math.max(pad, Math.min(max - pad - side, v));
+  const x0 = clamp(Math.round(at.x * width) - half, width), y0 = clamp(Math.round(at.y * height) - half, height);
+  return { tpl: { x0, y0, w: side, h: side }, area: { x0: x0 - pad, y0: y0 - pad, w: need, h: need } };
+}
+
+// 밝기 칸을 k×k 평균으로 줄인다
+function shrink(v, w, h, k) {
+  const sw = Math.floor(w / k), sh = Math.floor(h / k), out = new Float32Array(sw * sh);
+  for (let y = 0; y < sh * k; y++) {
+    for (let x = 0; x < sw * k; x++) out[Math.floor(y / k) * sw + Math.floor(x / k)] += v[y * w + x] / (k * k);
+  }
+  return { v: out, w: sw, h: sh };
+}
+
+// 무늬에 평균 · 흩어짐(평균 뺀 제곱합)을 붙인다
+function withStats(t) {
+  let mean = 0;
+  for (const a of t.v) mean += a;
+  mean /= t.v.length;
+  let ss = 0;
+  for (const a of t.v) ss += (a - mean) * (a - mean);
+  return { ...t, mean, ss };
+}
+
+// 무늬(tpl)를 그림(img)의 (ox, oy) 에 놓았을 때 닮은 정도(-1~1, 평균 · 세기를 뺀 상관)
+function similarity(tpl, img, ox, oy) {
+  let s = 0, s2 = 0, st = 0;
+  for (let y = 0; y < tpl.h; y++) {
+    const row = (oy + y) * img.w + ox;
+    for (let x = 0; x < tpl.w; x++) {
+      const a = img.v[row + x], b = tpl.v[y * tpl.w + x] - tpl.mean;
+      s += a; s2 += a * a; st += a * b;
+    }
+  }
+  const n = tpl.w * tpl.h, varI = s2 - (s * s) / n;
+  return varI > 0 ? st / Math.sqrt(varI * tpl.ss) : -1;
+}
+
+// (cx, cy) ± r 자리마다 닮은 정도 → { w, h, x0, y0, score: Float32Array }
+function scoreMap(tpl, img, cx, cy, r) {
+  const x0 = Math.max(0, cx - r), y0 = Math.max(0, cy - r);
+  const w = Math.min(img.w - tpl.w, cx + r) - x0 + 1, h = Math.min(img.h - tpl.h, cy + r) - y0 + 1;
+  const score = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) score[y * w + x] = similarity(tpl, img, x0 + x, y0 + y);
+  }
+  return { w, h, x0, y0, score };
+}
+
+// 지도에서 가장 닮은 자리 → { ox, oy, score }
+function peakOf(map) {
+  let i = 0;
+  for (let j = 1; j < map.score.length; j++) if (map.score[j] > map.score[i]) i = j;
+  return { ox: map.x0 + (i % map.w), oy: map.y0 + Math.floor(i / map.w), score: map.score[i] };
+}
+
+// 둘레 8칸보다 높은 칸인가(지도 가장자리 칸은 산꼭대기로 보지 않는다)
+function isLocalPeak(map, x, y) {
+  if (x < 1 || y < 1 || x >= map.w - 1 || y >= map.h - 1) return false;
+  const v = map.score[y * map.w + x];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && map.score[(y + dy) * map.w + x + dx] >= v) return false;
+  }
+  return true;
+}
+
+// 가장 닮은 자리에서 AMBIG_GAP 칸 넘게 떨어진 곳에 거의 같은 산꼭대기가 또 있나 — 그물처럼 되풀이되는 무늬는 어느 칸이 맞는지 모른다
+function isAmbiguous(map, best) {
+  const bx = best.ox - map.x0, by = best.oy - map.y0;
+  for (let y = 0; y < map.h; y++) {
+    for (let x = 0; x < map.w; x++) {
+      const far = Math.max(Math.abs(x - bx), Math.abs(y - by)) > AMBIG_GAP;
+      if (far && map.score[y * map.w + x] >= best.score - AMBIG_MARGIN && isLocalPeak(map, x, y)) return true;
+    }
+  }
+  return false;
+}
+
+// 꼭짓점 둘레 세 값으로 소수점 자리(-0.5~0.5). 가운데가 꼭대기가 아니면 0
+function vertex(a, b, c) {
+  const d = a - 2 * b + c;
+  if (d >= 0) return 0;
+  return Math.max(-0.5, Math.min(0.5, (a - c) / (2 * d)));
+}
+
+// 줄인 그림에서 넓게 찾고 → 제 크기에서 ±k 다시 찾는다 → { ox, oy, score } | null(되풀이 무늬)
+function coarseFine(tpl, big, pad) {
+  const k = Math.max(1, Math.round(pad / COARSE_CELLS)), c = Math.round(pad / k);
+  const small = withStats(shrink(tpl.v, tpl.w, tpl.h, k));
+  const map = scoreMap(small, shrink(big.v, big.w, big.h, k), c, c, Math.ceil(pad / k));
+  const coarse = peakOf(map);
+  if (isAmbiguous(map, coarse)) return null;
+  return peakOf(scoreMap(tpl, big, coarse.ox * k, coarse.oy * k, k));
+}
+
+// 정수 자리 둘레로 소수점까지 → { fx, fy }
+function subpixel(tpl, big, best) {
+  const inside = best.ox > 0 && best.oy > 0 && best.ox < big.w - tpl.w && best.oy < big.h - tpl.h;
+  if (!inside) return { fx: 0, fy: 0 };
+  const at = (dx, dy) => similarity(tpl, big, best.ox + dx, best.oy + dy);
+  return { fx: vertex(at(-1, 0), best.score, at(1, 0)), fy: vertex(at(0, -1), best.score, at(0, 1)) };
+}
+
+// ref = 기준 프레임의 무늬 네모(ImageData) · img = 지금 프레임의 넓은 네모(ImageData, shakeRects 의 area)
+//  → 화면이 밀린 양 { dx, dy }(영상 px, 지금 화면 = 기준 화면 + 밀림) | null(무늬 없음 · 덜 닮음 · 되풀이 무늬)
+function frameShift(ref, img) {
+  const tpl = withStats({ v: luminance(ref), w: ref.width, h: ref.height });
+  if (Math.sqrt(tpl.ss / tpl.v.length) < SHAKE_MIN_STD) return null;
+  const big = { v: luminance(img), w: img.width, h: img.height }, pad = (big.w - tpl.w) / 2;
+  const best = coarseFine(tpl, big, pad);
+  if (!best || best.score < SHAKE_MIN_NCC) return null;
+  const { fx, fy } = subpixel(tpl, big, best);
+  return { dx: best.ox + fx - pad, dy: best.oy + fy - pad };
+}
+
+const median = (vals) => {
+  const s = [...vals].sort((a, b) => a - b), m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+// 곳마다 잰 밀림(frameShift, null 섞임) → 가운데값 { dx, dy } | null(잰 곳이 MIN_STEADY 보다 적음)
+function steadyShift(shifts) {
+  const ok = shifts.filter(Boolean);
+  if (ok.length < MIN_STEADY) return null;
+  return { dx: median(ok.map((s) => s.dx)), dy: median(ok.map((s) => s.dy)) };
+}
+
+// 영상 그림에서 네모를 잘라 온다(ImageData 모양)
+function crop({ data, width }, r) {
+  const out = new Uint8ClampedArray(r.w * r.h * 4);
+  for (let y = 0; y < r.h; y++) {
+    const from = ((r.y0 + y) * width + r.x0) * 4;
+    out.set(data.subarray(from, from + r.w * 4), y * r.w * 4);
+  }
+  return { data: out, width: r.w, height: r.h };
+}
+
+// ref · cur = 기준 프레임 · 지금 프레임 화면 전체(ImageData, 같은 크기 — SHAKE_WIDTH 로 줄인 것)
+//  → 지금 화면이 밀린 양 { dx, dy }(그 그림의 px) | null(16곳 가운데 잰 곳이 너무 적음 — 많이 흔들림 · 가림)
+export function measureShake(ref, cur) {
+  const size = { width: ref.width, height: ref.height };
+  return steadyShift(SHAKE_ANCHORS.map((at) => {
+    const rects = shakeRects(at, size);
+    return rects && frameShift(crop(ref, rects.tpl), crop(cur, rects.area));
+  }));
 }

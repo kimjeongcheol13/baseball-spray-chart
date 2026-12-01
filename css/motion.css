@@ -233,6 +233,10 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
     .mo-card:has(input[name="pane"][value="video"]:checked) .mo-view-pair > .mo-view3d:not(.mo-view-video),
     .mo-card:has(input[name="pane"][value="video"]:checked) :is([data-view], #view3dCap),
     .mo-card:has(input[name="pane"][value="3d"]:checked) .mo-view-pair > .mo-view-video { display: none; }
+    /* 두 기록 비교도 같은 방식 — 기록마다 화면 하나만 보여서 A · B 를 위아래로 바로 견준다 */
+    #duelBox:has(input[name="duelPane"][value="video"]:checked) .mo-view-pair > .mo-view3d:not(.mo-view-video),
+    #duelBox:has(input[name="duelPane"][value="video"]:checked) [data-duel-view],
+    #duelBox:has(input[name="duelPane"][value="3d"]:checked) .mo-view-pair > .mo-view-video { display: none; }
   }
   /* 숫자 칸: 두 칸씩 놓고 설명 2줄은 접는다. 칸을 누르면(tile-fold.js 의 투명 버튼) 그 칸만 한 줄을 다 쓰며 펼쳐진다 */
   .mo-tile:not(.wide) { position: relative; padding-right: 30px; }

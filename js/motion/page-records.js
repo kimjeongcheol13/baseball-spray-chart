@@ -11,7 +11,7 @@ import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached } from './page-
 import { shiftRange } from './cut.js?v=2';
 import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=3';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
-import { createDuel } from './duel.js?v=6';
+import { createDuel } from './duel.js?v=7';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=2';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';

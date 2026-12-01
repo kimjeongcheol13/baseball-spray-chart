@@ -34,6 +34,8 @@ export function createDuel(sides, panels, onTime, missingText) {
   });
   const blanks = sides.map((s, k) => (s ? null : createMirror(panels[k].view)));   // 데이터가 없는 쪽의 3D 자리에도 안내를 쓴다
   let t = 0, rate = 0.25, raf = 0, last = 0;
+  // 폰에서 「영상 + 선 | 3D 뼈대」 로 숨겼던 캔버스가 다시 보이면(크기 0 → 생김) 멈춘 화면을 다시 그린다. 재생 중이면 다음 프레임이 그린다
+  const watch = new ResizeObserver(() => { if (!raf) show(); });
 
   // 재생 중이고 영상이 있으면 영상이 실제로 보여 주는 프레임을 따른다(선이 영상과 어긋나지 않게). 아니면 시계를 따른다
   const indexOf = (s) => (s.video && raf ? videoIndex(s, s.video.currentTime) : clampIndex(s, s.main + Math.round(t * s.fps)));
@@ -63,6 +65,7 @@ export function createDuel(sides, panels, onTime, missingText) {
   for (const s of videos) s.video.addEventListener('seeked', onSeeked);
   seekAll();
   show();
+  for (const p of panels) { watch.observe(p.mirror); watch.observe(p.view); }
   return {
     toggle() {
       if (raf) { pause(); show(); return false; }
@@ -74,6 +77,6 @@ export function createDuel(sides, panels, onTime, missingText) {
     },
     setRate(r) { rate = r; setRates(); },
     setView(yaw, pitch) { for (const v of views) if (v) v.setView(yaw, pitch); },
-    destroy() { pause(); for (const s of videos) s.video.removeEventListener('seeked', onSeeked); for (const v of views) if (v) v.destroy(); },
+    destroy() { watch.disconnect(); pause(); for (const s of videos) s.video.removeEventListener('seeked', onSeeked); for (const v of views) if (v) v.destroy(); },
   };
 }

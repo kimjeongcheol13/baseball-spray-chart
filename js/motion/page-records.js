@@ -10,7 +10,7 @@ import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
 import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=12';
 import { shiftRange } from './cut.js?v=2';
 import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=4';
-import { getClip, putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
+import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=7';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=3';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=2';
@@ -227,7 +227,8 @@ export function renderCompare(list) {
   const extra = [['회전 순서', sequenceText(a.order), sequenceText(b.order)], ['신뢰도', QUALITY_TEXT[a.quality] || '–', QUALITY_TEXT[b.quality] || '–']];
   for (const [label, va, vb] of extra) { const tr = node('tr'), th = node('th', '', label); th.scope = 'row'; tr.append(th, compareCell(va), compareCell(vb), compareCell('')); body.append(tr); }
   const thead = node('thead'); thead.append(head); table.append(thead, body);
-  el.compare.replaceChildren(table, node('p', 'mo-hint', '신뢰도가 낮은 기록의 값은 참고만 해 주세요. 촬영 위치가 다르면 값도 달라져요.'));
+  const old = [a, b].some(oldCalc) ? ' 계산 방식이 바뀌기 전 숫자인 기록이 있어, 차이를 그대로 믿기 어려워요.' : '';
+  el.compare.replaceChildren(table, node('p', 'mo-hint', `신뢰도가 낮은 기록의 값은 참고만 해 주세요. 촬영 위치가 다르면 값도 달라져요.${old}`));
   renderDuel(a, b);
 }
 
@@ -253,9 +254,11 @@ export function duelVideo(blob) {
 const clipInput = (e, clip) => ({ frames: unpackFrames(clip), mode: e.mode, hand: e.hand, fps: clip.hz * clip.slow, aspect: clip.aspect, eventIndex: clip.eventIndex });
 
 // 계산 규칙이 바뀌기 전에 저장한 기록 → 지금 규칙으로 다시 계산한 칸들 | null(이 기기에 다시 보기 데이터가 없거나 분석이 안 됨)
-//  · 이 기기에 있는 데이터만 쓴다 — 다른 기기 기록의 데이터를 열 때마다 전부 받지 않으려고. 그 기록을 한 번 열면 받아 두므로 다음에 열 때 고쳐진다
+//  · 다른 기기에서 온 기록은 서버에서 데이터를 받아 이 기기에 둔다(clipFor). 다시 계산하면 calc 가 올라 다시 받지 않는다
+//    (분석이 안 되는 기록은 열 때마다 이 기기 데이터로 다시 해 본다 — 계산만, 받지는 않는다)
+//  · ponytail: 예전 기록이 많으면 처음 한 번 그만큼 받는다(기록당 수백 KB) — 문제가 되면 서버에 이미 다시 계산한 숫자를 먼저 받아 쓴다
 async function recalcPatch(e) {
-  const clip = e.hasData ? await getClip(e.id) : null;
+  const clip = e.hasData ? await clipFor(e) : null;
   if (!clip) return null;
   const input = clipInput(e, clip), r = analyzeMotion(input);
   if (!r.ok) return null;

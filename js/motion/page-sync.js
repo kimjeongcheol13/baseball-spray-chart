@@ -191,6 +191,7 @@ export async function clipFor(e) {
   const local = await getClip(e.id);
   if (local || !e.cloud || !e.hasData || !signedIn()) return local || null;
   const clip = await fetchClip(e.id);
-  if (clip) await putClip(clip);
+  // 이 기기에 넣지 못해도(저장 공간 부족 등) 받은 데이터는 쓴다 — 실패로 끝내면 다시 계산이 안 돼 열 때마다 또 받는다
+  if (clip) await putClip(clip).catch((err) => console.warn('[motion] 다시 보기 데이터를 이 기기에 넣지 못함', err));
   return clip;
 }

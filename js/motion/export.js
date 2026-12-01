@@ -2,7 +2,7 @@
 //  · 따로 만들 훈련 방향 에이전트(Python)가 읽는 파일이다. 필드 설명은 docs/MOTION_EXPORT.md
 //  · 넣는 것: 이미 계산해 둔 숫자 · 흔들림 폭(±) · 참고 범위 · 단계 시각 · 회전 순서. 넣지 않는 것: 영상 · 프레임 이미지 · 관절 좌표 · 선수 이름
 //  · key 는 한번 정하면 바꾸지 않는다(에이전트가 이 이름으로 읽는다). 새 지표는 key 를 새로 더한다
-import { metricList } from './metrics.js?v=3';
+import { metricList } from './metrics.js?v=4';
 import { REFERENCE, REFERENCE_SOURCES } from './reference.js?v=2';
 
 export const SCHEMA_VERSION = '1.0';
@@ -20,6 +20,10 @@ const DEF = {
   headMove: { key: 'head_displacement', unit: 'pct_leg_length', phase: null },
   elbowAtPlant: { key: 'throwing_elbow_angle', unit: 'deg', phase: () => 'foot_strike' },
   armAngle: { key: 'arm_slot_angle', unit: 'deg', phase: () => 'ball_release' },
+  releaseFront: { key: 'release_point_forward', unit: 'pct_leg_length', phase: () => 'ball_release' },
+  releaseHeight: { key: 'release_point_height', unit: 'pct_leg_length', phase: () => 'ball_release' },
+  contactFront: { key: 'contact_point_forward', unit: 'pct_leg_length', phase: () => 'contact' },
+  contactHeight: { key: 'contact_point_height', unit: 'pct_leg_length', phase: () => 'contact' },
 };
 export const EXPORT_KEYS = Object.fromEntries(Object.entries(DEF).map(([k, d]) => [k, d.key]));
 const MOTION_TYPE = { bat: 'batting', pitch: 'pitching' };

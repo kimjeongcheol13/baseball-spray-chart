@@ -19,6 +19,7 @@ const MIN_ROTATION = 150;       // 골반 · 몸통 피크가 둘 다 이보다 
 const MAX_TURN = 2500;         // 골반선 · 어깨선이 이보다 빨리(°/s) 돈 것으로 나오면 인식 오류로 본다 (사람 몸의 한계를 넉넉히 넘는 값으로 잡은 가정 — 검증 필요)
 const TOO_FAST = 2000;         // 다듬은 뒤의 피크가 이보다 크면(°/s) 인식 오류일 가능성이 크다고 알린다 (가정 — 검증 필요)
 const MAX_JUMP_RUN = 5;        // 연달아 이만큼 튀면 오류가 아니라 실제로 그 자세라고 보고 받아들인다
+const MIN_FOOT_SPAN = 0.2;     // 두 발목이 다리 길이의 이만큼도 안 벌어졌으면 「앞쪽」 방향을 정할 수 없다고 본다
 const TORSO = [LM.L_SHOULDER, LM.R_SHOULDER, LM.L_HIP, LM.R_HIP];
 
 const median = (xs) => { const s = xs.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
@@ -138,6 +139,20 @@ function headMove(frames, side, from, main, aspect) {
   return (dist(imagePoint(a[LM.NOSE], aspect), imagePoint(b[LM.NOSE], aspect)) / leg) * 100;
 }
 
+// 임팩트 · 릴리스 순간의 손 위치 → { front, height } (다리 길이 대비 %, 못 재면 null)
+//  · 손 = 투구는 던지는 손목, 타격은 두 손목의 가운데(배트 끝이 아니다). 기준점 = 앞 발목
+//  · front = 손이 앞발보다 투수(타깃) 쪽으로 나간 거리(뒤 발목 → 앞 발목 수평 방향, 뒤쪽이면 −), height = 앞 발목보다 높은 정도
+//  · 한 프레임 안의 좌표끼리만 잰다(world 좌표는 프레임마다 골반이 원점이라 다른 프레임끼리 견주면 안 된다)
+function handSpot(frames, mode, side, main) {
+  const { lead, rear } = side, hands = mode === 'pitch' ? [rear.wrist] : [rear.wrist, lead.wrist];
+  const w = poseNear(frames, main, 'world', [lead.ankle, rear.ankle, ...hands]), leg = legLength(frames, 'world', lead);
+  if (!w || !leg) return { front: null, height: null };
+  const foot = w[lead.ankle], hand = hands.length > 1 ? mid(w[hands[0]], w[hands[1]]) : w[hands[0]];
+  const fx = foot.x - w[rear.ankle].x, fz = foot.z - w[rear.ankle].z, span = Math.hypot(fx, fz);
+  const front = span >= MIN_FOOT_SPAN * leg ? ((hand.x - foot.x) * fx + (hand.z - foot.z) * fz) / span : null;
+  return { front: front === null ? null : (front / leg) * 100, height: ((foot.y - hand.y) / leg) * 100 };
+}
+
 function postureMetrics(frames, mode, side, ev, win, aspect) {
   const { lead, rear } = side;
   const at = (i, idx) => (i === null ? null : poseNear(frames, i, 'world', idx));
@@ -148,13 +163,18 @@ function postureMetrics(frames, mode, side, ev, win, aspect) {
     leadKnee: knee ? jointAngle(knee[lead.hip], knee[lead.knee], knee[lead.ankle]) : null,
     trunkTilt: torso ? tiltFromVertical(mid(torso[LM.L_HIP], torso[LM.R_HIP]), mid(torso[LM.L_SHOULDER], torso[LM.R_SHOULDER])) : null,
   };
+  const spot = handSpot(frames, mode, side, ev.main);
   if (mode === 'pitch') {
     const arm = at(ev.plant, [rear.shoulder, rear.elbow, rear.wrist]);
     const slot = at(ev.main, [rear.shoulder, rear.wrist]);
     out.elbowAtPlant = arm ? jointAngle(arm[rear.shoulder], arm[rear.elbow], arm[rear.wrist]) : null;
     out.armAngle = slot ? elevationDeg(slot[rear.shoulder], slot[rear.wrist]) : null;
+    out.releaseFront = spot.front;
+    out.releaseHeight = spot.height;
   } else {
     out.headMove = headMove(frames, side, ev.plant ?? win.from, ev.main, aspect);
+    out.contactFront = spot.front;
+    out.contactHeight = spot.height;
   }
   return out;
 }

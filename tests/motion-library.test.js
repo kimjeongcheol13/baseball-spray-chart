@@ -13,7 +13,7 @@
   var entry = function (id, mode, metrics, video) { return { id: id, at: '2026-11-22T00:00:00Z', mode: mode, hand: 'R', metrics: metrics, video: video || null }; };
 
   test('(준비) 저장 모듈을 불러온다', async function () {
-    L = await import('/js/motion/library.js?v=2'); ST = await import('/js/motion/store.js?v=4');
+    L = await import('/js/motion/library.js?v=3'); ST = await import('/js/motion/store.js?v=4');
     ok(L.packFrames && L.unpackFrames && L.compareRows && ST.updateEntry, '모듈 로드');
   });
 
@@ -40,7 +40,9 @@
     var bat = { pelvisPeak: 600, trunkPeak: 900, maxSeparation: 20, stride: 80, leadKnee: 150, trunkTilt: 10, headMove: 5 };
     var bat2 = { pelvisPeak: 650, trunkPeak: 850, maxSeparation: null, stride: 90, leadKnee: 160, trunkTilt: 12, headMove: 4 };
     var rows = L.compareRows(entry(1, 'bat', bat), entry(2, 'bat', bat2));
-    eq(rows.map(function (r) { return r.key; }), ['pelvisPeak', 'trunkPeak', 'maxSeparation', 'stride', 'leadKnee', 'trunkTilt', 'headMove'], '지표');
+    eq(rows.map(function (r) { return r.key; }), ['pelvisPeak', 'trunkPeak', 'maxSeparation', 'stride', 'leadKnee', 'trunkTilt', 'headMove'], '지표(손 위치가 없는 예전 기록끼리)');
+    var spot = function (m) { return Object.assign({ contactFront: 5, contactHeight: 120 }, m); };
+    eq(L.compareRows(entry(1, 'bat', spot(bat)), entry(2, 'bat', spot(bat2))).slice(-2).map(function (r) { return r.key; }), ['contactFront', 'contactHeight'], '새 기록끼리는 손 위치도');
     eq([rows[0].diff, rows[1].diff, rows[2].diff], [50, -50, null], '차이');
     ok(rows[0].label && rows[0].unit === '°/s', '이름 · 단위');
     var pitch = { pelvisPeak: 700, trunkPeak: 1000, maxSeparation: 30, stride: 85, leadKnee: 140, trunkTilt: 20, elbowAtPlant: 90, armAngle: 40 };

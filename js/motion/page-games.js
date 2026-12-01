@@ -2,7 +2,7 @@
 import { readGames, linkedPlayers, gameWarnings, GAME_ROWS } from './gamelink.js?v=1';
 import { readPlayers } from './players.js?v=1';
 import { loadLog } from './store.js?v=4';
-import { ROLE_TEXT, el, node } from './page.js?v=7';
+import { ROLE_TEXT, el, node } from './page.js?v=8';
 
 // 기록 앱 경기를 못 읽으면(깨진 저장값 등) 칸을 숨기고 동작 화면은 그대로 둔다
 function findLinked(list) {

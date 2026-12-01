@@ -47,6 +47,21 @@ export function summarize(result) {
   return out;
 }
 
+// 지난 기록 대비 문구(숫자 칸 · 한 장 리포트). 비교할 기록이나 값이 없으면 ''
+export function deltaText(prev, key, value) {
+  const before = prev && prev.metrics[key];
+  if (typeof before !== 'number' || typeof value !== 'number') return '';
+  const d = Math.round(value) - before;
+  return `지난 기록 ${before} · ${d > 0 ? '+' : ''}${d}`;
+}
+
+// 회전 순서 풀이 한 줄(숫자 칸 · 한 장 리포트): 골반 → 몸통 간격 · 순서 판정 · 영상이 구분하는 간격
+export function sequenceNote(seq) {
+  const gap = seq.pelvisToTrunkMs === null ? '' : `골반 → 몸통 ${Math.round(seq.pelvisToTrunkMs)}ms · `;
+  const verdict = seq.proximalToDistal === null ? '피크를 찾지 못한 부위가 있어요' : seq.proximalToDistal ? '골반부터 차례로 나왔어요' : '골반 → 몸통 → 손 순서가 아니에요';
+  return `${gap}${verdict} · 이 영상은 ${Math.round(seq.resolutionMs)}ms 간격까지만 구분돼요`;
+}
+
 export const QUALITY_TEXT = { high: '신뢰도 높음', mid: '신뢰도 보통', low: '신뢰도 낮음' };
 export const NOTE_TEXT = {
   noRotation: '빠른 회전 동작을 찾지 못했어요. 스윙 · 투구가 들어간 구간인지 확인해 주세요. 이 경우 회전 순서는 의미가 없어요.',

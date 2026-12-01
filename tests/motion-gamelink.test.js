@@ -22,11 +22,12 @@
     ok(GL.gameStats && GL.linkedPlayers && GL.readGames && GL.GAME_ROWS.bat && GL.GAME_ROWS.pitch, '모듈 로드');
   });
 
-  test('타자: 같은 이름(앞뒤 공백 무시)의 타석만 · 기록 앱 calcStats 그대로 · 경기 수', async function () {
-    var s = GL.gameStats(games(), ['김타자'], 'bat');
-    eq([s.games, s.pa, s.ab, s.h, s.bb, s.k], [2, 4, 3, 2, 1, 1], '경기 · 타석 · 타수 · 안타 · 볼넷 · 삼진');
+  test('타자: 같은 이름의 타석만(기록 앱처럼 글자 그대로 · 동작 쪽 이름만 공백을 뗀다) · 기록 앱 calcStats · 글자 모양 그대로', async function () {
+    var s = GL.gameStats(games(), [' 김타자'], 'bat');
+    eq([s.games, s.pa, s.ab, s.h, s.bb, s.k], [2, 3, 2, 1, 1, 1], '경기 · 타석 · 타수 · 안타 · 볼넷 · 삼진 (「 김타자 」의 2루타는 다른 선수)');
     var text = GL.GAME_ROWS.bat.map(function (r) { return r[1](s); });
-    eq(text.slice(0, 3), ['2경기 · 4타석', '.667 / .750 / 1.000', '1.750'], '보이는 글자');
+    eq(text, ['2경기 · 3타석', '.500 / .667 / .500', '1.167', '1 · 0 · 0', '33% · 33%'], '보이는 글자');
+    eq(GL.gameStats(games(), [' 김타자 '], 'bat').pa, 3, '동작 쪽 이름의 공백은 뗀다');
     eq(GL.gameStats(games(), ['없는 선수'], 'bat'), null, '타석이 없으면 null');
     eq(GL.gameStats(games(), ['', '  '], 'bat'), null, '빈 이름');
   });
@@ -36,6 +37,10 @@
     eq([s.games, s.n, s.strikes, s.pa, s.k, s.h, s.outs], [1, 5, 4, 2, 1, 1, 1], '경기 · 투구 · 스트라이크 · 타석 · 삼진 · 피안타 · 아웃');
     eq(GL.GAME_ROWS.pitch.map(function (r) { return r[1](s); }), ['1경기 · 5구', '0 1/3이닝 · 2타석', '80% · 50%', '50% · 0%', '.500 · 3.00'], '보이는 글자');
     eq(GL.gameStats(games(), ['최투수'], 'pitch'), null, '투구가 없으면 null');
+    eq(GL.gameWarnings(s, 'pitch'), [], '경고 없음');
+    var w = GL.gameWarnings({ newer: false, unrec: [{}], abnormal: [] }, 'pitch');
+    ok(w.length === 1 && w[0].indexOf('결과 미기록 1타석') === 0, '기록 앱과 같은 경고 문구: ' + w);
+    eq(GL.gameWarnings(s, 'bat'), [], '타자는 경고 없음');
   });
 
   test('묶기: 동작 기록의 선수 · 종류마다 하나 · 묶은 다른 이름도 같은 선수 · 성적이 없으면 뺀다', async function () {
@@ -44,6 +49,13 @@
     var got = GL.linkedPlayers(list, games(), links);
     eq(got.map(function (p) { return [p.key, p.stats.games]; }), [['bat|김타자', 2], ['pitch|박투수', 1]], '선수 · 종류');
     eq(GL.linkedPlayers(list, games(), {}).map(function (p) { return p.key; }), ['bat|김타자'], '묶지 않으면 다른 이름은 못 찾는다');
+  });
+
+  test('기록 앱이 부르는 버전과 같다: 계산 모듈 ?v= 가 다르면 서비스 워커가 옛 계산을 줄 수 있다', async function () {
+    var text = async function (u) { return (await fetch(u + '?t=' + Date.now())).text(); };
+    var mine = await text('/js/motion/gamelink.js'), pitcher = await text('/js/features/pitcher.js'), batdata = await text('/js/features/batdata.js');
+    var v = function (src, name) { var m = new RegExp('[/.]' + name + '\\.js\\?v=(\\d+)').exec(src); ok(m, name + ' 주소를 못 찾음'); return m[1]; };
+    eq([v(mine, 'batdata'), v(mine, 'pitchcalc'), v(mine, 'games')], [v(pitcher, 'batdata'), v(pitcher, 'pitchcalc'), v(batdata, 'games')], 'batdata · pitchcalc · games');
   });
 
   test('저장 경기 읽기: 기록 앱 저장값(sl_saves)을 그대로 읽고, 같은 경기 사본은 하나로', async function () {

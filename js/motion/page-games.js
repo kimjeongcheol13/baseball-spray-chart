@@ -1,5 +1,5 @@
 // 동작 분석 화면 — 저장한 기록 아래 「경기 기록」: 동작 기록의 선수를 기록 앱의 경기 성적과 잇는다 (계산은 gamelink.js)
-import { readGames, linkedPlayers, GAME_ROWS } from './gamelink.js?v=1';
+import { readGames, linkedPlayers, gameWarnings, GAME_ROWS } from './gamelink.js?v=1';
 import { readPlayers } from './players.js?v=1';
 import { loadLog } from './store.js?v=4';
 import { ROLE_TEXT, el, node } from './page.js?v=7';
@@ -12,6 +12,7 @@ function findLinked(list) {
 function drawStats(p) {
   const rows = GAME_ROWS[p.mode] || [];
   el.gameStats.replaceChildren(...rows.flatMap(([label, value]) => [node('dt', '', label), node('dd', '', value(p.stats))]));
+  el.gameWarn.replaceChildren(...gameWarnings(p.stats, p.mode).map((w) => node('li', '', w)));
 }
 
 // 고를 수 있는 선수 · 종류를 채우고 성적을 그린다. 고른 것은 다시 그려도 유지한다

@@ -84,7 +84,6 @@ function seekTo(video, t) {
 const RETRY_BELOW = 0.6;   // 한 사람만 찾게 읽었을 때 감싼 선수를 찾은 프레임이 이 비율보다 적고, 다른 사람이 잡힌 프레임이 있으면 여러 사람으로 다시 읽는다
 //  · 처음부터 여러 사람을 찾게 하면 한 사람만 있어도 1.7배(31초 → 53초), 세 사람이면 2.4배(30초 → 71초) 느렸다(2026-11-22 측정)
 const needsRetry = (pass) => pass.others > 0 && pass.coverage < RETRY_BELOW;
-const CUT_MAX_SKIP = 3;    // 재생하며 읽을 때 한두 프레임은 건너뛸 수 있다. 이보다 멀리 뛰었으면 순서대로 읽은 것이 아니다
 const REGION_POSES = 3;   // 선수를 고른 네모 안에서는 이만큼까지 사람을 찾게 하고, 그중 감싼 사람을 고른다(track.js selectTrack)
 
 // 엔진 결과에서 한 사람을 골라 프레임 하나로 만든다. pick(landmarks 목록) → 고를 번호
@@ -145,64 +144,21 @@ function makeSource(video, region) {
   return () => { ctx.drawImage(video, region.x * video.videoWidth, region.y * video.videoHeight, sw, sh, 0, 0, canvas.width, canvas.height); return canvas; };
 }
 
-const FAST_RATE = 2, SAFE_RATE = 1, MISS_CHECK_AFTER = 20, MISS_LIMIT = 0.05, PLAY_STALL_MS = 3000;
-
-// 영상을 재생하면서 pending 에 든 칸의 프레임이 화면에 나오면 잠깐 멈추고 handle(k, 앞 프레임과의 간격 ms) 을 부른다
-//  · 프레임마다 위치를 옮기면 그때마다 앞 키프레임부터 다시 풀어야 해서 느리다. 멈췄다 이어 재생하면 다시 풀 필요가 없다
-//  · 2배속으로 시작하고, 멈추기 전에 지나가 버리는 프레임이 5% 를 넘으면 1배속으로 낮춘다
-//    (가짜 인식기 30ms · 90프레임으로 잰 값: 0.5배속 8.8초 · 1배속 5.8초 · 2배속 4.2초)
-//  · 처리한 칸은 pending 에서 뺀다. 지나가 버린 칸은 pending 에 남는다 → { stopped }
-function playAndDetect(video, { start, end, hz, total, pending, handle, shouldStop }) {
-  return new Promise((resolve) => {
-    let prevT = null, prevK = null, seen = 0, missed = 0, finished = false, watchdog = null;
-    const finish = (stopped) => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(watchdog);
-      video.removeEventListener('ended', onEnded);
-      video.pause();
-      video.playbackRate = 1;
-      resolve({ stopped });
-    };
-    const onEnded = () => finish(false);
-    const arm = () => { clearTimeout(watchdog); watchdog = setTimeout(() => finish(false), PLAY_STALL_MS); };
-    const onPresented = (now, meta) => {
-      if (finished) return;
-      if (shouldStop && shouldStop()) { finish(true); return; }
-      const t = meta.mediaTime, k = Math.round((t - start) * hz);   // 프레임 시작 시각 → 칸 번호 (floor 는 소수 오차로 칸을 건너뛴다)
-      if (t >= end || k >= total || !pending.size) { finish(false); return; }
-      const wanted = pending.has(k);
-      if (wanted) {
-        video.pause();
-        if (prevK !== null) { seen += k - prevK; missed += k - prevK - 1; }
-        if (video.playbackRate > SAFE_RATE && seen >= MISS_CHECK_AFTER && missed / seen > MISS_LIMIT) video.playbackRate = SAFE_RATE;
-        pending.delete(k);
-        handle(k, Math.max(1, Math.round((prevT === null ? 1 / hz : t - prevT) * 1000)));
-        prevK = k; prevT = t;
-      }
-      arm();   // 인식이 오래 걸린 뒤(첫 장은 몇 초)에도 멈춤 감시가 잘못 터지지 않게, 일을 끝낸 다음에 다시 건다
-      video.requestVideoFrameCallback(onPresented);
-      if (wanted) video.play().catch((e) => { console.warn('[motion] 분석용 재생이 멈췄다', e); finish(false); });
-    };
-    video.addEventListener('ended', onEnded);
-    video.playbackRate = FAST_RATE;
-    video.requestVideoFrameCallback(onPresented);
-    arm();
-    video.play().catch((e) => { console.warn('[motion] 분석용 재생이 막혔다', e); finish(false); });
-  });
-}
-
-// 위치를 옮겨 가며 keys 의 칸을 한 장씩 읽는다(재생으로 못 읽은 칸 · requestVideoFrameCallback 이 없는 브라우저) → 중단했으면 true
+// 위치를 옮겨 가며 keys 의 칸을 차례대로 한 장씩 읽는다 → 중단했으면 true
+//  · 재생하며 읽지 않는 까닭: 재생 중 멈추고 읽으면 엔진이 가끔 옆 프레임 그림을 받는다(같은 그림이 두 칸에 들어가고, 어느 칸인지는 그때그때 다르다).
+//    엔진은 앞 프레임의 추적을 이어 받으므로 한 칸만 어긋나도 뒤가 다 바뀌어, 같은 영상 · 같은 구간을 분석할 때마다 숫자가 달랐다
+//    (k1.mp4 0~1.6초 한 페이지 4번: 골반 피크 926 · 61 · 184 · 947°/s → 위치 옮기기만 쓰면 매번 978°/s, 48프레임 5.7초 → 8.7초, 2026-12-01)
 async function seekAndDetect(video, ctx, keys, handle) {
   for (const k of keys) {
     if (ctx.shouldStop && ctx.shouldStop()) return true;
-    await seekTo(video, ctx.start + (k + 0.5) / ctx.hz);
-    handle(k, Math.round(1000 / ctx.hz));
+    const t = ctx.start + (k + 0.5) / ctx.hz;
+    if (!(await seekTo(video, t))) await seekTo(video, t);   // 제때 안 옮겨졌으면 한 번 더(옆 프레임 그림이 들어가지 않게)
+    handle(k);
   }
   return false;
 }
 
-// [start, end] 구간을 초당 hz 장씩 읽어 포즈를 뽑는다 → { frames, missing(사람을 못 찾은 장 수), refilled(위치를 옮겨 읽은 장 수), stopped }
+// [start, end] 구간을 초당 hz 장씩 읽어 포즈를 뽑는다 → { frames, missing(사람을 못 찾은 장 수), stopped }
 //  · frames[k] 는 영상 시각 start + k / hz 부근의 포즈. onProgress(읽은 장 수, 전체, frame) · shouldStop() 이 true 면 중단
 //  · region = 분석할 선수 영역({ x, y, w, h } 화면 비율). 주면 그 부분만 엔진에 넣고, 좌표는 화면 전체 기준으로 되돌린다
 //  · 사람을 놓친 프레임을 선수 주변만 잘라 다시 찾는 방법은 쓰지 않는다 — 찾은 수는 늘지만(28 → 34/42) 뼈대가 38% 작게 잡히는 등
@@ -210,43 +166,39 @@ async function seekAndDetect(video, ctx, keys, handle) {
 export async function samplePoses(video, landmarker, { start, end, hz, region = null, onProgress, onRetry, shouldStop }) {
   const total = Math.max(0, Math.floor((end - start) * hz)), ctx = { start, end, hz, total, shouldStop };
   const aspect = region ? regionAspect(video, region) : 1;
-  // 한 번 읽기: 구간을 재생하며 프레임마다 엔진을 돌린다. poses = 한 프레임에서 찾을 사람 수
+  // 한 번 읽기: 구간의 프레임을 차례대로 엔진에 넣는다. poses = 한 프레임에서 찾을 사람 수
   const readOnce = async (poses) => {
     const frames = new Array(total).fill(null), found = region ? new Array(total).fill(null) : null, pick = regionPicker(video, region), source = makeSource(video, region);
     const changed = cutWatcher(), cuts = [];
-    let done = 0, refilled = 0, stopped = false, lastK = -1;
+    let done = 0;
     await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: poses });   // 후보 확인(probeWindows)이 IMAGE 로 바꿔 두었을 수 있다
-    const handle = (k, stepMs) => {
-      lastTimestamp += stepMs;
+    // 엔진에 넘기는 시각 간격은 언제나 한 칸(1 / hz). 실제로 화면에 나온 간격을 쓰면 기기 속도에 따라 값이 달라진다
+    const step = Math.max(1, Math.round(1000 / hz));
+    const handle = (k) => {
+      lastTimestamp += step;
       const image = source();
       if (changed(image)) {
         landmarker.detectForVideo(BLANK, lastTimestamp);   // 추적을 끊는다
         lastTimestamp += 1;
-        if (k > lastK && k - lastK <= CUT_MAX_SKIP) cuts.push(k);   // 차례대로 읽는 중에 생긴 차이만 화면 전환으로 적는다(놓친 프레임을 따로 찾아갈 때는 순서가 뒤섞인다)
+        cuts.push(k);
       }
-      lastK = k;
       const res = landmarker.detectForVideo(image, lastTimestamp);
       if (found) found[k] = { image: res.landmarks || [], world: res.worldLandmarks || [] };
       frames[k] = toFrame(res, region, pick);
       if (onProgress) onProgress(++done, total, frames[k]);
     };
     video.pause();
-    if (total && typeof video.requestVideoFrameCallback === 'function') {
-      await seekTo(video, start);
-      stopped = (await playAndDetect(video, { ...ctx, pending: new Set(frames.keys()), handle })).stopped;
-    }
-    if (!stopped) {
-      const left = [...frames.keys()].filter((k) => !frames[k]);
-      refilled = left.length;
-      stopped = await seekAndDetect(video, ctx, left, handle);
-    }
+    // 앞 분석 · 후보 찾기에서 엔진이 붙잡고 있던 사람을 놓게 하고 시작한다(같은 구간은 몇 번을 읽어도 같은 값이 나오게)
+    lastTimestamp += 1;
+    landmarker.detectForVideo(BLANK, lastTimestamp);
+    const stopped = await seekAndDetect(video, ctx, [...frames.keys()], handle);
     // 화면이 바뀌었으면 가장 긴 장면만 남긴다. 네모가 있으면 모아 둔 사람들 중 감싼 선수만 남긴다
     const shot = longestShot(total, cuts), inShot = (k) => k >= shot.from && k <= shot.to, empty = toFrame({}, null);
     const filled = found ? pickWrapped(found, region, aspect, shot) : frames.map((f, k) => (f && inShot(k) ? f : empty));
     // others = 사람은 찾았지만 감싼 선수가 아니라서 비운 프레임 수(같은 장면 안에서만 센다)
     const others = found ? found.filter((f, k) => f && inShot(k) && f.image.length && !filled[k].world).length : 0;
     const got = filled.filter((f) => f.world).length, length = total ? shot.to - shot.from + 1 : 0;
-    return { frames: filled, missing: filled.length - got, refilled, stopped, others, cuts: cuts.length, shot, coverage: length ? got / length : 0 };
+    return { frames: filled, missing: filled.length - got, stopped, others, cuts: cuts.length, shot, coverage: length ? got / length : 0 };
   };
 
   // 먼저 한 사람만 찾게 해서 빠르게 읽는다(대부분은 이것으로 끝난다)

@@ -27,6 +27,7 @@ import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=2';
 import { startLogJump } from './log-jump.js?v=1';
 import { saveReport } from './page-report.js?v=2';
+import { startExperiments } from './page-experiments.js?v=1';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다
@@ -152,6 +153,7 @@ function bind() {
   startTileFold(el.tiles);
   startLogJump(el.logList, document.getElementById('logJump'));
   startMirrorStill();
+  startExperiments();
   bindResize();
 }
 

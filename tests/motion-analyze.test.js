@@ -162,8 +162,8 @@
     var flip = A.dropJumps([-150, -152, -23, -12, -11, -10, -104, -113], 1 / 30);
     eq(flip.values, [-150, -152, null, null, null, null, -104, -113], '튀었다 돌아온 네 프레임');
     eq(flip.jump.filter(Boolean).length, 4, '뺀 표시');
-    var turn = A.dropJumps([0, 8, 16, 28, 32, 40, 48, 44, 64, 72], 1 / 240);
-    eq(turn.values, [0, 8, 16, 28, 32, 40, 48, 44, 64, 72], '빠르지만 이어지는 회전(흔들림 포함)은 그대로');
+    var turn = A.dropJumps([0, 30, 60, 90, 115, 140, 160, 175, 170], 1 / 30);
+    eq(turn.values, [0, 30, 60, 90, 115, 140, 160, 175, 170], '빠르지만(900°/s) 이어지는 회전은 그대로');
     ok(M.noteText('jumpy', { jumpRatio: 0.2, windowValid: 1 }).indexOf('20%') >= 0, '안내 문구');
   });
 

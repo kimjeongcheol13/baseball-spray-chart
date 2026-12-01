@@ -10,7 +10,7 @@ export const RELEASE_AHEAD_M = 1.5;   // 공을 놓는 곳이 투수판보다 �
 export const DEFAULT_FLIGHT_M = Math.round((PITCH_DISTANCE.pro - RELEASE_AHEAD_M) * 100) / 100;
 export const FPS_CHOICES = [24, 25, 30, 50, 60, 120, 240];   // 자동으로 재는 값(signal.js COMMON_FPS) + 고속 촬영
 // 이 범위를 벗어나면 숫자 옆에 「다시 확인」을 붙인다(찍은 프레임 · 거리 · 촬영 속도가 틀렸을 때가 많다)
-export const SANE = { pitchKmh: [40, 170], rpm: [300, 3500], exitKmh: [20, 200], launchDeg: [-60, 80] };
+export const SANE = { pitchKmh: [40, 170], rpm: [300, 3500], exitKmh: [20, 200], launchDeg: [-60, 80], breakCm: [-80, 80] };
 const MIN_FRAMES = 2;            // 두 시각 사이가 이보다 적은 프레임이면 계산하지 않는다(±1 프레임이 결과를 뒤집는다)
 const MIN_FRAMES_PER_TURN = 4;   // 한 바퀴가 이보다 적은 프레임이면 실제 회전을 놓쳤을 수 있다
 
@@ -71,4 +71,56 @@ export function launch({ a, b, ruler, fps, slow, size }) {
   if (!px || !(ruler.meters > 0)) return out;
   const kmh = length(d) * (ruler.meters / px) / s.dt * MS_TO_KMH;
   return { ...out, kmh: round(kmh), sane: inRange(kmh, SANE.exitKmh) };
+}
+
+// ── 무브먼트(2D 추정) ─────────────────────────────────────────
+// 포수 뒤 한 대로 찍은 영상: 홈플레이트 양 끝(폭 17인치)으로 홈 거리의 크기를 알고, 카메라 ~ 홈 거리로 앞쪽(투수 쪽) 크기를 키운다
+//  · 공은 홈 쪽으로 고른 빠르기로 온다고 본다(공기 저항으로 끝에 조금 느려지는 것은 따지지 않는다)
+//  · 첫 공 = 공을 놓은 순간(홈에서 flightM 앞), 마지막 공 = 홈에 닿은 순간. 그 사이 공은 시각으로 거리를 나눈다
+//  · 휨 = 놓는 순간의 방향 · 빠르기로 곧게 날아갔을 때보다 홈에서 얼마나 비켜 갔는지(공식 기록의 pfx 와 같은 뜻). 떠오름 = 세로 휨에서 중력을 뺀 것
+export const PLATE_WIDTH_M = 0.432;
+export const GRAVITY = 9.81;
+const MIN_BALLS = 3;   // 휜 정도(가속도)를 알려면 공이 셋 이상 있어야 한다
+
+// 3×3 연립방정식(크라메르) — 세 칸짜리 이차식 맞추기에만 쓴다
+const det3 = (a) => a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
+  - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+  + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+
+function solve3(m, v) {
+  const d = det3(m);
+  if (Math.abs(d) < 1e-12) return null;
+  return [0, 1, 2].map((c) => det3(m.map((row, r) => row.map((x, k) => (k === c ? v[r] : x)))) / d);
+}
+
+// 시각 ts · 값 ys 에 y = c0 + c1·t + c2·t² 를 맞춘다(최소제곱) → [c0, c1, c2] | null
+export function fitQuadratic(ts, ys) {
+  const s = (f) => ts.reduce((acc, t, i) => acc + f(t, ys[i]), 0);
+  const pow = [0, 1, 2, 3, 4].map((k) => s((t) => t ** k));   // Σtᵏ
+  const m = [[pow[0], pow[1], pow[2]], [pow[1], pow[2], pow[3]], [pow[2], pow[3], pow[4]]];
+  return solve3(m, [0, 1, 2].map((k) => s((t, y) => t ** k * y)));
+}
+
+// 화면 비율 점 → 홈 기준 실제 자리(m): 가로 x(화면 오른쪽 +) · 세로 y(위 +). 크기 = 홈에서의 m/px × (카메라 거리 + 앞쪽 거리) / 카메라 거리
+function toWorld(ball, ahead, { mPerPx, cameraM, size }) {
+  const s = mPerPx * (cameraM + ahead) / cameraM;
+  return { x: (ball.x - 0.5) * size.width * s, y: -(ball.y - 0.5) * size.height * s };
+}
+
+// balls = [{ t, x, y }](영상 시각 순서와 상관없이) · plate = { p, q } 홈플레이트 양 끝 · cameraM = 카메라 ~ 홈 거리 · flightM = 놓는 곳 ~ 홈 거리
+//  → { hbCm(화면 오른쪽 +), ivbCm(떠오름, 위 +), dropCm(실제로 떨어진 양, 아래 +), flightS, balls } | null
+export function movement({ balls, plate, cameraM, flightM, size, slow }) {
+  const list = [...balls].sort((a, b) => a.t - b.t);
+  const px = plate ? length(delta(plate.p, plate.q, size)) : 0;
+  if (list.length < MIN_BALLS || !px || !(cameraM > 0) || !(flightM > 0) || !(slow > 0)) return null;
+  const ts = list.map((b) => (b.t - list[0].t) / slow), flightS = ts[ts.length - 1];
+  if (!(flightS > 0) || new Set(ts).size < MIN_BALLS) return null;
+  const geo = { mPerPx: PLATE_WIDTH_M / px, cameraM, size };
+  const pts = list.map((b, i) => toWorld(b, flightM * (1 - ts[i] / flightS), geo));
+  const fx = fitQuadratic(ts, pts.map((p) => p.x)), fy = fitQuadratic(ts, pts.map((p) => p.y));
+  if (!fx || !fy) return null;
+  const bend = (c2) => c2 * flightS * flightS * 100;   // ½·가속도·T² = c2·T² (m → cm)
+  const hbCm = bend(fx[2]), dropCm = -bend(fy[2]), ivbCm = bend(fy[2] + GRAVITY / 2);
+  const sane = inRange(hbCm, SANE.breakCm) && inRange(ivbCm, SANE.breakCm);
+  return { hbCm: round(hbCm), ivbCm: round(ivbCm), dropCm: round(dropCm), flightS, balls: list.length, sane };
 }

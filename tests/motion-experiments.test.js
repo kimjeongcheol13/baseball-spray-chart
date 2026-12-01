@@ -5,7 +5,7 @@
   var at = function (frame, fps) { return (frame + 0.5) / fps; };   // 화면이 찍는 시각 = 프레임 가운데
 
   test('(준비) 실험 측정 모듈을 불러온다', async function () {
-    X = await import('/js/motion/experiments.js?v=1');
+    X = await import('/js/motion/experiments.js?v=2');
     ok(X.pitchSpeed && X.spinRate && X.launch && X.span, '모듈 로드');
     eq(X.DEFAULT_FLIGHT_M, 16.94, '기본 날아간 거리 = 18.44 − 1.5');
   });
@@ -44,5 +44,34 @@
     var down = X.launch({ a: a, b: { t: b.t, x: 0.6, y: 0.6 }, ruler: null, fps: 240, slow: 1, size: size });
     ok(down.deg < 0, '땅볼은 음수 각: ' + down.deg);
     eq(X.launch({ a: a, b: { t: b.t, x: 0.5, y: 0.5 }, ruler: null, fps: 240, slow: 1, size: size }), null, '공이 안 움직임');
+  });
+
+  // 포수 뒤 카메라(홈 뒤 4m, 초점 1000px, 1280×720)에 비친 공 — 가로 가속 3 m/s² · 세로 가속 -9.81+6 m/s², 0.45초에 16.94m
+  function catcherView() {
+    var W = 1280, H = 720, f = 1000, cam = 4, T = 0.45, D = 16.94;
+    var shot = function (X, Y, ahead) { var z = cam + ahead; return { x: (W / 2 + f * X / z) / W, y: (H / 2 - f * Y / z) / H }; };
+    var ball = function (t) {
+      var p = shot(-0.5 + 0.5 * t + 1.5 * t * t, 1.0 - 2 * t + 0.5 * (-9.81 + 6) * t * t, D * (1 - t / T));
+      return { t: t, x: p.x, y: p.y };
+    };
+    return { size: { width: W, height: H }, plate: { p: shot(-0.216, -0.6, 0), q: shot(0.216, -0.6, 0) }, ball: ball, T: T };
+  }
+
+  test('무브먼트: 포수 뒤 화면 자리로 휨을 되찾는다(가로 30 · 떠오름 61 · 떨어짐 39 cm)', async function () {
+    var v = catcherView(), balls = [0, 0.1, 0.2, 0.3, 0.45].map(v.ball);
+    var r = X.movement({ balls: balls, plate: v.plate, cameraM: 4, flightM: 16.94, size: v.size, slow: 1 });
+    eq([r.hbCm, r.ivbCm, r.dropCm, r.balls, r.sane], [30, 61, 39, 5, true], '정답');
+    var three = X.movement({ balls: [v.ball(0.45), v.ball(0), v.ball(0.2)], plate: v.plate, cameraM: 4, flightM: 16.94, size: v.size, slow: 1 });
+    eq([three.hbCm, three.ivbCm], [30, 61], '셋이면 충분 · 찍은 순서와 상관없음');
+    var slowmo = [0, 0.1, 0.2, 0.3, 0.45].map(function (t) { var b = v.ball(t); b.t = t * 8; return b; });
+    eq(X.movement({ balls: slowmo, plate: v.plate, cameraM: 4, flightM: 16.94, size: v.size, slow: 8 }).ivbCm, 61, '8배 슬로모션');
+  });
+
+  test('무브먼트: 공 둘 · 홈플레이트 · 카메라 거리 없으면 계산하지 않는다', async function () {
+    var v = catcherView(), balls = [0, 0.2, 0.45].map(v.ball), base = { balls: balls, plate: v.plate, cameraM: 4, flightM: 16.94, size: v.size, slow: 1 };
+    eq(X.movement(Object.assign({}, base, { balls: balls.slice(0, 2) })), null, '공 둘');
+    eq(X.movement(Object.assign({}, base, { plate: null })), null, '홈플레이트 없음');
+    eq(X.movement(Object.assign({}, base, { cameraM: 0 })), null, '카메라 거리 없음');
+    eq(X.movement(Object.assign({}, base, { balls: [balls[0], balls[0], balls[2]] })), null, '같은 프레임 둘');
   });
 })();

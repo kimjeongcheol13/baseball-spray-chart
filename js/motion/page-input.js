@@ -9,7 +9,7 @@ import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVi
 import { fitCanvas, setRegion, clearClip } from './page-core.js?v=3';
 import { analyze, clearResult } from './page-analyze.js?v=2';
 import { findMoments_ } from './page-find.js?v=3';
-import { finishLoad, clearRestore } from './page-records.js?v=10';
+import { finishLoad, clearRestore } from './page-records.js?v=11';
 
 // ── 영상 열기 ─────────────────────────────────────────────
 // 새 영상을 골랐다 — 앞의 분석은 지운다

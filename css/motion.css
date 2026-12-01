@@ -28,7 +28,6 @@ a { color: inherit; }
 
 .mo { max-width: 1120px; margin: 0 auto; padding: 0 16px calc(32px + env(safe-area-inset-bottom)); display: grid; gap: 16px; }
 .mo-hero { padding: 12px 2px 4px; }
-.mo-kicker { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .2em; color: var(--mo-acc); }
 .mo-hero h1 { margin: 8px 0 0; font-size: 26px; font-weight: 900; line-height: 1.2; letter-spacing: -.03em; }
 .mo-sub { margin: 10px 0 0; color: var(--mo-ink2); max-width: 40em; }
 
@@ -102,6 +101,7 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-tile-more { display: none; }
 /* 동작 다시 보기의 「영상 + 선 | 3D 뼈대」 고르기 — 폰에서만 보인다(아래 @media), 넓은 화면은 두 화면을 나란히 */
 .mo-pane-pick { display: none; }
+.mo-fold-btn { display: none; }
 .mo-tile-label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--mo-ink2); }
 .mo-tile-label i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .mo-tile-value { margin-top: 6px; font: 600 36px/1.05 var(--mo-num); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
@@ -240,6 +240,15 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
     #duelBox:has(input[name="duelPane"][value="video"]:checked) .mo-view-pair > .mo-view3d:not(.mo-view-video),
     #duelBox:has(input[name="duelPane"][value="video"]:checked) [data-duel-view],
     #duelBox:has(input[name="duelPane"][value="3d"]:checked) .mo-view-pair > .mo-view-video { display: none; }
+    /* 안내 글: 첫 문장만 두고 나머지는 「자세히」(.mo-fold-btn 의 checkbox)를 눌러야 보인다. 컴퓨터는 버튼 없이 전부 */
+    .mo-fold:not(:has(.mo-fold-btn input:checked)) .mo-fold-rest { display: none; }
+    /* ± 설명 바로 뒤 「참고 범위」 문단(JS 가 채움)도 같은 「자세히」로 함께 접는다 */
+    .mo-fold:not(:has(.mo-fold-btn input:checked)) + #refNote { display: none; }
+    .mo-fold-btn { position: relative; display: flex; align-items: center; width: fit-content; min-height: 44px; padding-right: 4px; font-size: 13px; font-weight: 600; color: var(--mo-ink2); cursor: pointer; }
+    .mo-fold-btn input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+    .mo-fold-btn span::after { content: "⌄" / ""; margin-left: 6px; color: var(--mo-ink3); }
+    .mo-fold-btn input:checked + span::after { content: "⌃" / ""; }
+    .mo-fold-btn:has(input:focus-visible) { outline: 2px solid var(--mo-acc); outline-offset: 2px; border-radius: 6px; }
   }
   /* 숫자 칸: 두 칸씩 놓고 설명 2줄은 접는다. 칸을 누르면(tile-fold.js 의 투명 버튼) 그 칸만 한 줄을 다 쓰며 펼쳐진다 */
   .mo-tile:not(.wide) { position: relative; padding-right: 30px; }

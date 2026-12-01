@@ -21,9 +21,8 @@
 
 <main class="mo">
   <section class="mo-hero">
-    <p class="mo-kicker">YOUR SWING, VISUALIZED</p>
     <h1>영상 하나로 보는 스윙 · 투구 동작</h1>
-    <p class="mo-sub">폰으로 찍은 영상에서 관절 각도, 골반 · 몸통 회전 속도, 회전 순서를 추정해요. 영상은 이 기기 안에서 분석해요. 로그인하고 「영상도 다른 기기로 보내기」를 켠 채 저장할 때만, 분석한 몇 초를 작게 줄여 내 계정에 올려요(나만 볼 수 있어요).</p>
+    <p class="mo-sub mo-fold">폰으로 찍은 영상에서 관절 각도, 골반 · 몸통 회전 속도, 회전 순서를 추정해요. 영상은 이 기기 안에서 분석해요. <span class="mo-fold-rest">로그인하고 「영상도 다른 기기로 보내기」를 켠 채 저장할 때만, 분석한 몇 초를 작게 줄여 내 계정에 올려요(나만 볼 수 있어요).</span><label class="mo-fold-btn"><input type="checkbox"><span>자세히</span></label></p>
   </section>
 
   <form class="mo-card" id="setup">
@@ -146,16 +145,21 @@
       <ul class="mo-insights mo-checks" id="checks"></ul>
       <h3 class="mo-section">숫자로 보기</h3>
       <div class="mo-tiles" id="tiles"></div>
-      <p class="mo-hint">± 는 같은 영상 안에서 계산 방법을 조금씩 바꿔 봤을 때 숫자가 흔들린 폭이에요. 지난 기록과의 차이가 이 폭보다 작으면 달라졌다고 보지 않아요. 선수가 가려지거나 화면이 흐리면 다시 분석했을 때 이보다 더 달라질 수 있어요.</p>
+      <p class="mo-hint mo-fold">± 는 같은 영상 안에서 계산 방법을 조금씩 바꿔 봤을 때 숫자가 흔들린 폭이에요. <span class="mo-fold-rest">지난 기록과의 차이가 이 폭보다 작으면 달라졌다고 보지 않아요. 선수가 가려지거나 화면이 흐리면 다시 분석했을 때 이보다 더 달라질 수 있어요.</span><label class="mo-fold-btn"><input type="checkbox"><span>자세히</span></label></p>
       <p class="mo-hint" id="refNote"></p>
       <div class="mo-actions">
         <button type="button" class="mo-btn" id="btnGoPlant">착지 프레임 보기</button>
         <button type="button" class="mo-btn" id="btnGoMain">임팩트 프레임 보기</button>
         <button type="button" class="mo-btn" id="btnSetMain">지금 프레임을 임팩트로</button>
         <button type="button" class="mo-btn" id="btnAutoMain" hidden>자동으로 되돌리기</button>
-        <button type="button" class="mo-btn" id="btnExport">측정 숫자 내보내기(JSON)</button>
-        <span class="mo-status" id="exportMsg" role="status" aria-live="polite"></span>
       </div>
+      <details class="mo-guide">
+        <summary>더 보기</summary>
+        <div class="mo-actions">
+          <button type="button" class="mo-btn" id="btnExport">측정 숫자 내보내기(JSON)</button>
+          <span class="mo-status" id="exportMsg" role="status" aria-live="polite"></span>
+        </div>
+      </details>
       <div class="mo-coach" id="coachBox" hidden>
         <div class="mo-actions">
           <button type="button" class="mo-btn primary" id="btnCoach">훈련 방향 받기 <span class="mo-beta">베타</span></button>
@@ -172,7 +176,7 @@
     </div>
     <div class="mo-card">
       <h2>동작 다시 보기 · 3D</h2>
-      <p class="mo-hint">「동작 재생」을 누르면 준비 동작부터 마무리까지 되풀이해요. 「영상 + 선」은 실제 영상에 선을 겹친 화면, 「3D 뼈대」는 같은 순간의 3D 뼈대예요. 초록 = 앞(투수 쪽) 팔다리, 주황 = 뒤, 파랑 = 골반선, 빨강 = 어깨선. 깊이는 추정치예요.</p>
+      <p class="mo-hint mo-fold">「동작 재생」을 누르면 준비 동작부터 마무리까지 되풀이해요. <span class="mo-fold-rest">「영상 + 선」은 실제 영상에 선을 겹친 화면, 「3D 뼈대」는 같은 순간의 3D 뼈대예요. 초록 = 앞(투수 쪽) 팔다리, 주황 = 뒤, 파랑 = 골반선, 빨강 = 어깨선. 깊이는 추정치예요.</span><label class="mo-fold-btn"><input type="checkbox"><span>자세히</span></label></p>
       <fieldset class="mo-seg mo-pane-pick" aria-label="보는 화면">
         <label><input type="radio" name="pane" value="video" checked><span>영상 + 선</span></label>
         <label><input type="radio" name="pane" value="3d"><span>3D 뼈대</span></label>
@@ -207,14 +211,14 @@
 
   <section class="mo-card" id="logCard">
     <h2>저장한 기록</h2>
-    <p class="mo-hint">기록은 이 기기에 쌓이고, 앱에서 로그인했으면 다른 기기와도 이어져요(영상은 「영상도 다른 기기로 보내기」를 켜고 저장한 것만, 분석한 구간만). 「불러오기」로 영상과 분석을 다시 보고, 「비교」를 두 개 고르면 나란히 비교해요. 타자는 타자끼리, 투수는 투수끼리 비교해요.</p>
+    <p class="mo-hint mo-fold">기록은 이 기기에 쌓이고, 앱에서 로그인했으면 다른 기기와도 이어져요(영상은 「영상도 다른 기기로 보내기」를 켜고 저장한 것만, 분석한 구간만). <span class="mo-fold-rest">「불러오기」로 영상과 분석을 다시 보고, 「비교」를 두 개 고르면 나란히 비교해요. 타자는 타자끼리, 투수는 투수끼리 비교해요.</span><label class="mo-fold-btn"><input type="checkbox"><span>자세히</span></label></p>
     <p class="mo-hint" id="syncMsg" role="status"></p>
     <p class="mo-hint" id="logEmpty">아직 저장한 기록이 없어요. 분석한 뒤 선수 이름을 적고 「기록 저장」을 눌러 주세요.</p>
     <p class="mo-status" id="logMsg" role="status" aria-live="polite"></p>
     <div id="logList"></div>
     <div id="trendBox" hidden>
       <h2 class="mo-compare-title">내 기록 추이</h2>
-      <p class="mo-hint">같은 선수 · 같은 종류의 기록을 날짜순으로 이어요. 세로 막대는 흔들림 폭(±), 옅은 점은 신뢰도가 낮은 기록이에요. 매번 같은 자리 · 같은 높이에서 찍어야 견줄 수 있어요.</p>
+      <p class="mo-hint mo-fold">같은 선수 · 같은 종류의 기록을 날짜순으로 이어요. <span class="mo-fold-rest">세로 막대는 흔들림 폭(±), 옅은 점은 신뢰도가 낮은 기록이에요. 매번 같은 자리 · 같은 높이에서 찍어야 견줄 수 있어요.</span><label class="mo-fold-btn"><input type="checkbox"><span>자세히</span></label></p>
       <div class="mo-fields">
         <label class="mo-field">선수 · 종류<select id="trendGroup"></select></label>
         <label class="mo-field">지표<select id="trendMetric"></select></label>
@@ -239,7 +243,7 @@
       <h2>두 기록 비교 · 영상 + 3D</h2>
       <p class="mo-warn" id="duelNone" role="status" hidden></p>
       <div id="duelBox" hidden>
-        <p class="mo-hint">임팩트 · 릴리스 순간을 맞춰 두 기록을 함께 보여 줘요. 기록마다 「영상 + 선」은 실제 영상에 선을 겹친 화면, 「3D 뼈대」는 같은 순간의 3D 뼈대예요. 처음에는 그 순간에 멈춰 있고, 「나란히 재생」을 누르면 준비 동작부터 마무리까지 같이 움직여요. 3D 는 끌어서 돌릴 수 있어요.</p>
+        <p class="mo-hint mo-fold">임팩트 · 릴리스 순간을 맞춰 두 기록을 함께 보여 줘요. <span class="mo-fold-rest">기록마다 「영상 + 선」은 실제 영상에 선을 겹친 화면, 「3D 뼈대」는 같은 순간의 3D 뼈대예요. 처음에는 그 순간에 멈춰 있고, 「나란히 재생」을 누르면 준비 동작부터 마무리까지 같이 움직여요. 3D 는 끌어서 돌릴 수 있어요.</span><label class="mo-fold-btn"><input type="checkbox"><span>자세히</span></label></p>
         <fieldset class="mo-seg mo-pane-pick" aria-label="비교해서 보는 화면">
           <label><input type="radio" name="duelPane" value="video" checked><span>영상 + 선</span></label>
           <label><input type="radio" name="duelPane" value="3d"><span>3D 뼈대</span></label>

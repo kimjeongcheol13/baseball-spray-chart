@@ -5,7 +5,7 @@
   var entry = function (o) { return Object.assign({ id: Math.random(), at: '2026-11-01T00:00:00Z', name: '김타자', mode: 'bat', hand: 'R', quality: 'mid', metrics: { pelvisPeak: 500, trunkPeak: 700, maxSeparation: 20 } }, o); };
 
   test('(준비) 추이 모듈을 불러온다', async function () {
-    R = await import('/js/motion/trend.js?v=2');
+    R = await import('/js/motion/trend.js?v=3');
     ok(R.trendGroups && R.trendPoints && R.trendSummary && R.drawTrend && R.TREND_METRICS.length === 3, '모듈 로드');
   });
 
@@ -28,6 +28,13 @@
     var key = 'bat|R|김타자';
     var list = [entry({ at: '2026-11-09T00:00:00Z', metrics: { pelvisPeak: 560 }, spread: { pelvisPeak: 30 } }), entry({ at: '2026-11-01T00:00:00Z' }), entry({ at: '2026-11-05T00:00:00Z', metrics: { pelvisPeak: null } }), entry({ hand: 'L' })];
     eq(R.trendPoints(list, key, 'pelvisPeak').map(function (p) { return [p.at.slice(5, 10), p.value, p.spread]; }), [['11-01', 500, null], ['11-09', 560, 30]], 'trendPoints');
+  });
+
+  test('계산 규칙이 바뀌기 전 기록(calc 없음): 점에 old 표시 · 요약에서 빼고 그렇게 알린다', async function () {
+    var pts = R.trendPoints([entry({ at: '2026-11-01T00:00:00Z', metrics: { pelvisPeak: 978 } }), entry({ at: '2026-11-02T00:00:00Z', calc: 2 })], 'bat|R|김타자', 'pelvisPeak', undefined, function (e) { return !e.calc; });
+    eq(pts.map(function (x) { return x.old; }), [true, false], 'old');
+    var s = R.trendSummary(pts.concat([{ at: 'z', value: 520, spread: 10, quality: 'mid', old: false }]), '°/s');
+    ok(s.indexOf('처음 500') === 0 && s.indexOf('빼고 견줬어요') > 0, s);
   });
 
   test('요약: 차이가 두 기록의 폭을 넘을 때만 달라졌다고 하고, 신뢰도 낮은 기록은 빼고, 폭을 모르면 판단하지 않는다', async function () {

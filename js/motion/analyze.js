@@ -7,6 +7,11 @@ import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, elevationDeg 
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=2';
 import { MIN_FPS } from './rules.js?v=1';
 
+// 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
+//  · 2: 뒤집힌 프레임 빼기(flipRuns, 2026-12-01)
+export const ANALYSIS_V = 2;
+export const oldCalc = (entry) => (entry.calc || 1) < ANALYSIS_V;
+
 const WINDOW_BEFORE_S = 0.5;    // 임팩트 · 릴리스 앞 이만큼에서 회전 피크를 찾는다
 const WINDOW_AFTER_S = 0.15;
 const STRIDE_LOOKBACK_S = 1.0;  // 앞발 착지는 이 구간 안에서 찾는다
@@ -19,6 +24,9 @@ const MIN_ROTATION = 150;       // 골반 · 몸통 피크가 둘 다 이보다 
 const MAX_TURN = 2500;         // 골반선 · 어깨선이 이보다 빨리(°/s) 돈 것으로 나오면 인식 오류로 본다 (사람 몸의 한계를 넉넉히 넘는 값으로 잡은 가정 — 검증 필요)
 const TOO_FAST = 2000;         // 다듬은 뒤의 피크가 이보다 크면(°/s) 인식 오류일 가능성이 크다고 알린다 (가정 — 검증 필요)
 const MAX_JUMP_RUN = 5;        // 연달아 이만큼 튀면 오류가 아니라 실제로 그 자세라고 보고 받아들인다
+const FLIP_MAX_S = 0.5;        // 뒤집힌 구간은 이 길이(초)까지 찾아 뺀다
+const FLIP_GAP = 3;            // 프레임 번호 차이가 이만큼 이하(빈 프레임 2개까지)를 건너 튄 것도 한 칸 사이처럼 본다
+const FLIP_MIN_DEG = 45;       // 빈칸을 건넌 튐은 이만큼(°) 넘게 바뀌어야 뒤집힘 후보로 본다(고속 영상의 작은 흔들림은 빼려고)
 const MIN_FOOT_SPAN = 0.2;     // 두 발목이 다리 길이의 이만큼도 안 벌어졌으면 「앞쪽」 방향을 정할 수 없다고 본다
 const TORSO = [LM.L_SHOULDER, LM.R_SHOULDER, LM.L_HIP, LM.R_HIP];
 
@@ -35,25 +43,39 @@ function smoothSeries(frames, pick, sigma, unwrap = false) {
 // a · b 프레임 사이 각도가 사람 몸이 돌 수 없을 만큼(MAX_TURN) 빨리 바뀌었는지 — 튐을 가르는 규칙은 여기 하나
 const turnsTooFast = (values, a, b, dt) => Math.abs(wrapDeg(values[b] - values[a])) / ((b - a) * dt) > MAX_TURN;
 
-// 튀었다가 MAX_JUMP_RUN 프레임 안에 다시 튀어 제자리 쪽으로 돌아온 구간(좌우 · 앞뒤가 몇 프레임 뒤집힌 것) → 그 프레임 번호들
+// 뒤집힘의 앞 · 뒤 경계가 되는 튐: 바로 옆 프레임이면 MAX_TURN 규칙 그대로
+//  · 짧은 빈칸(FLIP_GAP 프레임 이하)을 건넜으면 빈칸 길이로 나누지 않고 한 칸 기준으로 본다(단 FLIP_MIN_DEG 이상).
+//    나누면 빈칸 뒤 뒤집힘이 한계 안으로 들어왔다([-152, 빈칸, -23] 은 30fps 두 칸 사이 1935°/s)
+function flipStep(values, a, b, dt) {
+  if (turnsTooFast(values, a, b, dt)) return true;
+  const d = Math.abs(wrapDeg(values[b] - values[a]));
+  return b - a <= FLIP_GAP && d > Math.max(MAX_TURN * dt, FLIP_MIN_DEG);
+}
+
+// 좌우 · 앞뒤가 몇 프레임 뒤집혔다 돌아온 구간 → 그 프레임 번호들
 //  · 앞 값과만 견주면 안 된다: 뒤집힌 첫 프레임만 빠지고, 다음 프레임은 두 칸 사이로 나눠 재서 한계 안으로 들어와 남았다
 //    (k1.mp4 골반 -152 → -23 · -12 · -11 · -10 → -104°: 남은 세 프레임이 앞쪽 피크를 978°/s 로 만들었다, 2026-12-01)
-//  · ponytail: 빈 프레임 바로 뒤의 튐(두 칸으로 나눠 재면 한계 안)과 MAX_JUMP_RUN 보다 긴 뒤집힘은 못 잡는다.
-//    그런 영상이 나오면 튀기 전 각도와의 차이로 가르게 바꾼다
+//  · 튀어 나갔다가 FLIP_MAX_S 안에 처음 값 쪽으로 다시 튀어 돌아와야 뺀다 — 빠르게 돌고 돌아오지 않는 실제 회전은 그대로 둔다
+//  · 뒤집힌 쪽이 양옆(앞 · 뒤 구간)을 합친 것보다 길면 어느 쪽이 맞는지 모르므로 빼지 않는다(dropJumps 의 원래 규칙에 맡긴다)
+//  · ponytail: FLIP_MAX_S 보다 긴 뒤집힘은 실제 자세로 남긴다 — 그런 영상이 나오면 그 길이를 늘린다
 function flipRuns(values, dt) {
   const idx = values.flatMap((v, i) => (v === null ? [] : [i]));
   const gap = (a, b) => Math.abs(wrapDeg(values[b] - values[a]));
-  const fast = (a, b) => turnsTooFast(values, a, b, dt);
-  const out = [];
+  const step = (k) => flipStep(values, idx[k - 1], idx[k], dt);
+  const runEnd = (k) => { while (k + 1 < idx.length && !step(k + 1)) k++; return idx[k]; };
+  const span = Math.round(FLIP_MAX_S / dt), out = [];
+  let from = idx[0];   // 지금 구간(마지막 튐 뒤)의 첫 프레임
   for (let n = 1; n < idx.length; n++) {
-    if (!fast(idx[n - 1], idx[n])) continue;
+    if (!step(n)) continue;
     const before = idx[n - 1], away = gap(before, idx[n]);
-    for (let m = n + 1; m < idx.length && idx[m] - idx[n] <= MAX_JUMP_RUN; m++) {
-      if (!fast(idx[m - 1], idx[m]) || gap(before, idx[m]) >= away) continue;
+    let m = n + 1;   // 처음 값 쪽으로 다시 튀어 돌아온 자리
+    while (m < idx.length && idx[m] - idx[n] <= span && !(step(m) && gap(before, idx[m]) < away)) m++;
+    const back = m < idx.length && idx[m] - idx[n] <= span;
+    const sides = (before - from + 1) + (back ? runEnd(m) - idx[m] + 1 : 0);
+    if (back && idx[m] - idx[n] < sides) {
       out.push(...idx.slice(n, m));
-      n = m;   // 다음은 돌아온 프레임 → 그다음 프레임부터 본다
-      break;
-    }
+      n = m;
+    } else from = idx[n];
   }
   return out;
 }

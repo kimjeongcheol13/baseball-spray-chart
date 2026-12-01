@@ -6,7 +6,7 @@
 //      (page-find · page-sync · page-export 는 page.js 만, page-coach 는 page-export · page-records 를 더 부른다)
 //      (서로 부르면 ?v= 가 줄줄이 오른다 — tests/motion-imports.test.js 가 막는다). 여기는 버튼을 잇고 시작만 한다
 //  · 모듈 파일을 고치면 그 파일을 부르는 import 의 ?v= 와 motion.html 의 app.js?v= 를 함께 올린다
-import { startSync, rememberSendVideo } from './page-sync.js?v=11';
+import { startSync, rememberSendVideo } from './page-sync.js?v=12';
 import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { canCapture } from './capture.js?v=1';
@@ -19,7 +19,7 @@ import {
 import { analyze, compute } from './page-analyze.js?v=8';
 import { setView3d } from './page-results.js?v=8';
 import { findMoments_ } from './page-find.js?v=8';
-import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, saveImage } from './page-records.js?v=17';
+import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, saveImage, refreshOldEntries } from './page-records.js?v=17';
 import { exportJson } from './page-export.js?v=11';
 import { startCoach } from './page-coach.js?v=18';
 import { startMirrorStill } from './mirror-still.js?v=6';
@@ -160,4 +160,5 @@ function bind() {
 startUsage();
 bind();
 renderLog();
-startSync({ renderLog, pruneLibrary });   // 로그인했으면 다른 기기와 기록을 맞춘다(page-sync.js)
+// 로그인했으면 다른 기기와 기록을 맞추고(page-sync.js), 그다음 예전 규칙으로 계산한 기록을 다시 계산한다(받아 온 기록까지)
+startSync({ renderLog, pruneLibrary }).then(refreshOldEntries).catch((err) => console.warn('[motion] 예전 기록 다시 계산 실패', err));

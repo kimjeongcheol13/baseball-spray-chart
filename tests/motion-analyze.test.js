@@ -159,9 +159,19 @@
     var many = A.dropJumps([0, 180, 180, 180, 180, 180, 180, 180], 1 / 120);
     eq(many.values[6], 180, '연달아 튀면 실제 자세로 받아들인다');
     // 몇 프레임 뒤집혔다 돌아오면 통째로 뺀다(k1.mp4 골반 · 30fps). 앞 값과만 견주면 -12 부터는 두 칸 사이로 나눠 재서 남았다
-    var flip = A.dropJumps([-150, -152, -23, -12, -11, -10, -104, -113], 1 / 30);
-    eq(flip.values, [-150, -152, null, null, null, null, -104, -113], '튀었다 돌아온 네 프레임');
+    var flip = A.dropJumps([-148, -149, -150, -152, -23, -12, -11, -10, -104, -113, -120, -125], 1 / 30);
+    eq(flip.values, [-148, -149, -150, -152, null, null, null, null, -104, -113, -120, -125], '튀었다 돌아온 네 프레임');
     eq(flip.jump.filter(Boolean).length, 4, '뺀 표시');
+    var gapFlip = A.dropJumps([-148, -149, -150, -152, null, -23, null, -12, -104, -113, -120, -125], 1 / 30);
+    eq(gapFlip.values, [-148, -149, -150, -152, null, null, null, null, -104, -113, -120, -125], '빈 프레임 바로 뒤 튐도');
+    var before = [-140, -141, -142, -143, -144, -145, -146, -147, -148, -150];
+    var longFlip = A.dropJumps(before.concat([-23, -12, -11, -10, -9, -8], [-104, -113, -120, -125]), 1 / 30);
+    eq(longFlip.values, before.concat([null, null, null, null, null, null], [-104, -113, -120, -125]), '5프레임보다 긴 뒤집힘도');
+    // 뒤집힌 쪽이 양옆을 합친 것보다 길면 어느 쪽이 맞는지 모르므로 빼지 않는다
+    var major = A.dropJumps([-150, -152, -23, -12, -11, -10, -9, -104], 1 / 30);
+    eq(major.values.slice(3, 7), [-12, -11, -10, -9], '뒤집힌 쪽이 더 길면 그대로');
+    var drop = A.dropJumps([0, 30, null, 90, 120, null, 180, 210], 1 / 30);
+    eq(drop.values, [0, 30, null, 90, 120, null, 180, 210], '빈칸을 건넌 빠른(900°/s) 실제 회전은 그대로');
     var turn = A.dropJumps([0, 30, 60, 90, 115, 140, 160, 175, 170], 1 / 30);
     eq(turn.values, [0, 30, 60, 90, 115, 140, 160, 175, 170], '빠르지만(900°/s) 이어지는 회전은 그대로');
     ok(M.noteText('jumpy', { jumpRatio: 0.2, windowValid: 1 }).indexOf('20%') >= 0, '안내 문구');

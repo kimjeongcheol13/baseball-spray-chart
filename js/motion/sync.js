@@ -134,6 +134,15 @@ export async function uploadEntry(entry, clip = null) {
   check(await client.from(TABLE).upsert(row, { onConflict: 'user_id,entry_id' }));
 }
 
+// 다시 계산한 칸(patch)만 서버 기록에 덮는다 — 지운 기록은 되살리지 않고, 다른 기기가 바꾼 다른 칸(영상 등)은 그대로 둔다
+//  · ponytail: 읽고 덮는 사이(한 번 오가는 동안)에 다른 기기가 같은 기록을 고치면 그 고침은 덮인다 — 문제가 되면 서버 함수로 합친다
+export async function patchEntry(id, patch) {
+  const mine = (q) => q.eq('user_id', user.id).eq('entry_id', id).eq('deleted', false);
+  const rows = check(await mine(client.from(TABLE).select('entry'))) || [];
+  if (!rows.length) return;
+  check(await mine(client.from(TABLE).update({ entry: { ...rows[0].entry, ...patch } })));
+}
+
 // 지웠다는 표시만 남긴다(내용은 비운다). 올린 영상이 있으면 파일도 지운다(없는 파일을 지워도 오류가 아니다) · cloudVideo: 꼬리표 붙은 이름까지 지우려고
 export async function markDeleted(id, cloudVideo = null) {
   check(await client.from(TABLE).upsert({ user_id: user.id, entry_id: id, entry: {}, clip: null, deleted: true }, { onConflict: 'user_id,entry_id' }));

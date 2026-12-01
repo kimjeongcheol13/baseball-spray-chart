@@ -1,7 +1,7 @@
 // 동작 분석 화면 — 결과 화면: 숫자 칸 · 한눈에 보기 · 참고 범위 · 3D 방향
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { framingOf, framingChecks } from './framing.js?v=2';
-import { separationStill, rivalEvents } from './spread.js?v=4';
+import { separationStill, rivalEvents } from './spread.js?v=5';
 import { createChart } from './chart.js?v=7';
 import { createSkeleton3D } from './skeleton3d.js?v=6';
 import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText } from './metrics.js?v=5';

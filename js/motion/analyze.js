@@ -32,16 +32,44 @@ function smoothSeries(frames, pick, sigma, unwrap = false) {
   return smooth(filled, sigma);
 }
 
+// a · b 프레임 사이 각도가 사람 몸이 돌 수 없을 만큼(MAX_TURN) 빨리 바뀌었는지 — 튐을 가르는 규칙은 여기 하나
+const turnsTooFast = (values, a, b, dt) => Math.abs(wrapDeg(values[b] - values[a])) / ((b - a) * dt) > MAX_TURN;
+
+// 튀었다가 MAX_JUMP_RUN 프레임 안에 다시 튀어 제자리 쪽으로 돌아온 구간(좌우 · 앞뒤가 몇 프레임 뒤집힌 것) → 그 프레임 번호들
+//  · 앞 값과만 견주면 안 된다: 뒤집힌 첫 프레임만 빠지고, 다음 프레임은 두 칸 사이로 나눠 재서 한계 안으로 들어와 남았다
+//    (k1.mp4 골반 -152 → -23 · -12 · -11 · -10 → -104°: 남은 세 프레임이 앞쪽 피크를 978°/s 로 만들었다, 2026-12-01)
+//  · ponytail: 빈 프레임 바로 뒤의 튐(두 칸으로 나눠 재면 한계 안)과 MAX_JUMP_RUN 보다 긴 뒤집힘은 못 잡는다.
+//    그런 영상이 나오면 튀기 전 각도와의 차이로 가르게 바꾼다
+function flipRuns(values, dt) {
+  const idx = values.flatMap((v, i) => (v === null ? [] : [i]));
+  const gap = (a, b) => Math.abs(wrapDeg(values[b] - values[a]));
+  const fast = (a, b) => turnsTooFast(values, a, b, dt);
+  const out = [];
+  for (let n = 1; n < idx.length; n++) {
+    if (!fast(idx[n - 1], idx[n])) continue;
+    const before = idx[n - 1], away = gap(before, idx[n]);
+    for (let m = n + 1; m < idx.length && idx[m] - idx[n] <= MAX_JUMP_RUN; m++) {
+      if (!fast(idx[m - 1], idx[m]) || gap(before, idx[m]) >= away) continue;
+      out.push(...idx.slice(n, m));
+      n = m;   // 다음은 돌아온 프레임 → 그다음 프레임부터 본다
+      break;
+    }
+  }
+  return out;
+}
+
 // 앞 프레임에서 사람 몸이 돌 수 없는 만큼 튄 각도는 인식 오류(카메라 한 대라 좌우 · 앞뒤가 순간 뒤집힌다)로 보고 뺀다
 //  → { values(뺀 자리는 null), jump(프레임별 뺐는지) }. 빼지 않으면 한 프레임 튄 것이 수천 °/s 피크로 잡힌다
+//  · 먼저 튀었다 돌아온 구간을 통째로 빼고, 남은 것은 앞 값과 견줘 뺀다(돌아오지 않고 이어지면 실제 자세로 받아들인다)
 export function dropJumps(values, dt) {
   const out = values.slice(), jump = values.map(() => false);
-  let prev = null, prevI = -1, run = 0;
+  for (const i of flipRuns(values, dt)) { out[i] = null; jump[i] = true; }
+  let prevI = -1, run = 0;
   for (let i = 0; i < out.length; i++) {
     if (out[i] === null) continue;
-    const tooFast = prev !== null && Math.abs(wrapDeg(out[i] - prev)) / ((i - prevI) * dt) > MAX_TURN;
+    const tooFast = prevI >= 0 && turnsTooFast(out, prevI, i, dt);
     if (tooFast && run < MAX_JUMP_RUN) { out[i] = null; jump[i] = true; run++; continue; }
-    prev = out[i]; prevI = i; run = 0;
+    prevI = i; run = 0;
   }
   return { values: out, jump };
 }

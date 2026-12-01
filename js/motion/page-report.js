@@ -9,7 +9,7 @@ import { readPlayers, rootOf, namesOf } from './players.js?v=1';
 import { readGames, gameStats } from './gamelink.js?v=1';
 import { reportModel, reportFileName, pickRecords } from './report.js?v=1';
 import { drawReport } from './report-draw.js?v=1';
-import { cautionOf } from './page-results.js?v=7';
+import { cautionOf } from './page-results.js?v=8';
 import { seekToFrame } from './page-core.js?v=6';
 import { el, state, sideText } from './page.js?v=8';
 

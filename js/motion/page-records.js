@@ -13,7 +13,7 @@ import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=6';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=2';
-import { SPOT, spotPoints, spotSummary, drawSpot } from './spot.js?v=1';
+import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
@@ -336,12 +336,8 @@ export function drawTrendNow(list = loadLog()) {
 }
 
 // 고른 묶음의 릴리스 지점(투수) · 컨택 포인트(타자) 흩어짐 (spot.js). 손 위치가 있는 기록이 없으면 칸을 숨긴다
-const SPOT_HELP = {
-  pitch: '공을 놓은 손목 위치를 기록마다 한 점씩 찍어요. 점이 한데 모일수록 매번 같은 자리에서 던진 거예요. 손목 위치는 추정이라 같은 자리 · 같은 높이에서 찍은 영상끼리 보세요.',
-  bat: '임팩트 때 두 손 위치를 기록마다 한 점씩 찍어요(배트 끝이 아니라 손이에요). 앞발 선보다 오른쪽이면 앞에서, 왼쪽이면 뒤에서 맞힌 거예요. 코스마다 달라지니 같은 코스끼리 보세요.',
-};
 function drawSpotNow(list) {
-  const mode = el.trendGroup.value.split('|')[0], points = spotPoints(list, el.trendGroup.value, mode, playerName());
+  const key = el.trendGroup.value, mode = key.split('|')[0], points = spotPoints(list, key, mode, playerName());
   el.spotBox.hidden = !SPOT[mode] || !points.length;
   if (el.spotBox.hidden) return;
   el.spotTitle.textContent = `${SPOT[mode].name} 흩어짐`;

@@ -71,7 +71,7 @@ function viewLine(view) {
 
 // 지표 하나를 쓰지 않을 이유. 쓸 수 있으면 null
 function metricWhy(m, fps, missing, rules) {
-  if (!num(m.value)) return '값을 재지 못했어요';
+  if (!num(m.value)) return '값이 없어요(재지 못했거나 이 지표가 생기기 전 기록)';
   if (RATE_KEYS.includes(m.key) && num(fps) && fps < rules.minFps) return `초당 ${Math.round(fps)}프레임이라 실제보다 낮게 나와요`;
   const rel = num(m.uncertainty) && m.value !== 0 ? m.uncertainty / Math.abs(m.value) : 0;
   if (rel > rules.maxRelSpread) return `흔들림 폭 ±${m.uncertainty}${unitText(m.unit)}이 값의 ${Math.round(rel * 100)}%라 너무 커요`;

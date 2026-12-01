@@ -10,6 +10,13 @@ export const SPOT = {
   pitch: { front: 'releaseFront', height: 'releaseHeight', name: '릴리스 지점', toward: '타자 쪽', color: COLOR.rear },
   bat: { front: 'contactFront', height: 'contactHeight', name: '컨택 포인트', toward: '투수 쪽', color: COLOR.lead },
 };
+// 그림 위 설명(page-records.js 가 쓴다)
+export const SPOT_HELP = {
+  pitch: '공을 놓은 손목 위치를 기록마다 한 점씩 찍어요. 점이 한데 모일수록 매번 같은 자리에서 던진 거예요. '
+    + '손목 위치는 추정이라 같은 자리 · 같은 높이에서 찍은 영상끼리 보세요.',
+  bat: '임팩트 때 두 손 위치를 기록마다 한 점씩 찍어요(배트 끝이 아니라 손이에요). '
+    + '앞발 선보다 오른쪽이면 앞에서, 왼쪽이면 뒤에서 맞힌 거예요. 코스마다 달라지니 같은 코스끼리 보세요.',
+};
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 
 // 한 묶음의 기록 → 날짜순 점 [{ at, x(앞 거리), y(높이), quality }] (둘 중 하나라도 없는 기록은 뺀다)
@@ -44,6 +51,8 @@ function el(name, attrs, text) {
   return e;
 }
 const shortDate = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}.${d.getDate()}`; };
+const pointTitle = (p, last) => [`${shortDate(p.at)}`, `앞 거리 ${Math.round(p.x)}%`, `높이 ${Math.round(p.y)}%`,
+  p.quality === 'low' ? '신뢰도 낮음' : '', last ? '최근' : ''].filter(Boolean).join(' · ');
 
 // 가로 · 세로 같은 눈금: 점을 모두 담는 범위(여유 10%) + 앞발 선(0)도 보이게. 화면 비율에 맞춰 좁은 쪽을 넓힌다
 export function spotRange(points, iw, ih) {
@@ -77,7 +86,7 @@ export function drawSpot(points, mode, width = DEFAULT_W) {
     const last = i === points.length - 1, fade = p.quality === 'low' ? 0.3 : 0.35 + (0.65 * (i + 1)) / points.length;
     const g = el('g', { opacity: fade.toFixed(2) });
     g.append(el('circle', { cx: x(p.x), cy: y(p.y), r: last ? 7 : 4.5, fill: s.color, class: 'mo-ch-dot' }),
-      el('title', {}, `${shortDate(p.at)} · 앞 거리 ${Math.round(p.x)}% · 높이 ${Math.round(p.y)}%${p.quality === 'low' ? ' · 신뢰도 낮음' : ''}${last ? ' · 최근' : ''}`));
+      el('title', {}, pointTitle(p, last)));
     svg.append(g);
   });
   return svg;

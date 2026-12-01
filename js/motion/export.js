@@ -40,8 +40,11 @@ function sourceText(mode, source) {
 export const samePlayer = (entries, name) => entries.filter((e) => (e.name || '').trim() === (name || '').trim());
 
 // 지금 분석과 같은 저장 기록 | null — 저장 · 불러오기 뒤에는 종류 · 구간 · 숫자가 저장된 것과 똑같다
-export const savedMatch = (entries, cur) => entries.find((e) => e.mode === cur.mode && e.hand === cur.hand && e.range && cur.range
-  && e.range.start === cur.range.start && e.range.end === cur.range.end && JSON.stringify(e.metrics) === JSON.stringify(cur.metrics)) || null;
+//  · 숫자는 저장된 기록에 있는 지표만 견준다. 지표가 생기기 전에 저장한 기록을 다시 열면 지금 분석에만 새 지표가 있다
+const sameRange = (a, b) => !!a && !!b && a.start === b.start && a.end === b.end;
+const sameSaved = (saved, cur) => Object.keys(saved).every((k) => saved[k] === cur[k]);
+export const savedMatch = (entries, cur) => entries.find((e) => e.mode === cur.mode && e.hand === cur.hand
+  && sameRange(e.range, cur.range) && sameSaved(e.metrics, cur.metrics)) || null;
 
 const readIds = (storage) => { try { return JSON.parse(storage.getItem(ID_KEY) || '{}') || {}; } catch (e) { return {}; } };
 

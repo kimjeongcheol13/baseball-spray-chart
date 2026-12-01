@@ -44,6 +44,8 @@
     var saved = [entry({})];
     ok(X.savedMatch(saved, entry({ id: 'unsaved' })) === saved[0], '같은 구간 · 같은 숫자 = 저장된 것');
     eq([X.savedMatch(saved, entry({ id: 'unsaved', metrics: Object.assign({}, saved[0].metrics, { leadKnee: 161 }) })), X.savedMatch(saved, entry({ id: 'unsaved', range: { start: 1, end: 4 } }))], [null, null], '숫자나 구간이 다르면 새 기록');
+    var reopened = entry({ id: 'unsaved', metrics: Object.assign({ contactFront: 4, contactHeight: 120 }, saved[0].metrics) });
+    ok(X.savedMatch(saved, reopened) === saved[0], '새 지표가 생기기 전에 저장한 기록을 다시 열어도 같은 기록');
     var s = store(), n = 0, rnd = function () { n += 1; return 0xabc0 + n; };
     var a = X.playerIdFor('김타자', s, rnd), a2 = X.playerIdFor(' 김타자 ', s, rnd), c = X.playerIdFor('박투수', s, rnd);
     eq([a, a2, c], ['p0000abc1', 'p0000abc1', 'p0000abc2'], '같은 이름은 같은 ID');

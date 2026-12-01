@@ -143,14 +143,22 @@ function headMove(frames, side, from, main, aspect) {
 //  · 손 = 투구는 던지는 손목, 타격은 두 손목의 가운데(배트 끝이 아니다). 기준점 = 앞 발목
 //  · front = 손이 앞발보다 투수(타깃) 쪽으로 나간 거리(뒤 발목 → 앞 발목 수평 방향, 뒤쪽이면 −), height = 앞 발목보다 높은 정도
 //  · 한 프레임 안의 좌표끼리만 잰다(world 좌표는 프레임마다 골반이 원점이라 다른 프레임끼리 견주면 안 된다)
+//  · 높이는 앞 발목 · 손만 보이면 잰다. 앞 거리는 뒤 발목까지 보여야 잰다
 function handSpot(frames, mode, side, main) {
   const { lead, rear } = side, hands = mode === 'pitch' ? [rear.wrist] : [rear.wrist, lead.wrist];
-  const w = poseNear(frames, main, 'world', [lead.ankle, rear.ankle, ...hands]), leg = legLength(frames, 'world', lead);
+  const leg = legLength(frames, 'world', lead), w = poseNear(frames, main, 'world', [lead.ankle, ...hands]);
   if (!w || !leg) return { front: null, height: null };
   const foot = w[lead.ankle], hand = hands.length > 1 ? mid(w[hands[0]], w[hands[1]]) : w[hands[0]];
-  const fx = foot.x - w[rear.ankle].x, fz = foot.z - w[rear.ankle].z, span = Math.hypot(fx, fz);
-  const front = span >= MIN_FOOT_SPAN * leg ? ((hand.x - foot.x) * fx + (hand.z - foot.z) * fz) / span : null;
-  return { front: front === null ? null : (front / leg) * 100, height: ((foot.y - hand.y) / leg) * 100 };
+  const pct = (v) => (v / leg) * 100;
+  return { front: handFront(w, foot, hand, rear.ankle, leg), height: pct(foot.y - hand.y) };
+}
+
+// 손이 앞 발목보다 앞(뒤 발목 → 앞 발목 수평 방향)으로 나간 거리(다리 길이 대비 %) · 뒤 발목이 안 보이거나 두 발이 붙었으면 null
+function handFront(w, foot, hand, rearAnkle, leg) {
+  if (!visible(w, rearAnkle)) return null;
+  const fx = foot.x - w[rearAnkle].x, fz = foot.z - w[rearAnkle].z, span = Math.hypot(fx, fz);
+  if (span < MIN_FOOT_SPAN * leg) return null;
+  return (((hand.x - foot.x) * fx + (hand.z - foot.z) * fz) / span / leg) * 100;
 }
 
 function postureMetrics(frames, mode, side, ev, win, aspect) {

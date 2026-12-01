@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/motion.css?v=20">
+<link rel="stylesheet" href="css/motion.css?v=21">
 </head>
 <body>
 <header class="mo-top">
@@ -234,7 +234,7 @@
     </div>
     <div id="gameBox" hidden>
       <h2 class="mo-compare-title">경기 기록 (기록 앱)</h2>
-      <p class="mo-hint">동작 기록과 같은 선수 이름으로 기록 앱에 남긴 경기 성적이에요. 기록 앱과 같은 계산이고, 이 기기에 저장된 경기만 봐요. 동작이 바뀐 뒤 경기 성적도 달라졌는지 함께 보세요.</p>
+      <p class="mo-hint mo-fold">동작 기록과 같은 선수 이름으로 기록 앱에 남긴 경기 성적이에요. <span class="mo-fold-rest">기록 앱과 같은 계산이고, 이 기기에 저장된 경기만 봐요. 동작이 바뀐 뒤 경기 성적도 달라졌는지 함께 보세요.</span><label class="mo-fold-btn"><input type="checkbox"><span>자세히</span></label></p>
       <div class="mo-fields"><label class="mo-field">선수 · 종류<select id="gamePick"></select></label></div>
       <dl class="mo-game" id="gameStats"></dl>
     </div>

@@ -4,7 +4,7 @@
 //  · page.js 의 state 는 읽기만 한다(분석했으면 그때 잰 fps 를 쓴다). 화면의 영상은 넘기기 · 찍기 말고는 건드리지 않는다
 import { track } from './usage.js?v=1';
 import { estimateFps } from './pose.js?v=10';
-import { FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement } from './experiments.js?v=2';
+import { FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide } from './experiments.js?v=2';
 import { $, el, state, node, options, setStatus } from './page.js?v=8';
 
 // 잴 것 — steps: 찍을 차례(tap = 영상에서 공 · 끝점을 누른다, 아니면 지금 프레임 시각만 · place = 자리만 쓰고 시각은 안 쓴다
@@ -46,7 +46,8 @@ const KINDS = {
       { key: 'flight', label: '공이 날아간 거리 (m)', value: DEFAULT_FLIGHT_M, step: '0.01' },
     ],
     ready: (m) => !!(m.start && m.end && (m.mid || []).length),
-    fail: '홈플레이트 두 끝과 카메라 거리를 넣고, 사이 공은 놓는 순간과 홈에 닿는 순간 사이 프레임에서 찍어 주세요.',
+    fail: '홈플레이트 두 끝을 찍고 카메라 거리를 넣어 주세요.',
+    outside: '사이 공은 놓는 순간과 홈에 닿는 순간 사이 프레임에서 찍어 주세요. 「마지막 지우기」로 방금 찍은 공을 지울 수 있어요.',
     notes: [
       '포수 뒤(백네트 뒤) 가운데에서 투수를 정면으로, 폰을 수평으로 고정해 찍어요. 홈플레이트 양 끝이 보여야 해요.',
       '공을 놓은 순간과 홈에 닿는 순간을 꼭 그 프레임에서 찍어요(거리를 이 두 순간으로 나눠요). 카메라 거리는 줄자로 재 주세요 — 틀리면 휨이 크게 틀려요.',
@@ -198,17 +199,23 @@ function compute() {
   const plate = m.p && m.q ? { p: m.p, q: m.q } : null;
   if (exp.kind === 'move') {
     const balls = pitchPath(m);
-    return balls && movement({ balls, plate, cameraM: inputValue('camera'), flightM: inputValue('flight'), size: videoSize(), slow: base.slow });
+    return balls && movement({ ...base, balls, plate, cameraM: inputValue('camera'), flightM: inputValue('flight'), size: videoSize() });
   }
   const ruler = plate ? { ...plate, meters: inputValue('cm') / 100 } : null;
   return launch({ ...base, a: m.a, b: m.b, ruler, size: videoSize() });
 }
 
-// 가로 휨은 화면 오른쪽 + 로 나온다 → 투수 팔 쪽 · 글러브 쪽으로(포수 뒤에서 보면 우투수의 팔 쪽은 화면 왼쪽)
-function sideText(hbCm) {
-  const arm = options().hand === 'R' ? -hbCm : hbCm;
-  if (!arm) return '가로 휨 거의 없음';
-  return `가로 휨 ${arm > 0 ? '팔 쪽' : '글러브 쪽'} 약 ${Math.abs(arm)} cm`;
+// 가로 휨 글: 팔 쪽 · 글러브 쪽(범위가 0을 넘나들면 방향을 말하지 않는다)
+function breakSideText(hb) {
+  const a = armSide(hb, options().hand);
+  if (!a.side) return `가로 휨 방향 판단 어려움 (팔 쪽 + 로 ${a.low}~${a.high} cm)`;
+  const s = a.side === 'arm' ? 1 : -1, [lo, hi] = [a.low * s, a.high * s].sort((x, y) => x - y);
+  return `가로 휨 ${a.side === 'arm' ? '팔 쪽' : '글러브 쪽'} 약 ${a.cm * s} cm (범위 ${lo}~${hi})`;
+}
+
+function moveText(r) {
+  const ivb = `떠오름(중력 뺀) 약 ${r.ivb.cm} cm (범위 ${r.ivb.low}~${r.ivb.high})`;
+  return `${breakSideText(r.hb)} · ${ivb} · 실제로 떨어진 양 약 ${r.dropCm} cm · 평균 약 ${r.avgKmh} km/h · 공 ${r.balls}개 · ${r.flightS.toFixed(2)}초`;
 }
 
 // 결과 → [본문, 덧붙일 주의들]
@@ -220,23 +227,34 @@ function resultText(r) {
     return [`약 ${fmt(r.rpm)} rpm (범위 ${fmt(r.low)}~${fmt(r.high)}) · ${r.frames}프레임 사이`, warn];
   }
   if (exp.kind === 'move') {
-    const text = `${sideText(r.hbCm)} · 떠오름(중력 뺀) 약 ${r.ivbCm} cm · 실제로 떨어진 양 약 ${r.dropCm} cm · 공 ${r.balls}개 · ${r.flightS.toFixed(2)}초`;
-    return [text, r.sane ? [] : ['휨이 너무 커요. 홈플레이트 끝 · 카메라 거리 · 첫 공과 마지막 공을 다시 확인해 주세요.']];
+    return [moveText(r), r.sane ? [] : ['휨이나 평균 구속이 이상해요. 홈플레이트 끝 · 카메라 거리 · 놓는 순간과 홈에 닿는 순간의 프레임을 다시 확인해 주세요.']];
   }
   const speed = r.kmh === null ? '타구 속도는 길이를 아는 두 끝과 실제 길이를 넣으면 나와요' : `타구 속도 약 ${fmt(r.kmh)} km/h`;
   return [`발사각 약 ${r.deg}° · ${speed} · ${r.frames}프레임 사이`, [!r.saneDeg && '각도가 이상해요. 공 두 개를 순서대로 찍었는지 확인해 주세요.', !r.sane && check].filter(Boolean)];
 }
 
+// 계산이 안 된 까닭: 무브먼트는 사이 공이 범위 밖인지 먼저 본다
+const failText = () => (exp.kind === 'move' && !pitchPath(exp.marks) ? kind().outside : kind().fail);
+
 function renderResult() {
   const r = compute(), out = $('expResult');
   if (!r) {
-    out.textContent = kind().ready(exp.marks) ? kind().fail : '';
+    out.textContent = kind().ready(exp.marks) ? failText() : '';
     return [];
   }
   const [text, warn] = resultText(r);
   out.textContent = `추정 · ${text}`;
   if (!exp.tracked.has(exp.kind)) { exp.tracked.add(exp.kind); track('motion_experiment', { kind: exp.kind }); }
   return warn;
+}
+
+// 잴 것 바꾸기(같은 것을 다시 누르면 적은 숫자를 지우지 않는다). 숫자 칸을 먼저 만들고 그린다
+function pickKind(k) {
+  if (k === exp.kind) return;
+  exp.kind = k;
+  renderInputs();
+  clearMarks();
+  renderKinds();
 }
 
 // ── 그리기 ───────────────────────────────────────────────────
@@ -247,7 +265,7 @@ function renderKinds() {
     const b = node('button', 'mo-btn' + (k === exp.kind ? ' primary' : ''), KINDS[k].label);
     b.type = 'button';
     b.setAttribute('aria-pressed', String(k === exp.kind));
-    b.addEventListener('click', () => { exp.kind = k; clearMarks(); renderKinds(); renderInputs(); render(); });
+    b.addEventListener('click', () => pickKind(k));
     return b;
   }));
   $('expTitle').textContent = '· ' + list.map((k) => KINDS[k].label).join(' · ');

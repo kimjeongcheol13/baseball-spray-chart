@@ -77,10 +77,11 @@ export function launch({ a, b, ruler, fps, slow, size }) {
 // 포수 뒤 한 대로 찍은 영상: 홈플레이트 양 끝(폭 17인치)으로 홈 거리의 크기를 알고, 카메라 ~ 홈 거리로 앞쪽(투수 쪽) 크기를 키운다
 //  · 공은 홈 쪽으로 고른 빠르기로 온다고 본다(공기 저항으로 끝에 조금 느려지는 것은 따지지 않는다)
 //  · 첫 공 = 공을 놓은 순간(홈에서 flightM 앞), 마지막 공 = 홈에 닿은 순간. 그 사이 공은 시각으로 거리를 나눈다
-//  · 휨 = 놓는 순간의 방향 · 빠르기로 곧게 날아갔을 때보다 홈에서 얼마나 비켜 갔는지(공식 기록의 pfx 와 같은 뜻). 떠오름 = 세로 휨에서 중력을 뺀 것
+//  · 휨 = 놓는 순간의 방향 · 빠르기로 곧게 날아갔을 때보다 홈에서 얼마나 비켜 갔는지(놓는 순간부터 홈까지 — TrackMan IVB 방식). 떠오름 = 세로 휨에서 중력을 뺀 것
 export const PLATE_WIDTH_M = 0.432;
 export const GRAVITY = 9.81;
 const MIN_BALLS = 3;   // 휜 정도(가속도)를 알려면 공이 셋 이상 있어야 한다
+const TAP_ERR = 0.003; // 손가락으로 찍은 자리의 흔들림(화면 폭 · 높이 비율 — 폰 화면에서 1px 남짓)
 
 // 3×3 연립방정식(크라메르) — 세 칸짜리 이차식 맞추기에만 쓴다
 const det3 = (a) => a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
@@ -107,20 +108,54 @@ function toWorld(ball, ahead, { mPerPx, cameraM, size }) {
   return { x: (ball.x - 0.5) * size.width * s, y: -(ball.y - 0.5) * size.height * s };
 }
 
-// balls = [{ t, x, y }](영상 시각 순서와 상관없이) · plate = { p, q } 홈플레이트 양 끝 · cameraM = 카메라 ~ 홈 거리 · flightM = 놓는 곳 ~ 홈 거리
-//  → { hbCm(화면 오른쪽 +), ivbCm(떠오름, 위 +), dropCm(실제로 떨어진 양, 아래 +), flightS, balls } | null
-export function movement({ balls, plate, cameraM, flightM, size, slow }) {
-  const list = [...balls].sort((a, b) => a.t - b.t);
-  const px = plate ? length(delta(plate.p, plate.q, size)) : 0;
-  if (list.length < MIN_BALLS || !px || !(cameraM > 0) || !(flightM > 0) || !(slow > 0)) return null;
+// list = 시각 순서 공(첫 = 놓는 순간 · 끝 = 홈 도착) → 반올림 전 { hb, ivb, drop(cm), flightS } | null
+function fitMovement(list, { geo, flightM, slow }) {
   const ts = list.map((b) => (b.t - list[0].t) / slow), flightS = ts[ts.length - 1];
-  if (!(flightS > 0) || new Set(ts).size < MIN_BALLS) return null;
-  const geo = { mPerPx: PLATE_WIDTH_M / px, cameraM, size };
+  if (!ts.every((t, i) => i === 0 || t > ts[i - 1])) return null;   // 같은 프레임 둘 · 순서가 바뀐 공
   const pts = list.map((b, i) => toWorld(b, flightM * (1 - ts[i] / flightS), geo));
   const fx = fitQuadratic(ts, pts.map((p) => p.x)), fy = fitQuadratic(ts, pts.map((p) => p.y));
   if (!fx || !fy) return null;
   const bend = (c2) => c2 * flightS * flightS * 100;   // ½·가속도·T² = c2·T² (m → cm)
-  const hbCm = bend(fx[2]), dropCm = -bend(fy[2]), ivbCm = bend(fy[2] + GRAVITY / 2);
-  const sane = inRange(hbCm, SANE.breakCm) && inRange(ivbCm, SANE.breakCm);
-  return { hbCm: round(hbCm), ivbCm: round(ivbCm), dropCm: round(dropCm), flightS, balls: list.length, sane };
+  return { hb: bend(fx[2]), ivb: bend(fy[2] + GRAVITY / 2), drop: -bend(fy[2]), flightS };
+}
+
+// 찍은 것이 조금 틀렸을 때를 다시 계산해 볼 목록: 놓는 · 도착 프레임 ±1, 놓는 순간 공 자리 ±TAP_ERR
+//  · 놓는 순간의 공이 가장 멀어(카메라 거리의 4~5배) 같은 손떨림도 가장 크게 커진다 — 사이 공은 흔들어 보지 않는다
+function wobbles(list, fps) {
+  const last = list.length - 1, frame = 1 / fps;
+  const nudge = (i, key, d) => list.map((b, k) => (k === i ? { ...b, [key]: b[key] + d } : b));
+  return [
+    nudge(0, 't', -frame), nudge(0, 't', frame), nudge(last, 't', -frame), nudge(last, 't', frame),
+    nudge(0, 'x', -TAP_ERR), nudge(0, 'x', TAP_ERR), nudge(0, 'y', -TAP_ERR), nudge(0, 'y', TAP_ERR),
+  ];
+}
+
+// 값과 흔든 값들 → { cm, low, high }
+function spread(base, tries, key) {
+  const vals = [base, ...tries].map((r) => r[key]);
+  return { cm: round(base[key]), low: round(Math.min(...vals)), high: round(Math.max(...vals)) };
+}
+
+// balls = [{ t, x, y }](영상 시각 순서와 상관없이) · plate = { p, q } 홈플레이트 양 끝 · cameraM = 카메라 ~ 홈 거리 · flightM = 놓는 곳 ~ 홈 거리
+//  → { hb(화면 오른쪽 +), ivb(떠오름, 위 +): 각 { cm, low, high } · dropCm(실제로 떨어진 양, 아래 +) · avgKmh · flightS · balls · sane } | null
+export function movement({ balls, plate, cameraM, flightM, size, fps, slow }) {
+  const list = [...balls].sort((a, b) => a.t - b.t);
+  const px = plate ? length(delta(plate.p, plate.q, size)) : 0;
+  if (list.length < MIN_BALLS || !px || !(cameraM > 0) || !(flightM > 0) || !(fps > 0) || !(slow > 0)) return null;
+  const opts = { geo: { mPerPx: PLATE_WIDTH_M / px, cameraM, size }, flightM, slow };
+  const base = fitMovement(list, opts);
+  if (!base) return null;
+  const tries = wobbles(list, fps).map((l) => fitMovement(l, opts)).filter(Boolean);
+  const hb = spread(base, tries, 'hb'), ivb = spread(base, tries, 'ivb'), avgKmh = flightM / base.flightS * MS_TO_KMH;
+  const sane = inRange(hb.cm, SANE.breakCm) && inRange(ivb.cm, SANE.breakCm) && inRange(avgKmh, SANE.pitchKmh);
+  return { hb, ivb, dropCm: round(base.drop), avgKmh: round(avgKmh), flightS: base.flightS, balls: list.length, sane };
+}
+
+// 가로 휨(화면 오른쪽 +) → 투수 팔 쪽 + 로 바꾼다. 포수 뒤에서 보면 우투수의 팔 쪽은 화면 왼쪽
+//  → { side: 'arm' | 'glove' | null(범위가 0을 넘나들어 방향을 못 정함), cm, low, high }(팔 쪽 +)
+export function armSide(hb, hand) {
+  const flip = hand === 'R' ? -1 : 1;
+  const [low, high] = [hb.low * flip, hb.high * flip].sort((a, b) => a - b), cm = hb.cm * flip;
+  const side = low > 0 ? 'arm' : high < 0 ? 'glove' : null;
+  return { side, cm, low, high };
 }

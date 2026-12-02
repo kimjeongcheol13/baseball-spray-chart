@@ -165,7 +165,7 @@ function makeSource(video, region) {
   return () => { ctx.drawImage(video, region.x * video.videoWidth, region.y * video.videoHeight, sw, sh, 0, 0, canvas.width, canvas.height); return canvas; };
 }
 
-// 위치를 옮겨 가며 keys 의 칸을 차례대로 한 장씩 읽는다 → 중단했으면 true
+// 위치를 옮겨 가며 keys 의 칸을 차례대로 한 장씩 읽는다 → 중단했으면 true. 두 번 옮겨도 제때 안 옮겨진 칸 수는 ctx.late 에 센다
 //  · 재생하며 읽지 않는 까닭: 재생 중 멈추고 읽으면 엔진이 가끔 옆 프레임 그림을 받는다(같은 그림이 두 칸에 들어가고, 어느 칸인지는 그때그때 다르다).
 //    엔진은 앞 프레임의 추적을 이어 받으므로 한 칸만 어긋나도 뒤가 다 바뀌어, 같은 영상 · 같은 구간을 분석할 때마다 숫자가 달랐다
 //    (k1.mp4 0~1.6초 한 페이지 4번: 골반 피크 926 · 61 · 184 · 947°/s → 위치 옮기기만 쓰면 매번 978°/s, 48프레임 5.7초 → 8.7초, 2026-12-01)
@@ -173,13 +173,13 @@ async function seekAndDetect(video, ctx, keys, handle) {
   for (const k of keys) {
     if (ctx.shouldStop && ctx.shouldStop()) return true;
     const t = ctx.start + (k + 0.5) / ctx.hz;
-    if (!(await seekTo(video, t))) await seekTo(video, t);   // 제때 안 옮겨졌으면 한 번 더(옆 프레임 그림이 들어가지 않게)
+    if (!(await seekTo(video, t)) && !(await seekTo(video, t))) ctx.late++;   // 제때 안 옮겨졌으면 한 번 더(옆 프레임 그림이 들어가지 않게)
     handle(k);
   }
   return false;
 }
 
-// [start, end] 구간을 초당 hz 장씩 읽어 포즈를 뽑는다 → { frames, missing(사람을 못 찾은 장 수), stopped }
+// [start, end] 구간을 초당 hz 장씩 읽어 포즈를 뽑는다 → { frames, missing(사람을 못 찾은 장 수), stopped, late(제때 못 옮긴 장 수) }
 //  · frames[k] 는 영상 시각 start + k / hz 부근의 포즈. onProgress(읽은 장 수, 전체, frame) · shouldStop() 이 true 면 중단
 //  · region = 분석할 선수 영역({ x, y, w, h } 화면 비율). 주면 그 부분만 엔진에 넣고, 좌표는 화면 전체 기준으로 되돌린다
 //  · 사람을 놓친 프레임을 선수 주변만 잘라 다시 찾는 방법은 쓰지 않는다 — 찾은 수는 늘지만(28 → 34/42) 뼈대가 38% 작게 잡히는 등
@@ -212,6 +212,7 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
     // 앞 분석 · 후보 찾기에서 엔진이 붙잡고 있던 사람을 놓게 하고 시작한다(같은 구간은 몇 번을 읽어도 같은 값이 나오게)
     lastTimestamp += 1;
     landmarker.detectForVideo(BLANK, lastTimestamp);
+    ctx.late = 0;
     const stopped = await seekAndDetect(video, ctx, [...frames.keys()], handle);
     // 화면이 바뀌었으면 가장 긴 장면만 남긴다. 네모가 있으면 모아 둔 사람들 중 감싼 선수만 남긴다
     const shot = longestShot(total, cuts), inShot = (k) => k >= shot.from && k <= shot.to, empty = toFrame({}, null);
@@ -219,7 +220,7 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
     // others = 사람은 찾았지만 감싼 선수가 아니라서 비운 프레임 수(같은 장면 안에서만 센다)
     const others = found ? found.filter((f, k) => f && inShot(k) && f.image.length && !filled[k].world).length : 0;
     const got = filled.filter((f) => f.world).length, length = total ? shot.to - shot.from + 1 : 0;
-    return { frames: filled, missing: filled.length - got, stopped, others, cuts: cuts.length, shot, coverage: length ? got / length : 0 };
+    return { frames: filled, missing: filled.length - got, stopped, late: ctx.late, others, cuts: cuts.length, shot, coverage: length ? got / length : 0 };
   };
 
   // 먼저 한 사람만 찾게 해서 빠르게 읽는다(대부분은 이것으로 끝난다)

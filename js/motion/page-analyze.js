@@ -4,40 +4,35 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion } from './analyze.js?v=10';
 import { estimateSpread } from './spread.js?v=7';
-import { loadLandmarker, estimateFps, samplePoses } from './pose.js?v=11';
+import { loadLandmarker, estimateFps, samplePoses } from './pose.js?v=12';
 import { FAIL_TEXT } from './metrics.js?v=5';
 import { dropStrays } from './track.js?v=3';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=8';
 import { setClip, seekToFrame, clearLoop, draw } from './page-core.js?v=6';
 import { renderResult, clearViews } from './page-results.js?v=10';
+import { makeReadCache, readKey } from './readcache.js?v=1';
+
+let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
+const REUSED_TEXT = ' · 같은 구간이라 아까 읽은 동작을 다시 썼어요';
 
 export async function analyze() {
   if (state.busy || !el.video.videoWidth) return;
   const opt = options(), range = { ...state.range };
   clearResult();
   setBusy(true);
+  let read, reused = false;
   try {
-    setStatus(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
-    const landmarker = await loadLandmarker(opt.model);
-    const hz = await estimateFps(el.video);
-    setStatus('동작을 읽는 중…');
-    state.readStart = performance.now();
-    const sampled = await samplePoses(el.video, landmarker, {
-      start: range.start, end: range.end, hz, region: state.region, onProgress,
-      onRetry: () => setStatus('네모 안의 다른 사람이 잡혔어요. 감싼 선수를 다시 찾는 중…'),
-      shouldStop: () => state.stopping,
-    });
-    if (sampled.stopped) { setStatus('분석을 중단했어요.'); return; }
-    // 구간 안에서 화면이 바뀌었으면 가장 긴 장면만 남기고, 구간 표시도 그 장면으로 줄인다
-    const shot = sampled.shot || { from: 0, to: sampled.frames.length - 1 };
-    const shotFrames = sampled.frames.slice(shot.from, shot.to + 1);
-    if (sampled.cuts) setRange({ start: range.start + shot.from / hz, end: range.start + (shot.to + 1) / hz });
-    const aspect = el.video.videoWidth / el.video.videoHeight, kept = dropStrays(shotFrames, aspect);
-    setClip({
-      frames: kept.frames, start: range.start + shot.from / hz, hz, aspect,
-      missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped,
-      others: sampled.others || 0, cuts: sampled.cuts || 0,
-    });
+    setStatus('준비하는 중…');
+    const hz = await estimateFps(el.video), src = el.video.currentSrc || el.video.src, region = state.region;
+    if (src !== readsSrc) { reads = makeReadCache(); readsSrc = src; }
+    const keyOf = (r) => readKey({ src, start: r.start, end: r.end, region, model: opt.model, hz });
+    read = reads.get(keyOf(range));
+    reused = Boolean(read);
+    if (!read) read = await readPoses(opt, range, hz);
+    if (!read) { setStatus('분석을 중단했어요.'); return; }
+    if (read.sure) remember(keyOf, range, read);
+    if (read.range) setRange(read.range);
+    setClip({ ...read.clip });
   } catch (e) {
     console.error('[motion] 분석 실패', e);
     setStatus('분석 엔진을 불러오거나 실행하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.', true);
@@ -47,9 +42,42 @@ export async function analyze() {
   }
   compute(null);
   const r = state.result;
+  if (r && reused) setStatus(el.status.textContent + REUSED_TEXT);
   // 결과는 영상 카드 아래에 생긴다 → 폰에서는 화면 두 장 넘게 아래라 끝난 줄 모르기 쉽다. 새로 분석했을 때만 결과로 내려간다(기록 불러오기 · 좌우 바꾸기는 그대로)
   if (r) el.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), fps: Math.round(r.fps) });
+  if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), fps: Math.round(r.fps), reused });
+}
+
+// 읽은 것을 기억한다. 장면이 바뀌어 구간을 줄였으면 다음에 누를 땐 줄인 구간이 열쇠가 된다 → 그 구간으로 읽은 것과 같은 것(장면 바뀜 없음)도
+function remember(keyOf, range, read) {
+  reads.put(keyOf(range), read);
+  if (read.range) reads.put(keyOf(read.range), { ...read, clip: { ...read.clip, cuts: 0 }, range: null });
+}
+
+// 엔진으로 구간의 포즈를 읽는다 → { clip(setClip 에 넣을 것), range(장면이 바뀌어 줄인 구간 · 아니면 null), sure }, 중단했으면 null
+//  · sure = 모든 칸을 제때 옮겨 읽었는지. 느린 기기에서 옮기기가 늦어 엉뚱한 그림을 읽었으면 기억하지 않는다(다시 누르면 새로 읽게)
+async function readPoses(opt, range, hz) {
+  setStatus(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
+  const landmarker = await loadLandmarker(opt.model);
+  setStatus('동작을 읽는 중…');
+  state.readStart = performance.now();
+  const sampled = await samplePoses(el.video, landmarker, {
+    start: range.start, end: range.end, hz, region: state.region, onProgress,
+    onRetry: () => setStatus('네모 안의 다른 사람이 잡혔어요. 감싼 선수를 다시 찾는 중…'),
+    shouldStop: () => state.stopping,
+  });
+  if (sampled.stopped) return null;
+  // 구간 안에서 화면이 바뀌었으면 가장 긴 장면만 남기고, 구간 표시도 그 장면으로 줄인다
+  const shot = sampled.shot || { from: 0, to: sampled.frames.length - 1 };
+  const shotFrames = sampled.frames.slice(shot.from, shot.to + 1);
+  const shotRange = sampled.cuts ? { start: range.start + shot.from / hz, end: range.start + (shot.to + 1) / hz } : null;
+  const aspect = el.video.videoWidth / el.video.videoHeight, kept = dropStrays(shotFrames, aspect);
+  const clip = {
+    frames: kept.frames, start: range.start + shot.from / hz, hz, aspect,
+    missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped,
+    others: sampled.others || 0, cuts: sampled.cuts || 0,
+  };
+  return { clip, range: shotRange, sure: !sampled.late };
 }
 
 export function onProgress(done, total, frame) {

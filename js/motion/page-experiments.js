@@ -6,7 +6,8 @@ import { track } from './usage.js?v=1';
 import { estimateFps } from './pose.js?v=10';
 import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
-  findBall, ballSizeRange, aheadAt, platePixels, SNAP_ERR_PX, SHAKE_WIDTH, measureShake, cameraFromRubber, flightFor,
+  findBall, ballSizeRange, aheadAt, platePixels, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
+  cameraFromRubber, flightFor, findRubber, rubberPad,
 } from './experiments.js?v=2';
 import { $, el, state, node, options, setStatus } from './page.js?v=8';
 
@@ -177,7 +178,7 @@ function onTap(e) {
   exp.marks[exp.armed] = mark;
   exp.armed = null;
   setStatus(`찍었어요.${snapNote(mark)} 아래 「실험 측정」에서 다음 차례를 이어 가요.`);
-  if (placed) fillCamera();   // 홈플레이트 · 투수판 끝을 (다시) 찍었을 때만 — 공을 찍을 때마다 고쳐 쓴 거리를 덮지 않게
+  if (placed) { snapRubber(); fillCamera(); }   // 홈플레이트 · 투수판 끝을 (다시) 찍었을 때만 — 공을 찍을 때마다 고쳐 쓴 거리를 덮지 않게
   render();
 }
 
@@ -238,11 +239,38 @@ const steady = (mark) => ({ ...mark, x: mark.x - (mark.sx || 0), y: mark.y - (ma
 // ── 투수판으로 카메라 거리 ──
 // 홈플레이트 · 투수판 두 끝을 다 찍었으면 카메라 거리를 재서 칸에 넣는다(사람이 고쳐 쓰면 그 값을 쓴다)
 //  · exp.cameraErr = 칸의 거리가 투수판으로 잰 것이면 그 흔들림(m, 결과 범위에 넣는다) · 사람이 넣었으면 0
-const RUBBER_TAP_CSS = 2;   // 투수판 끝을 찍은 손가락이 빗나가는 정도(화면 px) — 공처럼 찾아 맞추지 못한다
+//  · 두 끝을 같은 프레임에서 찍으면 흰 띠를 찾아 끝을 맞춘다(mark.onRubber) → 틀림이 손가락(화면 px)에서 영상 1px 로 준다
+const RUBBER_TAP_CSS = 2;   // 투수판 끝을 찍은 손가락이 빗나가는 정도(화면 px)
+const RUBBER_FIT_PX = 1;    // 흰 띠를 찾아 맞춘 끝의 틀림(영상 px — 합성 영상에서 0.3px 안, 실제 영상의 압축 · 흙 묻음 몫까지)
 
 function rubberTapPx() {
   const shown = $('expMarks').getBoundingClientRect().width;
   return shown > 0 ? RUBBER_TAP_CSS * videoSize().width / shown : 1;
+}
+
+const bothOnRubber = (m) => !!(m.rp && m.rq && m.rp.onRubber && m.rq.onRubber);
+
+// 투수판 두 끝을 지금 프레임에서 찍었으면 둘레를 잘라 흰 띠의 두 끝으로 옮긴다 — 못 찾으면 찍은 자리 그대로
+function snapRubber() {
+  const m = exp.marks, now = frameCenter(frameOf(el.video.currentTime));
+  if (exp.kind !== 'move' || !(m.rp && m.rq) || m.rp.t !== now || m.rq.t !== now) return;
+  const video = videoSize(), slack = rubberTapPx();
+  const toPx = (mark) => ({ x: mark.x * video.width, y: mark.y * video.height }), a = toPx(m.rp), b = toPx(m.rq);
+  const pad = rubberPad(a, b, slack), half = (k) => Math.abs(b[k] - a[k]) / 2 + pad;
+  const box = patchRect((a.x + b.x) / 2, (a.y + b.y) / 2, half('x'), video, half('y'));
+  const inBox = (q) => ({ x: q.x - box.x0, y: q.y - box.y0 });
+  let hit = null;
+  try {
+    if (box.w > 2 && box.h > 2) hit = findRubber(framePatch(box.x0, box.y0, box.w, box.h), inBox(a), inBox(b), slack);
+  } catch { hit = null; }   // 영상 그림을 못 읽는 브라우저 — 못 찾은 것으로
+  exp.marks.rp = onRubberMark(m.rp, hit && hit.a, box, video);
+  exp.marks.rq = onRubberMark(m.rq, hit && hit.b, box, video);
+}
+
+// 찾은 끝(잘라 온 네모 안 px)으로 옮긴 mark | 못 찾았으면 찍은 자리 그대로(onRubber: false)
+function onRubberMark(mark, q, box, video) {
+  if (!q) return { ...mark, onRubber: false };
+  return { ...mark, x: (box.x0 + q.x) / video.width, y: (box.y0 + q.y) / video.height, onRubber: true };
 }
 
 function fillCamera() {
@@ -250,19 +278,22 @@ function fillCamera() {
   if (exp.kind !== 'move' || !(m.p && m.q && m.rp && m.rq)) return;
   const pair = (a, b) => ({ p: steady(a), q: steady(b) });
   const cam = cameraFromRubber({
-    plate: pair(m.p, m.q), rubber: pair(m.rp, m.rq), league: inputOf('league').value, size: videoSize(), tapPx: rubberTapPx(),
+    plate: pair(m.p, m.q), rubber: pair(m.rp, m.rq), league: inputOf('league').value, size: videoSize(),
+    tapPx: bothOnRubber(m) ? Math.min(RUBBER_FIT_PX, rubberTapPx()) : rubberTapPx(),
   });
-  if (!cam) { dropRubberCamera(); return; }
+  if (!cam) { dropRubberCamera(bothOnRubber(m)); return; }
   inputOf('camera').value = String(cam.m);
   exp.cameraErr = (cam.high - cam.low) / 2;
-  setStatus(`투수판으로 잰 카메라 ~ 홈플레이트 거리 ${cam.m}m(${cam.low}~${cam.high})를 넣었어요. 결과 범위에 이 흔들림을 넣어요.`);
+  const found = bothOnRubber(m) ? '투수판 흰 띠를 찾아 두 끝을 맞췄어요. ' : '';
+  setStatus(`${found}투수판으로 잰 카메라 ~ 홈플레이트 거리 ${cam.m}m(${cam.low}~${cam.high})를 넣었어요. 결과 범위에 이 흔들림을 넣어요.`);
 }
 
 // 못 쟀으면 앞서 투수판으로 넣은 거리를 지운다(틀린 거리가 남아 계산에 쓰이지 않게)
-function dropRubberCamera() {
+function dropRubberCamera(found) {
   if (exp.cameraErr > 0) inputOf('camera').value = '';
   exp.cameraErr = 0;
-  setStatus('투수판이 화면에서 너무 작거나 홈플레이트보다 크게 찍혀 카메라 거리를 못 재요. 폰을 가로로 돌리거나 컴퓨터처럼 큰 화면에서 투수판 끝을 다시 찍거나, 줄자로 재서 넣어 주세요.');
+  const why = found ? '' : '투수판 흰 띠를 찾아 맞추지 못했어요(두 끝은 같은 프레임에서 찍어요). ';
+  setStatus(why + '투수판이 화면에서 너무 작거나 홈플레이트보다 크게 찍혀 카메라 거리를 못 재요. 폰을 가로로 돌리거나 컴퓨터처럼 큰 화면에서 투수판 끝을 다시 찍거나, 줄자로 재서 넣어 주세요.');
 }
 
 // 지금 차례의 공이 홈 앞 몇 m 범위에 있나 [먼, 가까운]: 홈 도착은 정해져 있고, 놓는 순간은 구속이 없으면 정해져 있다
@@ -283,10 +314,10 @@ function expectedBallSize(t) {
   return ballSizeRange({ platePx, cameraM: inputValue('camera'), aheadM: aheadOf(exp.armed, t) });
 }
 
-// 누른 곳(영상 px cx, cy) 둘레 r 네모 — 영상 밖은 자른다
-function patchRect(cx, cy, r, { width, height }) {
-  const x0 = Math.max(0, Math.round(cx - r)), y0 = Math.max(0, Math.round(cy - r));
-  return { x0, y0, w: Math.min(width, Math.round(cx + r)) - x0, h: Math.min(height, Math.round(cy + r)) - y0 };
+// 누른 곳(영상 px cx, cy) 둘레 옆 r · 위아래 ry 네모 — 영상 밖은 자른다
+function patchRect(cx, cy, r, { width, height }, ry = r) {
+  const x0 = Math.max(0, Math.round(cx - r)), y0 = Math.max(0, Math.round(cy - ry));
+  return { x0, y0, w: Math.min(width, Math.round(cx + r)) - x0, h: Math.min(height, Math.round(cy + ry)) - y0 };
 }
 
 function snapToBall(mark, rect) {

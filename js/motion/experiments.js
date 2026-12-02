@@ -456,6 +456,162 @@ export function findBall(img, tx, ty, size) {
   return balls.sort((a, b) => score(b) - score(a))[0] || null;
 }
 
+// ── 투수판 끝 맞추기 ──────────────────────────────────────────
+// 투수판은 폰 화면에서 8px 안팎이라 손가락으로는 끝을 못 맞춘다 → 누른 두 끝 둘레에서 흰 띠를 찾아 두 끝을 px 보다 잘게 맞춘다
+//  · 띠 방향: 띠 왼쪽 · 오른쪽 구간에서 옆으로 가장 밝은 자리를 재 이은 줄(손가락이 위아래로 엇갈려도 띠를 따른다)
+//  · 끝: 그 줄을 따라 1px 칸마다 둘레보다 밝은 만큼을 모아, 띠 가운데 밝기와 띠 밖 밝기의 한가운데가 되는 곳
+//    (번짐은 끝 앞뒤로 같게 퍼져 한가운데 자리는 그대로다). 끝마다 안쪽에서 바깥으로 훑어 가운데가 발에 가려도 끝은 잰다
+const RUBBER_REACH = 0.35;       // 누른 끝 바깥 · 띠 위아래로 더 볼 만큼(누른 길이 비율, 손가락 틀림의 2배보다는 넓게)
+const RUBBER_FIT = [0.7, 1.4];   // 찾은 길이 ÷ 누른 길이가 이 밖이면(손가락 틀림만큼 더 봐준다) 다른 것(발 · 선)을 잡았다
+const RUBBER_INNER = [0.2, 0.8]; // 띠 가운데 밝기 · 위아래 자리를 볼 구간(누른 길이 비율)
+const RUBBER_START = 0.1;        // 끝을 찾기 시작할 곳(누른 끝에서 안쪽으로, 누른 길이 비율)
+const RUBBER_SIDES = [[0.15, 0.4], [0.6, 0.85]];   // 띠 방향을 잴 왼쪽 · 오른쪽 구간
+const RUBBER_ALIGN_ROUNDS = 2;   // 띠 방향 바로잡기 되풀이(두 번이면 모인다)
+const RUBBER_CENTER_ROUNDS = 3;  // 띠 옆 가운데 다시 재기(세 번이면 0.05px 안으로 모인다)
+const RUBBER_GAP = 2;            // 띠 밖 밝기는 찾은 끝에서 이만큼(px) 떨어진 칸부터 잰다(번짐 빼기)
+const RUBBER_MIN_CONTRAST = 30;  // 띠가 둘레보다 이만큼(칸 평균 밝기) 밝지 않으면 흙 얼룩이다
+const RUBBER_MAX_THICK = 0.15;   // 띠 두께 ÷ 길이가 이보다 크면 띠가 아니다(투수판은 얇게 보인다)
+const RUBBER_FILLED = 0.6;       // 두 끝 사이 칸의 이만큼은 밝아야 한 띠다(나머지는 발에 가려도 된다)
+const RUBBER_EVEN = 0.35;        // 밝은 칸은 띠 가운데 밝기에서 이 비율 안이어야 한다(흰 띠는 고르다 · 흙 얼룩은 들쭉날쭉)
+
+// 누른 끝 바깥 · 위아래로 볼 만큼(px)
+const rubberReach = (tapLen, slackPx) => Math.max(RUBBER_REACH * tapLen, 2 * slackPx);
+
+// 화면이 잘라 올 둘레(누른 두 끝을 감싼 네모 밖으로, px): 볼 만큼에 띠 방향 바로잡기로 줄이 옮겨 갈 몫까지 두 배
+export function rubberPad(a, b, slackPx) {
+  return 2 * rubberReach(Math.hypot(b.x - a.x, b.y - a.y), slackPx) + 2;
+}
+
+// 줄 a→b 의 방향 · 길이와, 칸마다 그 줄 방향 자리 s · 옆 자리 d(px) — 볼 범위(reach) 안만
+function lineCells({ width, height }, { a, b }, reach) {
+  const len = Math.hypot(b.x - a.x, b.y - a.y), u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len }, cells = [];
+  for (let i = 0; i < width * height; i++) {
+    const px = (i % width) + 0.5 - a.x, py = Math.floor(i / width) + 0.5 - a.y;
+    const s = px * u.x + py * u.y, d = py * u.x - px * u.y;
+    if (Math.abs(d) <= reach && s >= -reach && s <= len + reach) cells.push({ i, s, d });
+  }
+  const at = (s, d) => ({ x: a.x + u.x * s - u.y * d, y: a.y + u.y * s + u.x * d });
+  return { len, cells, at };
+}
+
+// 1px 칸 모음: key(칸) → 그 칸들의 밝기 평균 — [{ k(칸 번호), at(든 칸들 key 평균), val }] (k 순서)
+//  · at 을 칸 가운데(k + 0.5)로 두면 줄이 화소 격자와 어긋난 만큼(최대 반 px) 끝이 밀린다
+//  · 합 대신 평균: 줄이 기울면 칸마다 든 화소 수가 들쭉날쭉하다
+function profile(cells, v, key) {
+  const bins = new Map();
+  for (const c of cells) {
+    const at = key(c), k = Math.floor(at), bin = bins.get(k) || { k, keys: 0, n: 0, sum: 0 };
+    bin.keys += at; bin.n += 1; bin.sum += v[c.i];
+    bins.set(k, bin);
+  }
+  const sorted = [...bins.values()].sort((x, y) => x.k - y.k);
+  return sorted.map((x) => ({ k: x.k, at: x.keys / x.n, val: x.sum / x.n }));
+}
+
+// mid 둘레 half 안 칸들의 옆 자리 밝기 무게중심. 창 가장자리 1px 은 걸친 만큼만 센다
+//  (딱 잘라 세면 화소 줄이 창에 들고 나는 데 따라 반 px 가까이 튄다)
+function centerNear(cells, v, mid, half) {
+  let w = 0, sum = 0;
+  for (const c of cells) {
+    const k = v[c.i] * Math.min(1, Math.max(0, half + 0.5 - Math.abs(c.d - mid)));
+    w += k; sum += k * c.d;
+  }
+  return w > 0 ? sum / w : mid;
+}
+
+// 가장 밝은 줄에서 양옆으로 그 절반 넘게 이어진 줄 수(떨어진 다른 흰 줄 · 분필 선은 안 센다)
+function rowsAround(side, top) {
+  let lo = top, hi = top;
+  while (lo > 0 && side[lo - 1].val >= side[top].val / 2) lo--;
+  while (hi < side.length - 1 && side[hi + 1].val >= side[top].val / 2) hi++;
+  return hi - lo + 1;
+}
+
+// s 가 lo~hi(px) 인 칸의 옆 방향 모음 → 띠 가운데 옆 자리 mid · 반 두께 half | null(볼 칸이 없음)
+//  · 두께 = 가장 밝은 줄 둘레 줄 수(+ 번짐 1px). mid = 그 두께 창을 가운데로 옮겨 가며 잰 무게중심
+//    (창이 한쪽으로 치우치면 무게중심도 따라 치우친다 → 창을 늘 mid 둘레에 같게 둔다)
+function sideOf(cells, v, [lo, hi]) {
+  const inWin = cells.filter((c) => c.s >= lo && c.s <= hi), side = profile(inWin, v, (c) => c.d);
+  if (!side.length) return null;
+  const top = side.reduce((m, x, k) => (x.val > side[m].val ? k : m), 0);
+  const half = (rowsAround(side, top) + 1) / 2;
+  let mid = side[top].at;
+  for (let k = 0; k < RUBBER_CENTER_ROUNDS; k++) mid = centerNear(inWin, v, mid, half);
+  return { mid, half };
+}
+
+// 줄을 띠 가운데로 옮긴다: 왼쪽 · 오른쪽 구간의 옆 자리 둘을 이은 줄 위의 같은 s 두 점 | null
+function alignToStrip(img, v, line, reach) {
+  const { len, cells, at } = lineCells(img, line, reach);
+  const sides = RUBBER_SIDES.map(([lo, hi]) => ({ s: (lo + hi) / 2 * len, side: sideOf(cells, v, [lo * len, hi * len]) }));
+  if (sides.some((x) => !x.side)) return null;
+  const [l, r] = sides.map((x) => ({ s: x.s, d: x.side.mid }));
+  const dAt = (s) => l.d + (r.d - l.d) * (s - l.s) / (r.s - l.s);
+  return { a: at(0, dAt(0)), b: at(len, dAt(len)) };
+}
+
+// 끝 하나: start 칸에서 dir(−1 왼 · +1 오른) 쪽으로 밝기가 cut 밑으로 떨어지는 자리(칸 사이를 곧게 이어 px 보다 잘게) | null
+function edgeAt(bins, start, dir, cut) {
+  let k = bins.findIndex((x) => x.at >= start);
+  if (k < 0) return null;
+  while (k >= 0 && k < bins.length && bins[k].val < cut) k -= dir;   // 시작 칸이 띠 밖이면 안으로 들어간다
+  while (k + dir >= 0 && k + dir < bins.length && bins[k + dir].val >= cut) k += dir;
+  const inside = bins[k], out = bins[k + dir];
+  if (!inside || !out) return null;
+  return inside.at + (out.at - inside.at) * (inside.val - cut) / (inside.val - out.val);
+}
+
+// 띠 가운데 밝기: 가장 밝은 칸의 절반 넘는 칸들의 가운데값(발 · 공에 가린 칸은 빼고, 번쩍인 칸에 끌리지 않게)
+function plateauOf(vals) {
+  const top = Math.max(...vals);
+  return median(vals.filter((x) => x >= top / 2));
+}
+
+// 두 끝 [s0, s1] 과 끝을 가른 밝기 cut: 먼저 띠 밝기 절반으로 재고, 띠 밖 칸의 밝기(둘레 잡음)를 빼 한가운데로 다시 잰다 | null
+function edgesOf(bins, len, level) {
+  const from = [RUBBER_START * len, (1 - RUBBER_START) * len];
+  const find = (cut) => ({ cut, ends: [edgeAt(bins, from[0], -1, cut), edgeAt(bins, from[1], 1, cut)] });
+  const first = find(level / 2), [s0, s1] = first.ends;
+  if (s0 === null || s1 === null) return null;
+  const outside = bins.filter((x) => x.at < s0 - RUBBER_GAP || x.at > s1 + RUBBER_GAP).map((x) => x.val);
+  const again = outside.length ? find((level + median(outside)) / 2) : first;
+  return again.ends.includes(null) ? null : again;
+}
+
+// 찾은 것이 투수판 같은가: 누른 길이와 비슷하고(손가락 틀림만큼 더 봐준다) · 두 끝 사이가 고른 밝기로 거의 다 찼다
+function stripLike(bins, { cut, ends: [s0, s1] }, level, tapLen, slackPx) {
+  const found = s1 - s0, inner = bins.filter((x) => x.at > s0 && x.at < s1);
+  const lengthOk = found >= tapLen * RUBBER_FIT[0] - 2 * slackPx && found <= tapLen * RUBBER_FIT[1] + 2 * slackPx;
+  const even = inner.filter((x) => x.val >= cut && Math.abs(x.val - level) <= RUBBER_EVEN * level).length;
+  return lengthOk && even >= RUBBER_FILLED * inner.length;
+}
+
+// 띠 가운데 줄 → 두 끝 { a, b }(px) | null. tapLen · slackPx = 처음 누른 길이 · 손가락 틀림(찾은 것이 맞는지 견준다)
+function stripEnds(img, v, line, reach, tapLen, slackPx) {
+  const { len, cells, at } = lineCells(img, line, reach);
+  const band = sideOf(cells, v, [RUBBER_INNER[0] * len, RUBBER_INNER[1] * len]);
+  if (!band || 2 * band.half > RUBBER_MAX_THICK * len + 2) return null;
+  const bins = profile(cells.filter((c) => Math.abs(c.d - band.mid) <= band.half), v, (c) => c.s);
+  const inner = bins.filter((x) => x.at >= RUBBER_INNER[0] * len && x.at <= RUBBER_INNER[1] * len);
+  const level = inner.length ? plateauOf(inner.map((x) => x.val)) : 0;
+  const edges = level > RUBBER_MIN_CONTRAST && edgesOf(bins, len, level);
+  if (!edges || !stripLike(bins, edges, level, tapLen, slackPx)) return null;
+  return { a: at(edges.ends[0], band.mid), b: at(edges.ends[1], band.mid) };
+}
+
+// img = ImageData(누른 두 끝 둘레를 잘라 온 것 — rubberPad 만큼) · a, b = 그 안에서 누른 두 끝(px) · slackPx = 손가락 틀림(px)
+//  → { a, b }(맞춘 두 끝, px, a 는 a 쪽) | null(흰 띠를 못 찾음)
+export function findRubber(img, a, b, slackPx = 0) {
+  const tapLen = Math.hypot(b.x - a.x, b.y - a.y);
+  if (tapLen < MIN_RUBBER_PX) return null;
+  const { width, height } = img, lum = fillThinDark(luminance(img), width, height);
+  const v = aboveSurround(lum, width, height, Math.max(4, Math.round(tapLen / 2)));
+  const reach = rubberReach(tapLen, slackPx);
+  let line = { a, b };
+  for (let k = 0; k < RUBBER_ALIGN_ROUNDS && line; k++) line = alignToStrip(img, v, line, reach);
+  return line && stripEnds(img, v, line, reach, tapLen, slackPx);
+}
+
 // ── 흔들림 맞추기 ─────────────────────────────────────────────
 // 손에 든 폰 · 심판 카메라는 공이 나는 동안 화면이 몇~수십 px 밀린다 → 공 자리를 기준 프레임 화면으로 옮긴다
 //  · 화면 16곳(4×4)의 무늬 네모를 기준 프레임에서 떠 두고, 지금 프레임에서 어디로 밀렸나 찾는다

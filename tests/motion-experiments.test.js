@@ -314,4 +314,103 @@
     var b = X.findBall(img, 26, 33, [1, 6]);
     eq(!!b && Math.abs(b.x - 30.4) < 0.6 && Math.abs(b.y - 29.7) < 0.6, true, '그물 뒤 공 ' + (b ? b.x.toFixed(2) + ', ' + b.y.toFixed(2) : 'null'));
   });
+
+  // 흙(120 ± 흔들림) 위 흰 띠(투수판, +110): 가운데 y · 두께 th · 기울기 deg, 4×4 나눠 칠하고 3×3 평균(1px 번짐)
+  //  · x0 · x1 은 0.25px 칸에 둔다(4×4 나눠 칠한 끝 = 정답) · foot = 띠 가운데를 가리는 어두운 신발(x 범위)
+  //  · bright = 띠가 흙보다 밝은 만큼(기본 110) · glint = 띠 위 번쩍이는 곳(x 범위, 밝기 255)
+  function rubber(w, h, o) {
+    var lum = new Float32Array(w * h), seed = o.seed || 3;
+    var noise = function () { seed = (seed * 16807) % 2147483647; return (seed / 2147483647 - 0.5) * 16; };
+    var c = Math.cos((o.deg || 0) * Math.PI / 180), sn = Math.sin((o.deg || 0) * Math.PI / 180), cx = (o.x0 + o.x1) / 2;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var cover = 0;
+      for (var k = 0; k < 16; k++) {
+        var X0 = x + ((k % 4) + 0.5) / 4 - cx, Y0 = y + (Math.floor(k / 4) + 0.5) / 4 - o.y;
+        var along = X0 * c + Y0 * sn + cx, side = -X0 * sn + Y0 * c;
+        if (along >= o.x0 && along <= o.x1 && Math.abs(side) <= o.th / 2) cover++;
+      }
+      var foot = o.foot && x >= o.foot[0] && x < o.foot[1] && Math.abs(y - o.y) < o.th + 3;
+      var glint = o.glint && cover > 0 && x >= o.glint[0] && x < o.glint[1];
+      lum[y * w + x] = foot ? 60 : glint ? 255 : 120 + cover / 16 * (o.bright || 110);
+    }
+    var data = new Uint8ClampedArray(w * h * 4);
+    for (var y2 = 0; y2 < h; y2++) for (var x2 = 0; x2 < w; x2++) {
+      var sum = 0, n = 0;
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+        var X = x2 + dx, Y = y2 + dy;
+        if (X >= 0 && Y >= 0 && X < w && Y < h) { sum += lum[Y * w + X]; n++; }
+      }
+      var i = 4 * (y2 * w + x2); data[i] = data[i + 1] = data[i + 2] = sum / n + noise(); data[i + 3] = 255;
+    }
+    return { data: data, width: w, height: h };
+  }
+  var endsOk = function (r, a, b, tol) {
+    return !!r && Math.hypot(r.a.x - a.x, r.a.y - a.y) < tol && Math.hypot(r.b.x - b.x, r.b.y - b.y) < tol;
+  };
+  var showEnds = function (r) { return r ? [r.a.x, r.a.y, r.b.x, r.b.y].map(function (v) { return v.toFixed(2); }).join(', ') : 'null'; };
+
+  test('투수판 끝 맞추기: 손가락이 끝 밖 · 안 · 위아래로 엇갈려 눌러도 두 끝을 0.3px 안으로 찾는다', async function () {
+    var flat = { x0: 25.25, x1: 55.5, y: 20.4, th: 3 }, A = { x: 25.25, y: 20.4 }, B = { x: 55.5, y: 20.4 };
+    var out = X.findRubber(rubber(90, 40, flat), { x: 22, y: 22 }, { x: 58, y: 18 });
+    eq(endsOk(out, A, B, 0.3), true, '끝 밖 · 비뚤게 ' + showEnds(out));
+    var inside = X.findRubber(rubber(90, 40, flat), { x: 29, y: 22 }, { x: 52, y: 19 }, 4);
+    eq(endsOk(inside, A, B, 0.3), true, '끝 안쪽 3px(손가락 틀림 4px) ' + showEnds(inside));
+    var hidden = X.findRubber(rubber(90, 40, Object.assign({ foot: [36, 44] }, flat)), { x: 24, y: 21 }, { x: 57, y: 20 });
+    eq(endsOk(hidden, A, B, 0.3), true, '가운데를 신발이 가림 ' + showEnds(hidden));
+    var c = Math.cos(8 * Math.PI / 180), sn = Math.sin(8 * Math.PI / 180), half = 15.125;
+    var tilt = X.findRubber(rubber(90, 50, { x0: 25.25, x1: 55.5, y: 25, th: 3, deg: 8 }), { x: 24, y: 23 }, { x: 57, y: 28 });
+    eq(endsOk(tilt, { x: 40.375 - half * c, y: 25 - half * sn }, { x: 40.375 + half * c, y: 25 + half * sn }, 0.3), true, '8° 기운 투수판 ' + showEnds(tilt));
+  });
+
+  test('투수판 끝 맞추기: 손가락 틀림만큼 더 멀리 보고 더 봐준다 · 번쩍이는 곳에 끌리지 않는다', async function () {
+    var A = { x: 25.25, y: 20.4 }, B = { x: 55.5, y: 20.4 }, img = rubber(90, 40, { x0: 25.25, x1: 55.5, y: 20.4, th: 3 });
+    var near = [{ x: 30.4, y: 20.4 }, { x: 50.4, y: 20.4 }];   // 30px 띠 안쪽 20px 만 누름(찾은 길이 1.5배)
+    eq(X.findRubber(img, near[0], near[1]), null, '손가락 틀림 0 — 누른 길이와 너무 다름');
+    var loose = X.findRubber(img, near[0], near[1], 4);
+    eq(endsOk(loose, A, B, 0.3), true, '손가락 틀림 4px 면 받아 준다 ' + showEnds(loose));
+    var long = rubber(90, 40, { x0: 22.25, x1: 58.5, y: 20.4, th: 3 });   // 누른 곳 바깥으로 8px 씩 더 이어진 띠
+    eq(X.findRubber(long, near[0], near[1]), null, '손가락 틀림 0 — 누른 길이의 0.35배(7px) 밖은 안 본다');
+    var far = X.findRubber(long, near[0], near[1], 5);
+    eq(endsOk(far, { x: 22.25, y: 20.4 }, { x: 58.5, y: 20.4 }, 0.3), true, '손가락 틀림 5px 면 10px 까지 본다 ' + showEnds(far));
+    var shiny = rubber(90, 40, { x0: 25.25, x1: 55.5, y: 20.4, th: 3, bright: 80, glint: [38, 42] });
+    var lit = X.findRubber(shiny, { x: 24, y: 21 }, { x: 57, y: 20 });
+    eq(endsOk(lit, A, B, 0.3), true, '가운데 번쩍임 — 끝은 띠 밝기로 ' + showEnds(lit));
+  });
+
+  test('투수판 끝 맞추기: 흰 띠가 없거나, 너무 짧거나, 누른 길이와 너무 다르면 null', async function () {
+    eq(X.findRubber(rubber(90, 40, { x0: 0, x1: 0, y: -50, th: 0 }), { x: 24, y: 21 }, { x: 57, y: 20 }), null, '흙만 있음');
+    eq(X.findRubber(rubber(90, 40, { x0: 25.25, x1: 55.5, y: 20.4, th: 3 }), { x: 37, y: 20 }, { x: 43, y: 20 }), null, '8px 보다 짧게 누름');
+    eq(X.findRubber(rubber(90, 40, { x0: 10.25, x1: 80.5, y: 20.4, th: 3 }), { x: 30, y: 20 }, { x: 50, y: 20 }), null, '누른 것보다 훨씬 긴 흰 줄(라인)');
+    eq(X.findRubber(rubber(90, 40, { x0: 25.25, x1: 55.5, y: 20.4, th: 12 }), { x: 24, y: 21 }, { x: 57, y: 20 }), null, '두꺼운 흰 판(띠가 아님)');
+    var blotch = rubber(60, 30, { x0: 0, x1: 0, y: -50, th: 0 }), d = blotch.data;
+    for (var i = 0; i < d.length; i += 4) {   // 밝고 어두운 흙 얼룩(가로 6px 마다 번갈아 ±60)
+      var x = (i / 4) % 60, v = d[i] + (Math.floor(x / 6) % 2 ? 60 : -60);
+      d[i] = d[i + 1] = d[i + 2] = v;
+    }
+    eq(X.findRubber(blotch, { x: 15, y: 15 }, { x: 45, y: 15 }, 3), null, '줄무늬 흙(밝기가 고르지 않음)');
+  });
+
+  test('투수판 끝 맞추기: 흙 잡음 위에서 끝 사이 길이가 평균 0.25px 안(띠 밖 밝기를 빼고 잰다)', async function () {
+    var errs = [5, 9, 13].map(function (sd) {
+      var r = X.findRubber(rubber(90, 40, { x0: 25.25, x1: 55.5, y: 20.4, th: 3, seed: sd }), { x: 27, y: 23 }, { x: 52, y: 18 });
+      return r ? Math.abs(Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) - 30.25) : 99;
+    });
+    var mean = errs.reduce(function (a, b) { return a + b; }, 0) / errs.length;
+    eq(mean < 0.25, true, '길이 틀림 평균 ' + mean.toFixed(2));
+  });
+
+  test('투수판 끝 맞추기: 흰 띠 없는 흙 얼룩 300곳 중 투수판으로 잘못 보는 곳이 5곳 이하', async function () {
+    var seed = 7, hits = 0;
+    var rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (var t = 0; t < 300; t++) {
+      var w = 60, h = 30, base = new Float32Array(w * h).fill(120), d = new Uint8ClampedArray(w * h * 4);
+      for (var k = 0; k < 12; k++) {   // 크기 · 밝기가 제각각인 얼룩 12개
+        var cx = rnd() * w, cy = rnd() * h, r = 1 + rnd() * 4, v = (rnd() - 0.5) * 200;
+        for (var i = 0; i < w * h; i++) if (Math.hypot(i % w - cx, Math.floor(i / w) - cy) < r) base[i] += v;
+      }
+      for (var j = 0; j < w * h; j++) { d[4 * j] = d[4 * j + 1] = d[4 * j + 2] = base[j] + (rnd() - 0.5) * 30; d[4 * j + 3] = 255; }
+      if (X.findRubber({ data: d, width: w, height: h }, { x: 15, y: 15 }, { x: 45, y: 15 }, 3)) hits++;
+    }
+    eq(hits <= 5, true, '잘못 본 곳 ' + hits + ' / 300');
+  });
 })();

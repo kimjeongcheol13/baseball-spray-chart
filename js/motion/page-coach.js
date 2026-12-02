@@ -9,7 +9,7 @@ import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSumm
 import { MODEL, gpuReady, modelCached, loadModel, ask } from './coach-llm.js?v=1';
 import { currentExport, UNSAVED_ID } from './page-export.js?v=13';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=19';
+import { renderTrend } from './page-records.js?v=21';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
 import { ANALYSIS_V, oldCalc } from './analyze.js?v=10';

@@ -5,10 +5,11 @@
   var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
   var P;
 
-  // 가짜 영상: 캔버스에 currentTime 을 달고, 위치를 옮기면 잠시 뒤 seeked 를 알린다
-  function fakeVideo() {
-    var v = Object.assign(document.createElement('canvas'), { width: 40, height: 30 }), t = 0;
-    Object.defineProperty(v, 'currentTime', { get: function () { return t; }, set: function (x) { t = x; setTimeout(function () { v.dispatchEvent(new Event('seeked')); }, 5); } });
+  // 가짜 영상: 캔버스에 currentTime 을 달고, 위치를 옮기면 잠시 뒤 seeked 를 알린다. stuck(몇 번째 옮기기) 가 true 면 그 옮기기는 끝나지 않는다
+  function fakeVideo(stuck) {
+    var v = Object.assign(document.createElement('canvas'), { width: 40, height: 30 }), t = 0, seeks = 0;
+    var seek = function (x) { if (stuck && stuck(++seeks)) return; t = x; setTimeout(function () { v.dispatchEvent(new Event('seeked')); }, 5); };
+    Object.defineProperty(v, 'currentTime', { get: function () { return t; }, set: seek });
     v.videoWidth = 40; v.videoHeight = 30; v.pause = function () {};
     // 재생하며 읽으면 옆 프레임 그림이 들어간다 — 읽는 동안 재생하면 실패로 적는다
     v.played = 0; v.play = function () { v.played++; return Promise.resolve(); }; v.requestVideoFrameCallback = function () { v.played++; return 0; };
@@ -34,7 +35,7 @@
   }
 
   test('(준비) 포즈 모듈을 불러온다', async function () {
-    P = await import('/js/motion/pose.js?v=11');
+    P = await import('/js/motion/pose.js?v=12');
     ok(P.samplePoses, '모듈 로드');
   });
 
@@ -49,6 +50,14 @@
     var shape = function (calls) { return calls.map(function (c, i) { return [c.blank, c.t, i ? c.ts - calls[i - 1].ts : 0]; }); };
     eq(shape(await read()), shape(await read()), '같은 순서 · 같은 간격');
   });
+  test('읽기: 두 번 옮겨도 제때 안 옮겨진 칸은 late 로 센다(page-analyze 가 그 읽기는 기억하지 않는다)', async function () {
+    var video = fakeVideo(function (n) { return n === 2 || n === 3; }), calls = [], raf = window.requestAnimationFrame, out;
+    window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 16); };
+    try { out = await P.samplePoses(video, fakeLandmarker(video, calls), { start: 1, end: 1.2, hz: 30 }); } finally { window.requestAnimationFrame = raf; }
+    eq(out.late, 1, '두 번 다 늦은 칸 하나');
+    eq(out.frames.length, 5, '나머지는 그대로 읽는다');
+  });
+
   // fps 재기: 바빠서 프레임을 건너뛴 60fps 영상도 60 으로 · 같은 영상(주소)은 한 번만 재고 그 값을 다시 쓴다
   test('fps: 건너뛴 프레임이 많아도 60 · 같은 영상은 다시 재생하지 않고 같은 값', async function () {
     var steps = [1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2], plays = 0;

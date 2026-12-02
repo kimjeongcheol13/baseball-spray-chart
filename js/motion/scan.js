@@ -4,9 +4,14 @@
 //  · 순수 계산(findMoments)과 영상 읽기(scanVideo)를 나눠, 계산은 테스트로 확인한다
 import { frameDiff, isCut } from './track.js?v=3';
 import { LM, visible } from './landmarks.js?v=1';
+import { decodeAt } from './decode.js?v=1';
 
 const SCAN_W = 64, SCAN_H = 36;             // 견줄 화면 크기(픽셀)
 const SCAN_RATE = 4;                        // 재생 배속
+// 차례대로 풀어 훑을 때 견줄 간격(초) — 4배속 재생이 60Hz 화면에서 넘겨주던 간격과 같다
+const SCAN_DT = 1 / 15;
+// 차례대로 풀 때 한 번에 푸는 길이(초) — 긴 영상 파일을 통째로 메모리에 올리지 않게 나눠 푼다
+const SCAN_CHUNK_S = 20;
 const BASE_DT = 1 / 30;                     // 움직임을 이 시간 간격(초)당 값으로 맞춘다
 const SMOOTH_S = 0.25;                      // 움직임 곡선을 이만큼(초) 평균 내 다듬는다
 const MIN_GAP_S = 2.0;                      // 후보끼리 이만큼은 떨어져야 다른 동작으로 본다
@@ -118,21 +123,24 @@ export const probeWindow = (m) => ({ from: Math.max(m.shotFrom, m.peak - PROBE_B
 // 확인된 순간 → 분석 구간(그 장면 안에서 손이 가장 빨랐던 순간 앞 1.6초 · 뒤 1초)
 export const rangeAround = (m, at) => ({ start: Math.max(m.shotFrom, at - BEFORE_S), end: Math.min(m.shotTo, at + AFTER_S) });
 
-// 영상 하나를 숨겨 둔 영상 요소로 빨리 재생하며 샘플을 모은다 → { samples, duration } · 중단하면 null
+// 영상 하나를 숨겨 둔 영상 요소로 훑어 샘플을 모은다 → { samples, duration } · 중단하면 null
 //  · url: 같은 영상의 주소(화면의 영상 요소는 건드리지 않는다) · region: 선수를 고른 네모(있으면 그 부분만 본다)
-export async function scanVideo(url, { region = null, onProgress, shouldStop } = {}) {
+//  · blob(영상 파일)을 주면 먼저 차례대로 풀어 SCAN_DT 간격으로 훑는다(decode.js). 못 쓰면 빨리 재생하며 훑는다
+//    재생하며 훑으면 기기 · 그때 바쁜 정도에 따라 넘어오는 프레임이 달라, 같은 영상에서 찾을 때마다 후보가 달랐다
+//    (Yamamoto 33초 영상 4번: 찾은 순간 3 · 5 · 3 · 5곳, 시각도 매번 다름, 2026-12-02)
+export async function scanVideo(url, { region = null, blob = null, onProgress, shouldStop } = {}) {
   const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: url });
   const canvas = Object.assign(document.createElement('canvas'), { width: SCAN_W, height: SCAN_H }), ctx = canvas.getContext('2d', { willReadFrequently: true });
   await new Promise((resolve, reject) => { video.addEventListener('loadeddata', resolve, { once: true }); video.addEventListener('error', () => reject(new Error('영상을 읽지 못함')), { once: true }); });
   const duration = video.duration, samples = [];
-  const grab = () => {
+  const grab = (img) => {
     const w = video.videoWidth, h = video.videoHeight, r = region || { x: 0, y: 0, w: 1, h: 1 };
-    ctx.drawImage(video, r.x * w, r.y * h, r.w * w, r.h * h, 0, 0, SCAN_W, SCAN_H);
+    ctx.drawImage(img, r.x * w, r.y * h, r.w * w, r.h * h, 0, 0, SCAN_W, SCAN_H);
     return ctx.getImageData(0, 0, SCAN_W, SCAN_H).data;
   };
   let prev = null, prevT = null;
-  const take = (t) => {
-    const now = grab();
+  const take = (t, img = video) => {
+    const now = grab(img);
     if (prev) {
       const diff = frameDiff(prev, now), dt = Math.max(t - prevT, 1e-3);
       samples.push({ t, level: (diff * BASE_DT) / dt, focus: focusOf(prev, now), cut: isCut(diff) });
@@ -141,6 +149,13 @@ export async function scanVideo(url, { region = null, onProgress, shouldStop } =
     if (onProgress) onProgress(Math.min(1, t / duration));
   };
   try {
+    if (blob && Number.isFinite(duration)) {
+      const result = await scanDecoded(blob, video, duration, take, shouldStop);
+      if (result === 'stopped') return null;
+      if (result === true) return { samples, duration };
+      samples.length = 0;   // 못 썼거나 도중에 실패 → 처음부터 재생하며 훑는다
+      prev = null;
+    }
     if (typeof video.requestVideoFrameCallback === 'function' && Number.isFinite(duration)) {
       await new Promise((resolve) => {
         let done = false;
@@ -161,5 +176,25 @@ export async function scanVideo(url, { region = null, onProgress, shouldStop } =
     return { samples, duration };
   } finally {
     video.removeAttribute('src'); video.load();
+  }
+}
+
+// 차례대로 풀어 0 · SCAN_DT · 2×SCAN_DT … 초의 프레임을 take(t, frame) 에 넘긴다
+//  → true(끝까지) · 'stopped' · false(이 영상 · 브라우저에서 못 씀, 도중 실패 포함)
+//  · SCAN_CHUNK_S 초씩 나눠 푼다(조각마다 앞 키프레임부터 다시 풀지만, 읽는 데이터가 조각만큼으로 줄어든다)
+async function scanDecoded(blob, video, duration, take, shouldStop) {
+  const times = [];
+  for (let k = 0; k * SCAN_DT < duration; k++) times.push(k * SCAN_DT);
+  const per = Math.round(SCAN_CHUNK_S / SCAN_DT);
+  try {
+    for (let from = 0; from < times.length; from += per) {
+      const part = times.slice(from, from + per);
+      const result = await decodeAt(blob, video, part, (k, frame) => take(part[k], frame), { shouldStop });
+      if (result !== true) return result;
+    }
+    return true;
+  } catch (e) {
+    console.warn('[motion] 차례대로 풀어 훑다 실패해 재생하며 훑는다', e);
+    return false;
   }
 }

@@ -1,8 +1,8 @@
 // 동작 분석 화면 — 긴 영상에서 스윙 · 투구 순간 찾기(scan.js)를 화면에 잇는다
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { loadLandmarker, probeWindows } from './pose.js?v=13';
-import { scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround, PROBE_STEP_S, MAX_CHECK, MAX_SHOW } from './scan.js?v=1';
+import { loadLandmarker, probeWindows } from './pose.js?v=14';
+import { scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround, PROBE_STEP_S, MAX_CHECK, MAX_SHOW } from './scan.js?v=2';
 import { $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=8';
 
 // ── 스윙 · 투구 순간 찾기 (scan.js) ─────────────────────────────
@@ -10,11 +10,15 @@ import { $, el, state, node, sec, options, setStatus, setBusy, setRange } from '
 export async function findMoments_() {
   if (state.busy || !state.url) return;
   const url = state.url, region = state.region, model = options().model;
+  const blob = state.file && state.file.blob;   // 있으면 차례대로 풀어 읽는다(매번 같은 결과 · 빠름)
   el.momentList.replaceChildren();
   setBusy(true);
   try {
     setStatus('스윙 · 투구 순간을 찾는 중… 영상을 빠르게 훑고 있어요');
-    const scanned = await scanVideo(url, { region, onProgress: (p) => { el.progress.value = p * 0.4; }, shouldStop: () => state.stopping });
+    const scanned = await scanVideo(url, {
+      region, blob, shouldStop: () => state.stopping,
+      onProgress: (p) => { el.progress.value = p * 0.4; },
+    });
     if (!scanned || url !== state.url) return;
     const order = checkOrder(findMoments(scanned.samples, scanned.duration)).slice(0, MAX_CHECK);
     if (!order.length) { setStatus('움직임이 크게 바뀌는 순간을 찾지 못했어요. 「여기부터」 · 「여기까지」로 직접 구간을 잡아 주세요.'); return; }
@@ -23,7 +27,10 @@ export async function findMoments_() {
     const probe = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: url });
     await new Promise((resolve, reject) => { probe.addEventListener('loadeddata', resolve, { once: true }); probe.addEventListener('error', reject, { once: true }); });
     const aspect = probe.videoWidth / probe.videoHeight;
-    const frames = await probeWindows(probe, landmarker, order.map(probeWindow), { region, step: PROBE_STEP_S, onProgress: (k, n) => { el.progress.value = 0.4 + (0.6 * k) / n; }, shouldStop: () => state.stopping });
+    const frames = await probeWindows(probe, landmarker, order.map(probeWindow), {
+      region, blob, step: PROBE_STEP_S, shouldStop: () => state.stopping,
+      onProgress: (k, n) => { el.progress.value = 0.4 + (0.6 * k) / n; },
+    });
     probe.removeAttribute('src'); probe.load();
     if (!frames || url !== state.url) return;
     const found = order.map((m, k) => ({ m, v: verifyMoment(frames[k], aspect) })).filter((x) => x.v.ok && x.v.at !== null)

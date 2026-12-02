@@ -283,37 +283,64 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
 //  · 구간마다 빈 화면을 먼저 넣어 앞 구간의 추적을 끊는다. 재생하며 읽는다(멈춘 채 옮기면 화면이 안 바뀌는 브라우저가 있다)
 //  · 장면마다 따로 찾는 IMAGE 방식도 시험했지만, 중계처럼 선수가 작은 화면에서 손목을 자주 놓쳐 투구 장면 3곳이 탈락했다(2026-11-23)
 //  · video 는 화면의 영상과 다른 숨긴 영상 요소를 넘긴다
-export async function probeWindows(video, landmarker, windows, { region = null, step = 0.1, onProgress, shouldStop } = {}) {
+//  · blob(영상 파일)을 주면 구간마다 먼저 차례대로 풀어 from + k × step 초를 읽는다(decode.js). 못 쓰면 재생하며 읽는다
+//    재생하며 읽으면 그때 넘어오는 프레임이 달라 찾을 때마다 결과가 달랐다(scan.js scanVideo 참고)
+export async function probeWindows(video, landmarker, windows, { region = null, step = 0.1, blob = null, onProgress, shouldStop } = {}) {
   await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: 1 });
   const source = makeSource(video, region), out = [];
+  const cut = () => { lastTimestamp += 1; landmarker.detectForVideo(BLANK, lastTimestamp); };   // 앞 구간의 추적을 끊는다
+  const detect = (t, img) => {
+    lastTimestamp += Math.max(1, Math.round(step * 1000));
+    return { t, ...toFrame(landmarker.detectForVideo(source(img), lastTimestamp), region) };
+  };
   for (const [n, w] of windows.entries()) {
     if (shouldStop && shouldStop()) return null;
-    await seekTo(video, w.from);
-    lastTimestamp += 1;
-    landmarker.detectForVideo(BLANK, lastTimestamp);
-    const frames = [];
-    await new Promise((resolve) => {
-      let done = false, next = w.from;
-      const finish = () => { if (!done) { done = true; clearTimeout(guard); video.pause(); resolve(); } };
-      const guard = setTimeout(finish, (w.to - w.from) * 1000 + PROBE_GUARD_MS);
-      const onFrame = (_, meta) => {
-        if (done) return;
-        const t = meta.mediaTime;
-        if (t >= next - 1e-3) {
-          video.pause();
-          lastTimestamp += Math.max(1, Math.round(step * 1000));
-          frames.push({ t, ...toFrame(landmarker.detectForVideo(source(), lastTimestamp), region) });
-          next = t + step;
-        }
-        if (t >= w.to || video.ended) { finish(); return; }
-        video.requestVideoFrameCallback(onFrame);
-        video.play().catch(finish);
-      };
-      video.requestVideoFrameCallback(onFrame);
-      video.play().catch(finish);
-    });
-    out.push(frames);
+    const decoded = blob ? await probeDecoded(video, w, step, blob, { cut, detect }) : null;
+    out.push(decoded || await probePlayed(video, w, step, { cut, detect }));
     if (onProgress) onProgress(n + 1, windows.length);
   }
   return out;
+}
+
+// 후보 구간 하나를 차례대로 풀어 읽는다 → [{ t, … }] 또는 null(못 씀 · 도중 실패 → 재생하며 다시 읽는다)
+//  · t 는 고른 시각(재생하며 읽을 때는 실제로 나온 프레임 시각) — 두 길의 t 는 한 프레임까지 다를 수 있다
+async function probeDecoded(video, w, step, blob, { cut, detect }) {
+  const times = [];
+  for (let k = 0; w.from + k * step <= w.to + 1e-6; k++) times.push(w.from + k * step);
+  const frames = [];
+  cut();
+  try {
+    const result = await decodeAt(blob, video, times, (k, frame) => { frames.push(detect(times[k], frame)); });
+    return result === true ? frames : null;
+  } catch (e) {
+    console.warn('[motion] 차례대로 풀어 후보를 확인하다 실패해 재생하며 읽는다', e);
+    return null;
+  }
+}
+
+// 후보 구간 하나를 재생하며 step 초마다 멈춰 읽는다 → [{ t, … }]
+async function probePlayed(video, w, step, { cut, detect }) {
+  await seekTo(video, w.from);
+  cut();
+  const frames = [];
+  await new Promise((resolve) => {
+    let done = false, next = w.from;
+    const finish = () => { if (!done) { done = true; clearTimeout(guard); video.pause(); resolve(); } };
+    const guard = setTimeout(finish, (w.to - w.from) * 1000 + PROBE_GUARD_MS);
+    const onFrame = (_, meta) => {
+      if (done) return;
+      const t = meta.mediaTime;
+      if (t >= next - 1e-3) {
+        video.pause();
+        frames.push(detect(t));
+        next = t + step;
+      }
+      if (t >= w.to || video.ended) { finish(); return; }
+      video.requestVideoFrameCallback(onFrame);
+      video.play().catch(finish);
+    };
+    video.requestVideoFrameCallback(onFrame);
+    video.play().catch(finish);
+  });
+  return frames;
 }

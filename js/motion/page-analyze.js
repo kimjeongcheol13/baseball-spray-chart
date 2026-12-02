@@ -4,7 +4,7 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion } from './analyze.js?v=10';
 import { estimateSpread } from './spread.js?v=7';
-import { loadLandmarker, estimateFps, samplePoses } from './pose.js?v=13';
+import { loadLandmarker, estimateFps, samplePoses } from './pose.js?v=14';
 import { FAIL_TEXT } from './metrics.js?v=5';
 import { dropStrays } from './track.js?v=3';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=8';

@@ -10,6 +10,7 @@ import {
   cameraFromRubber, flightFor, findRubber, rubberPad,
 } from './experiments.js?v=2';
 import { $, el, state, node, options, setStatus } from './page.js?v=8';
+import { showStuff, startStuff } from './page-stuff.js?v=1';
 
 // 잴 것 — steps: 찍을 차례(tap = 영상에서 공 · 끝점을 누른다, 아니면 지금 프레임 시각만 · place = 자리만 쓰고 시각은 안 쓴다
 //   · multi = 여러 번 찍어 목록으로 모은다 · ball = 누른 곳 둘레에서 공을 찾아 가운데로 맞춘다), inputs: 같이 적을 숫자 칸, ready: 계산해 볼 만큼 찍었나, fail: 그런데도 계산이 안 될 때 안내
@@ -436,8 +437,8 @@ function resultText(r) {
 // 계산이 안 된 까닭: 무브먼트는 사이 공이 범위 밖인지 먼저 본다
 const failText = () => (exp.kind === 'move' && moveProblem(exp.marks)) || kind().fail;
 
-function renderResult() {
-  const r = compute(), out = $('expResult');
+function renderResult(r) {
+  const out = $('expResult');
   if (!r) {
     out.textContent = kind().ready(exp.marks) ? failText() : '';
     return [];
@@ -566,7 +567,8 @@ function renderLive() {
   if (!exp.kind) return;
   const k = kind(), hasVideo = !!el.video.videoWidth;
   $('expTime').textContent = hasVideo ? timeText(el.video.currentTime) : '영상이 있어야 잴 수 있어요';
-  const warn = hasVideo ? renderResult() : [];
+  const r = hasVideo ? compute() : null, warn = hasVideo ? renderResult(r) : [];
+  showStuff(exp.kind, r);   // 저장 버튼은 보여 준 결과로만 켠다
   $('expNotes').replaceChildren(...[...warn.map((w) => node('li', 'warn', w)), ...k.notes.map((n) => node('li', '', n))]);
   renderMarks();
 }
@@ -598,6 +600,7 @@ export function startExperiments() {
   $('expFps').addEventListener('change', onFpsPicked);
   $('expClear').addEventListener('click', clearMarks);
   $('expMarks').addEventListener('pointerup', onTap);
+  startStuff();
   el.setup.addEventListener('change', () => { renderKinds(); render(); });
   el.video.addEventListener('loadedmetadata', onNewVideo);
   el.video.addEventListener('seeked', () => { if ($('expBox').open) renderLive(); });

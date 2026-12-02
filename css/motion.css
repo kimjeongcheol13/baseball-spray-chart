@@ -354,3 +354,17 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-exp-marks .ruler.dot { stroke-dasharray: none; }
 .mo-exp-marks .ball { stroke: var(--mo-amber); }
 .mo-exp-marks .ball.lost { stroke: var(--mo-red); }
+
+/* 구위 · 타구 점수(베타): 실험 측정 아래 저장 · 같은 나이 평균과 견주기 */
+.mo-stuff { margin: 14px 0 10px; padding-top: 4px; border-top: 1px solid var(--mo-line); }
+.mo-stuff .mo-section { margin-top: 12px; }
+.mo-stuff-big { margin: 12px 0 4px; font: 800 40px var(--mo-num); color: var(--mo-ink); font-variant-numeric: tabular-nums; }
+.mo-stuff-big small { font: 500 13px var(--mo-num); color: var(--mo-ink3); }
+.mo-stuff-rows, .mo-stuff-recent, .mo-stuff-src { margin: 6px 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; color: var(--mo-ink2); }
+.mo-stuff-recent li { display: flex; align-items: center; gap: 8px; }
+.mo-stuff-recent .mo-btn { margin-left: auto; }
+.mo-stuff-src { font-size: 12px; }
+.mo-stuff-src a { color: var(--mo-blue); }
+@media (max-width: 720px) {
+  .mo-stuff .mo-input { font-size: 16px; }   /* 16px 밑이면 아이폰이 누를 때 확대한다 */
+}

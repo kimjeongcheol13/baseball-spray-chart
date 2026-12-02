@@ -3,7 +3,7 @@
 //  · 찍은 것은 이 화면에만 둔다(저장 · 전송 없음). 영상을 바꾸면 지운다
 //  · page.js 의 state 는 읽기만 한다(분석했으면 그때 잰 fps 를 쓴다). 화면의 영상은 넘기기 · 찍기 말고는 건드리지 않는다
 import { track } from './usage.js?v=1';
-import { estimateFps } from './pose.js?v=10';
+import { estimateFps } from './pose.js?v=11';
 import { FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch } from './experiments.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=8';
 

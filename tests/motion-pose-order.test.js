@@ -34,7 +34,7 @@
   }
 
   test('(준비) 포즈 모듈을 불러온다', async function () {
-    P = await import('/js/motion/pose.js?v=10');
+    P = await import('/js/motion/pose.js?v=11');
     ok(P.samplePoses, '모듈 로드');
   });
 
@@ -48,5 +48,32 @@
   test('읽기: 두 번 읽어도 엔진이 받는 순서 · 간격이 같다', async function () {
     var shape = function (calls) { return calls.map(function (c, i) { return [c.blank, c.t, i ? c.ts - calls[i - 1].ts : 0]; }); };
     eq(shape(await read()), shape(await read()), '같은 순서 · 같은 간격');
+  });
+  // fps 재기: 바빠서 프레임을 건너뛴 60fps 영상도 60 으로 · 같은 영상(주소)은 한 번만 재고 그 값을 다시 쓴다
+  test('fps: 건너뛴 프레임이 많아도 60 · 같은 영상은 다시 재생하지 않고 같은 값', async function () {
+    var steps = [1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2], plays = 0;
+    function clip(src) {
+      var t = 0, k = 0;
+      return { src: src, currentSrc: src, pause: function () {}, play: function () { plays++; return Promise.resolve(); },
+        requestVideoFrameCallback: function (cb) { setTimeout(function () { t += (k ? steps[(k - 1) % steps.length] : 0) / 60; k++; cb(0, { mediaTime: t }); }, 1); } };
+    }
+    eq(await P.estimateFps(clip('blob:fps-a')), 60, '건너뛴 60fps');
+    eq(await P.estimateFps(clip('blob:fps-a')), 60, '같은 영상 다시');
+    eq(plays, 1, '두 번째는 재생하지 않음');
+    var none = { src: 'blob:fps-b', currentSrc: 'blob:fps-b', pause: function () {}, play: function () { plays++; return Promise.resolve(); }, requestVideoFrameCallback: function () {} };
+    eq(await P.estimateFps(none), 30, '못 재면 30');
+    await P.estimateFps(none);
+    eq(plays, 3, '못 잰 값은 기억하지 않고 다음에 다시 잰다');
+    // 동시에 부르면 한 번만 잰다
+    var both = await Promise.all([P.estimateFps(clip('blob:fps-c')), P.estimateFps(clip('blob:fps-c'))]);
+    eq(both.join(','), '60,60', '동시에 둘');
+    eq(plays, 4, '동시에 불러도 한 번만 재생');
+    // 바빠서 전부 건너뛰어 30 으로 잰 뒤 다음에 60 으로 재면 60 으로 올라가고, 다시 내려가지 않는다
+    steps = [2];
+    eq(await P.estimateFps(clip('blob:fps-d')), 30, '바쁠 때 30');
+    steps = [1];
+    eq(await P.estimateFps(clip('blob:fps-d')), 60, '다시 재서 60');
+    steps = [2];
+    eq(await P.estimateFps(clip('blob:fps-d')), 60, '60 이 된 뒤엔 그대로');
   });
 })();

@@ -6,7 +6,7 @@ import { summaryLines, referenceLine } from './insight.js?v=6';
 import { GAME_ROWS, gameWarnings } from './gamelink.js?v=1';
 import { savedMatch } from './export.js?v=6';
 import { samePerson } from './players.js?v=1';
-import { oldCalc } from './analyze.js?v=8';
+import { oldCalc } from './analyze.js?v=9';
 
 const ROLE = { bat: '타자', pitch: '투수' };
 const MAX_LINES = 3;   // 「한눈에 보기」는 앞의 세 줄만(화면의 풀이 목록과 같은 순서)

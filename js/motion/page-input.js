@@ -1,15 +1,15 @@
 // 동작 분석 화면 — 영상 넣기: 파일 열기 · 끌어다 놓기 · 주소 열기 · 화면 녹화 (영상 · 구간 함수는 page.js)
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { openChecks } from './framing.js?v=2';
-import { estimateFps } from './pose.js?v=10';
+import { estimateFps } from './pose.js?v=11';
 import { track } from './usage.js?v=1';
 import { startCapture, settleDuration, clock, MAX_CAPTURE_S, MIN_CAPTURE_S } from './capture.js?v=1';
 import { parseLink } from './link.js?v=1';
 import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=8';
 import { fitCanvas, setRegion, clearClip } from './page-core.js?v=6';
-import { analyze, clearResult } from './page-analyze.js?v=8';
-import { findMoments_ } from './page-find.js?v=8';
-import { finishLoad, clearRestore } from './page-records.js?v=17';
+import { analyze, clearResult } from './page-analyze.js?v=9';
+import { findMoments_ } from './page-find.js?v=9';
+import { finishLoad, clearRestore } from './page-records.js?v=18';
 
 // ── 영상 열기 ─────────────────────────────────────────────
 // 새 영상을 골랐다 — 앞의 분석은 지운다

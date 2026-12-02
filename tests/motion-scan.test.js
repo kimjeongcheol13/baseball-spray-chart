@@ -15,7 +15,7 @@
   }
 
   test('(준비) 순간 찾기 모듈을 불러온다', async function () {
-    S = await import('/js/motion/scan.js?v=1');
+    S = await import('/js/motion/scan.js?v=2');
     ok(S.findMoments && S.focusOf && S.verifyMoment && S.probeWindow && S.rangeAround, '모듈 로드');
   });
 
@@ -57,6 +57,13 @@
     eq(S.verifyMoment(frames(0.15, 0.002), 1).ok, false, '손이 느리면 탈락');
     eq(S.verifyMoment(frames(0.35, 0.2), 1).ok, false, '클로즈업(몸통 0.35)은 탈락');
     eq(S.verifyMoment(frames(0.15, 0.08, 4), 1), { ok: false, speed: 0, seen: 2, size: 0, at: null }, '몸통이 2장면만 보이면 탈락');
+    // 슬로모션: 영상 시간으로는 느려도(빠르기 3) 촬영 속도 2배면 실제 빠르기 6 으로 통과
+    var dx = 0.08 * 3 / swing.speed, slowed = frames(0.15, dx);
+    var asIs = S.verifyMoment(slowed, 1), real = S.verifyMoment(slowed, 1, S.VERIFY_RULES, 2);
+    near(asIs.speed, 3, 1e-9, '영상 시간 빠르기');
+    eq(asIs.ok, false, '일반으로 재면 탈락');
+    eq([real.ok, real.at], [true, asIs.at], '2배 슬로로 재면 통과 · 같은 시각');
+    near(real.speed, 6, 1e-9, '실제 빠르기 = 영상 빠르기 × 2');
   });
 
   test('확인 구간 · 분석 구간: 봉우리 앞을 넓게 보고, 분석 구간은 가장 빠른 순간 앞 1.6초 · 뒤 1초를 장면 안에서', async function () {
@@ -66,6 +73,15 @@
     var r = S.rangeAround(m, 14.3);
     near(r.start, 12.7, 1e-9, '시작'); near(r.end, 15.3, 1e-9, '끝');
     eq(S.rangeAround(m, 13.0).start, 12.6, '장면 앞으로는 나가지 않는다');
+    // 2배 슬로: 실제 시간이 같도록 영상 시간으로 2배 넓힌다 · 분석 구간은 maxLen 까지만
+    var wide = { peak: 20, shotFrom: 0, shotTo: 40 };
+    eq(S.probeWindow(wide, 2), { from: 17.6, to: 20.8 }, '확인 구간 2배');
+    eq(S.rangeAround(wide, 20, 2), { start: 16.8, end: 22 }, '분석 구간 2배');
+    var capped = S.rangeAround(wide, 20, 8, 13);
+    near(capped.end - capped.start, 13, 1e-9, '8배 슬로도 분석 구간은 최대 길이까지');
+    near((20 - capped.start) / (capped.end - 20), 1.6, 1e-9, '앞 · 뒤 비율은 그대로');
+    var edge = S.rangeAround({ peak: 20, shotFrom: 18, shotTo: 40 }, 20, 8, 12);
+    eq(edge.start, 18, '장면 앞에서 잘리면 시작은 장면 시작'); near(edge.end, 20 + 12 / 2.6, 1e-9, '끝은 최대 길이 비율 그대로(더 늘리지 않음)');
   });
 
   test('확인 순서: 움직임이 몰린 후보부터, 같은 무리 안에서는 크게 솟은 것부터', async function () {

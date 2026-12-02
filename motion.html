@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/motion.css?v=25">
+<link rel="stylesheet" href="css/motion.css?v=26">
 </head>
 <body>
 <header class="mo-top">
@@ -151,6 +151,24 @@
       <div class="mo-exp-inputs" id="expInputs"></div>
       <p class="mo-exp-result" id="expResult" role="status" aria-live="polite"></p>
       <ul class="mo-exp-notes" id="expNotes"></ul>
+      <div class="mo-stuff">
+        <h3 class="mo-section"><span id="stuffTitle">구위 점수</span>&nbsp;<span class="mo-beta">베타</span></h3>
+        <p class="mo-hint">위에서 잰 숫자를 저장하면, 공개된 같은 나이 평균과 견줘 드려요.</p>
+        <div class="mo-exp-row">
+          <label class="mo-field">선수 이름
+            <input type="text" class="mo-input" id="stuffName" maxlength="20" placeholder="선수 이름" autocomplete="off">
+          </label>
+          <label class="mo-field">나이 · 수준
+            <select id="stuffLevel"></select>
+          </label>
+          <button type="button" class="mo-btn primary" id="stuffSave" disabled>직구 숫자로 저장</button>
+        </div>
+        <p class="mo-hint" id="stuffMsg" role="status" aria-live="polite"></p>
+        <div id="stuffScore"></div>
+        <ul class="mo-stuff-recent" id="stuffRecent" aria-label="최근 저장한 숫자"></ul>
+        <p class="mo-hint" id="stuffNote"></p>
+        <ul class="mo-stuff-src" id="stuffSources" aria-label="출처"></ul>
+      </div>
       <button type="button" class="mo-btn" id="expClear">처음부터 다시</button>
     </details>
   </section>
@@ -325,6 +343,6 @@
     </div>
   </form>
 </dialog>
-<script type="module" src="js/motion/app.js?v=61"></script>
+<script type="module" src="js/motion/app.js?v=63"></script>
 </body>
 </html>

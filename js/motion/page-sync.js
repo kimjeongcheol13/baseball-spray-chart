@@ -1,5 +1,5 @@
 // 동작 분석 화면 — 기록 잇기(sync.js)를 화면에 연결한다: 열 때 맞추기 · 저장 · 지우기 · 다시 보기 데이터 · 영상 받기
-import { hasSession, connect, signedIn, fetchRows, uploadEntry, markDeleted, fetchClip, planSync, maskEmail, uploadVideo, fetchVideo, unsentVideos, brokenCloudVideo, removeVideoFiles, videoUsage, hasRoom, usageText, isQuotaError, VIDEO_QUOTA } from './sync.js?v=5';
+import { hasSession, connect, signedIn, fetchRows, uploadEntry, patchEntry, markDeleted, fetchClip, planSync, maskEmail, uploadVideo, fetchVideo, unsentVideos, brokenCloudVideo, removeVideoFiles, videoUsage, hasRoom, usageText, isQuotaError, VIDEO_QUOTA } from './sync.js?v=6';
 import { cutVideo, canCut, MIN_VIDEO_BYTES } from './cut.js?v=2';
 import { loadLog, mergeEntries, removeEntry, updateEntry } from './store.js?v=4';
 import { getClip, putClip, getVideo, putVideo } from './db.js?v=1';
@@ -176,11 +176,22 @@ export async function syncRemoved(id, cloudVideo = null) {
   try { await markDeleted(id, cloudVideo); } catch (err) { console.warn('[motion] 지운 것을 알리지 못함', err); showSync(TEXT.fail); }
 }
 
+// 다시 계산한 기록(page-records.js refreshOldEntries)을 서버에도 고친다 — 다시 계산한 칸만 덮는다(sync.js patchEntry)
+export async function syncUpdated(id, patch) {
+  if (!signedIn()) return;
+  try {
+    await patchEntry(id, patch);
+  } catch (err) {
+    console.warn('[motion] 다시 계산한 기록을 서버에 고치지 못함', err);
+  }
+}
+
 // 다시 보기 데이터: 이 기기에 없고 다른 기기에서 온 기록이면 서버에서 받아 이 기기에 넣는다 → 데이터 | null
 export async function clipFor(e) {
   const local = await getClip(e.id);
   if (local || !e.cloud || !e.hasData || !signedIn()) return local || null;
   const clip = await fetchClip(e.id);
-  if (clip) await putClip(clip);
+  // 이 기기에 넣지 못해도(저장 공간 부족 등) 받은 데이터는 쓴다 — 실패로 끝내면 다시 계산이 안 돼 열 때마다 또 받는다
+  if (clip) await putClip(clip).catch((err) => console.warn('[motion] 다시 보기 데이터를 이 기기에 넣지 못함', err));
   return clip;
 }

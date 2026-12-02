@@ -1,0 +1,90 @@
+// 동작 분석 — 영상을 차례대로 풀어 읽기 (js/motion/decode.js): 상자 머리 · 화면에 나오는 시각 · 시각마다 고를 프레임 · 풀 범위 · 못 쓰는 파일
+(function () {
+  var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
+  var D;
+
+  test('(준비) 풀기 모듈을 불러온다', async function () {
+    D = await import('/js/motion/decode.js?v=1');
+    ok(D.decodeAt && D.boxHeader && D.presentTimes && D.framesAt && D.decodeSpan && D.fragmentSamples, '모듈 로드');
+  });
+
+  test('상자 머리: 크기 · 종류, 크기 1 이면 64비트 큰 크기를 읽는다', async function () {
+    var b = new Uint8Array(16), v = new DataView(b.buffer);
+    v.setUint32(0, 1234); b.set([109, 111, 111, 118], 4);   // 'moov'
+    eq(D.boxHeader(b), { type: 'moov', size: 1234 }, '보통 크기');
+    v.setUint32(0, 1); b.set([109, 100, 97, 116], 4); v.setBigUint64(8, BigInt(5000000000));   // 'mdat' 5GB
+    eq(D.boxHeader(b), { type: 'mdat', size: 5000000000 }, '큰 크기');
+  });
+
+  test('화면에 나오는 시각: 편집 목록의 잘라 낸 앞부분은 빼고, 앞 빈칸은 더한다', async function () {
+    var samples = [{ cts: 1024 }, { cts: 2048 }, { cts: 1536 }];
+    eq(D.presentTimes(samples, { timescale: 1024, movieTimescale: 1000, edits: [] }), [1, 2, 1.5], '편집 목록 없음');
+    eq(D.presentTimes(samples, { timescale: 1024, movieTimescale: 1000, edits: [{ media_time: 1024, segment_duration: 5000 }] }), [0, 1, 0.5], '앞 1초를 잘라 냄');
+    eq(D.presentTimes(samples, { timescale: 1024, movieTimescale: 1000, edits: [{ media_time: -1, segment_duration: 500 }, { media_time: 1024, segment_duration: 5000 }] }), [0.5, 1.5, 1], '앞 0.5초 빈칸');
+  });
+
+  test('시각마다 고를 프레임: 그 시각 이하에서 가장 늦게 시작하는 프레임(풀기 순서와 화면 순서가 달라도), 첫 프레임 전이면 첫 프레임', async function () {
+    var starts = [0, 0.1, 0.05, 0.15];   // 풀기 순서 0 · 1 · 2 · 3, 화면 순서는 0 · 2 · 1 · 3 (B 프레임)
+    eq(D.framesAt([-0.01, 0.02, 0.06, 0.1, 0.12, 0.5], starts), [0, 0, 2, 1, 1, 3], '고른 번호');
+  });
+
+  test('풀 범위: 필요한 프레임 중 가장 앞의 것보다 앞선 키프레임부터 가장 뒤의 것까지', async function () {
+    var sync = [true, false, false, false, true, false, false];
+    var starts = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
+    eq(D.decodeSpan([2, 3, 5], sync, starts), { first: 0, last: 5 }, '앞 키프레임까지 거슬러 감');
+    eq(D.decodeSpan([4, 6], sync, starts), { first: 4, last: 6 }, '키프레임에서 바로 시작');
+    // 열린 GOP: 5번은 키프레임 4번보다 먼저 화면에 나온다(앞 GOP 를 참조) → 앞 키프레임부터
+    var open = [0, 0.1, 0.2, 0.3, 0.45, 0.4, 0.5];
+    eq(D.decodeSpan([5, 6], sync, open), { first: 0, last: 6 }, '열린 GOP 는 앞 키프레임부터');
+  });
+
+  // 조각난 mp4 상자 만들기(테스트용)
+  function u32(n) { return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]; }
+  function box(type, body) { return u32(8 + body.length).concat(type.split('').map(function (c) { return c.charCodeAt(0); }), body); }
+  function full(version, flags) { return [version, (flags >> 16) & 255, (flags >> 8) & 255, flags & 255]; }
+  function tfhd(flags, track, extra) { return box('tfhd', full(0, flags).concat(u32(track), extra || [])); }
+  function moof(trafs) { return new Uint8Array(box('moof', [].concat.apply([], trafs))); }
+  var TREX = { default_sample_duration: 33, default_sample_size: 7, default_sample_flags: 0 };
+
+  test('조각 읽기: 기준 위치 · 기본값 · 첫 프레임 성질 · 음수 시각 차이 · trun 두 개 · 다른 트랙 건너뜀', async function () {
+    var other = box('traf', tfhd(0x20000, 2));
+    var mine = box('traf', [].concat(
+      tfhd(0x20038, 1, u32(512).concat(u32(100), u32(0x10000))),   // moof 기준 · 길이 512 · 크기 100 · 키프레임 아님
+      box('tfdt', full(1, 0).concat(u32(0), u32(1000))),            // 64비트 시작 시각 1000
+      box('trun', full(1, 0x805).concat(u32(2), u32(200), u32(0), u32(-512), u32(1024))),   // 위치 200 · 첫 프레임은 키 · 시각 차이 -512, 1024
+      box('trun', full(0, 0x300).concat(u32(1), u32(256), u32(50)))));                      // 위치는 앞 trun 에서 이어 감
+    var got = D.fragmentSamples(moof([other, mine]), 5000, 1, TREX, 0);
+    eq(got.samples, [
+      { offset: 5200, size: 100, dts: 1000, cts: 488, duration: 512, is_sync: true },
+      { offset: 5300, size: 100, dts: 1512, cts: 2536, duration: 512, is_sync: false },
+      { offset: 5400, size: 50, dts: 2024, cts: 2024, duration: 256, is_sync: false },
+    ], '프레임들');
+    eq(got.dts, 2280, '다음 조각이 이어 갈 시각');
+  });
+
+  test('조각 읽기: tfdt 가 없으면 앞 조각 시각을 잇고 trex 기본값을 쓴다', async function () {
+    var traf = box('traf', [].concat(tfhd(0, 1), box('trun', full(0, 0x1).concat(u32(1), u32(64)))));
+    var got = D.fragmentSamples(moof([traf]), 1000, 1, TREX, 77);
+    eq(got.samples, [{ offset: 1064, size: 7, dts: 77, cts: 77, duration: 33, is_sync: true }], '프레임');
+    eq(got.dts, 110, '이어 갈 시각');
+  });
+
+  test('조각 읽기: 두 번째 traf 에 기준 위치 표시가 없으면 던진다(옮겨 읽기로)', async function () {
+    var traf = function (track) { return box('traf', [].concat(tfhd(0, track), box('trun', full(0, 0).concat(u32(1))))); };
+    var threw = false;
+    try { D.fragmentSamples(moof([traf(2), traf(1)]), 0, 1, TREX, 0); } catch (e) { threw = true; }
+    ok(threw, '던짐');
+  });
+
+  test('mp4 가 아니거나 영상 위치표(moov)가 없으면 each 를 부르지 않고 false(옮겨 읽기로 돌아간다)', async function () {
+    var called = 0, each = function () { called++; };
+    var video = { videoWidth: 640, videoHeight: 360 };
+    var webm = new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 0x42, 0xf7, 0x81, 0x01, 0x42, 0xf2, 0x81])]);
+    eq(await D.decodeAt(webm, video, [0.1], each), false, 'webm');
+    var ftyp = new Uint8Array(24), v = new DataView(ftyp.buffer);
+    v.setUint32(0, 24); ftyp.set([102, 116, 121, 112, 105, 115, 111, 109], 4);   // 'ftyp' 'isom'
+    eq(await D.decodeAt(new Blob([ftyp]), video, [0.1], each), false, 'moov 없음');
+    eq(await D.decodeAt(null, video, [0.1], each), false, '파일 없음');
+    eq(called, 0, 'each 안 부름');
+  });
+})();

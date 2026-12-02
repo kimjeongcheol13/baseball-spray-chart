@@ -5,7 +5,7 @@
   var entry = function (o) { return Object.assign({ id: Math.random(), at: '2026-12-01T00:00:00Z', name: '박투수', mode: 'pitch', hand: 'R', quality: 'mid', metrics: { releaseFront: 10, releaseHeight: 180 } }, o); };
 
   test('(준비) 흩어짐 모듈을 불러온다', async function () {
-    S = await import('/js/motion/spot.js?v=1');
+    S = await import('/js/motion/spot.js?v=2');
     ok(S.spotPoints && S.spotSummary && S.drawSpot && S.SPOT.pitch && S.SPOT.bat, '모듈 로드');
   });
 

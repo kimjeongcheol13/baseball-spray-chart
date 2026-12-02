@@ -1,7 +1,7 @@
 // 한 장 리포트: 내용(js/motion/report.js) · 그리기(js/motion/report-draw.js) — 투수판 · 타자판
 (function () {
   var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
-  var R, D, G;
+  var R, D, G, CALC;
   // 분석 결과 한 건(투수 · 우투): 골반 → 몸통 → 손, 골반 700°/s
   function result(mode, over) {
     var r = { mode: mode, hand: 'R', quality: { level: 'mid', notes: [] }, events: { main: 0, plant: 0, auto: true },
@@ -13,7 +13,8 @@
   var at = new Date(2026, 11, 1, 15, 30);
 
   test('(준비) 리포트 모듈을 불러온다', async function () {
-    R = await import('/js/motion/report.js?v=1');
+    R = await import('/js/motion/report.js?v=4');
+    CALC = (await import('/js/motion/analyze.js?v=10')).ANALYSIS_V;   // 지금 계산 규칙의 판 — 견줄 수 있는 기록
     D = await import('/js/motion/report-draw.js?v=1');
     G = await import('/js/motion/metrics.js?v=5');
     ok(R.reportModel && R.reportFileName && D.drawReport && D.wrap && G.metricList, '모듈 로드');
@@ -52,7 +53,7 @@
   });
 
   test('지난 기록 고르기: 방금 저장한 · 다시 연 기록은 자기 자신과 견주지 않는다 · 같은 선수만', async function () {
-    var rec = function (id, name, pelvis, start) { return { id: id, name: name, mode: 'pitch', hand: 'R', range: { start: start, end: start + 2 }, metrics: { pelvisPeak: pelvis } }; };
+    var rec = function (id, name, pelvis, start) { return { id: id, name: name, mode: 'pitch', hand: 'R', range: { start: start, end: start + 2 }, metrics: { pelvisPeak: pelvis }, calc: CALC }; };
     var log = [rec(4, '김투수', 700, 4), rec(3, '이투수', 690, 3), rec(2, '김투수', 650, 2), rec(1, '김투수', 600, 1)];   // 최신이 앞
     var cur = function (pelvis, start) { return { mode: 'pitch', hand: 'R', range: { start: start, end: start + 2 }, metrics: { pelvisPeak: pelvis, armAngle: 40 } }; };
     var pick = function (c, name) { var p = R.pickRecords(log, c, name, {}); return [p.self && p.self.id, p.prev && p.prev.id]; };
@@ -62,6 +63,9 @@
     eq(pick(cur(710, 9), ''), [null, 4], '이름이 비면 아무 선수');
     eq(pick(cur(710, 9), '박투수'), [null, null], '기록 없는 선수');
     eq(R.pickRecords(log, cur(700, 4), '김 투수', { '김 투수': '김투수', '김투수': '김투수' }).prev.id, 2, '묶은 다른 이름도 같은 선수');
+    // 계산 규칙이 바뀌기 전 숫자(calc 없음)는 지난 기록으로 쓰지 않는다
+    var old = { id: 5, name: '김투수', mode: 'pitch', hand: 'R', range: { start: 3, end: 5 }, metrics: { pelvisPeak: 978 } };
+    eq(R.pickRecords([log[0], old].concat(log.slice(2)), cur(700, 4), '김투수', {}).prev.id, 2, '예전 계산 기록은 건너뜀');
   });
 
   test('줄 나누기: 폭 안에 들어오고, 글자는 하나도 빠지지 않는다', async function () {

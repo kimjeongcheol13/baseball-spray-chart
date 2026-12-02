@@ -339,6 +339,7 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-exp-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mo-exp-what { flex: 1 1 12em; color: var(--mo-ink); }
 .mo-exp-got { font-size: 12px; color: var(--mo-teal); font-variant-numeric: tabular-nums; }
+.mo-exp-inputs { display: grid; gap: 8px; }
 .mo-exp-input { display: grid; gap: 4px; max-width: 28em; }
 .mo-exp-result { margin: 12px 0 6px; font-size: 16px; font-weight: 700; color: var(--mo-ink); }
 .mo-exp-result:empty { display: none; }
@@ -352,3 +353,4 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-exp-marks .ruler { stroke: #fff; stroke-dasharray: 6 6; }
 .mo-exp-marks .ruler.dot { stroke-dasharray: none; }
 .mo-exp-marks .ball { stroke: var(--mo-amber); }
+.mo-exp-marks .ball.lost { stroke: var(--mo-red); }

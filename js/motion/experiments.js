@@ -77,17 +77,19 @@ export function launch({ a, b, ruler, fps, slow, size }) {
 
 // ── 무브먼트(2D 추정) ─────────────────────────────────────────
 // 포수 뒤 한 대로 찍은 영상: 홈플레이트 양 끝(폭 17인치)으로 홈 거리의 크기를 알고, 카메라 ~ 홈 거리로 앞쪽(투수 쪽) 크기를 키운다
-//  · 공은 홈 쪽으로 고른 빠르기로 온다고 본다(공기 저항으로 끝에 조금 느려지는 것은 따지지 않는다)
+//  · 공은 공기 저항으로 고르게 느려지며 온다고 본다(평균 속도 = 놓는 순간의 AVG_OF_RELEASE 배) — 시각 → 홈 앞 거리
 //  · 첫 공 = 공을 놓은 순간(홈에서 flightM 앞), 마지막 공 = 홈에 닿은 순간. 그 사이 공은 시각으로 거리를 나눈다
 //    구속을 넣으면 홈 도착부터 거꾸로 세어 첫 공이 놓는 순간이 아니어도 된다(흰 공이 흰 유니폼에 가려 안 보일 때)
 //  · 시각이 틀어진 영상(카톡 · SNS · 화면 녹화)은 고치지 않는다: 시각 없이 공 모양으로 맞춰 보면(합성 시험) 놓는 순간 공을 3px 잘못 찍은 것과
 //    구별이 안 되고, 틀린 휨을 좁은 범위로 내놓았다. 시각대로 맞춘 길에서 공이 흩어지면 offPath 로 알린다
-//  · 휨 = 놓는 순간의 방향 · 빠르기로 곧게 날아갔을 때보다 홈에서 얼마나 비켜 갔는지(놓는 순간부터 홈까지 — TrackMan IVB 방식). 떠오름 = 세로 휨에서 중력을 뺀 것
+//  · 휨 = 회전으로 휜 양: 놓는 순간의 방향 · 빠르기로 곧게 날아갔을 때보다 홈에서 얼마나 비켜 갔는지에서 공기 저항 몫을 뺀 것
+//    (놓는 순간부터 홈까지 — Statcast · Savant · TrackMan 방식). 떠오름 = 세로 휨에서 중력을 뺀 것
 export const PLATE_WIDTH_M = 0.432;
 export const GRAVITY = 9.81;
 const MAX_ROLL_DEG = 30;   // 폰이 이보다 기울었다면 홈플레이트 끝을 잘못 찍은 것
 const MIN_BALLS = 3;   // 휜 정도(가속도)를 알려면 공이 셋 이상 있어야 한다
 const AVG_OF_RELEASE = 0.95;  // 날아간 동안 평균 속도 ÷ 놓는 순간 속도(구속계 값) — 공기 저항으로 홈까지 8% 안팎 느려진다(Statcast 95.4mph → 평균 0.946)
+const DRAG_R = 1 - AVG_OF_RELEASE;   // 고르게 느려지는 공: 날아간 거리 = 놓는 속도 × T × (τ − DRAG_R·τ²), τ = 지난 시간 ÷ 비행 시간
 const KMH_ERR = 3;            // 넣은 구속이 틀렸을 수 있는 정도(km/h) — 범위에 넣는다
 const START_SLACK = 0.1;      // 구속으로 센 첫 공 자리가 놓는 곳보다 날아간 거리의 이만큼 넘게 멀면 구속 · 거리가 틀렸다
 const quadAt = (c, u) => c[0] + c[1] * u + c[2] * u * u;
@@ -150,10 +152,13 @@ function offsPx(us, pts, aheads, fx, fy, geo) {
 // 공들이 길에서 흩어진 정도(px) — 이차식 세 칸을 맞추고 남은 자유도로 나눈다. 공이 셋이면 잴 수 없어 0
 const scatterPx = (offs) => (offs.length > 3 ? Math.sqrt(offs.reduce((s, d) => s + d * d, 0) / (offs.length - 3)) : 0);
 
-// u = 놓는 곳(0) ~ 홈(1) 사이 어디쯤인지. 홈 앞 거리 = 날아간 거리 × (1 − u) 로 실제 자리를 구해 가로 · 세로를 u 의 이차식으로 맞춘다
-//  · 이차 항 = ½ · 가속도 · 비행 시간² = 그 방향 휨(m). 떠오름만 중력 처짐(½ g T²)을 더하느라 비행 시간이 든다
+// 비행 시간의 u(0 = 놓는 순간 ~ 1 = 홈 도착)만큼 지났을 때 홈 앞 거리(m) — 끝으로 갈수록 느려져 시간보다 덜 온다
+const aheadOf = (u, flightM) => flightM * (1 - (u - DRAG_R * u * u) / AVG_OF_RELEASE);
+
+// u = 지난 시간 ÷ 비행 시간. 그 시각의 홈 앞 거리로 실제 자리를 구해 가로 · 세로를 u 의 이차식으로 맞춘다
+//  · 이차 항 = ½ · 가속도 · 비행 시간² = 그 방향 휨(m, 공기 저항 몫 포함). 떠오름만 중력 처짐(½ g T²)을 더하느라 비행 시간이 든다
 function fitAlong(list, us, { geo, flightM }) {
-  const aheads = us.map((u) => flightM * (1 - u)), pts = list.map((b, i) => toWorld(b, aheads[i], geo));
+  const aheads = us.map((u) => aheadOf(u, flightM)), pts = list.map((b, i) => toWorld(b, aheads[i], geo));
   const fx = fitQuadratic(us, pts.map((p) => p.x)), fy = fitQuadratic(us, pts.map((p) => p.y));
   if (!fx || !fy) return null;
   return { fx, fy, us, offs: offsPx(us, pts, aheads, fx, fy, geo) };
@@ -174,7 +179,14 @@ function timedAlong(list, flightS, slow) {
   return list.map((b) => 1 - (end - b.t) / slow / flightS);
 }
 
-// list = 시각 순서 공(끝 = 홈 도착) → 반올림 전 { hb, ivb, drop(cm), flightS, offs, startAlong } | null
+// 회전으로 휜 양(m) = 맞춘 이차 항 − 공기 저항 몫. 공기 저항(½·감속·T² = 날아간 거리 × DRAG_R ÷ AVG)은 놓는 순간 날아가는 방향으로
+// 민다고 본다(Savant 휨과 같은 정의 — MLB 투구 5개에서 0.7cm 안) → 그 방향의 가로 · 세로 몫 = DRAG_R × 일차 항(놓는 순간 속도 × T)
+//  · 카메라가 투구 길을 비스듬히 봐도(폰을 숙이거나 옆으로 돌림) 새어 든 깊이 몫이 이차 · 일차 항에 같은 비율로 들어가 함께 지워진다
+//    (먼 카메라 — 중계 중견수 화면 — 에서도: 고른 빠르기로 계산하던 때는 여기서 기운 만큼 새어 들었다)
+const spinOnly = (c) => c[2] + DRAG_R * c[1];
+
+// list = 시각 순서 공(끝 = 홈 도착) → 반올림 전 { hb, ivb(회전만), drop(중력 처짐 − 회전 떠오름, cm), flightS, offs, startAlong } | null
+//  · drop 도 회전만 휨으로 센다 — 맞춘 이차 항 그대로면 카메라 기울기 · 공기 저항 몫이 섞인다
 function fitPitch(list, opts) {
   if (!list.every((b, i) => i === 0 || b.t > list[i - 1].t)) return null;   // 같은 프레임 둘 · 순서가 바뀐 공
   const flightS = flightTime(list, opts);
@@ -182,8 +194,8 @@ function fitPitch(list, opts) {
   const fit = fitAlong(list, timedAlong(list, flightS, opts.slow), opts);
   if (!fit) return null;
   const cm = (m) => m * 100;
-  const ivb = cm(fit.fy[2] + GRAVITY / 2 * flightS * flightS);
-  return { hb: cm(fit.fx[2]), ivb, drop: -cm(fit.fy[2]), flightS, offs: fit.offs, startAlong: fit.us[0] };
+  const ivb = cm(spinOnly(fit.fy) + GRAVITY / 2 * flightS * flightS);
+  return { hb: cm(spinOnly(fit.fx)), ivb, drop: -cm(spinOnly(fit.fy)), flightS, offs: fit.offs, startAlong: fit.us[0] };
 }
 
 // 놓는 순간 공 자리가 얼마나 틀렸을 수 있나(화면 비율 ex, ey): 그 공의 err(px)와 공들이 길에서 흩어진 정도 × SCATTER_K 중 큰 것
@@ -227,7 +239,7 @@ function saneMove({ roll, hb, ivb, avgKmh, startAlong }) {
 // balls = [{ t, x, y }](영상 시각 순서와 상관없이) · plate = { p, q } 홈플레이트 양 끝 · cameraM = 카메라 ~ 홈 거리 · flightM = 놓는 곳 ~ 홈 거리
 //  · kmh = 구속(구속계, 없으면 0) — 넣으면 첫 공이 놓는 순간이 아니어도 된다(처음 보인 공부터 찍는다)
 //  · cameraErrM = 카메라 거리가 틀렸을 수 있는 정도(m, 투수판으로 쟀을 때 — cameraFromRubber 의 범위) — 범위에 넣는다
-//  → { hb(화면 오른쪽 +), ivb(떠오름, 위 +): 각 { cm, low, high } · dropCm(실제로 떨어진 양, 아래 +) · avgKmh · flightS · balls
+//  → { hb(화면 오른쪽 +), ivb(떠오름, 위 +): 각 { cm, low, high } · dropCm(떨어진 양 = 중력 처짐 − 회전 떠오름, 아래 +) · avgKmh · flightS · balls
 //      · offPath(한 공이 다른 공들의 길에서 벗어남 — 잘못 찍은 공 · 시각이 틀어진 영상) · sane } | null
 export function movement({ balls, plate, cameraM, flightM, size, fps, slow, kmh = 0, cameraErrM = 0 }) {
   const px = platePixels(plate, size);
@@ -297,24 +309,22 @@ export function cameraFromRubber({ plate, rubber, league, size, tapPx = 1 }) {
 }
 
 // 공이 홈 앞 aheadM = [가장 먼, 가장 가까운](m) 사이에 있을 때 보일 반지름 범위(영상 px) → [lo, hi] | null(홈플레이트 · 거리를 아직 모름)
-//  · 공은 홈에서 멀수록 작다. 놓는 순간 = [flightM, flightM], 홈 도착 = [0, 0] — page 의 aheadOf
+//  · 공은 홈에서 멀수록 작다. 놓는 순간 = [flightM, flightM], 홈 도착 = [0, 0] — page-experiments.js 의 aheadOf
 export function ballSizeRange({ platePx, cameraM, aheadM }) {
   if (!platePx || !(cameraM > 0) || !aheadM.every((a) => a >= 0)) return null;
   const geo = { mPerPx: PLATE_WIDTH_M / platePx, cameraM }, radius = (a) => BALL_RADIUS_M / pxScale(a, geo);
   return [radius(aheadM[0]) * SIZE_RANGE[0], radius(aheadM[1]) * SIZE_RANGE[1]];
 }
 
-// 공이 홈 앞 몇 m 인가(movement 와 같은 가정 — 고른 빠르기) | null(아직 모름)
+// 공이 홈 앞 몇 m 인가(movement 와 같은 가정 — 고르게 느려짐) | null(아직 모름)
 //  · 구속을 넣었으면 홈 도착에서 거꾸로 센다(첫 공이 놓는 순간이 아닐 수 있다) — 도착만 찍으면 된다
 //  · 아니면 놓는 · 도착 시각 사이를 나눈다 — 두 순간을 다 찍어야 한다
 export function aheadAt(t, start, end, flightM, { kmh = 0, slow = 1 } = {}) {
-  if (kmh > 0 && end) {
-    const ahead = flightM * (end.t - t) / slow / kmhFlightS(flightM, kmh);
-    return Math.min(flightM, Math.max(0, ahead));
-  }
-  if (!start || !end || !(end.t > start.t)) return null;
-  const f = Math.min(1, Math.max(0, (t - start.t) / (end.t - start.t)));
-  return flightM * (1 - f);
+  let u = null;
+  if (kmh > 0 && end) u = 1 - (end.t - t) / slow / kmhFlightS(flightM, kmh);
+  else if (start && end && end.t > start.t) u = (t - start.t) / (end.t - start.t);
+  if (u === null) return null;
+  return Math.min(flightM, aheadOf(Math.min(1, u), flightM));   // u = 1 이면 0 — 홈보다 가까울 일은 없다
 }
 
 function luminance({ data, width, height }) {

@@ -46,22 +46,26 @@
     eq(X.launch({ a: a, b: { t: b.t, x: 0.5, y: 0.5 }, ruler: null, fps: 240, slow: 1, size: size }), null, '공이 안 움직임');
   });
 
-  // 포수 뒤 카메라(홈 뒤 4m, 초점 1000px, 1280×720)에 비친 공 — 가로 가속 3 m/s² · 세로 가속 -9.81+6 m/s², 0.45초에 16.94m
-  function catcherView() {
-    var W = 1280, H = 720, f = 1000, cam = 4, T = 0.45, D = 16.94;
-    var shot = function (X, Y, ahead) { var z = cam + ahead; return { x: (W / 2 + f * X / z) / W, y: (H / 2 - f * Y / z) / H }; };
+  // 포수 뒤 카메라(홈 뒤 4m, 초점 1000px, 1280×720)에 비친 공 — 0.45초에 16.94m, 평균 속도 = 놓는 속도 × 0.95(고르게 느려짐)
+  //  · 회전으로 휜 가속: 가로 3 · 세로 6 m/s²(정답 30 · 61 cm). 감속(공기 저항)은 놓는 순간 방향(가로 0.5 · 세로 -2 m/s)으로 민다
+  //  · aim = 카메라가 투구 길을 비스듬히 본 정도(투구 길이 멀리서 모이는 화면 자리 ÷ 초점 거리, 오른쪽 · 위 +)
+  function catcherView(aim) {
+    var W = 1280, H = 720, f = 1000, cam = 4, T = 0.45, D = 16.94, v0 = D / T / 0.95, drag = 2 * 0.05 * v0 / T;
+    var to = aim || { x: 0, y: 0 };
+    var shot = function (X, Y, ahead) { var z = cam + ahead; return { x: (W / 2 + f * (X / z + to.x)) / W, y: (H / 2 - f * (Y / z + to.y)) / H }; };
+    var ax = 3 - drag * 0.5 / v0, ay = -9.81 + 6 + drag * 2 / v0;
     var ball = function (t) {
-      var p = shot(-0.5 + 0.5 * t + 1.5 * t * t, 1.0 - 2 * t + 0.5 * (-9.81 + 6) * t * t, D * (1 - t / T));
+      var p = shot(-0.5 + 0.5 * t + 0.5 * ax * t * t, 1.0 - 2 * t + 0.5 * ay * t * t, D - v0 * t + 0.5 * drag * t * t);
       return { t: t, x: p.x, y: p.y };
     };
     return { size: { width: W, height: H }, plate: { p: shot(-0.216, -0.6, 0), q: shot(0.216, -0.6, 0) }, ball: ball, T: T };
   }
 
-  test('무브먼트: 포수 뒤 화면 자리로 휨을 되찾는다(가로 30 · 떠오름 61 · 떨어짐 39 cm)', async function () {
+  test('무브먼트: 포수 뒤 화면 자리로 회전만의 휨을 되찾는다(가로 30 · 떠오름 61 · 떨어짐 39 cm — 공기 저항 몫은 뺀다)', async function () {
     var v = catcherView(), balls = [0, 0.1, 0.2, 0.3, 0.45].map(v.ball);
     var base = { plate: v.plate, cameraM: 4, flightM: 16.94, size: v.size, fps: 60, slow: 1 };
     var r = X.movement(Object.assign({ balls: balls }, base));
-    eq([r.hb.cm, r.ivb.cm, r.dropCm, r.avgKmh, r.balls, r.sane], [30, 61, 39, 136, 5, true], '정답');
+    eq([r.hb.cm, r.ivb.cm, r.dropCm, r.avgKmh, r.balls, r.sane], [30, 61, 39, 136, 5, true], '정답(공기 저항 몫까지 넣은 가로 휨은 29)');
     var three = X.movement(Object.assign({ balls: [v.ball(0.45), v.ball(0), v.ball(0.2)] }, base));
     eq([three.hb.cm, three.ivb.cm], [30, 61], '셋이면 충분 · 찍은 순서와 상관없음');
     var slowmo = [0, 0.1, 0.2, 0.3, 0.45].map(function (t) { var b = v.ball(t); b.t = t * 8; return b; });
@@ -80,7 +84,7 @@
     eq(rk.low <= at(kmh + 3) && rk.high >= at(kmh - 3), true,
       '구속 ±3 km/h 를 범위에 넣는다: ' + rk.low + '~' + rk.high + ' ⊇ ' + at(kmh + 3) + '~' + at(kmh - 3));
     var size = { width: 1280, height: 720 }, end = seen[seen.length - 1];
-    eq(Math.round(X.aheadAt(0.15, null, end, 16.94, { kmh: kmh, slow: 1 }) * 10) / 10, 11.3, '구속이면 도착만으로 처음 보인 공 거리(16.94 × 0.3/0.45)');
+    eq(Math.round(X.aheadAt(0.15, null, end, 16.94, { kmh: kmh, slow: 1 }) * 10) / 10, 11.1, '구속이면 도착만으로 처음 보인 공 거리(끝에 느려져 시간 비율 11.3 보다 가깝다)');
     eq(X.movement(Object.assign({ balls: [0, 0.2, 0.45].map(v.ball), kmh: kmh }, base)).hb.cm, 30, '놓는 순간부터 찍어도 같다');
     eq(X.movement(Object.assign({ balls: seen, kmh: 220 }, base)).sane, false, '구속이 너무 커 첫 공이 놓는 곳보다 멀다');
   });
@@ -207,7 +211,7 @@
     var g = { platePx: 151, cameraM: 4 };
     var s = X.ballSizeRange(Object.assign({ aheadM: [16.94, 16.94] }, g)), e = X.ballSizeRange(Object.assign({ aheadM: [0, 0] }, g));
     eq([s[0] < 2.4 && s[1] > 2.4, e[0] < 12.8 && e[1] > 12.8], [true, true], '놓는 2.4px · 홈 12.8px 를 감싼다');
-    eq(X.aheadAt(0.3, { t: 0.1 }, { t: 0.5 }, 16), 8, '가운데 시각 = 가운데 거리');
+    eq(Math.round(X.aheadAt(0.3, { t: 0.1 }, { t: 0.5 }, 16) * 10) / 10, 7.8, '가운데 시각엔 가운데(8m)보다 홈 쪽 — 끝에 느려진다');
     eq(X.aheadAt(0.3, { t: 0.1 }, null, 16), null, '홈 도착을 아직 안 찍음');
     eq(X.ballSizeRange(Object.assign({}, g, { platePx: 0, aheadM: [0, 0] })), null, '홈플레이트 없음');
     eq(X.ballSizeRange(Object.assign({}, g, { cameraM: 0, aheadM: [0, 0] })), null, '카메라 거리 없음');
@@ -219,6 +223,12 @@
     balls[0] = Object.assign({}, balls[0], { x: balls[0].x + 3 / 1280 });
     var r = X.movement(Object.assign({ balls: balls }, base));
     eq([r.hb.low <= 30 && r.hb.high >= 30, r.ivb.low <= 61 && r.ivb.high >= 61, r.offPath], [true, true, true], '가로 ' + r.hb.low + '~' + r.hb.high + ' · 떠오름 ' + r.ivb.low + '~' + r.ivb.high);
+  });
+
+  test('무브먼트: 카메라가 투구 길을 비스듬히 봐도(숙임 · 옆으로 돌림) 같은 휨 — 공기 저항 몫과 함께 지워진다', async function () {
+    var v = catcherView({ x: 0.09, y: -0.06 }), balls = [0, 0.1, 0.2, 0.3, 0.45].map(v.ball);
+    var r = X.movement({ balls: balls, plate: v.plate, cameraM: 4, flightM: 16.94, size: v.size, fps: 60, slow: 1 });
+    eq([r.hb.cm, r.ivb.cm, r.dropCm], [30, 61, 39], '비스듬해도 정답');
   });
 
   test('무브먼트: 폰이 10° 기울어도 홈플레이트 모서리로 되돌려 같은 휨을 낸다(어느 끝을 먼저 찍어도)', async function () {

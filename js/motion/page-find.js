@@ -2,14 +2,17 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
 import { loadLandmarker, probeWindows } from './pose.js?v=14';
-import { scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround, PROBE_STEP_S, MAX_CHECK, MAX_SHOW } from './scan.js?v=2';
-import { $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=8';
+import {
+  scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround,
+  PROBE_STEP_S, MAX_CHECK, MAX_SHOW, VERIFY_RULES,
+} from './scan.js?v=2';
+import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=8';
 
 // ── 스윙 · 투구 순간 찾기 (scan.js) ─────────────────────────────
 // 1) 숨긴 영상으로 빨리 훑어 움직임이 솟은 후보를 뽑고 2) 움직임이 큰 후보부터 자세를 찾아 사람이 빠르게 움직였는지 확인한다
 export async function findMoments_() {
   if (state.busy || !state.url) return;
-  const url = state.url, region = state.region, model = options().model;
+  const url = state.url, region = state.region, { model, slow } = options();
   const blob = state.file && state.file.blob;   // 있으면 차례대로 풀어 읽는다(매번 같은 결과 · 빠름)
   el.momentList.replaceChildren();
   setBusy(true);
@@ -27,15 +30,17 @@ export async function findMoments_() {
     const probe = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: url });
     await new Promise((resolve, reject) => { probe.addEventListener('loadeddata', resolve, { once: true }); probe.addEventListener('error', reject, { once: true }); });
     const aspect = probe.videoWidth / probe.videoHeight;
-    const frames = await probeWindows(probe, landmarker, order.map(probeWindow), {
-      region, blob, step: PROBE_STEP_S, shouldStop: () => state.stopping,
+    const frames = await probeWindows(probe, landmarker, order.map((m) => probeWindow(m, slow)), {
+      region, blob, step: PROBE_STEP_S * slow, shouldStop: () => state.stopping,
       onProgress: (k, n) => { el.progress.value = 0.4 + (0.6 * k) / n; },
     });
     probe.removeAttribute('src'); probe.load();
     if (!frames || url !== state.url) return;
-    const found = order.map((m, k) => ({ m, v: verifyMoment(frames[k], aspect) })).filter((x) => x.v.ok && x.v.at !== null)
-      .sort((a, b) => b.v.speed - a.v.speed).slice(0, MAX_SHOW).map((x) => ({ at: x.v.at, range: rangeAround(x.m, x.v.at) })).sort((a, b) => a.at - b.at);
-    renderMoments(found);
+    const checked = order.map((m, k) => ({ m, v: verifyMoment(frames[k], aspect, VERIFY_RULES, slow) }));
+    const found = checked.filter((x) => x.v.ok && x.v.at !== null)
+      .sort((a, b) => b.v.speed - a.v.speed).slice(0, MAX_SHOW)
+      .map((x) => ({ at: x.v.at, range: rangeAround(x.m, x.v.at, slow, MAX_RANGE_S) })).sort((a, b) => a.at - b.at);
+    renderMoments(found, slow === 1);
     track('motion_find', { found: found.length, checked: order.length, picked: Boolean(region) });
   } catch (err) {
     console.warn('[motion] 스윙 · 투구 순간을 찾지 못함', err);
@@ -46,8 +51,10 @@ export async function findMoments_() {
   }
 }
 
-export function renderMoments(found) {
-  if (!found.length) { setStatus('사람이 빠르게 움직인 순간을 찾지 못했어요. 선수가 작거나 가려졌으면 「선수 고르기」로 감싼 뒤 다시 찾거나, 직접 구간을 잡아 주세요.'); return; }
+// slowTip = 「촬영 속도」를 일반으로 두고 찾았다 → 못 찾았으면 슬로모션일 수 있다고 덧붙인다
+//  · 슬로 영상은 손이 느려 보여 탈락한다(deGrom 2.5배 · Bauer 약 8배 슬로 투구, 2026-12-02)
+export function renderMoments(found, slowTip = false) {
+  if (!found.length) { setStatus(NOT_FOUND + (slowTip ? SLOW_TIP : '')); return; }
   el.momentText.textContent = '찾은 순간을 누르면 그 앞뒤로 구간을 잡아요. 다른 선수를 보려면 「선수 고르기」 뒤 다시 찾아 주세요.';
   el.momentList.replaceChildren(...found.map((f, k) => {
     const b = node('button', 'mo-btn', `${k + 1}. ${sec(f.at)}`);
@@ -61,6 +68,9 @@ export function renderMoments(found) {
   setStatus(`스윙 · 투구로 보이는 순간 ${found.length}곳을 찾았어요. 눌러서 구간을 고른 뒤 「분석 시작」을 눌러 주세요.${tip}`);
   useMoment(found[0], el.momentList.firstChild);
 }
+
+const NOT_FOUND = '사람이 빠르게 움직인 순간을 찾지 못했어요. 선수가 작거나 가려졌으면 「선수 고르기」로 감싼 뒤 다시 찾거나, 직접 구간을 잡아 주세요.';
+const SLOW_TIP = ' 슬로모션 영상이면 「촬영 속도」에서 몇 배 느린지 고른 뒤 「스윙 · 투구 찾기」를 다시 눌러 주세요.';
 
 // 찾은 순간 하나를 분석 구간으로 쓴다
 export function useMoment(f, button) {

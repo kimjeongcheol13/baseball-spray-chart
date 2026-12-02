@@ -2,14 +2,14 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion } from './analyze.js?v=9';
-import { estimateSpread } from './spread.js?v=6';
+import { analyzeMotion } from './analyze.js?v=10';
+import { estimateSpread } from './spread.js?v=7';
 import { loadLandmarker, estimateFps, samplePoses } from './pose.js?v=11';
 import { FAIL_TEXT } from './metrics.js?v=5';
 import { dropStrays } from './track.js?v=3';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=8';
 import { setClip, seekToFrame, clearLoop, draw } from './page-core.js?v=6';
-import { renderResult, clearViews } from './page-results.js?v=9';
+import { renderResult, clearViews } from './page-results.js?v=10';
 
 export async function analyze() {
   if (state.busy || !el.video.videoWidth) return;

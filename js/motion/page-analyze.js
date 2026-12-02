@@ -4,7 +4,7 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion } from './analyze.js?v=10';
 import { estimateSpread } from './spread.js?v=7';
-import { loadLandmarker, estimateFps, samplePoses } from './pose.js?v=12';
+import { loadLandmarker, estimateFps, samplePoses } from './pose.js?v=13';
 import { FAIL_TEXT } from './metrics.js?v=5';
 import { dropStrays } from './track.js?v=3';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=8';
@@ -62,7 +62,7 @@ async function readPoses(opt, range, hz) {
   setStatus('동작을 읽는 중…');
   state.readStart = performance.now();
   const sampled = await samplePoses(el.video, landmarker, {
-    start: range.start, end: range.end, hz, region: state.region, onProgress,
+    start: range.start, end: range.end, hz, region: state.region, blob: state.file && state.file.blob, onProgress,
     onRetry: () => setStatus('네모 안의 다른 사람이 잡혔어요. 감싼 선수를 다시 찾는 중…'),
     shouldStop: () => state.stopping,
   });

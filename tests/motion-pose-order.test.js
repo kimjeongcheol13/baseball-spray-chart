@@ -35,7 +35,7 @@
   }
 
   test('(준비) 포즈 모듈을 불러온다', async function () {
-    P = await import('/js/motion/pose.js?v=12');
+    P = await import('/js/motion/pose.js?v=13');
     ok(P.samplePoses, '모듈 로드');
   });
 

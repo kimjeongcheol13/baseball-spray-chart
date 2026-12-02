@@ -7,6 +7,7 @@
 import { DEFAULT_FPS, fpsFromMediaTimes } from './signal.js?v=3';
 import { mapToFrame } from './view.js?v=3';
 import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=3';
+import { decodeAt } from './decode.js?v=1';
 
 const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
 const MODEL_BASE = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker';
@@ -156,27 +157,55 @@ const CROP_MAX_SIDE = 1024, CROP_MAX_SCALE = 3;
 // 엔진에 넣을 그림: 영역이 없으면 영상 그대로, 있으면 그 부분만 잘라 키운 캔버스(다시 쓰는 캔버스 하나)
 //  · 엔진은 화면에서 가장 크게 잡히는 한 사람만 본다. 여러 사람이 나오는 영상(중계 화면의 투수 · 타자 · 포수)에서는 고른 선수 주변만 넣는다
 //  · 화면 높이의 14% 로 찍힌 뒤쪽 타자를 이렇게 지정해 33프레임 중 32프레임에서 찾았다(2026-11-22 측정)
+//  · img = 차례대로 풀어 읽을 때 넘어오는 프레임(VideoFrame). 없으면 영상 요소. 풀린 프레임은 엔진이 크기를 못 읽어 캔버스로 옮겨 넣는다
 function makeSource(video, region) {
-  if (!region) return () => video;
-  const sw = region.w * video.videoWidth, sh = region.h * video.videoHeight;
-  const scale = Math.min(CROP_MAX_SCALE, CROP_MAX_SIDE / Math.max(sw, sh));
+  const r = region || { x: 0, y: 0, w: 1, h: 1 };
+  const sw = r.w * video.videoWidth, sh = r.h * video.videoHeight;
+  const scale = region ? Math.min(CROP_MAX_SCALE, CROP_MAX_SIDE / Math.max(sw, sh)) : 1;
   const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(sw * scale), height: Math.round(sh * scale) });
   const ctx = canvas.getContext('2d');
-  return () => { ctx.drawImage(video, region.x * video.videoWidth, region.y * video.videoHeight, sw, sh, 0, 0, canvas.width, canvas.height); return canvas; };
+  return (img = video) => {
+    if (!region && img === video) return video;
+    ctx.drawImage(img, r.x * video.videoWidth, r.y * video.videoHeight, sw, sh, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  };
 }
 
 // 위치를 옮겨 가며 keys 의 칸을 차례대로 한 장씩 읽는다 → 중단했으면 true. 두 번 옮겨도 제때 안 옮겨진 칸 수는 ctx.late 에 센다
 //  · 재생하며 읽지 않는 까닭: 재생 중 멈추고 읽으면 엔진이 가끔 옆 프레임 그림을 받는다(같은 그림이 두 칸에 들어가고, 어느 칸인지는 그때그때 다르다).
 //    엔진은 앞 프레임의 추적을 이어 받으므로 한 칸만 어긋나도 뒤가 다 바뀌어, 같은 영상 · 같은 구간을 분석할 때마다 숫자가 달랐다
 //    (k1.mp4 0~1.6초 한 페이지 4번: 골반 피크 926 · 61 · 184 · 947°/s → 위치 옮기기만 쓰면 매번 978°/s, 48프레임 5.7초 → 8.7초, 2026-12-01)
+// 칸 k 를 읽을 영상 시각: 칸 한가운데(옮겨 읽기 · 차례대로 풀기 모두 이 규칙으로 같은 프레임을 고른다)
+const timeOf = (ctx, k) => ctx.start + (k + 0.5) / ctx.hz;
+
 async function seekAndDetect(video, ctx, keys, handle) {
   for (const k of keys) {
     if (ctx.shouldStop && ctx.shouldStop()) return true;
-    const t = ctx.start + (k + 0.5) / ctx.hz;
+    const t = timeOf(ctx, k);
     if (!(await seekTo(video, t)) && !(await seekTo(video, t))) ctx.late++;   // 제때 안 옮겨졌으면 한 번 더(옆 프레임 그림이 들어가지 않게)
     handle(k);
   }
   return false;
+}
+
+// 영상을 차례대로 풀어 keys 의 칸을 읽는다(decode.js)
+//  → 중단했으면 true, 이 영상 · 브라우저에서 못 쓰면 null(옮겨 읽기로 읽는다)
+//  · 화면의 영상은 읽는 동안 가끔(SHOW_EVERY_MS)만 그 자리로 옮겨 둔다
+//    — 미리 보기 뼈대가 멈춘 그림 위에 그려지지 않게. 결과에는 쓰지 않는다
+const SHOW_EVERY_MS = 250;
+async function decodeAndDetect(video, ctx, keys, handle, blob) {
+  const times = keys.map((k) => timeOf(ctx, k));
+  let shown = 0;
+  const each = (k, frame) => {
+    handle(k, frame);
+    if (performance.now() - shown < SHOW_EVERY_MS) return;
+    shown = performance.now();
+    video.currentTime = times[k];
+  };
+  const result = await decodeAt(blob, video, times, each, { shouldStop: ctx.shouldStop });
+  if (result === false) return null;
+  if (result === true && times.length) video.currentTime = times[times.length - 1];   // 옮겨 읽기처럼 마지막 칸에 둔다
+  return result === 'stopped';
 }
 
 // [start, end] 구간을 초당 hz 장씩 읽어 포즈를 뽑는다 → { frames, missing(사람을 못 찾은 장 수), stopped, late(제때 못 옮긴 장 수) }
@@ -184,20 +213,21 @@ async function seekAndDetect(video, ctx, keys, handle) {
 //  · region = 분석할 선수 영역({ x, y, w, h } 화면 비율). 주면 그 부분만 엔진에 넣고, 좌표는 화면 전체 기준으로 되돌린다
 //  · 사람을 놓친 프레임을 선수 주변만 잘라 다시 찾는 방법은 쓰지 않는다 — 찾은 수는 늘지만(28 → 34/42) 뼈대가 38% 작게 잡히는 등
 //    위치가 틀려 값이 더 흔들렸다(2026-11-22 측정). 못 찾은 프레임은 못 찾은 채로 두고 신뢰도에 반영한다
-export async function samplePoses(video, landmarker, { start, end, hz, region = null, onProgress, onRetry, shouldStop }) {
+//  · blob = 영상 파일. 주면 먼저 차례대로 풀어 읽고(decode.js), 못 쓰거나 도중에 실패하면 옮겨 읽기로 처음부터 다시 읽는다
+export async function samplePoses(video, landmarker, { start, end, hz, region = null, blob = null, onProgress, onRetry, shouldStop }) {
   const total = Math.max(0, Math.floor((end - start) * hz)), ctx = { start, end, hz, total, shouldStop };
   const aspect = region ? regionAspect(video, region) : 1;
   // 한 번 읽기: 구간의 프레임을 차례대로 엔진에 넣는다. poses = 한 프레임에서 찾을 사람 수
-  const readOnce = async (poses) => {
+  const readOnce = async (poses, how) => {
     const frames = new Array(total).fill(null), found = region ? new Array(total).fill(null) : null, pick = regionPicker(video, region), source = makeSource(video, region);
     const changed = cutWatcher(), cuts = [];
     let done = 0;
     await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: poses });   // 후보 확인(probeWindows)이 IMAGE 로 바꿔 두었을 수 있다
     // 엔진에 넘기는 시각 간격은 언제나 한 칸(1 / hz). 실제로 화면에 나온 간격을 쓰면 기기 속도에 따라 값이 달라진다
     const step = Math.max(1, Math.round(1000 / hz));
-    const handle = (k) => {
+    const handle = (k, img) => {
       lastTimestamp += step;
-      const image = source();
+      const image = source(img);
       if (changed(image)) {
         landmarker.detectForVideo(BLANK, lastTimestamp);   // 추적을 끊는다
         lastTimestamp += 1;
@@ -213,7 +243,11 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
     lastTimestamp += 1;
     landmarker.detectForVideo(BLANK, lastTimestamp);
     ctx.late = 0;
-    const stopped = await seekAndDetect(video, ctx, [...frames.keys()], handle);
+    const keys = [...frames.keys()];
+    const stopped = how === 'decode'
+      ? await decodeAndDetect(video, ctx, keys, handle, blob)
+      : await seekAndDetect(video, ctx, keys, handle);
+    if (stopped === null) return null;
     // 화면이 바뀌었으면 가장 긴 장면만 남긴다. 네모가 있으면 모아 둔 사람들 중 감싼 선수만 남긴다
     const shot = longestShot(total, cuts), inShot = (k) => k >= shot.from && k <= shot.to, empty = toFrame({}, null);
     const filled = found ? pickWrapped(found, region, aspect, shot) : frames.map((f, k) => (f && inShot(k) ? f : empty));
@@ -223,12 +257,24 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
     return { frames: filled, missing: filled.length - got, stopped, late: ctx.late, others, cuts: cuts.length, shot, coverage: length ? got / length : 0 };
   };
 
+  // 차례대로 풀어 읽기를 먼저 해 보고, 못 쓰거나 도중에 실패하면 옮겨 읽기로 처음부터 읽는다
+  const readBest = async (poses) => {
+    if (blob) {
+      try {
+        const decoded = await readOnce(poses, 'decode');
+        if (decoded) return decoded;
+      } catch (e) {
+        console.warn('[motion] 차례대로 풀어 읽다 실패해 옮겨 읽기로 다시 읽는다', e);
+      }
+    }
+    return readOnce(poses, 'seek');
+  };
   // 먼저 한 사람만 찾게 해서 빠르게 읽는다(대부분은 이것으로 끝난다)
-  const first = await readOnce(1);
+  const first = await readBest(1);
   if (!region || first.stopped || !needsRetry(first)) return first;
   // 엔진이 네모 안의 다른 사람(정면을 본 포수 등)에게 붙은 경우: 여러 사람을 찾게 해서 다시 읽고, 감싼 선수를 더 많이 찾은 쪽을 쓴다
   if (onRetry) onRetry();
-  const second = await readOnce(REGION_POSES);
+  const second = await readBest(REGION_POSES);
   return second.stopped || second.missing <= first.missing ? second : first;
 }
 

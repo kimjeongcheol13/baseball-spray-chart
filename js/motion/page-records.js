@@ -7,21 +7,22 @@ import { roundSpread, estimateSpread } from './spread.js?v=7';
 import { drawOverlay } from './overlay.js?v=7';
 import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=5';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=12';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=13';
 import { shiftRange } from './cut.js?v=2';
 import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=4';
+import { slowOf } from './scan.js?v=4';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=7';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=3';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=2';
-import { renderGames } from './page-games.js?v=2';
+import { renderGames } from './page-games.js?v=3';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=8';
-import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=6';
-import { compute, clearResult } from './page-analyze.js?v=15';
+} from './page.js?v=9';
+import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=7';
+import { compute, clearResult } from './page-analyze.js?v=16';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -110,7 +111,7 @@ export async function loadEntry(e) {
   el.logMsg.textContent = '';
   el.video.pause();
   clearResult();
-  el.setup.elements.mode.value = e.mode; el.setup.elements.hand.value = e.hand; el.setup.elements.slow.value = String(clip.slow);
+  el.setup.elements.mode.value = e.mode; el.setup.elements.hand.value = e.hand; el.setup.elements.slow.value = String(slowOf(clip.slow));
   const frames = unpackFrames(clip), offset = video ? video.offset : 0;   // 다른 기기에서 받은 영상은 분석 구간만 담겨 있어 시간을 그만큼 당긴다
   setClip({ frames, start: clip.start - offset, hz: clip.hz, aspect: clip.aspect, missing: frames.filter((f) => !f.world).length });
   state.restore = { range: shiftRange(e.range, offset), eventIndex: clip.eventIndex, name: e.name };

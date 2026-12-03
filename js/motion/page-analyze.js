@@ -4,18 +4,18 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion } from './analyze.js?v=10';
 import { estimateSpread } from './spread.js?v=7';
-import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=14';
+import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=15';
 import { autoRegion } from './autopick.js?v=1';
 import { FAIL_TEXT } from './metrics.js?v=5';
 import { dropStrays } from './track.js?v=3';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, ROLE_TEXT, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=8';
-import { setClip, seekToFrame, clearLoop, draw, setRegion } from './page-core.js?v=6';
-import { renderResult, clearViews } from './page-results.js?v=11';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=9';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=7';
+import { renderResult, clearViews } from './page-results.js?v=12';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
+let picks = new Map();                       // 자동 선수 고르기 결과(같은 영상 · 구간 시작 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
 const REUSED_TEXT = ' · 같은 구간이라 아까 읽은 동작을 다시 썼어요';
-const autoText = (mode) => ` · 여러 사람 중 ${ROLE_TEXT[mode]}로 보이는 선수를 골랐어요`;
 
 export async function analyze() {
   if (state.busy || !el.video.videoWidth) return;
@@ -26,9 +26,9 @@ export async function analyze() {
   try {
     setStatus('준비하는 중…');
     const hz = await estimateFps(el.video), src = el.video.currentSrc || el.video.src;
-    picked = await pickAuto(opt, range);
+    picked = await pickAuto(opt, range, src);
     const region = state.region;
-    if (src !== readsSrc) { reads = makeReadCache(); readsSrc = src; }
+    if (src !== readsSrc) { reads = makeReadCache(); picks = new Map(); readsSrc = src; }
     const keyOf = (r) => readKey({ src, start: r.start, end: r.end, region, model: opt.model, hz });
     read = reads.get(keyOf(range));
     reused = Boolean(read);
@@ -47,22 +47,37 @@ export async function analyze() {
   compute(null);
   const r = state.result;
   if (r && reused) setStatus(el.status.textContent + REUSED_TEXT);
-  if (r && picked) setStatus(el.status.textContent + autoText(opt.mode));
+  if (r && picked) setStatus(`${el.status.textContent} · ${AUTO_PICK_TEXT}`);
   // 결과는 영상 카드 아래에 생긴다 → 폰에서는 화면 두 장 넘게 아래라 끝난 줄 모르기 쉽다. 새로 분석했을 때만 결과로 내려간다(기록 불러오기 · 좌우 바꾸기는 그대로)
   if (r) el.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), auto: picked, fps: Math.round(r.fps), reused });
 }
 
-// 네모를 직접 고르지 않았으면(또는 앞서 자동으로 골랐으면) 구간 첫 프레임에서 모드에 맞는 선수를 골라 네모로 둔다 → 골랐으면 true
+// 네모를 직접 고르지 않았으면(또는 앞서 자동으로 골랐으면) 구간 첫 프레임에서 가장 크게 찍힌 사람을 골라 네모로 둔다 → 골랐으면 true
 //  · 한 사람뿐이거나 못 고르면 네모 없이(화면 전체) 읽는다 — 지금까지와 같다. 사용자가 네모를 지웠으면 하지 않는다
-async function pickAuto(opt, range) {
+//  · 자동 고르기가 실패해도 분석은 화면 전체로 이어 간다
+//  · 첫 프레임만 본다: 구간이 다른 장면(클로즈업 · 다시 보기)으로 시작하면 그 장면에서 고른다. 그럴 땐 「선수 고르기」로 직접 감싼다
+async function pickAuto(opt, range, src) {
   const allowed = state.region ? Boolean(state.regionAuto) : state.regionAuto !== false;
   if (!allowed) return false;
+  const key = [src, range.start, opt.model].join('|');
+  try {
+    if (!picks.has(key)) picks.set(key, await findAuto(opt, range.start));
+  } catch (e) {
+    console.warn('[motion] 자동 선수 고르기 실패 — 화면 전체로 읽는다', e);
+    picks.set(key, null);
+  }
+  const found = picks.get(key);
+  setRegion(found ? found.region : null, Boolean(found));
+  return Boolean(found);
+}
+
+// 영상 시각 t 의 사람들 중 가장 크게 찍힌 사람 → autopick.js autoRegion 결과 | null
+async function findAuto(opt, t) {
   setStatus(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
   const landmarker = await loadLandmarker(opt.model), v = el.video;
-  const found = autoRegion(await findPeople(v, landmarker, range.start), opt.mode, v.videoWidth / v.videoHeight);
-  setRegion(found ? found.region : null, found ? { mode: opt.mode } : null);
-  return Boolean(found);
+  setStatus('분석할 선수를 찾는 중…');
+  return autoRegion(await findPeople(v, landmarker, t), v.videoWidth / v.videoHeight);
 }
 
 // 읽은 것을 기억한다. 장면이 바뀌어 구간을 줄였으면 다음에 누를 땐 줄인 구간이 열쇠가 된다 → 그 구간으로 읽은 것과 같은 것(장면 바뀜 없음)도

@@ -5,24 +5,24 @@ import { track } from './usage.js?v=1';
 import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=10';
 import { roundSpread, estimateSpread } from './spread.js?v=7';
 import { drawOverlay } from './overlay.js?v=7';
-import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=5';
+import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=7';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=13';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=15';
 import { shiftRange } from './cut.js?v=2';
-import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=4';
-import { slowOf } from './scan.js?v=4';
+import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=6';
+import { slowOf } from './scan.js?v=6';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=7';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=3';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=2';
-import { renderGames } from './page-games.js?v=3';
+import { renderGames } from './page-games.js?v=5';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=9';
-import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=7';
-import { compute, clearResult } from './page-analyze.js?v=16';
+} from './page.js?v=11';
+import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=9';
+import { compute, clearResult } from './page-analyze.js?v=18';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -36,11 +36,33 @@ export async function saveVideo() {
     if ((await videoSigs()).includes(f.sig)) return { ref };
     const free = await freeBytes();
     if (free !== null && free < f.size * 1.2) return { ref: null, why: `기기 저장 공간이 모자라 영상(${MB(f.size)}MB)은 넣지 못했어요.` };
-    await putVideo({ ...ref, blob: f.blob });
+    await putVideoCopy(ref, f.blob);
     return { ref };
   } catch (e) {
     console.warn('[motion] 영상을 저장하지 못했어요', e);
-    return { ref: null, why: '영상은 저장하지 못했어요.' };
+    return { ref: null, why: `영상은 저장하지 못했어요(${(e && e.name) || '알 수 없는 오류'}).` };
+  }
+}
+
+// 고른 파일을 그대로 넣다 실패하면 메모리에 옮긴 사본으로 한 번 더 넣는다
+//  · 안드로이드 크롬(갤럭시 S22)에서 고른 영상이 「영상은 저장하지 못했어요」로 빠졌다(폰 확인 2026-12-03, 오류 이름은 못 봄)
+//    갤러리 파일은 브라우저 밖 파일을 가리키는 채로 넘어와서, 그대로 넣으면 읽기에 실패하는 일이 있다
+//  · 사본은 잠깐 영상 크기의 두 배쯤 메모리를 쓴다 → COPY_MAX 보다 큰 영상은 사본을 만들지 않는다(탭이 죽으면 잡을 수 없다)
+//  · 둘 다 실패하면 두 오류 이름을 「첫 오류 → 사본 오류」로 묶어 화면에 보인다(원인을 아직 몰라 다음 폰 확인에서 보려고)
+const COPY_MAX = 200e6;
+async function putVideoCopy(ref, blob) {
+  try {
+    await putVideo({ ...ref, blob });
+  } catch (first) {
+    console.warn('[motion] 영상 파일을 그대로 넣지 못해 사본으로 다시 넣어요', first);
+    if (blob.size > COPY_MAX) throw first;
+    try {
+      await putVideo({ ...ref, blob: new Blob([await blob.arrayBuffer()], { type: blob.type }) });
+    } catch (second) {
+      const both = new Error('사본으로도 넣지 못함');
+      both.name = `${first && first.name} → ${second && second.name}`;
+      throw both;
+    }
   }
 }
 

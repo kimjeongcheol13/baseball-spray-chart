@@ -36,7 +36,7 @@
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
     A = await import('/js/motion/analyze.js?v=10'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=3');
-    M = await import('/js/motion/metrics.js?v=5'); ST = await import('/js/motion/store.js?v=4');
+    M = await import('/js/motion/metrics.js?v=7'); ST = await import('/js/motion/store.js?v=4');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog, '모듈 로드');
   });
 
@@ -242,6 +242,9 @@
   test('지표 정의: 타격 9개 · 투구 10개, 저장용 요약은 반올림한 숫자만', async function () {
     eq([M.metricList('bat').length, M.metricList('pitch').length], [9, 10], '지표 수');
     eq(M.sequenceText(['pelvis', 'trunk', 'hand']), '골반 › 몸통 › 손(추정)', '순서 문구');
+    eq(M.sequenceText(['hand', 'pelvis', 'trunk'], 0), '손(추정) › 골반 = 몸통', '같은 프레임이면 묶는다');
+    eq(M.sequenceText(['pelvis', 'trunk', 'hand'], 8), '골반 › 몸통 › 손(추정)', '간격이 있으면 그대로');
+    ok(M.sequenceNote({ pelvisToTrunkMs: 0, proximalToDistal: true, resolutionMs: 8 }).includes('가릴 수 없어요'), '같은 프레임 풀이');
     eq([M.formatValue(785.6), M.formatValue(null), M.formatValue(NaN)], ['786', '–', '–'], '값 표시');
     var s = M.summarize(run({ fps: 120 }));
     eq(Object.keys(s), M.metricList('pitch').map(function (m) { return m.key; }), '요약 키');

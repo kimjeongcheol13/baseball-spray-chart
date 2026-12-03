@@ -20,8 +20,10 @@ const BEFORE_S = 1.6, AFTER_S = 1.0;        // 후보 구간: 움직임이 가�
 const MIN_SHOT_S = 0.8;                     // 이보다 짧은 장면(영상 초)은 보지 않는다
 const PROBE_BEFORE_S = 1.2, PROBE_AFTER_S = 0.4;   // 후보를 확인할 때 봉우리 앞 · 뒤로 보는 시간
 export const PROBE_STEP_S = 0.15;                  // 확인할 때 이 간격으로 자세를 찾는다
-export const MAX_CHECK = 10, MAX_SHOW = 6;        // 확인은 움직임이 큰 후보부터 최대 10개, 보여 주는 것은 6개까지
 const MAX_CANDIDATES = 16;   // 움직임으로 넉넉히 뽑고, 자세 확인(verifyMoment)으로 거른다
+// 확인 · 보여 주기 상한. 6곳까지만 보여 주자 36초 타격 연습 영상에서 스윙이 더 있는데도 6곳에서 끊겼다(폰 확인 2026-12-03)
+//  · 확인은 뽑은 후보 전부(16), 보여 주는 것은 10곳까지 — 확인이 늘어 찾기가 몇 초 더 걸린다
+export const MAX_CHECK = MAX_CANDIDATES, MAX_SHOW = 10;
 const LOCAL_S = 3;                          // 「평소」를 잴 때 앞뒤로 보는 시간(초)
 // 기준값 — 실제 영상 두 개로 정했다(아래 findMoments 주석). 값을 바꾸면 테스트 · 실제 영상으로 다시 확인한다
 export const SCAN_RULES = { rise: 2.2, minLevel: 0.0012, quiet: 0.0008, focusLow: 0.3, focusHigh: 0.6 };
@@ -112,7 +114,8 @@ const PAIR_S = 0.31;   // 손 빠르기를 잴 때 견주는 두 장면의 최�
 const torsoLength = (p, aspect) => Math.hypot(((p[LM.L_SHOULDER].x + p[LM.R_SHOULDER].x) / 2 - (p[LM.L_HIP].x + p[LM.R_HIP].x) / 2) * aspect, (p[LM.L_SHOULDER].y + p[LM.R_SHOULDER].y) / 2 - (p[LM.L_HIP].y + p[LM.R_HIP].y) / 2);
 
 // frames = [{ t, image }] (화면 비율 좌표) · aspect = 영상 가로/세로
-//  → { ok, speed(몸통 길이/초), seen(몸통이 보인 장면 수), size(몸통 길이 · 화면 높이 대비), at(손이 가장 빨랐던 시각) }
+//  → { ok, speed(몸통 길이/초), seen(몸통이 보인 장면 수), size(몸통 길이 · 화면 높이 대비), at(손이 가장 빨랐던 두 장면 중 뒤 장면 시각) }
+//  · at 을 두 장면의 가운데로 잡으면 맞히기 0.1초쯤 앞(내딛기 · 배트 올림)으로 가서, 찾은 순간을 누르면 스윙 직전 자세가 나왔다(폰 확인 2026-12-03)
 //  · slow = 슬로모션 배수(촬영 속도). 시간은 모두 실제 시간으로 본다(실제 시간 = 영상 시간 / slow, experiments.js 와 같은 규칙)
 //    슬로 영상을 영상 시간으로 재면 투구가 느려 보여 탈락했다(deGrom 슬로 투구 3.3~3.5 < 4, 2026-12-02)
 export function verifyMoment(frames, aspect, rules = VERIFY_RULES, slow = 1) {
@@ -126,7 +129,7 @@ export function verifyMoment(frames, aspect, rules = VERIFY_RULES, slow = 1) {
     for (const w of [LM.L_WRIST, LM.R_WRIST]) {
       if (!visible(a.image, w) || !visible(b.image, w)) continue;
       const v = (Math.hypot((b.image[w].x - a.image[w].x) * aspect, b.image[w].y - a.image[w].y) / dt / L) * slow;
-      if (v > speed) { speed = v; at = (a.t + b.t) / 2; }
+      if (v > speed) { speed = v; at = b.t; }
     }
   }
   return { ok: speed >= rules.minSpeed && L >= rules.minSize && L <= rules.maxSize, speed, seen: seen.length, size: L, at };

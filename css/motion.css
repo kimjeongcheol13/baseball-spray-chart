@@ -365,6 +365,8 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-stuff-recent .mo-btn { margin-left: auto; }
 .mo-stuff-src { font-size: 12px; }
 .mo-stuff-src a { color: var(--mo-blue); }
+.mo-stuff-share { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 10px; font-size: 14px; font-weight: 600; color: var(--mo-ink); cursor: pointer; }
+.mo-stuff-share input { width: 22px; height: 22px; margin: 0; accent-color: var(--mo-acc); }
 @media (max-width: 720px) {
   .mo-stuff .mo-input { font-size: 16px; }   /* 16px 밑이면 아이폰이 누를 때 확대한다 */
 }

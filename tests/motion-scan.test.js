@@ -15,8 +15,8 @@
   }
 
   test('(준비) 순간 찾기 모듈을 불러온다', async function () {
-    S = await import('/js/motion/scan.js?v=2');
-    ok(S.findMoments && S.focusOf && S.verifyMoment && S.probeWindow && S.rangeAround, '모듈 로드');
+    S = await import('/js/motion/scan.js?v=3');
+    ok(S.findMoments && S.focusOf && S.verifyMoment && S.probeWindow && S.rangeAround && S.keepApart, '모듈 로드');
   });
 
   test('몰림: 한 곳만 바뀌면 1 에 가깝고, 화면 전체가 고르게 바뀌면 0.1 쯤 · 같으면 0', async function () {
@@ -34,6 +34,20 @@
     var a = m[0];
     near(a.start, a.peak - 1.6, 1e-9, '구간 시작 = 봉우리 1.6초 전'); near(a.end, a.peak + 1.0, 1e-9, '구간 끝 = 1초 뒤');
     eq(S.findMoments(samples([]), 30), [], '솟은 곳이 없으면 없음');
+  });
+
+  test('슬로 영상: 촬영 속도만큼 늘린 영상에서도 같은 봉우리를 같은 간격 규칙으로 찾는다', async function () {
+    // 4배 슬로 = 시각만 4배(움직임은 scanVideo 가 실제 시간당 값으로 맞춰 넘긴다)
+    var slowed = samples([[5, 0.01], [12, 0.006], [12.8, 0.004], [25, 0.02]]).map(function (x) { return Object.assign({}, x, { t: x.t * 4 }); });
+    var m = S.findMoments(slowed, 120, 4);
+    eq(m.map(function (x) { return Math.round(x.peak); }), [20, 48, 100], '세 곳(48 과 51.2 는 실제 2초 안이라 하나로)');
+    eq(S.findMoments(slowed, 120).length, 4, '촬영 속도를 모르면 51.2 가 따로 남는다');
+  });
+
+  test('간격 거르기: 먼저 넣은 것(빠른 것)을 남기고 실제 2초 안의 것은 뺀다', async function () {
+    var found = [{ t: 3.37 }, { t: 3.37 }, { t: 9 }, { t: 4.5 }], t = function (x) { return x.t; };
+    eq(S.keepApart(found, 1, t).map(t), [3.37, 9], '같은 시각 · 가까운 시각을 뺀다');
+    eq(S.keepApart(found, 4, t).map(t), [3.37], '4배 슬로면 영상 8초 안을 뺀다');
   });
 
   test('봉우리: 화면이 바뀐 곳은 건너뛰고 구간이 장면 밖으로 나가지 않는다 · 퍼진 움직임(카메라 이동)은 거의 버린다', async function () {

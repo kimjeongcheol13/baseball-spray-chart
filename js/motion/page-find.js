@@ -5,7 +5,7 @@ import { loadLandmarker, probeWindows } from './pose.js?v=14';
 import {
   scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround,
   PROBE_STEP_S, MAX_CHECK, MAX_SHOW, VERIFY_RULES,
-} from './scan.js?v=2';
+} from './scan.js?v=3';
 import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=8';
 
 // ── 스윙 · 투구 순간 찾기 (scan.js) ─────────────────────────────
@@ -19,11 +19,11 @@ export async function findMoments_() {
   try {
     setStatus('스윙 · 투구 순간을 찾는 중… 영상을 빠르게 훑고 있어요');
     const scanned = await scanVideo(url, {
-      region, blob, shouldStop: () => state.stopping,
+      region, blob, slow, shouldStop: () => state.stopping,
       onProgress: (p) => { el.progress.value = p * 0.4; },
     });
     if (!scanned || url !== state.url) return;
-    const order = checkOrder(findMoments(scanned.samples, scanned.duration)).slice(0, MAX_CHECK);
+    const order = checkOrder(findMoments(scanned.samples, scanned.duration, slow)).slice(0, MAX_CHECK);
     if (!order.length) { setStatus('움직임이 크게 바뀌는 순간을 찾지 못했어요. 「여기부터」 · 「여기까지」로 직접 구간을 잡아 주세요.'); return; }
     setStatus(`후보 ${order.length}곳에서 사람이 움직였는지 확인하는 중… (처음이면 분석 엔진을 내려받아요)`);
     const landmarker = await loadLandmarker(model);

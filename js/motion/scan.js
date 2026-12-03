@@ -121,7 +121,8 @@ const PAIR_S = 0.31;   // 손 빠르기를 잴 때 견주는 두 장면의 최�
 const torsoLength = (p, aspect) => Math.hypot(((p[LM.L_SHOULDER].x + p[LM.R_SHOULDER].x) / 2 - (p[LM.L_HIP].x + p[LM.R_HIP].x) / 2) * aspect, (p[LM.L_SHOULDER].y + p[LM.R_SHOULDER].y) / 2 - (p[LM.L_HIP].y + p[LM.R_HIP].y) / 2);
 
 // frames = [{ t, image }] (화면 비율 좌표) · aspect = 영상 가로/세로
-//  → { ok, speed(몸통 길이/초), seen(몸통이 보인 장면 수), size(몸통 길이 · 화면 높이 대비), at(손이 가장 빨랐던 시각) }
+//  → { ok, speed(몸통 길이/초), seen(몸통이 보인 장면 수), size(몸통 길이 · 화면 높이 대비), at(손이 가장 빨랐던 두 장면 중 뒤 장면 시각) }
+//  · at 을 두 장면의 가운데로 잡으면 맞히기 0.1초쯤 앞(내딛기 · 배트 올림)으로 가서, 찾은 순간을 누르면 스윙 직전 자세가 나왔다(폰 확인 2026-12-03)
 //  · slow = 슬로모션 배수(촬영 속도). 시간은 모두 실제 시간으로 본다(실제 시간 = 영상 시간 / slow, experiments.js 와 같은 규칙)
 //    슬로 영상을 영상 시간으로 재면 투구가 느려 보여 탈락했다(deGrom 슬로 투구 3.3~3.5 < 4, 2026-12-02)
 export function verifyMoment(frames, aspect, rules = VERIFY_RULES, slow = 1) {
@@ -135,7 +136,7 @@ export function verifyMoment(frames, aspect, rules = VERIFY_RULES, slow = 1) {
     for (const w of [LM.L_WRIST, LM.R_WRIST]) {
       if (!visible(a.image, w) || !visible(b.image, w)) continue;
       const v = (Math.hypot((b.image[w].x - a.image[w].x) * aspect, b.image[w].y - a.image[w].y) / dt / L) * slow;
-      if (v > speed) { speed = v; at = (a.t + b.t) / 2; }
+      if (v > speed) { speed = v; at = b.t; }
     }
   }
   return { ok: speed >= rules.minSpeed && L >= rules.minSize && L <= rules.maxSize, speed, seen: seen.length, size: L, at };

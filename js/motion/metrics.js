@@ -35,7 +35,15 @@ export const metricList = (mode) => ROTATION.concat(BY_MODE[mode] || BY_MODE.bat
 export const formatValue = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(Math.round(v)) : '–');
 
 // ['pelvis','trunk','hand'] → '골반 › 몸통 › 손(추정)'
-export const sequenceText = (order) => (order && order.length ? order.map((k) => PART[k]).join(' › ') : '–');
+//  · gapMs = 골반 → 몸통 간격(ms). 0 이면 같은 프레임이라 「골반 = 몸통」으로 묶는다
+//    묶지 않으면 정렬 순서대로 「골반 › 몸통」이 나와, 「누가 먼저인지 가리기 어려워요」 풀이와 어긋났다(폰 확인 2026-12-03)
+export function sequenceText(order, gapMs = null) {
+  if (!order || !order.length) return '–';
+  const parts = order.map((k) => PART[k]);
+  const i = order.indexOf('pelvis'), j = order.indexOf('trunk');
+  if (gapMs === 0 && i >= 0 && j >= 0) parts.splice(Math.min(i, j), 2, `${PART.pelvis} = ${PART.trunk}`);
+  return parts.join(' › ');
+}
 
 // 저장 · 비교에 쓰는 숫자만 뽑는다 { key: 반올림한 값 | null }
 export function summarize(result) {
@@ -58,7 +66,9 @@ export function deltaText(prev, key, value) {
 // 회전 순서 풀이 한 줄(숫자 칸 · 한 장 리포트): 골반 → 몸통 간격 · 순서 판정 · 영상이 구분하는 간격
 export function sequenceNote(seq) {
   const gap = seq.pelvisToTrunkMs === null ? '' : `골반 → 몸통 ${Math.round(seq.pelvisToTrunkMs)}ms · `;
-  const verdict = seq.proximalToDistal === null ? '피크를 찾지 못한 부위가 있어요' : seq.proximalToDistal ? '골반부터 차례로 나왔어요' : '골반 → 몸통 → 손 순서가 아니에요';
+  const verdict = seq.proximalToDistal === null ? '피크를 찾지 못한 부위가 있어요'
+    : seq.pelvisToTrunkMs === 0 ? '골반과 몸통이 같은 프레임이라 누가 먼저인지 가릴 수 없어요'
+    : seq.proximalToDistal ? '골반부터 차례로 나왔어요' : '골반 → 몸통 → 손 순서가 아니에요';
   return `${gap}${verdict} · 이 영상은 ${Math.round(seq.resolutionMs)}ms 간격까지만 구분돼요`;
 }
 

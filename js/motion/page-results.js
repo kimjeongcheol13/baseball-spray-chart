@@ -4,17 +4,17 @@ import { framingOf, framingChecks } from './framing.js?v=3';
 import { separationStill, rivalEvents } from './spread.js?v=8';
 import { createChart } from './chart.js?v=7';
 import { createSkeleton3D } from './skeleton3d.js?v=6';
-import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=6';
+import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=7';
 import { loadLog } from './store.js?v=4';
 import { oldCalc } from './analyze.js?v=11';
 import { readPlayers, samePerson } from './players.js?v=1';
 import { loopRange } from './view.js?v=3';
 import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=7';
 import { headline, talkRows } from './fieldtalk.js?v=1';
-import { pickRecords } from './report.js?v=6';
+import { pickRecords } from './report.js?v=7';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=10';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=8';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=11';
+import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=9';
 
 // ── 결과 화면 ───────────────────────────────────────────────
 // 그래프 · 3D 를 치운다(결과를 지울 때)
@@ -81,7 +81,7 @@ export function tile(m, value, prev, r) {
 export function sequenceTile(seq) {
   const box = node('div', 'mo-tile wide'), label = node('div', 'mo-tile-label');
   label.append(node('span', '', '회전 순서 (최고 속도에 닿은 차례)'));
-  box.append(label, node('div', 'mo-tile-value', sequenceText(seq.order)));
+  box.append(label, node('div', 'mo-tile-value', sequenceText(seq.order, seq.pelvisToTrunkMs)));
   box.append(node('div', 'mo-tile-help', sequenceNote(seq)));
   return box;
 }

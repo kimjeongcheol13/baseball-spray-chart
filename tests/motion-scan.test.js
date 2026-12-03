@@ -15,7 +15,7 @@
   }
 
   test('(준비) 순간 찾기 모듈을 불러온다', async function () {
-    S = await import('/js/motion/scan.js?v=5');
+    S = await import('/js/motion/scan.js?v=6');
     ok(S.findMoments && S.focusOf && S.verifyMoment && S.probeWindow && S.rangeAround && S.keepApart, '모듈 로드');
   });
 
@@ -82,7 +82,7 @@
       out.push({ t: k * 0.1, image: seenEvery && k % seenEvery ? null : p }); } return out; };
     var swing = S.verifyMoment(frames(0.15, 0.08), 1);
     ok(swing.ok && swing.seen === 8 && Math.abs(swing.size - 0.15) < 1e-9, '스윙: ' + JSON.stringify(swing));
-    near(swing.at, 0.45, 1e-9, '손이 가장 빨랐던 시각(4 → 5 장면 사이)');
+    near(swing.at, 0.5, 1e-9, '손이 가장 빨랐던 두 장면(4 → 5) 중 뒤 장면 시각');
     eq(S.verifyMoment(frames(0.15, 0.002), 1).ok, false, '손이 느리면 탈락');
     eq(S.verifyMoment(frames(0.35, 0.2), 1).ok, false, '클로즈업(몸통 0.35)은 탈락');
     eq(S.verifyMoment(frames(0.15, 0.08, 4), 1), { ok: false, speed: 0, seen: 2, size: 0, at: null }, '몸통이 2장면만 보이면 탈락');

@@ -2,8 +2,8 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { COLOR } from './overlay.js?v=7';
 import { createMirror } from './mirror.js?v=2';
-import { videoSig } from './library.js?v=5';
-import { slowOf } from './scan.js?v=5';
+import { videoSig, copyNow } from './library.js?v=6';
+import { slowOf } from './scan.js?v=6';
 // page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)
 
 export const MAX_RANGE_S = 12;
@@ -141,7 +141,12 @@ export function setLiveFrame(frame) {
 }
 
 // ── 영상 · 구간 ─────────────────────────────────────────────
-export const fileRef = (file) => ({ blob: file, name: file.name, size: file.size, sig: videoSig(file) });
+// ready = 사본 만들기가 끝나면 풀린다(그 뒤 blob 은 메모리 사본) · library.js copyNow
+export const fileRef = (file) => {
+  const ref = { blob: file, name: file.name, size: file.size, sig: videoSig(file) };
+  ref.ready = copyNow(ref, file);
+  return ref;
+};
 
 // 영상 요소에 파일을 올린다(분석 상태는 건드리지 않는다)
 export function showVideo(blob) {

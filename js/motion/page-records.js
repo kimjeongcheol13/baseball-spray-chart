@@ -1,14 +1,15 @@
 // 동작 분석 화면 — 저장 · 불러오기 · 기록 목록 · 비교 · 나란히 보기 · 내 기록 추이 · 이미지 저장
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { roundFraming } from './framing.js?v=2';
+import { roundFraming } from './framing.js?v=3';
 import { track } from './usage.js?v=1';
-import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=10';
-import { roundSpread, estimateSpread } from './spread.js?v=7';
+import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=11';
+import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=8';
 import { drawOverlay } from './overlay.js?v=7';
 import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=7';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
 import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=15';
 import { shiftRange } from './cut.js?v=2';
+import { setSlow } from './slow.js?v=1';
 import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=6';
 import { slowOf } from './scan.js?v=6';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
@@ -120,7 +121,7 @@ export async function loadEntry(e) {
   el.logMsg.textContent = '';
   el.video.pause();
   clearResult();
-  el.setup.elements.mode.value = e.mode; el.setup.elements.hand.value = e.hand; el.setup.elements.slow.value = String(slowOf(clip.slow));
+  el.setup.elements.mode.value = e.mode; el.setup.elements.hand.value = e.hand; setSlow(el.setup.elements.slow, slowOf(clip.slow));
   const frames = unpackFrames(clip), offset = video ? video.offset : 0;   // 다른 기기에서 받은 영상은 분석 구간만 담겨 있어 시간을 그만큼 당긴다
   setClip({ frames, start: clip.start - offset, hz: clip.hz, aspect: clip.aspect, missing: frames.filter((f) => !f.world).length });
   state.restore = { range: shiftRange(e.range, offset), eventIndex: clip.eventIndex, name: e.name };
@@ -272,8 +273,8 @@ async function recalcPatch(e) {
   if (!clip) return null;
   const input = clipInput(e, clip), r = analyzeMotion(input);
   if (!r.ok) return null;
-  const spread = roundSpread(estimateSpread(input, r));
-  return { calc: ANALYSIS_V, quality: r.quality.level, ...seqOf(r), metrics: summarize(r), spread };
+  const raw = estimateSpread(input, r), spread = roundSpread(raw);
+  return { calc: ANALYSIS_V, quality: spreadQuality(r, raw).level, ...seqOf(r), metrics: summarize(r), spread };
 }
 
 // 페이지를 열 때: 예전 규칙으로 계산한 기록을 다시 계산해 고쳐 두고, 로그인했으면 서버에도 고친다

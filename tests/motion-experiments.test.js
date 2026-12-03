@@ -5,7 +5,7 @@
   var at = function (frame, fps) { return (frame + 0.5) / fps; };   // 화면이 찍는 시각 = 프레임 가운데
 
   test('(준비) 실험 측정 모듈을 불러온다', async function () {
-    X = await import('/js/motion/experiments.js?v=2');
+    X = await import('/js/motion/experiments.js?v=3');
     ok(X.pitchSpeed && X.spinRate && X.launch && X.span, '모듈 로드');
     eq(X.DEFAULT_FLIGHT_M, 16.94, '기본 날아간 거리 = 18.44 − 1.5');
   });
@@ -60,6 +60,38 @@
     };
     return { size: { width: W, height: H }, plate: { p: shot(-0.216, -0.6, 0), q: shot(0.216, -0.6, 0) }, ball: ball, T: T };
   }
+
+  // 같은 공을 투수 뒤(중계 중견수 카메라, 홈에서 cam m · 망원 초점 12000px)에서 본 화면 — 카메라가 홈 쪽을 봐 좌우가 뒤집힌다
+  //  · 투수판(폭 0.61m)은 홈 앞 18.44 − 0.432 m, 땅 높이 0.25m. 홈플레이트는 포수 · 타자에 가려 안 쓴다
+  function centerView(cam) {
+    var W = 1280, H = 720, f = 12000, T = 0.45, D = 16.94, v0 = D / T / 0.95, drag = 2 * 0.05 * v0 / T, rub = 18.44 - 0.432;
+    var shot = function (X, Y, ahead) { var z = cam - ahead; return { x: (W / 2 - f * X / z) / W, y: (H / 2 - f * (Y - 0.8) / z) / H }; };
+    var ax = 3 - drag * 0.5 / v0, ay = -9.81 + 6 + drag * 2 / v0;
+    var ball = function (t) {
+      var p = shot(-0.5 + 0.5 * t + 0.5 * ax * t * t, 1.0 - 2 * t + 0.5 * ay * t * t, D - v0 * t + 0.5 * drag * t * t);
+      return { t: t, x: p.x, y: p.y };
+    };
+    return { size: { width: W, height: H }, rubber: { p: shot(-0.305, 0.25, rub), q: shot(0.305, 0.25, rub) }, ball: ball };
+  }
+
+  test('무브먼트: 투수 뒤(중계 중견수) 화면도 투수판으로 같은 휨을 되찾는다 · 카메라 거리를 몰라도 범위 안', async function () {
+    var v = centerView(135), balls = [0, 0.1, 0.2, 0.3, 0.45].map(v.ball);
+    var base = { view: 'center', rubber: v.rubber, plate: null, league: 'pro', flightM: 16.94, size: v.size, fps: 60, slow: 1 };
+    var r = X.movement(Object.assign({ balls: balls, cameraM: 135 }, base));
+    eq([r.hb.cm, r.ivb.cm, r.avgKmh, r.sane], [30, 61, 136, true], '거리를 알면 정답(포수 뒤와 같은 방향 · 값)');
+    eq(X.armSide(r.hb, 'R').side, X.armSide(X.movement(Object.assign({ balls: [0, 0.1, 0.2, 0.3, 0.45].map(catcherView().ball) },
+      { plate: catcherView().plate, cameraM: 4, flightM: 16.94, size: catcherView().size, fps: 60, slow: 1 })).hb, 'R').side, '팔 쪽 · 글러브 쪽이 포수 뒤와 같다');
+    var far = centerView(160), blank = X.movement(Object.assign({}, base, { balls: [0, 0.1, 0.2, 0.3, 0.45].map(far.ball), rubber: far.rubber, cameraM: 0 }));
+    ok(blank.hb.low <= 30 && 30 <= blank.hb.high && blank.ivb.low <= 61 && 61 <= blank.ivb.high, '거리를 비우면(실제 160m) 범위가 정답을 감싼다 — ' + JSON.stringify([blank.hb, blank.ivb]));
+    var off = balls.slice(); off[4] = Object.assign({}, off[4], { x: off[4].x + 1.5 / 1280, err: 2 });   // 가장 먼 공(홈 도착)을 1.5px 잘못 찍음
+    var shaky = X.movement(Object.assign({ balls: off, cameraM: 135 }, base));
+    ok(shaky.hb.low <= 30 && 30 <= shaky.hb.high, '가장 먼 공(홈 도착)이 틀려도 범위가 정답을 감싼다 — ' + JSON.stringify(shaky.hb));
+    eq(X.movement(Object.assign({}, base, { balls: balls, rubber: null, cameraM: 135 })), null, '투수판을 안 찍으면 계산 안 함');
+    eq(X.movement(Object.assign({}, base, { balls: balls, cameraM: 15 })), null, '카메라가 투수판보다 앞 — 말이 안 됨');
+    var g = X.moveGeo({ view: 'center', rubber: v.rubber, league: 'pro', cameraM: 135, size: v.size });
+    var s = X.ballSizeRange({ geo: g.geo, aheadM: [16.94, 16.94] }), e = X.ballSizeRange({ geo: g.geo, aheadM: [0, 0] });
+    ok(s[1] > e[1], '투수 뒤 화면은 놓는 순간 공이 홈 도착보다 크다 — ' + JSON.stringify([s, e]));
+  });
 
   test('무브먼트: 포수 뒤 화면 자리로 회전만의 휨을 되찾는다(가로 30 · 떠오름 61 · 떨어짐 39 cm — 공기 저항 몫은 뺀다)', async function () {
     var v = catcherView(), balls = [0, 0.1, 0.2, 0.3, 0.45].map(v.ball);

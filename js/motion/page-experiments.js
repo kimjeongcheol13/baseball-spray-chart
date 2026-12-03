@@ -3,12 +3,13 @@
 //  · 찍은 것은 이 화면에만 둔다(저장 · 전송 없음). 영상을 바꾸면 지운다
 //  · page.js 의 state 는 읽기만 한다(분석했으면 그때 잰 fps 를 쓴다). 화면의 영상은 넘기기 · 찍기 말고는 건드리지 않는다
 import { track } from './usage.js?v=1';
-import { estimateFps } from './pose.js?v=15';
+import { estimateFps, looksDoubled } from './pose.js?v=16';
 import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
-  findBall, ballSizeRange, aheadAt, platePixels, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
-  cameraFromRubber, flightFor, findRubber, rubberPad,
-} from './experiments.js?v=2';
+  findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
+  cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo,
+} from './experiments.js?v=3';
+import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=11';
 import { showStuff, startStuff } from './page-stuff.js?v=5';
 
@@ -20,9 +21,13 @@ const KINDS = {
   speed: {
     mode: 'pitch', label: '구속',
     steps: [{ key: 'a', text: '공이 손을 떠난 첫 프레임' }, { key: 'b', text: '공이 포수 미트에 닿은 첫 프레임' }],
-    inputs: [{ key: 'flight', label: '공이 날아간 거리 (m)', value: DEFAULT_FLIGHT_M, step: '0.01' }],
+    inputs: [
+      { key: 'flight', label: '공이 날아간 거리 (m)', value: DEFAULT_FLIGHT_M, step: '0.01' },
+      { key: 'known', label: '알고 있는 구속 (km/h) — 중계 리플레이처럼 몇 배 느린지 모를 때 넣으면 배속을 거꾸로 재요 · 없으면 비워요', value: '', step: '1' },
+    ],
     ready: PAIR, fail: PAIR_FAIL,
     notes: [
+      '중계 슬로 리플레이는 몇 배 느린지 정해져 있지 않아요. 같은 공의 중계 구속을 넣으면 배속을 알려 주고, 그 배속으로 두면 같은 리플레이에서 회전수도 잴 수 있어요.',
       '날아간 거리 = 투구 거리(정식 18.44m · 리틀 14.02m)에서 공을 놓는 곳이 투수판보다 앞선 만큼(보통 1.5m 안팎)을 뺀 값이에요.',
       '구속계는 공을 놓는 순간의 가장 빠른 속도를 재요. 여기는 날아간 동안의 평균이라 조금 낮게 나와요.',
       '투수부터 포수까지 한 화면에 들어오게 옆에서 찍어요. 프레임이 많을수록(슬로모션) 범위가 좁아져요.',
@@ -41,24 +46,26 @@ const KINDS = {
   move: {
     mode: 'pitch', label: '무브먼트',
     steps: [
-      { key: 'p', text: '홈플레이트 한쪽 끝', tap: true, place: true }, { key: 'q', text: '홈플레이트 다른 쪽 끝', tap: true, place: true },
-      { key: 'rp', text: '투수판 한쪽 끝 (카메라 거리를 저절로 재요 · 안 보이면 건너뛰어요)', tap: true, place: true },
+      { key: 'p', text: '홈플레이트 한쪽 끝 (포수 뒤 화면)', tap: true, place: true }, { key: 'q', text: '홈플레이트 다른 쪽 끝', tap: true, place: true },
+      { key: 'rp', text: '투수판 한쪽 끝 (투수 뒤 화면은 꼭 · 포수 뒤 화면은 카메라 거리를 저절로 재요 · 안 보이면 건너뛰어요)', tap: true, place: true },
       { key: 'rq', text: '투수판 다른 쪽 끝', tap: true, place: true },
       { key: 'start', text: '공을 놓은 순간의 공 (구속을 넣었으면 처음 보인 공)', tap: true, ball: true },
       { key: 'end', text: '홈에 닿는 순간의 공', tap: true, ball: true },
       { key: 'mid', text: '그 사이 공 (3번 이상 · 잘못 찍은 공을 잡아내요)', tap: true, multi: true, ball: true },
     ],
     inputs: [
+      { key: 'view', label: '카메라 자리', value: 'catcher', choices: [['catcher', '포수 뒤 (백네트 뒤)'], ['center', '투수 뒤 (중계 중견수 화면)']] },
       { key: 'league', label: '투구 거리', value: 'pro', choices: [['pro', '정식 18.44m'], ['little', '리틀 14.02m']] },
-      { key: 'camera', label: '카메라 ~ 홈플레이트 거리 (m) — 투수판 두 끝을 찍으면 저절로 들어가요', value: '', step: '0.1' },
+      { key: 'camera', label: '카메라 ~ 홈플레이트 거리 (m) — 투수판 두 끝을 찍으면 저절로 들어가요 · 투수 뒤 화면은 비워도 돼요', value: '', step: '0.1' },
       { key: 'flight', label: '공이 날아간 거리 (m)', value: DEFAULT_FLIGHT_M, step: '0.01' },
       { key: 'kmh', label: '구속 (km/h) — 구속계로 쟀으면 넣어요 · 없으면 비워요', value: '', step: '1' },
     ],
     ready: (m) => !!(m.start && m.end && (m.mid || []).length),
     fail: '홈플레이트 두 끝을 찍고 카메라 거리를 넣어 주세요(투수판 두 끝을 찍거나 줄자로 재서).',
+    failCenter: '투수판 두 끝을 찍어 주세요(투수 뒤 화면은 투수판 폭으로 크기를 재요).',
     outside: '사이 공은 놓는 순간과 홈에 닿는 순간 사이 프레임에서 찍어 주세요. 「마지막 지우기」로 방금 찍은 공을 지울 수 있어요.',
     lost: '놓는 순간 · 홈에 닿는 순간 · 사이 공 3개 이상을 영상에서 찾아야 계산해요. 빨간 점은 공을 못 찾은 자리예요 — 공 위를 다시 눌러 주세요. 공이 흰 유니폼 · 배경과 겹쳐 안 보이는 영상으로는 잴 수 없어요.',
-    insane: '계산한 휨이나 평균 구속이 실제 공이 날 수 있는 범위를 벗어나 숫자를 보여 주지 않아요. 홈플레이트 끝 · 카메라 거리 · 놓는 순간과 홈에 닿는 순간 프레임 · 넣은 구속을 확인해 주세요. 카톡 · SNS 로 받거나 화면 녹화한 영상이면 시간이 틀어져 있어요 — 폰에 찍힌 원본을 넣어 주세요.',
+    insane: '계산한 휨이나 평균 구속이 실제 공이 날 수 있는 범위를 벗어나 숫자를 보여 주지 않아요. 홈플레이트(투수 뒤 화면은 투수판) 끝 · 카메라 거리 · 놓는 순간과 홈에 닿는 순간 프레임 · 넣은 구속을 확인해 주세요. 카톡 · SNS 로 받거나 화면 녹화한 영상이면 시간이 틀어져 있어요 — 폰에 찍힌 원본을 넣어 주세요.',
     notes: [
       '포수 뒤(백네트 뒤) 가운데에서 투수를 정면으로 찍어요. 홈플레이트 양 끝이 보여야 해요. 폰은 삼각대 · 펜스에 기대 고정하는 게 가장 좋고, 조금 기울거나 흔들린 것은 홈플레이트 · 배경으로 맞춰요.',
       '폰에 찍힌 원본 파일을 넣어요. 카톡 · SNS 로 주고받거나 화면 녹화한 영상은 프레임이 빠지거나 겹쳐 시간이 틀어져 잴 수 없어요.',
@@ -66,6 +73,7 @@ const KINDS = {
       '홈플레이트 두 끝과 카메라 거리를 먼저 넣고 공을 눌러요. 그 둘레에서 이 순간 공 크기의 둥근 덩어리를 찾아 가운데로 맞춰요(점이 공 위에 오는지 보세요). 못 찾으면 빨간 점이 되고 계산에 안 써요.',
       '공을 놓은 순간과 홈에 닿는 순간을 꼭 그 프레임에서 찍어요(거리를 이 두 순간으로 나눠요). 흰 공이 흰 유니폼에 가려 놓는 순간이 안 보이면 구속을 먼저 넣고(공 크기를 맞추는 데 써요) 처음 보인 공부터 찍어요.',
       '카메라 거리가 틀리면 휨이 크게 틀려요. 리그를 고르고 투수판 두 끝을 찍으면 저절로 재요. 투수판이 가려지거나 너무 작게 보이면 줄자로 재 주세요.',
+      '중계 중견수 화면(투수 뒤)은 「카메라 자리」를 투수 뒤로 두고 투수판 두 끝을 찍어요. 홈플레이트는 포수 · 타자에 가려도 되고, 카메라 거리는 몰라도 돼요(비우면 100~170m 로 보고 범위에 넣어요). 중계는 초당 30장이라 범위가 넓게 나와요.',
       '휨 = 회전으로 휜 거리예요. 놓는 순간의 방향 그대로 곧게 갔을 때보다 홈에서 비켜 간 거리에서 공기 저항 몫을 빼요(Statcast · 랩소도와 같은 뜻). 떠오름은 중력으로 떨어진 만큼도 뺀 값이에요.',
     ],
   },
@@ -119,19 +127,29 @@ async function probeFps() {
   if (!url || exp.probed === url) return;
   exp.probed = url;
   try {
-    const measured = state.clip ? state.clip.hz : await measureFps(url);
-    if (url === state.url && !exp.picked) setFps(measured);
+    const measured = state.clip ? { fps: state.clip.hz, doubled: Boolean(state.clip.doubled) } : await realFps(url);
+    if (url === state.url && !exp.picked) setFps(measured.fps, measured.doubled);
   } catch (err) {
     console.warn('[motion] 실험 측정: 초당 프레임을 재지 못했어요', err);
   }
 }
 
+// 숨긴 영상으로 잰 fps → { fps, doubled }. 같은 그림이 두 장씩 든 영상이면 실제로 바뀌는 그림 간격(반)으로 본다(pose.js looksDoubled)
+//  · 구속 · 회전수 범위는 「그림이 바뀌는 간격」으로 정해진다 — 60 으로 두면 범위가 실제보다 좁게 나왔다(KBO 유튜브 영상, 2026-12-03)
+async function realFps(url) {
+  const fps = await measureFps(url), blob = state.file && state.file.blob;
+  if (!blob || !(el.video.duration > 0)) return { fps, doubled: false };
+  const doubled = await looksDoubled(blob, el.video, fps, el.video.duration / 2).catch(() => null) === true;
+  return { fps: doubled ? fps / 2 : fps, doubled };
+}
+
 const FPS_NOTE = '120 · 240fps 로 찍어 보통 빠르기로 재생되는 파일이면 여기서 직접 골라 주세요(자동으로는 60까지만 재요). '
   + '느리게 재생되는 슬로모션 파일이면 여기는 그대로 두고 위 「촬영 속도」에서 배수만 골라요 — 둘 다 바꾸면 두 번 계산돼요.';
 
-function setFps(measured) {
+const DOUBLED_NOTE = '같은 그림이 두 장씩 든 영상이라 실제로 그림이 바뀌는 간격(절반)으로 골랐어요. ';
+function setFps(measured, doubled = false) {
   const pick = FPS_CHOICES.reduce((best, f) => (Math.abs(f - measured) < Math.abs(best - measured) ? f : best));
-  $('expFpsNote').textContent = `자동으로 잰 값은 초당 ${Math.round(measured)}프레임이에요. ${FPS_NOTE}`;
+  $('expFpsNote').textContent = `자동으로 잰 값은 초당 ${Math.round(measured)}프레임이에요. ${doubled ? DOUBLED_NOTE : ''}${FPS_NOTE}`;
   if ($('expFps').value !== String(pick)) { $('expFps').value = String(pick); clearMarks(); }
 }
 
@@ -192,12 +210,13 @@ function snapNote(mark) {
 
 function ballNote(mark) {
   if (mark.snapped) return ' 공을 찾아 가운데로 맞췄어요.';
+  if (mark.needSetup && isCenter()) return ' 공을 찾으려면 투수판 두 끝을 먼저 찍고 다시 눌러 주세요(빨간 점).';
   if (mark.needSetup) return ' 공을 찾으려면 홈플레이트 두 끝과 카메라 거리를 먼저 넣고 다시 눌러 주세요(빨간 점).';
   return ' 여기서 공을 찾지 못했어요(빨간 점) — 공 위를 다시 눌러 주세요.';
 }
 
 // 누른 곳 둘레(화면 SNAP_CSS px)를 지금 프레임에서 잘라 공을 찾는다 → 공 가운데로 옮긴 mark(snapped, err = 1px) | 누른 자리(snapped: false)
-//  · 공 크기는 찍는 차례(놓는 순간 · 사이 · 홈 도착)와 홈플레이트 · 카메라 거리로 정한다(experiments.js ballSizeRange)
+//  · 공 크기는 찍는 차례(놓는 순간 · 사이 · 홈 도착)와 기준 두 끝(홈플레이트 · 투수판) · 카메라 거리로 정한다(experiments.js ballSizeRange)
 const SNAP_CSS = 24;   // 손가락이 공에서 벗어나는 정도(화면 px)
 let snapCanvas = null;
 
@@ -274,9 +293,12 @@ function onRubberMark(mark, q, box, video) {
   return { ...mark, x: (box.x0 + q.x) / video.width, y: (box.y0 + q.y) / video.height, onRubber: true };
 }
 
+const isCenter = () => exp.kind === 'move' && inputOf('view').value === 'center';
+
+// 투수 뒤 화면은 투수판이 홈보다 가까워 이 계산(포수 뒤 전제)이 맞지 않는다 — 거리는 비워 두면 중계 기본값으로 본다
 function fillCamera() {
   const m = exp.marks;
-  if (exp.kind !== 'move' || !(m.p && m.q && m.rp && m.rq)) return;
+  if (exp.kind !== 'move' || isCenter() || !(m.p && m.q && m.rp && m.rq)) return;
   const pair = (a, b) => ({ p: steady(a), q: steady(b) });
   const cam = cameraFromRubber({
     plate: pair(m.p, m.q), rubber: pair(m.rp, m.rq), league: inputOf('league').value, size: videoSize(),
@@ -308,11 +330,19 @@ function aheadOf(key, t) {
   return a === null ? [flightM, 0] : [a, a];
 }
 
-// 지금 차례에 공이 보일 반지름 범위(영상 px) | null(홈플레이트 · 거리를 아직 안 넣음)
+// 무브먼트 카메라 자리 · 기준 두 끝 · 거리(experiments.js moveGeo · movement 에 그대로 넘긴다)
+function moveSetup() {
+  const m = exp.marks, pair = (a, b) => (a && b ? { p: steady(a), q: steady(b) } : null);
+  return {
+    view: inputOf('view').value, league: inputOf('league').value, plate: pair(m.p, m.q), rubber: pair(m.rp, m.rq),
+    cameraM: inputValue('camera'), cameraErrM: exp.cameraErr, size: videoSize(),
+  };
+}
+
+// 지금 차례에 공이 보일 반지름 범위(영상 px) | null(기준 두 끝 · 거리를 아직 안 넣음)
 function expectedBallSize(t) {
-  const m = exp.marks, plate = m.p && m.q ? { p: m.p, q: m.q } : null;
-  const platePx = platePixels(plate, videoSize());
-  return ballSizeRange({ platePx, cameraM: inputValue('camera'), aheadM: aheadOf(exp.armed, t) });
+  const g = moveGeo(moveSetup());
+  return g ? ballSizeRange({ geo: g.geo, aheadM: aheadOf(exp.armed, t) }) : null;
 }
 
 // 누른 곳(영상 px cx, cy) 둘레 옆 r · 위아래 ry 네모 — 영상 밖은 자른다
@@ -384,12 +414,9 @@ function compute() {
   if (exp.kind === 'spin') return spinRate({ ...base, t1: m.a.t, t2: m.b.t, turns: inputValue('turns') });
   const plate = m.p && m.q ? { p: m.p, q: m.q } : null;
   if (exp.kind === 'move') {
-    if (!plate) return null;
     if (moveProblem(m)) return null;
-    const level = { p: steady(m.p), q: steady(m.q) };
-    const camera = { cameraM: inputValue('camera'), cameraErrM: exp.cameraErr };
     const pitch = { flightM: inputValue('flight'), kmh: inputValue('kmh') };
-    return movement({ ...base, ...camera, ...pitch, balls: pitchPath(m), plate: level, size: videoSize() });
+    return movement({ ...base, ...moveSetup(), ...pitch, balls: pitchPath(m) });
   }
   const ruler = plate ? { ...plate, meters: inputValue('cm') / 100 } : null;
   return launch({ ...base, a: m.a, b: m.b, ruler, size: videoSize() });
@@ -419,13 +446,38 @@ function moveWarnings(r) {
   ].filter(Boolean);
 }
 
+// 「촬영 속도」(위 분석 설정)는 영상을 바꿔도 그대로 남는다 → 구속 · 회전수에 어떤 배수를 썼는지 늘 보이고, 값이 이상하면 그것부터 짚는다
+//  · 리플레이를 분석하느라 2배로 둔 채 일반 영상의 구속을 재서 305 km/h 가 나왔다(2026-12-03)
+const slowText = () => (options().slow === 1 ? '' : ` · 촬영 속도 ${options().slow}배 느린 영상으로 계산`);
+const slowCheck = () => (options().slow === 1 ? null
+  : `위 「촬영 속도」가 ${options().slow}배 느림으로 되어 있어요. 이 영상이 보통 빠르기면 「일반 영상」으로 바꿔 주세요. 아니면 찍은 프레임 · 거리를 다시 확인해 주세요.`);
+
+// 구속 재기 + 아는 구속 → [거꾸로 잰 배속 글, 「이 배속으로 두기」 버튼] (아는 구속이 없으면 []) — 결과 줄(p) 뒤에 붙인다
+//  · 버튼을 누르면 위 「촬영 속도」가 그 배수가 되고, 같은 리플레이의 회전수 · 동작 분석이 그 배수로 계산된다
+function knownSlow(r) {
+  const known = inputValue('known'), s = slowFromKnown(r, options().slow, known);
+  if (!s) return [];
+  const line = node('span', '', ` · ${fmt(known)} km/h 로 거꾸로 재면 이 영상은 약 ${s.slow}배 느려요(범위 ${s.low}~${s.high}배) `);
+  const slow = options().slow;
+  if (slow >= s.low && slow <= s.high) return [line];   // 지금 배수가 ±1 프레임 범위 안이면 이미 맞다(누를 때마다 0.1 씩 오가지 않게)
+  const b = node('button', 'mo-btn', `촬영 속도를 ${s.slow}배로 두기`);
+  b.type = 'button';
+  // 칸 자체에서 change 를 올린다 — 폼에서 올리면 app.js 가 이름 없는 칸으로 보고 다시 계산하지 않는다
+  b.addEventListener('click', () => {
+    const box = el.setup.elements.slow;
+    setSlow(box, s.slow);
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  return [line, b];
+}
+
 // 결과 → [본문, 덧붙일 주의들]
 function resultText(r) {
   const check = '찍은 프레임 · 거리 · 촬영 속도를 다시 확인해 주세요.';
-  if (exp.kind === 'speed') return [`약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)}) · ${r.frames}프레임 사이`, r.sane ? [] : [check]];
+  if (exp.kind === 'speed') return [`약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)}) · ${r.frames}프레임 사이${slowText()}`, r.sane ? [] : [slowCheck() || check]];
   if (exp.kind === 'spin') {
-    const warn = [r.tooFast && '한 바퀴가 4프레임도 안 걸려요. 이 영상으로는 실제 회전을 놓쳤을 수 있어요.', !r.sane && check].filter(Boolean);
-    return [`약 ${fmt(r.rpm)} rpm (범위 ${fmt(r.low)}~${fmt(r.high)}) · ${r.frames}프레임 사이`, warn];
+    const warn = [r.tooFast && '한 바퀴가 4프레임도 안 걸려요. 이 영상으로는 실제 회전을 놓쳤을 수 있어요.', !r.sane && (slowCheck() || check)].filter(Boolean);
+    return [`약 ${fmt(r.rpm)} rpm (범위 ${fmt(r.low)}~${fmt(r.high)}) · ${r.frames}프레임 사이${slowText()}`, warn];
   }
   if (exp.kind === 'move') {
     return [moveText(r), moveWarnings(r)];
@@ -435,7 +487,7 @@ function resultText(r) {
 }
 
 // 계산이 안 된 까닭: 무브먼트는 사이 공이 범위 밖인지 먼저 본다
-const failText = () => (exp.kind === 'move' && moveProblem(exp.marks)) || kind().fail;
+const failText = () => (exp.kind === 'move' && moveProblem(exp.marks)) || (isCenter() ? KINDS.move.failCenter : kind().fail);
 
 function renderResult(r) {
   const out = $('expResult');
@@ -449,6 +501,7 @@ function renderResult(r) {
   }
   const [text, warn] = resultText(r);
   out.textContent = `추정 · ${text}`;
+  if (exp.kind === 'speed') out.append(...knownSlow(r));
   if (!exp.tracked.has(exp.kind)) { exp.tracked.add(exp.kind); track('motion_experiment', { kind: exp.kind }); }
   return warn;
 }
@@ -504,6 +557,11 @@ function choiceInput(f) {
 // 리그를 바꾸면 날아간 거리 기본값과 투수판으로 잰 카메라 거리를 다시 넣는다
 function onInput(key) {
   if (key === 'camera') exp.cameraErr = 0;   // 사람이 고쳐 쓴 거리
+  if (key === 'view') {   // 카메라 자리가 바뀌면 거리도 다른 뜻이다(포수 뒤 ~4m · 중계 ~135m) — 사람이 쓴 값도 지우고, 포수 뒤면 투수판으로 다시 잰다
+    inputOf('camera').value = '';
+    exp.cameraErr = 0;
+    fillCamera();
+  }
   if (key === 'league') {
     inputOf('flight').value = String(flightFor(inputOf('league').value));
     fillCamera();

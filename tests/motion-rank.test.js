@@ -18,7 +18,7 @@
   };
 
   test('(준비) 순위 모듈을 불러온다', async function () {
-    R = await import('/js/motion/rank.js?v=1');
+    R = await import('/js/motion/rank.js?v=2');
     ok(R.rankSample && R.rankText && R.shareSample && R.askRank && R.forgetMine, '모듈 로드');
   });
 
@@ -41,6 +41,13 @@
     ok(R.canSend({ hostname: 'kimjeongcheol13.github.io' }, { webdriver: false }), '배포 주소');
     ok(!R.canSend({ hostname: 'localhost' }, { webdriver: false }), '내 컴퓨터');
     ok(!R.canSend({ hostname: 'kimjeongcheol13.github.io' }, { webdriver: true }), '자동화 브라우저');
+  });
+
+  test('순위 묻기는 웹 주소면 어디서나(읽기만), 자동화 브라우저 · 파일로 연 화면은 안 묻는다', function () {
+    ok(R.canAsk({ protocol: 'https:', hostname: 'kimjeongcheol13.github.io' }, { webdriver: false }), '배포 주소');
+    ok(R.canAsk({ protocol: 'http:', hostname: 'localhost' }, { webdriver: false }), '내 컴퓨터');
+    ok(!R.canAsk({ protocol: 'file:', hostname: '' }, { webdriver: false }), '파일로 연 화면');
+    ok(!R.canAsk({ protocol: 'https:', hostname: 'localhost' }, { webdriver: true }), '자동화 브라우저');
   });
 
   test('기기 번호는 한 번 만들어 계속 쓰고, 저장소를 못 쓰면 보내지 않는다', async function () {

@@ -9,6 +9,7 @@ import { mapToFrame } from './view.js?v=3';
 import { wholeIn } from './autopick.js?v=1';
 import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=3';
 import { decodeAt } from './decode.js?v=1';
+import { doubledParity } from './doubles.js?v=1';
 
 const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
 const MODEL_BASE = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker';
@@ -121,16 +122,18 @@ function pickWrapped(found, region, aspect, shot) {
   return found.map((f, k) => (picks[k] >= 0 ? { world: f.world[picks[k]], image: mapToFrame(f.image[picks[k]], region) } : { world: null, image: null }));
 }
 
-// 화면 전환을 알아채는 도구: 프레임을 아주 작게 줄여 직전 프레임과 견준다 → check(그림) 이 true 면 화면이 바뀐 것
+// 화면 전환을 알아채는 도구: 프레임을 아주 작게 줄여 직전 프레임과 견준다 → check(그림, k) 이 true 면 화면이 바뀐 것
+//  · diffs 를 주면 diffs[k] 에 그 차이를 적는다(같은 그림 두 장 알아채기, doubles.js)
 const TINY_W = 32, TINY_H = 18;
-function cutWatcher() {
+function cutWatcher(diffs = null) {
   const canvas = Object.assign(document.createElement('canvas'), { width: TINY_W, height: TINY_H }), ctx = canvas.getContext('2d', { willReadFrequently: true });
   let prev = null;
-  return (image) => {
+  return (image, k) => {
     ctx.drawImage(image, 0, 0, TINY_W, TINY_H);
-    const now = ctx.getImageData(0, 0, TINY_W, TINY_H).data, cut = isCut(frameDiff(prev, now));
+    const now = ctx.getImageData(0, 0, TINY_W, TINY_H).data, diff = prev ? frameDiff(prev, now) : null;
+    if (diffs) diffs[k] = diff;
     prev = now;
-    return cut;
+    return isCut(diff || 0);
   };
 }
 // 엔진의 추적을 끊는 빈 화면. 화면이 바뀐 뒤에도 엔진은 앞 장면의 사람 자리를 붙잡고 있는다 — 빈 화면을 한 장 넣으면 놓고 새로 찾는다
@@ -221,7 +224,7 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
   // 한 번 읽기: 구간의 프레임을 차례대로 엔진에 넣는다. poses = 한 프레임에서 찾을 사람 수
   const readOnce = async (poses, how) => {
     const frames = new Array(total).fill(null), found = region ? new Array(total).fill(null) : null, pick = regionPicker(video, region), source = makeSource(video, region);
-    const changed = cutWatcher(), cuts = [];
+    const diffs = new Array(total).fill(null), changed = cutWatcher(diffs), cuts = [];
     let done = 0;
     await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: poses });   // 후보 확인(probeWindows)이 IMAGE 로 바꿔 두었을 수 있다
     // 엔진에 넘기는 시각 간격은 언제나 한 칸(1 / hz). 실제로 화면에 나온 간격을 쓰면 기기 속도에 따라 값이 달라진다
@@ -229,7 +232,7 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
     const handle = (k, img) => {
       lastTimestamp += step;
       const image = source(img);
-      if (changed(image)) {
+      if (changed(image, k)) {
         landmarker.detectForVideo(BLANK, lastTimestamp);   // 추적을 끊는다
         lastTimestamp += 1;
         cuts.push(k);
@@ -255,7 +258,8 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
     // others = 사람은 찾았지만 감싼 선수가 아니라서 비운 프레임 수(같은 장면 안에서만 센다)
     const others = found ? found.filter((f, k) => f && inShot(k) && f.image.length && !filled[k].world).length : 0;
     const got = filled.filter((f) => f.world).length, length = total ? shot.to - shot.from + 1 : 0;
-    return { frames: filled, missing: filled.length - got, stopped, late: ctx.late, others, cuts: cuts.length, shot, coverage: length ? got / length : 0 };
+    // doubled = 같은 그림이 두 장씩 든 영상이면 두 번째 장의 홀짝(doubles.js) · 아니면 null
+    return { frames: filled, missing: filled.length - got, stopped, late: ctx.late, others, cuts: cuts.length, shot, coverage: length ? got / length : 0, doubled: doubledParity(diffs) };
   };
 
   // 차례대로 풀어 읽기를 먼저 해 보고, 못 쓰거나 도중에 실패하면 옮겨 읽기로 처음부터 읽는다
@@ -301,6 +305,17 @@ export async function findPeople(video, landmarker, t) {
     people.push(...found.filter((lm) => !tile || wholeIn(lm)).map((lm) => mapToFrame(lm, tile)));
   }
   return people;
+}
+
+// ── 같은 그림 두 장 확인(실험 측정 · page-experiments.js) ─────────────
+// 영상 시각 t 부터 1/fps 간격으로 몇 장을 풀어 같은 그림이 두 장씩 들었는지 본다 → true | false | null(차례대로 풀 수 없는 영상)
+//  · 분석할 때는 읽으면서 같은 값을 잰다(samplePoses 의 doubled). 분석하지 않고 실험 측정만 할 때 쓴다
+const DOUBLE_PROBE = 30;
+export async function looksDoubled(blob, video, fps, t) {
+  const diffs = new Array(DOUBLE_PROBE).fill(null), watch = cutWatcher(diffs);
+  const times = diffs.map((_, k) => t + (k + 0.5) / fps);
+  const done = await decodeAt(blob, video, times, (k, frame) => { watch(frame, k); });
+  return done === true ? doubledParity(diffs) !== null : null;
 }
 
 // ── 후보 확인(scan.js) ─────────────────────────────────────────

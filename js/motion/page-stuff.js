@@ -2,9 +2,9 @@
 //  · 견주는 규칙 · 기준표 · 출처는 stuff.js, 저장은 ballbook.js, 순위(익명으로 보태기 · 같은 나이 안의 자리)는 page-rank.js. 이 파일은 칸을 그리고 버튼을 잇기만 한다
 //  · 고른 나이대(투수 · 타자 따로) · 마지막 이름은 이 기기에 기억한다(sl_motion_stuff — 이 키는 이 파일만 쓴다)
 import { addBall, removeBall, loadBalls, ballsOf, latestByKind } from './ballbook.js?v=1';
-import { ballValue, pitchCompare, batCompare, PITCH_LEVELS, BAT_LEVELS, STUFF_SOURCES, STUFF_NOTE, SWEET_SPOT } from './stuff.js?v=1';
-import { $, el, node, options } from './page.js?v=9';
-import { startRank, renderRank, shareSaved } from './page-rank.js?v=2';
+import { ballValue, pitchCompare, batCompare, PITCH_LEVELS, BAT_LEVELS, STUFF_SOURCES, STUFF_NOTE, SWEET_SPOT } from './stuff.js?v=2';
+import { $, el, node, options } from './page.js?v=10';
+import { startRank, renderRank, shareSaved } from './page-rank.js?v=3';
 
 const PREF_KEY = 'sl_motion_stuff';
 const RECENT = 5;   // 아래 목록에 보일 최근 기록 수

@@ -1,13 +1,13 @@
 // 동작 분석 — 한 장 리포트의 내용(글자 · 숫자만). 그리기는 report-draw.js, 버튼은 page-report.js
 //  · 화면의 숫자 칸과 같은 규칙을 그대로 쓴다: 값 · ± · 참고 범위(insight.js) · 지난 기록 대비 · 회전 순서(metrics.js) · 경기 기록(gamelink.js)
 //  · 투수판 · 타자판은 따로 짜지 않는다 — 지표 목록(metricList) · 참고 범위 · 경기 기록 칸이 mode 를 따라 바뀐다
-import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT } from './metrics.js?v=5';
+import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT } from './metrics.js?v=6';
 import { summaryLines, referenceLine, changeList } from './insight.js?v=7';
 import { headline, talkRows } from './fieldtalk.js?v=1';
 import { GAME_ROWS, gameWarnings } from './gamelink.js?v=1';
-import { savedMatch } from './export.js?v=6';
+import { savedMatch } from './export.js?v=7';
 import { samePerson } from './players.js?v=1';
-import { oldCalc } from './analyze.js?v=10';
+import { oldCalc } from './analyze.js?v=11';
 
 const ROLE = { bat: '타자', pitch: '투수' };
 const AUDIENCE = { player: '선수용', analyst: '전력분석용' };

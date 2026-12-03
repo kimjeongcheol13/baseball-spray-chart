@@ -5,7 +5,7 @@
 //     2) 피크가 난 프레임과 그 앞뒤 한 프레임을 하나씩 「못 찾음」으로 바꿔서(피크가 프레임 하나에 기대고 있는지)
 //    임팩트 · 릴리스 순간은 처음 계산한 자리로 고정한다. 흔들림 폭 = 처음 값에서 가장 멀어진 거리
 //  · 이 폭은 「같은 영상 안」의 흔들림이다. 엔진이 사람을 다르게 잡으면(가려짐 · 흐린 화면) 다시 분석했을 때 이보다 더 달라질 수 있다
-import { analyzeMotion } from './analyze.js?v=10';
+import { analyzeMotion } from './analyze.js?v=11';
 
 const SMOOTH_SCALES = [0.6, 1.6];
 // 분리각이 동작 내내 이만큼도 안 변하면(°) 몸의 꼬임이 아니라 골반선 · 어깨선이 처음부터 어긋나게 잡힌 값으로 본다
@@ -73,6 +73,18 @@ export function rivalEvents(result) {
   if (peaks.length < 2) return null;
   const first = peaks[0], rival = peaks.find((k) => Math.abs(k - first) >= RIVAL_GAP_S * result.fps);
   return rival !== undefined && h[rival] >= RIVAL_RATIO * h[first] ? [first, rival].sort((a, b) => a - b) : null;
+}
+
+// 흔들림 폭이 값의 이 비율 이상인 회전 속도가 있으면 신뢰도를 「낮음」으로 내린다(note 'wobbly')
+//  · 중견수 중계 화면(투수 등 쪽): 몸통 437 ± 436 · 골반 689 ± 493 °/s 가 「보통」으로 나왔다. 옆 슬로 리플레이는 32% 이하였다(2026-12-03)
+//  · 분리각은 뺀다 — 0 근처 값이 정상일 수 있고, 처음부터 어긋난 경우는 separationStill 이 폭을 넓혀 따로 보인다
+const WOBBLY = 0.5, WOBBLY_KEYS = ['pelvisPeak', 'trunkPeak'];
+export const wobbly = (result, spread) => WOBBLY_KEYS.some((k) => num(result.metrics[k]) && num(spread[k]) && spread[k] >= WOBBLY * Math.abs(result.metrics[k]));
+
+// 흔들림 폭까지 본 신뢰도 → quality(analyze.js 모양). 흔들림이 크면 「낮음」 + 'wobbly' 를 더한 새 값, 아니면 그대로
+export function spreadQuality(result, spread) {
+  if (!result.ok || !spread || !wobbly(result, spread)) return result.quality;
+  return { ...result.quality, level: 'low', notes: [...result.quality.notes, 'wobbly'] };
 }
 
 // 저장용: 반올림한 흔들림 폭 { key: 정수 | null }

@@ -5,7 +5,7 @@
   var ball = function (value) { return { value: value }; };
 
   test('(준비) 구위 점수 모듈을 불러온다', async function () {
-    S = await import('/js/motion/stuff.js?v=1');
+    S = await import('/js/motion/stuff.js?v=2');
     ok(S.pitchCompare && S.batCompare && S.ballValue, '모듈 로드');
   });
 

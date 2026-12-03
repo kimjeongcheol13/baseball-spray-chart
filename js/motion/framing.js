@@ -53,6 +53,14 @@ export function openChecks({ fps, width, height }, rules = FRAMING_RULES) {
   return out;
 }
 
+// 지난 기록과 찍은 거리 · 자리가 다른가 → 'size'(다른 거리) | 'spot'(다른 자리 · 방향) | null(같음 · 견줄 값 없음)
+//  · 촬영 점검(framingChecks)과 코치(page-coach.js — 다르면 그 기록과 견주지 않는다)가 같은 기준을 쓴다
+export function framingGap(framing, prev, rules = FRAMING_RULES) {
+  if (!framing || !prev || !prev.size) return null;
+  if (Math.abs(framing.size / prev.size - 1) > rules.sameSize) return 'size';
+  return Math.hypot(framing.cx - prev.cx, framing.cy - prev.cy) > rules.sameSpot ? 'spot' : null;
+}
+
 // 분석한 뒤 알 수 있는 것 → [{ tone, text }] · prev = 지난 기록의 framing(같은 선수 · 종류) 또는 null
 export function framingChecks(framing, prev, rules = FRAMING_RULES) {
   if (!framing) return [];
@@ -61,9 +69,9 @@ export function framingChecks(framing, prev, rules = FRAMING_RULES) {
   else if (framing.size > rules.large) out.push({ tone: 'warn', text: '선수가 화면에 너무 꽉 차요. 조금 뒤로 물러나 머리부터 발까지, 배트 · 공까지 들어가게 찍어 주세요.' });
   for (const c of framing.cut) out.push({ tone: 'warn', text: `${c.name} 화면 밖으로 나간 장면이 ${Math.round(c.share * 100)}%예요. 동작 내내 화면 안에 들어오게 조금 넓게 찍어 주세요.` });
   if (prev && prev.size) {
-    const ratio = framing.size / prev.size, moved = Math.hypot(framing.cx - prev.cx, framing.cy - prev.cy);
-    if (Math.abs(ratio - 1) > rules.sameSize) out.push({ tone: 'warn', text: `지난 기록보다 선수가 ${Math.round(Math.abs(ratio - 1) * 100)}% ${ratio > 1 ? '크게' : '작게'} 찍혔어요. 찍은 거리가 다르면 기록끼리 견주기 어려워요. 같은 자리 · 같은 높이에서 찍어 주세요.` });
-    else if (moved > rules.sameSpot) out.push({ tone: 'warn', text: '지난 기록과 선수가 화면에서 다른 자리에 있어요. 카메라 방향이 바뀌었을 수 있어요. 같은 자리 · 같은 방향에서 찍어 주세요.' });
+    const ratio = framing.size / prev.size, gap = framingGap(framing, prev, rules);
+    if (gap === 'size') out.push({ tone: 'warn', text: `지난 기록보다 선수가 ${Math.round(Math.abs(ratio - 1) * 100)}% ${ratio > 1 ? '크게' : '작게'} 찍혔어요. 찍은 거리가 다르면 기록끼리 견주기 어려워요. 같은 자리 · 같은 높이에서 찍어 주세요.` });
+    else if (gap === 'spot') out.push({ tone: 'warn', text: '지난 기록과 선수가 화면에서 다른 자리에 있어요. 카메라 방향이 바뀌었을 수 있어요. 같은 자리 · 같은 방향에서 찍어 주세요.' });
     else out.push({ tone: 'good', text: '지난 기록과 비슷한 거리 · 자리에서 찍었어요. 기록끼리 견주기 좋아요.' });
   }
   if (!out.length) out.push({ tone: 'good', text: '선수 크기와 화면 안 위치가 괜찮아요.' });

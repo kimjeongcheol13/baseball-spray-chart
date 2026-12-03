@@ -42,6 +42,16 @@ export function pitchSpeed({ t1, t2, fps, slow, distance }) {
   return { kmh: round(value), low: round(kmh(hi)), high: round(kmh(lo)), frames: s.frames, sane: inRange(value, SANE.pitchKmh) };
 }
 
+// 슬로 배속 거꾸로 재기: 구속을 이미 알 때(중계 자막 · 구속계) → 이 영상이 실제로 몇 배 느린지 { slow, low, high } (소수 첫째 자리)
+//  · speed = 지금 「촬영 속도」(slow)로 잰 pitchSpeed 결과. 배속이 맞으면 잰 구속 = 아는 구속 → 실제 배속 = slow × 아는 구속 / 잰 구속
+//  · 범위는 ±1 프레임(pitchSpeed 의 low · high)에서 온다. 리플레이 도중 배속이 바뀌면(빨라졌다 느려짐) 맞지 않는다
+//  · 구속계는 놓는 순간 값이라 날아간 동안 평균(잰 구속)보다 조금 크다 → 배속도 그만큼 조금 크게 나온다
+export function slowFromKnown(speed, slow, knownKmh) {
+  if (!speed || !(slow > 0) || !(knownKmh > 0)) return null;
+  const at = (kmh) => Math.round(slow * knownKmh / kmh * 10) / 10;
+  return { slow: at(speed.kmh), low: at(speed.high), high: at(speed.low) };
+}
+
 // 회전수: 실밥 모양을 정한 시각 t1 → 같은 모양이 turns 바퀴 뒤 다시 보인 시각 t2 → rpm
 //  · 한 바퀴가 몇 프레임 안 되면 그 사이 실제로 더 돌았는지 영상으로 알 수 없다(tooFast)
 export function spinRate({ t1, t2, fps, slow, turns = 1 }) {
@@ -117,8 +127,11 @@ export function fitQuadratic(ts, ys) {
   return solve3(m, [0, 1, 2].map((k) => s((t, y) => t ** k * y)));
 }
 
-// 화면 비율 점 → 홈 기준 실제 자리(m): 가로 x(화면 오른쪽 +) · 세로 y(위 +). 크기(m/px) = 홈에서의 m/px × (카메라 거리 + 앞쪽 거리) / 카메라 거리
-const pxScale = (ahead, { mPerPx, cameraM }) => mPerPx * (cameraM + ahead) / cameraM;
+// 화면 비율 점 → 홈 기준 실제 자리(m): 가로 x(화면 오른쪽 +) · 세로 y(위 +). 크기(m/px)는 카메라 ~ 그 자리 거리에 비례한다
+//  · 기준(geo.mPerPx)은 폭을 아는 것이 있는 자리(홈 앞 refAhead m)의 m/px. 포수 뒤(dir +1)는 홈플레이트(0 m),
+//    투수 뒤(dir −1, 중계 중견수 화면)는 투수판 — 카메라 ~ 홈 앞 a m 거리 = 카메라 거리 + dir × a
+const camTo = (a, { cameraM, dir = 1 }) => cameraM + dir * a;
+const pxScale = (ahead, geo) => geo.mPerPx * camTo(ahead, geo) / camTo(geo.refAhead || 0, geo);
 
 function toWorld(ball, ahead, geo) {
   const s = pxScale(ahead, geo);
@@ -200,20 +213,21 @@ function fitPitch(list, opts) {
 
 // 놓는 순간 공 자리가 얼마나 틀렸을 수 있나(화면 비율 ex, ey): 그 공의 err(px)와 공들이 길에서 흩어진 정도 × SCATTER_K 중 큰 것
 //  · 놓는 순간 공은 맞춘 길이 끌려가 따라가므로(가장 멀리 혼자 있다) 자기 벗어남이 작게 보인다 → 다른 공들의 흩어짐으로 잰다
-function startErr(list, offs, size) {
-  const own = list[0].err ?? TAP_ERR * size.width;
+function startErr(list, offs, size, far = 0) {
+  const own = list[far].err ?? TAP_ERR * size.width;
   const px = Math.max(own, SCATTER_K * scatterPx(offs));
   return { ex: px / size.width, ey: px / size.height };
 }
 
 // 찍은 것이 조금 틀렸을 때를 다시 계산해 볼 목록: 놓는 · 도착 프레임 ±1, 놓는 순간 공 자리 ±(ex, ey)
 //  · 놓는 순간의 공이 가장 멀어(카메라 거리의 4~5배) 같은 흔들림도 가장 크게 커진다 — 사이 공은 흔들어 보지 않는다
-function wobbles(list, fps, { ex, ey }) {
+//  · far = 카메라에서 가장 먼 공의 자리(포수 뒤 = 0 놓는 순간 · 투수 뒤 = 마지막 홈 도착) — 그 공의 흔들림을 넣는다
+function wobbles(list, fps, { ex, ey }, far = 0) {
   const last = list.length - 1, frame = 1 / fps;
   const nudge = (i, key, d) => list.map((b, k) => (k === i ? { ...b, [key]: b[key] + d } : b));
   return [
     nudge(0, 't', -frame), nudge(0, 't', frame), nudge(last, 't', -frame), nudge(last, 't', frame),
-    nudge(0, 'x', -ex), nudge(0, 'x', ex), nudge(0, 'y', -ey), nudge(0, 'y', ey),
+    nudge(far, 'x', -ex), nudge(far, 'x', ex), nudge(far, 'y', -ey), nudge(far, 'y', ey),
   ];
 }
 
@@ -236,20 +250,53 @@ function saneMove({ roll, hb, ivb, avgKmh, startAlong }) {
   return inRange(hb.cm, SANE.breakCm) && inRange(ivb.cm, SANE.breakCm) && inRange(avgKmh, SANE.pitchKmh);
 }
 
+// ── 카메라 자리: 포수 뒤 · 투수 뒤(중계 중견수 화면) ──
+// 중계 중견수 화면은 홈플레이트가 포수 · 타자에 가려 안 보인다(정우주 중계 3개, 2026-12-03). 투수판은 투수 바로 아래 크게 보인다
+//  · 투수 뒤: 투수판 폭으로 투수판 자리의 크기를 알고, 화면 기울기도 투수판(땅과 나란함)으로 맞춘다
+//  · 카메라가 포수 쪽을 보므로 좌우를 뒤집어 포수 뒤 화면과 같은 방향(화면 오른쪽 +)으로 맞춘다 — 팔 쪽 · 글러브 쪽 글(armSide)이 그대로 맞는다
+//  · 카메라 ~ 홈 거리는 구장마다 달라 모른다 → 비워 두면 BROADCAST_CAMERA_M ± BROADCAST_CAMERA_ERR_M 로 보고 범위에 넣는다
+//    카메라가 멀어 이 거리는 휨을 조금만 바꾼다(100 ~ 170m 사이면 홈 쪽 크기가 ±5% 안)
+export const BROADCAST_CAMERA_M = 135, BROADCAST_CAMERA_ERR_M = 35;
+
+// 투수 뒤 화면인데 카메라 거리가 비었으면 중계 기본값과 그 흔들림
+function cameraFor(view, cameraM, cameraErrM) {
+  if (view === 'center' && !(cameraM > 0)) return { cameraM: BROADCAST_CAMERA_M, cameraErrM: BROADCAST_CAMERA_ERR_M };
+  return { cameraM, cameraErrM };
+}
+
+// 크기 · 기울기 기준 → { ref(두 끝), geo, cameraErrM } | null(기준을 안 찍음 · 거리가 말이 안 됨)
+//  · view = 'catcher'(포수 뒤, 홈플레이트) | 'center'(투수 뒤, 투수판) · league = 'pro' | 'little'(투수판 폭 · 거리)
+export function moveGeo({ view = 'catcher', plate = null, rubber = null, league = 'pro', cameraM, cameraErrM = 0, size }) {
+  const cam = cameraFor(view, cameraM, cameraErrM);
+  if (view !== 'center') {
+    const px = platePixels(plate, size);
+    if (!px || !(cam.cameraM > 0)) return null;
+    return { ref: plate, cameraErrM: cam.cameraErrM, geo: { mPerPx: PLATE_WIDTH_M / px, cameraM: cam.cameraM, size, dir: 1, refAhead: 0 } };
+  }
+  const px = platePixels(rubber, size), refAhead = PITCH_DISTANCE[league] - PLATE_DEPTH_M;
+  if (!px || !RUBBER_WIDTH_M[league] || !(cam.cameraM - cam.cameraErrM > refAhead)) return null;   // 카메라는 투수판보다 뒤에 있다
+  return { ref: rubber, cameraErrM: cam.cameraErrM, geo: { mPerPx: RUBBER_WIDTH_M[league] / px, cameraM: cam.cameraM, size, dir: -1, refAhead } };
+}
+
+const mirrorX = (b) => ({ ...b, x: 1 - b.x });
+
 // balls = [{ t, x, y }](영상 시각 순서와 상관없이) · plate = { p, q } 홈플레이트 양 끝 · cameraM = 카메라 ~ 홈 거리 · flightM = 놓는 곳 ~ 홈 거리
+//  · view = 'center'(중계 중견수 화면)면 plate 대신 rubber = { p, q } 투수판 양 끝 · league 로 크기를 잡는다(moveGeo) — 카메라 거리는 비워도 된다
 //  · kmh = 구속(구속계, 없으면 0) — 넣으면 첫 공이 놓는 순간이 아니어도 된다(처음 보인 공부터 찍는다)
 //  · cameraErrM = 카메라 거리가 틀렸을 수 있는 정도(m, 투수판으로 쟀을 때 — cameraFromRubber 의 범위) — 범위에 넣는다
 //  → { hb(화면 오른쪽 +), ivb(떠오름, 위 +): 각 { cm, low, high } · dropCm(떨어진 양 = 중력 처짐 − 회전 떠오름, 아래 +) · avgKmh · flightS · balls
 //      · offPath(한 공이 다른 공들의 길에서 벗어남 — 잘못 찍은 공 · 시각이 틀어진 영상) · sane } | null
-export function movement({ balls, plate, cameraM, flightM, size, fps, slow, kmh = 0, cameraErrM = 0 }) {
-  const px = platePixels(plate, size);
-  if (balls.length < MIN_BALLS || !px || !(cameraM > 0) || !(flightM > 0) || !(fps > 0) || !(slow > 0)) return null;
-  const roll = rollOf(plate, size), list = balls.map(leveler(roll, size)).sort((a, b) => a.t - b.t);
-  const opts = { geo: { mPerPx: PLATE_WIDTH_M / px, cameraM, size }, flightM, slow, kmh };
+export function movement({ balls, plate, rubber = null, view = 'catcher', league = 'pro', cameraM, flightM, size, fps, slow, kmh = 0, cameraErrM = 0 }) {
+  const g = moveGeo({ view, plate, rubber, league, cameraM, cameraErrM, size });
+  if (balls.length < MIN_BALLS || !g || !(flightM > 0) || !(fps > 0) || !(slow > 0)) return null;
+  const roll = rollOf(g.ref, size), level = balls.map(leveler(roll, size));
+  const list = (view === 'center' ? level.map(mirrorX) : level).sort((a, b) => a.t - b.t);
+  const opts = { geo: g.geo, flightM, slow, kmh };
   const base = fitPitch(list, opts);
   if (!base) return null;
-  const moved = wobbles(list, fps, startErr(list, base.offs, size)).map((l) => fitPitch(l, opts));
-  const tries = moved.concat(inputWobbles(opts, cameraErrM).map((o) => fitPitch(list, o))).filter(Boolean);
+  const far = view === 'center' ? list.length - 1 : 0;
+  const moved = wobbles(list, fps, startErr(list, base.offs, size, far), far).map((l) => fitPitch(l, opts));
+  const tries = moved.concat(inputWobbles(opts, g.cameraErrM).map((o) => fitPitch(list, o))).filter(Boolean);
   const hb = spread(base, tries, 'hb'), ivb = spread(base, tries, 'ivb');
   const avgKmh = round(flightM / base.flightS * MS_TO_KMH);
   const sane = saneMove({ roll, hb, ivb, avgKmh, startAlong: base.startAlong });
@@ -309,11 +356,12 @@ export function cameraFromRubber({ plate, rubber, league, size, tapPx = 1 }) {
 }
 
 // 공이 홈 앞 aheadM = [가장 먼, 가장 가까운](m) 사이에 있을 때 보일 반지름 범위(영상 px) → [lo, hi] | null(홈플레이트 · 거리를 아직 모름)
-//  · 공은 홈에서 멀수록 작다. 놓는 순간 = [flightM, flightM], 홈 도착 = [0, 0] — page-experiments.js 의 aheadOf
-export function ballSizeRange({ platePx, cameraM, aheadM }) {
-  if (!platePx || !(cameraM > 0) || !aheadM.every((a) => a >= 0)) return null;
-  const geo = { mPerPx: PLATE_WIDTH_M / platePx, cameraM }, radius = (a) => BALL_RADIUS_M / pxScale(a, geo);
-  return [radius(aheadM[0]) * SIZE_RANGE[0], radius(aheadM[1]) * SIZE_RANGE[1]];
+//  · 포수 뒤 화면은 공이 홈에서 멀수록 작다. 놓는 순간 = [flightM, flightM], 홈 도착 = [0, 0] — page-experiments.js 의 aheadOf
+//  · geo(moveGeo 의 geo)를 주면 그 카메라 자리로 — 투수 뒤 화면은 공이 홈에 가까울수록 작다
+export function ballSizeRange({ platePx, cameraM, aheadM, geo = platePx ? { mPerPx: PLATE_WIDTH_M / platePx, cameraM } : null }) {
+  if (!geo || !(geo.cameraM > 0) || !aheadM.every((a) => a >= 0)) return null;
+  const radius = (a) => BALL_RADIUS_M / pxScale(a, geo), sizes = aheadM.map(radius);
+  return [Math.min(...sizes) * SIZE_RANGE[0], Math.max(...sizes) * SIZE_RANGE[1]];
 }
 
 // 공이 홈 앞 몇 m 인가(movement 와 같은 가정 — 고르게 느려짐) | null(아직 모름)

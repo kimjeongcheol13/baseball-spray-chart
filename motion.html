@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/motion.css?v=26">
+<link rel="stylesheet" href="css/motion.css?v=27">
 </head>
 <body>
 <header class="mo-top">
@@ -166,6 +166,10 @@
         <p class="mo-hint" id="stuffMsg" role="status" aria-live="polite"></p>
         <div id="stuffScore"></div>
         <ul class="mo-stuff-recent" id="stuffRecent" aria-label="최근 저장한 숫자"></ul>
+        <label class="mo-stuff-share"><input type="checkbox" id="rankShare"> 숫자를 이름 없이 보태고 같은 나이 순위 보기 <span class="mo-beta">베타</span></label>
+        <p class="mo-hint">켜면 구속 · 회전수 · 타구 속도, 고른 나이, 이 기기의 무작위 번호(같은 기기를 한 번만 세려고)만 보내요. 선수 이름 · 영상은 보내지 않아요. 같은 나이에서 30대가 모이면 순위가 보이고, 끄면 이 기기가 보낸 숫자를 지워요.</p>
+        <p class="mo-hint" id="rankMsg" role="status" aria-live="polite"></p>
+        <ul class="mo-stuff-rows" id="rankList" aria-label="같은 나이 순위"></ul>
         <p class="mo-hint" id="stuffNote"></p>
         <ul class="mo-stuff-src" id="stuffSources" aria-label="출처"></ul>
       </div>
@@ -343,6 +347,6 @@
     </div>
   </form>
 </dialog>
-<script type="module" src="js/motion/app.js?v=63"></script>
+<script type="module" src="js/motion/app.js?v=64"></script>
 </body>
 </html>

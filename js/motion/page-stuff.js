@@ -1,9 +1,10 @@
 // 동작 분석 화면 — 실험 측정 아래 「구위 점수 · 타구 점수(베타)」: 잰 숫자를 저장하고 같은 나이 평균과 견준다
-//  · 견주는 규칙 · 기준표 · 출처는 stuff.js, 저장은 ballbook.js. 이 파일은 칸을 그리고 버튼을 잇기만 한다
+//  · 견주는 규칙 · 기준표 · 출처는 stuff.js, 저장은 ballbook.js, 순위(익명으로 보태기 · 같은 나이 안의 자리)는 page-rank.js. 이 파일은 칸을 그리고 버튼을 잇기만 한다
 //  · 고른 나이대(투수 · 타자 따로) · 마지막 이름은 이 기기에 기억한다(sl_motion_stuff — 이 키는 이 파일만 쓴다)
 import { addBall, removeBall, loadBalls, ballsOf, latestByKind } from './ballbook.js?v=1';
 import { ballValue, pitchCompare, batCompare, PITCH_LEVELS, BAT_LEVELS, STUFF_SOURCES, STUFF_NOTE, SWEET_SPOT } from './stuff.js?v=1';
 import { $, el, node, options } from './page.js?v=8';
+import { startRank, renderRank, shareSaved } from './page-rank.js?v=1';
 
 const PREF_KEY = 'sl_motion_stuff';
 const RECENT = 5;   // 아래 목록에 보일 최근 기록 수
@@ -41,6 +42,7 @@ function onSave() {
   say(saved ? '저장했어요. 아래 점수에 바로 들어가요.' : '저장하지 못했어요. 브라우저 저장 공간이 꽉 찼거나 막혀 있어요.');
   savePrefs({ name: playerName() });
   renderCard();
+  if (saved) shareSaved(saved, $('stuffLevel').value).then(renderCard);   // 보탠 뒤 순위를 다시 묻는다
 }
 
 function onRemove(id) {
@@ -126,6 +128,7 @@ function renderCard() {
   $('stuffRecent').replaceChildren(...list.slice(0, RECENT).map(recentRow));
   $('stuffNote').textContent = STUFF_NOTE[m];
   $('stuffSources').replaceChildren(...STUFF_SOURCES[m].map(sourceLink));
+  renderRank(latest, level);
 }
 
 function onLevel() {
@@ -143,6 +146,7 @@ function refreshStuff() {
 
 export function startStuff() {
   $('stuffName').value = readPrefs().name || '';
+  startRank(() => ({ latest: latestByKind(myBalls()), level: $('stuffLevel').value }));
   refreshStuff();
   $('stuffSave').addEventListener('click', onSave);
   $('stuffName').addEventListener('input', renderCard);

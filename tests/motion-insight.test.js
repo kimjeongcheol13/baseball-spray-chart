@@ -16,7 +16,7 @@
   }
 
   test('(준비) 풀이 · 참고 범위 · 끌어다 놓기 모듈을 불러온다', async function () {
-    I = await import('/js/motion/insight.js?v=6');
+    I = await import('/js/motion/insight.js?v=7');
     R = await import('/js/motion/reference.js?v=2');
     D = await import('/js/motion/drop.js?v=1');
     ok(I.summaryLines && I.readText && I.referenceLine && I.positionIn && R.REFERENCE && D.videoFrom && D.attachDrop, '모듈 로드');

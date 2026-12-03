@@ -86,7 +86,7 @@ function bindRange() {
 }
 
 function clearPick() {
-  setRegion(null);
+  setRegion(null, false);   // 지웠으면 분석 시작 때 자동으로도 고르지 않는다
   if (state.clip) setStatus('화면 전체에서 찾도록 되돌렸어요. 「분석 시작」을 다시 눌러 주세요.');
   else setStatus('화면 전체에서 가장 크게 찍힌 사람을 분석해요.');
 }

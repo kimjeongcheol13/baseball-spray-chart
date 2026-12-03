@@ -96,11 +96,19 @@ export function drawPick() {
 }
 
 // ── 분석할 선수 고르기 ───────────────────────────────────────
-export function setRegion(region) {
-  state.region = region; state.drag = null;
+// auto = 분석 시작 때 자동으로 고른 네모면 { mode } — 다음 분석 때 다시 고른다(모드 · 구간이 바뀌었을 수 있다)
+//        false = 사용자가 네모를 지웠다 — 자동으로도 고르지 않고 화면 전체를 본다. null = 직접 골랐거나 아직 안 고름
+export const PICK_TEXT = {
+  none: '여러 사람이 나오는 영상이면 분석할 선수를 골라 주세요. 고르지 않으면 모드에 맞는 선수를 자동으로 골라 봐요.',
+  hand: '네모 안의 선수만 분석해요.',
+  off: '화면 전체에서 가장 크게 찍힌 사람을 분석해요. 여러 사람이 나오면 「선수 고르기」로 감싸 주세요.',
+  auto: (mode) => `여러 사람 중 ${ROLE_TEXT[mode]}로 보이는 선수를 골랐어요. 다른 사람이면 「선수 다시 고르기」로 감싸 주세요.`,
+};
+export function setRegion(region, auto = null) {
+  state.region = region; state.regionAuto = auto; state.drag = null;
   setPicking(false);
   el.pickClear.hidden = !region;
-  el.pickText.textContent = region ? '네모 안의 선수만 분석해요.' : '여러 사람이 나오는 영상이면 분석할 선수를 골라 주세요. 고르지 않으면 가장 크게 찍힌 사람을 분석해요.';
+  el.pickText.textContent = region ? (auto ? PICK_TEXT.auto(auto.mode) : PICK_TEXT.hand) : (auto === false ? PICK_TEXT.off : PICK_TEXT.none);
   draw();
 }
 

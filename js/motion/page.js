@@ -77,6 +77,7 @@ export const state = {
   autoRun: false,
   // page-core.js — 선수 고르기 · 뽑아 둔 포즈 · 재생
   region: null,        // 분석할 선수 영역(화면 비율 네모 · 없으면 화면 전체)
+  regionAuto: null,    // 네모를 분석 시작 때 자동으로 골랐으면 { mode } (autopick.js) · 사용자가 지웠으면 false(자동으로도 안 고름) · 그 밖 null
   picking: false,      // 선수를 고르는 중
   drag: null,          // 끌고 있는 네모의 두 점
   clip: null,          // 뽑아 둔 포즈 { frames, start, hz, aspect(영상 가로/세로), missing(못 찾은 장 수), strays(엉뚱한 곳이라 뺀 장 수) }
@@ -108,9 +109,13 @@ export function node(tag, cls, text) {
 }
 export const sec = (t) => `${t.toFixed(2)}초`;
 
+// 촬영 속도 — 고른 값이 없거나(칸이 빔) 숫자가 아니면 일반 영상(1)으로 본다.
+// 0 이 되면 찾기가 훑는 간격(1/15초 × 촬영 속도)이 0 이라 영상 끝에 닿지 못하고 끝없이 돈다
+export const slowOf = (v) => (Number(v) > 0 ? Number(v) : 1);
+
 export function options() {
   const f = new FormData(el.setup);
-  return { mode: f.get('mode'), hand: f.get('hand'), slow: Number(f.get('slow')), model: f.get('model') };
+  return { mode: f.get('mode'), hand: f.get('hand'), slow: slowOf(f.get('slow')), model: f.get('model') };
 }
 
 export function setStatus(text, bad = false) {

@@ -13,7 +13,7 @@
   var OWNER = {
     file: 'page.js', url: 'page.js', range: 'page.js',
     capture: 'page-input.js', autoRun: 'page-input.js',
-    region: 'page-core.js', picking: 'page-core.js', drag: 'page-core.js', clip: 'page-core.js', still: 'page-core.js',
+    region: 'page-core.js', regionAuto: 'page-core.js', picking: 'page-core.js', drag: 'page-core.js', clip: 'page-core.js', still: 'page-core.js',
     loop: 'page-core.js',
     result: 'page-analyze.js', spread: 'page-analyze.js', readStart: 'page-analyze.js',
     busy: 'page.js', stopping: 'page.js', liveFrame: 'page.js',

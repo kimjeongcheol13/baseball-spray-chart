@@ -278,6 +278,28 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
   return second.stopped || second.missing <= first.missing ? second : first;
 }
 
+// ── 자동 선수 고르기(autopick.js) ─────────────────────────────────
+// 영상 시각 t 의 한 프레임에서 사람을 여럿 찾는다 → 조각마다 찾은 관절 목록들(화면 전체 비율 좌표 · 같은 사람이 여러 번 나올 수 있다)
+//  · 화면 전체만 보면 작게 찍힌 사람(중계 화면의 타자 · 포수)은 못 찾는다 → 화면을 네 조각으로도 나눠 키워서 찾는다
+//  · 조각마다 빈 화면을 먼저 넣어 앞의 추적을 끊는다 — 같은 프레임은 언제 찾아도 같은 사람들이 나오게
+const SCENE_POSES = 4;   // 중계 화면의 투수 · 타자 · 포수 · 심판
+const TILE = 0.4, TILE_AT = [0, 0.3, 0.6];   // 조각 한 변 · 조각이 놓이는 자리(화면 비율). 겹쳐 놓아 조각 경계에 걸린 사람도 어느 한 조각에는 다 들어가게
+const SCENE_TILES = [null, ...TILE_AT.flatMap((y) => TILE_AT.map((x) => ({ x, y, w: TILE, h: TILE })))];
+export async function findPeople(video, landmarker, t) {
+  await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: SCENE_POSES });
+  video.pause();
+  if (!(await seekTo(video, t))) await seekTo(video, t);
+  const people = [];
+  for (const tile of SCENE_TILES) {
+    lastTimestamp += 1;
+    landmarker.detectForVideo(BLANK, lastTimestamp);
+    lastTimestamp += 1;
+    const found = landmarker.detectForVideo(makeSource(video, tile)(), lastTimestamp).landmarks || [];
+    people.push(...found.map((lm) => mapToFrame(lm, tile)));
+  }
+  return people;
+}
+
 // ── 후보 확인(scan.js) ─────────────────────────────────────────
 // 영상의 몇 구간에서만 step 초 간격으로 사람을 찾는다 → 구간마다 [{ t, world, image }]
 //  · 구간마다 빈 화면을 먼저 넣어 앞 구간의 추적을 끊는다. 재생하며 읽는다(멈춘 채 옮기면 화면이 안 바뀌는 브라우저가 있다)

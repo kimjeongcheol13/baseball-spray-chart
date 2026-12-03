@@ -4,26 +4,30 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion } from './analyze.js?v=10';
 import { estimateSpread } from './spread.js?v=7';
-import { loadLandmarker, estimateFps, samplePoses } from './pose.js?v=14';
+import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=14';
+import { autoRegion } from './autopick.js?v=1';
 import { FAIL_TEXT } from './metrics.js?v=5';
 import { dropStrays } from './track.js?v=3';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=8';
-import { setClip, seekToFrame, clearLoop, draw } from './page-core.js?v=6';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, ROLE_TEXT, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=8';
+import { setClip, seekToFrame, clearLoop, draw, setRegion } from './page-core.js?v=6';
 import { renderResult, clearViews } from './page-results.js?v=10';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 const REUSED_TEXT = ' · 같은 구간이라 아까 읽은 동작을 다시 썼어요';
+const autoText = (mode) => ` · 여러 사람 중 ${ROLE_TEXT[mode]}로 보이는 선수를 골랐어요`;
 
 export async function analyze() {
   if (state.busy || !el.video.videoWidth) return;
   const opt = options(), range = { ...state.range };
   clearResult();
   setBusy(true);
-  let read, reused = false;
+  let read, reused = false, picked = false;
   try {
     setStatus('준비하는 중…');
-    const hz = await estimateFps(el.video), src = el.video.currentSrc || el.video.src, region = state.region;
+    const hz = await estimateFps(el.video), src = el.video.currentSrc || el.video.src;
+    picked = await pickAuto(opt, range);
+    const region = state.region;
     if (src !== readsSrc) { reads = makeReadCache(); readsSrc = src; }
     const keyOf = (r) => readKey({ src, start: r.start, end: r.end, region, model: opt.model, hz });
     read = reads.get(keyOf(range));
@@ -43,9 +47,22 @@ export async function analyze() {
   compute(null);
   const r = state.result;
   if (r && reused) setStatus(el.status.textContent + REUSED_TEXT);
+  if (r && picked) setStatus(el.status.textContent + autoText(opt.mode));
   // 결과는 영상 카드 아래에 생긴다 → 폰에서는 화면 두 장 넘게 아래라 끝난 줄 모르기 쉽다. 새로 분석했을 때만 결과로 내려간다(기록 불러오기 · 좌우 바꾸기는 그대로)
   if (r) el.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), fps: Math.round(r.fps), reused });
+  if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), auto: picked, fps: Math.round(r.fps), reused });
+}
+
+// 네모를 직접 고르지 않았으면(또는 앞서 자동으로 골랐으면) 구간 첫 프레임에서 모드에 맞는 선수를 골라 네모로 둔다 → 골랐으면 true
+//  · 한 사람뿐이거나 못 고르면 네모 없이(화면 전체) 읽는다 — 지금까지와 같다. 사용자가 네모를 지웠으면 하지 않는다
+async function pickAuto(opt, range) {
+  const allowed = state.region ? Boolean(state.regionAuto) : state.regionAuto !== false;
+  if (!allowed) return false;
+  setStatus(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
+  const landmarker = await loadLandmarker(opt.model), v = el.video;
+  const found = autoRegion(await findPeople(v, landmarker, range.start), opt.mode, v.videoWidth / v.videoHeight);
+  setRegion(found ? found.region : null, found ? { mode: opt.mode } : null);
+  return Boolean(found);
 }
 
 // 읽은 것을 기억한다. 장면이 바뀌어 구간을 줄였으면 다음에 누를 땐 줄인 구간이 열쇠가 된다 → 그 구간으로 읽은 것과 같은 것(장면 바뀜 없음)도

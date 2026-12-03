@@ -1,18 +1,19 @@
 // 동작 분석 화면 — 긴 영상에서 스윙 · 투구 순간 찾기(scan.js)를 화면에 잇는다
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { loadLandmarker, probeWindows } from './pose.js?v=14';
+import { loadLandmarker, probeWindows } from './pose.js?v=15';
 import {
   scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround,
   PROBE_STEP_S, MAX_CHECK, MAX_SHOW, VERIFY_RULES,
-} from './scan.js?v=3';
-import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=8';
+} from './scan.js?v=4';
+import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=9';
 
 // ── 스윙 · 투구 순간 찾기 (scan.js) ─────────────────────────────
 // 1) 숨긴 영상으로 빨리 훑어 움직임이 솟은 후보를 뽑고 2) 움직임이 큰 후보부터 자세를 찾아 사람이 빠르게 움직였는지 확인한다
 export async function findMoments_() {
   if (state.busy || !state.url) return;
-  const url = state.url, region = state.region, { model, slow } = options();
+  // 자동으로 고른 네모(page-analyze.js)는 한 구간 첫 프레임에서 고른 것이라 영상 전체를 훑을 때는 쓰지 않는다(중계는 투구마다 화면이 바뀐다)
+  const url = state.url, region = state.regionAuto ? null : state.region, { model, slow } = options();
   const blob = state.file && state.file.blob;   // 있으면 차례대로 풀어 읽는다(매번 같은 결과 · 빠름)
   el.momentList.replaceChildren();
   setBusy(true);

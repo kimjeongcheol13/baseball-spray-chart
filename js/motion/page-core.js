@@ -4,7 +4,7 @@
 import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=7';
 import { formatValue, sequenceText } from './metrics.js?v=5';
 import { loopRange, nearestPose, pickRegion } from './view.js?v=3';
-import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=8';
+import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=9';
 
 // ── 재생 · 프레임 ───────────────────────────────────────────
 // 지금 영상 위치에 해당하는 프레임 번호. 분석 구간 밖이면 null
@@ -96,11 +96,24 @@ export function drawPick() {
 }
 
 // ── 분석할 선수 고르기 ───────────────────────────────────────
-export function setRegion(region) {
-  state.region = region; state.drag = null;
+// auto = 분석 시작 때 자동으로 고른 네모면 true — 다음 분석 때 다시 고른다(구간이 바뀌었을 수 있다)
+//        false = 사용자가 네모를 지웠다 — 자동으로도 고르지 않고 화면 전체를 본다. null = 직접 골랐거나 아직 안 고름
+export const AUTO_PICK_TEXT = '여러 사람 중 가장 크게 찍힌 선수를 골라 그 사람만 따라갔어요';
+const PICK_TEXT = {
+  none: '여러 사람이 나오는 영상이면 분석할 선수를 골라 주세요. 고르지 않으면 가장 크게 찍힌 사람을 분석해요.',
+  hand: '네모 안의 선수만 분석해요.',
+  off: '화면 전체에서 가장 크게 찍힌 사람을 분석해요. 여러 사람이 나오면 「선수 고르기」로 감싸 주세요.',
+  auto: `${AUTO_PICK_TEXT}. 다른 사람이면 「선수 다시 고르기」로 감싸 주세요.`,
+};
+const pickTextOf = (region, auto) => {
+  if (region) return auto ? PICK_TEXT.auto : PICK_TEXT.hand;
+  return auto === false ? PICK_TEXT.off : PICK_TEXT.none;
+};
+export function setRegion(region, auto = null) {
+  state.region = region; state.regionAuto = auto; state.drag = null;
   setPicking(false);
   el.pickClear.hidden = !region;
-  el.pickText.textContent = region ? '네모 안의 선수만 분석해요.' : '여러 사람이 나오는 영상이면 분석할 선수를 골라 주세요. 고르지 않으면 가장 크게 찍힌 사람을 분석해요.';
+  el.pickText.textContent = pickTextOf(region, auto);
   draw();
 }
 

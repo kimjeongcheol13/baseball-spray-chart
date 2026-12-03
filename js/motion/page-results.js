@@ -13,8 +13,8 @@ import { summaryLines, readText, referenceLine, changeList } from './insight.js?
 import { headline, talkRows } from './fieldtalk.js?v=1';
 import { pickRecords } from './report.js?v=5';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=8';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=6';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=9';
+import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=7';
 
 // ── 결과 화면 ───────────────────────────────────────────────
 // 그래프 · 3D 를 치운다(결과를 지울 때)

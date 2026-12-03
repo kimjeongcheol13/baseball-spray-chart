@@ -45,6 +45,10 @@ const quantile = (xs, q) => { const s = xs.slice().sort((a, b) => a - b); return
 // 몰린 정도 → 움직임에 곱할 무게(0.1 ~ 1)
 const focusWeight = (f, r) => Math.max(0.1, Math.min(1, (f - r.focusLow) / (r.focusHigh - r.focusLow)));
 
+// 촬영 속도 — 고른 값이 없거나(칸이 빔 · 예전 기록에 없는 값) 숫자가 아니면 일반 영상(1)으로 본다.
+// 0 이 되면 찾기가 훑는 간격(1/15초 × 촬영 속도)이 0 이라 영상 끝에 닿지 못하고 끝없이 돈다
+export const slowOf = (v) => (Number(v) > 0 ? Number(v) : 1);
+
 // samples = [{ t(영상 시각), level(시간당 움직임), focus, cut(이 샘플에서 화면이 바뀜) }] → 후보 [{ peak, start, end, score, shotFrom, shotTo }] (시각 순)
 //  · slow = 촬영 속도. 다듬기 · 평소 · 간격 · 구간은 실제 초라 영상 시간으로 slow 배 넓힌다(scanVideo 도 slow 배 띄엄띄엄 견준다)
 //  · 장면마다: 움직임에 몰림 무게를 곱해 0.25초로 다듬고, 앞뒤 3초의 평소(하위 10%)보다 rise 배 넘게 솟은 봉우리를 고른다

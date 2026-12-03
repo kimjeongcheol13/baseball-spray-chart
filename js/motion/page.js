@@ -3,6 +3,7 @@
 import { COLOR } from './overlay.js?v=7';
 import { createMirror } from './mirror.js?v=2';
 import { videoSig } from './library.js?v=4';
+import { slowOf } from './scan.js?v=4';
 // page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)
 
 export const MAX_RANGE_S = 12;
@@ -77,6 +78,7 @@ export const state = {
   autoRun: false,
   // page-core.js — 선수 고르기 · 뽑아 둔 포즈 · 재생
   region: null,        // 분석할 선수 영역(화면 비율 네모 · 없으면 화면 전체)
+  regionAuto: null,    // 네모를 분석 시작 때 자동으로 골랐으면 true (autopick.js) · 사용자가 지웠으면 false(자동으로도 안 고름) · 그 밖 null
   picking: false,      // 선수를 고르는 중
   drag: null,          // 끌고 있는 네모의 두 점
   clip: null,          // 뽑아 둔 포즈 { frames, start, hz, aspect(영상 가로/세로), missing(못 찾은 장 수), strays(엉뚱한 곳이라 뺀 장 수) }
@@ -108,9 +110,10 @@ export function node(tag, cls, text) {
 }
 export const sec = (t) => `${t.toFixed(2)}초`;
 
+// 촬영 속도 칸이 비면 1(scan.js slowOf)
 export function options() {
   const f = new FormData(el.setup);
-  return { mode: f.get('mode'), hand: f.get('hand'), slow: Number(f.get('slow')), model: f.get('model') };
+  return { mode: f.get('mode'), hand: f.get('hand'), slow: slowOf(f.get('slow')), model: f.get('model') };
 }
 
 export function setStatus(text, bad = false) {

@@ -15,7 +15,7 @@
   }
 
   test('(준비) 순간 찾기 모듈을 불러온다', async function () {
-    S = await import('/js/motion/scan.js?v=3');
+    S = await import('/js/motion/scan.js?v=4');
     ok(S.findMoments && S.focusOf && S.verifyMoment && S.probeWindow && S.rangeAround && S.keepApart, '모듈 로드');
   });
 
@@ -103,5 +103,9 @@
     eq(S.checkOrder(m).map(function (x) { return x.peak; }), [3, 2, 4, 1], 'checkOrder');
     var f = S.findMoments(samples([[5, 0.01]]), 30)[0];
     ok(f.focus > 0.6 && f.focus <= 0.7 + 1e-9, '후보에 몰림이 붙는다: ' + f.focus);
+  });
+  test('촬영 속도 칸이 비거나 숫자가 아니면 일반 영상(1) — 0 이면 찾기가 끝없이 돈다', async function () {
+    eq([null, '', 'abc', '0', '-2', undefined].map(S.slowOf), [1, 1, 1, 1, 1, 1], '빈 값 → 1');
+    eq(['1', '2', '4', '8'].map(S.slowOf), [1, 2, 4, 8], '고른 값 그대로');
   });
 })();

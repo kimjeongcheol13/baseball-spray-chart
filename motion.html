@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/motion.css?v=27">
+<link rel="stylesheet" href="css/motion.css?v=28">
 </head>
 <body>
 <header class="mo-top">
@@ -183,15 +183,26 @@
         <h2 id="resultTitle">3. 분석 결과</h2>
         <span class="mo-quality" id="quality"></span>
       </div>
-      <ul class="mo-notes" id="notes"></ul>
-      <h3 class="mo-section">한눈에 보기</h3>
-      <ul class="mo-insights" id="insights"></ul>
-      <h3 class="mo-section">촬영 점검</h3>
-      <ul class="mo-insights mo-checks" id="checks"></ul>
-      <h3 class="mo-section">숫자로 보기</h3>
-      <div class="mo-tiles" id="tiles"></div>
-      <p class="mo-hint mo-fold">± 는 같은 영상 안에서 계산 방법을 조금씩 바꿔 봤을 때 숫자가 흔들린 폭이에요. <span class="mo-fold-rest">지난 기록과의 차이가 이 폭보다 작으면 달라졌다고 보지 않아요. 선수가 가려지거나 화면이 흐리면 다시 분석했을 때 이보다 더 달라질 수 있어요.</span><label class="mo-fold-btn"><input type="checkbox"><span>자세히</span></label></p>
-      <p class="mo-hint" id="refNote"></p>
+      <fieldset class="mo-seg mo-audience" aria-label="누가 보는 화면">
+        <label><input type="radio" name="audience" value="player" checked><span>선수용</span></label>
+        <label><input type="radio" name="audience" value="analyst"><span>전력분석용</span></label>
+      </fieldset>
+      <div id="forPlayer">
+        <p class="mo-talk-head" id="talkHead"></p>
+        <dl class="mo-talk" id="talk"></dl>
+        <p class="mo-hint">좋다 · 나쁘다가 아니라 영상에서 일어난 일이에요. 숫자는 「전력분석용」에 있어요.</p>
+      </div>
+      <div id="forAnalyst" hidden>
+        <ul class="mo-notes" id="notes"></ul>
+        <h3 class="mo-section">한눈에 보기</h3>
+        <ul class="mo-insights" id="insights"></ul>
+        <h3 class="mo-section">촬영 점검</h3>
+        <ul class="mo-insights mo-checks" id="checks"></ul>
+        <h3 class="mo-section">숫자로 보기</h3>
+        <div class="mo-tiles" id="tiles"></div>
+        <p class="mo-hint mo-fold">± 는 같은 영상 안에서 계산 방법을 조금씩 바꿔 봤을 때 숫자가 흔들린 폭이에요. <span class="mo-fold-rest">지난 기록과의 차이가 이 폭보다 작으면 달라졌다고 보지 않아요. 선수가 가려지거나 화면이 흐리면 다시 분석했을 때 이보다 더 달라질 수 있어요.</span><label class="mo-fold-btn"><input type="checkbox"><span>자세히</span></label></p>
+        <p class="mo-hint" id="refNote"></p>
+      </div>
       <div class="mo-actions">
         <button type="button" class="mo-btn" id="btnGoPlant">착지 프레임 보기</button>
         <button type="button" class="mo-btn" id="btnGoMain">임팩트 프레임 보기</button>
@@ -347,6 +358,6 @@
     </div>
   </form>
 </dialog>
-<script type="module" src="js/motion/app.js?v=64"></script>
+<script type="module" src="js/motion/app.js?v=65"></script>
 </body>
 </html>

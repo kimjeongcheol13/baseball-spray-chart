@@ -120,6 +120,16 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-insights li::before { content: ''; position: absolute; left: 14px; top: 18px; width: 8px; height: 8px; border-radius: 50%; background: var(--mo-ink3); }
 .mo-insights li[data-tone="good"]::before { background: var(--mo-teal); }
 .mo-insights li[data-tone="warn"]::before { background: var(--mo-amber); }
+/* 선수용 · 전력분석용 전환 + 선수용 화면(fieldtalk.js): 맨 위 한 줄 + 이름 · 문장 줄 */
+.mo-audience { margin-top: 14px; }
+.mo-talk-head { margin: 16px 0 0; font-size: 20px; font-weight: 800; line-height: 1.4; letter-spacing: -.02em; }
+.mo-talk-head[data-tone="warn"] { color: var(--mo-amber); }
+.mo-talk { margin: 14px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 0; border-radius: 16px; overflow: hidden; background: var(--mo-raised); }
+.mo-talk dt, .mo-talk dd { margin: 0; padding: 12px 14px; font-size: 15px; line-height: 1.5; border-top: 1px solid var(--mo-card); }
+.mo-talk dt:first-of-type, .mo-talk dt:first-of-type + dd { border-top: 0; }
+.mo-talk dt { font-weight: 800; color: var(--mo-ink2); white-space: nowrap; }
+.mo-talk dd[data-tone="good"] { color: var(--mo-teal); }
+.mo-talk dd[data-tone="warn"] { color: var(--mo-amber); }
 #refNote a { color: var(--mo-ink2); text-decoration: underline; text-underline-offset: 2px; }
 /* 영상을 넣는 자리: 고르기 · 끌어다 놓기 · 화면 녹화가 한곳에 모인다 */
 .mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2); border-radius: 16px; background: var(--mo-bg); }

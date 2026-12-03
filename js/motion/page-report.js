@@ -3,25 +3,16 @@
 //  · 서버로는 아무것도 보내지 않는다
 import { track } from './usage.js?v=1';
 import { drawOverlay } from './overlay.js?v=7';
-import { loadLog } from './store.js?v=4';
-import { summarize } from './metrics.js?v=5';
-import { readPlayers, rootOf, namesOf } from './players.js?v=1';
+import { rootOf, namesOf } from './players.js?v=1';
 import { readGames, gameStats } from './gamelink.js?v=1';
-import { reportModel, reportFileName, pickRecords } from './report.js?v=4';
-import { drawReport } from './report-draw.js?v=1';
-import { cautionOf } from './page-results.js?v=10';
+import { reportModel, reportFileName } from './report.js?v=5';
+import { drawReport } from './report-draw.js?v=2';
+import { cautionOf, audience, recordsOf } from './page-results.js?v=11';
 import { seekToFrame } from './page-core.js?v=6';
 import { el, state, sideText } from './page.js?v=8';
 
 const SEEK_WAIT_MS = 2000;   // 동작 순간으로 옮긴 영상이 그 장면을 그릴 때까지 기다리는 최대 시간
 const STILL_H = 720;         // 영상이 없을 때(다른 기기에서 온 기록) 뼈대만 그리는 사진 높이
-
-// 지금 분석의 저장 기록 · 같은 선수의 지난 기록 (규칙은 report.js pickRecords)
-function records(r, name) {
-  const c = state.clip, links = readPlayers();
-  const cur = { mode: r.mode, hand: r.hand, metrics: summarize(r), range: { start: c.start, end: c.start + c.frames.length / c.hz } };
-  return { ...pickRecords(loadLog(), cur, name, links), links };
-}
 
 // 기록 앱의 같은 선수 성적 | null (이름이 없거나 못 읽으면 칸을 뺀다)
 function gameOf(r, name, links) {
@@ -77,10 +68,11 @@ export async function saveReport() {
   el.report.disabled = true;
   el.saveMsg.textContent = '리포트를 만들고 있어요…';
   try {
-    const name = el.player.value.trim(), { self, prev, links } = records(r, name);
+    const name = el.player.value.trim(), { self, prev, links } = recordsOf(r, name);
     const at = self ? new Date(self.at) : new Date();
-    const model = reportModel({ result: r, spread: state.spread, prev, caution: cautionOf(r), name, side: sideText(r.mode, r.hand), at, stats: gameOf(r, name, links) });
-    await download(await drawReport(model, await eventPhoto(r)), reportFileName(r.mode, at));
+    const who = audience();
+    const model = reportModel({ result: r, spread: state.spread, prev, caution: cautionOf(r), name, side: sideText(r.mode, r.hand), at, stats: gameOf(r, name, links), audience: who });
+    await download(await drawReport(model, await eventPhoto(r)), reportFileName(r.mode, at, who));
     el.saveMsg.textContent = '리포트 이미지를 내려받았어요.';
   } catch (err) {
     console.warn('[motion] 리포트를 만들지 못했어요', err);

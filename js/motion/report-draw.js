@@ -127,6 +127,21 @@ function sequenceCard(c, m, y) {
   });
 }
 
+// 선수용: 맨 위 한 줄(굵게) + 이름 · 문장 줄(화면 선수용과 같은 글, 단위 없음)
+const TALK_LABEL_W = 210;   // 왼쪽 이름 칸 폭
+function talkCard(c, m, y) {
+  return inCard(c, y, (top) => {
+    let yy = textBlock(c, m.talk.head.text, X + IN, top + IN + 34, CW - IN * 2, 38, m.talk.head.tone === 'warn' ? D.xbh : D.tx, '800', 1.4) + 30;
+    m.talk.rows.forEach((row) => {
+      c.fillStyle = D.line; c.fillRect(X + IN, yy - 40, CW - IN * 2, 1);
+      font(c, '700', 24, FONT.kr); c.fillStyle = D.tx2; c.textAlign = 'left'; c.fillText(row.label, X + IN, yy);
+      const color = row.tone === 'good' ? D.good : row.tone === 'warn' ? D.xbh : D.tx;
+      yy = textBlock(c, row.text, X + IN + TALK_LABEL_W, yy, CW - IN * 2 - TALK_LABEL_W, 28, color) + 30;
+    });
+    return yy - 58;
+  });
+}
+
 // 기록 앱 성적(같은 선수 · 이 기기에 저장된 경기). 없으면 칸을 그리지 않는다
 function gameCard(c, m, y) {
   if (!m.game) return y;
@@ -151,7 +166,8 @@ export async function drawReport(model, photo) {
     const c = cv.getContext('2d');
     let y = header(c, model, 44);
     y = photoCard(c, model, photo, y);
-    for (const card of [linesCard, metricsCard, sequenceCard, gameCard]) y = card(c, model, y);
+    const cards = model.audience === 'player' ? [talkCard, gameCard] : [linesCard, metricsCard, sequenceCard, gameCard];
+    for (const card of cards) y = card(c, model, y);
     y = textBlock(c, model.note, X, y + 12, CW, 18, D.tx3) + 20;
     dFoot(c, W, y + 10, X);
     height = y + 48;

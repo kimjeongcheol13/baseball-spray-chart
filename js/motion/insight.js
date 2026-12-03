@@ -4,8 +4,9 @@
 import { REFERENCE } from './reference.js?v=2';
 import { MIN_CHANGE_PCT } from './rules.js?v=1';
 
-const SEP_SMALL = 15, SEP_LARGE = 35;         // 분리각: 이보다 작으면 「거의 한 덩어리」 · 크면 「크게 먼저」
-const RATIO_SAME = 0.05;                      // 몸통/골반 속도비가 1 ± 이 안이면 「비슷」
+// 선수용 현장 말(fieldtalk.js)도 이 값을 그대로 쓴다 — 두 화면이 같은 결과를 다르게 말하지 않게
+export const SEP_SMALL = 15, SEP_LARGE = 35;  // 분리각(반올림한 값): 이보다 작으면 「거의 한 덩어리」 · 크면 「크게 먼저」
+export const RATIO_SAME = 0.05;               // 몸통/골반 속도비가 1 ± 이 안이면 「비슷」
 const CHANGE_MIN_PCT = MIN_CHANGE_PCT, CHANGE_MIN_DEG = 3; // 지난 기록과 이만큼은 달라야 변화로 말한다(% 는 rules.js)
 //  · 거기에 더해, 차이가 두 기록의 흔들림 폭(±)을 더한 것보다 커야 「달라졌다」고 말한다(spread.js). 폭을 모르는 예전 기록은 이번 기록의 폭만 쓴다
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -60,26 +61,38 @@ function separationLine(m) {
 // 두 값의 차이가 흔들림 폭(±)을 넘는가. 폭을 모르면 0 으로 본다
 const beyond = (diff, a, b) => Math.abs(diff) > (num(a) ? a : 0) + (num(b) ? b : 0);
 
-// 지난 기록과 가장 크게 달라진 것 하나 · spread: 이번 흔들림 폭 · prev.spread: 지난 기록의 폭(없을 수 있다)
-function changeLine(m, prev, spread = {}) {
-  if (!prev) return { tone: 'info', text: '기록을 저장해 두면 다음부터 같은 종류의 지난 기록과 비교해 드려요.' };
-  const found = [], before = prev.metrics || {}, prevSpread = prev.spread || {};
-  let hidden = 0;   // 차이는 있지만 흔들림 폭 안이라 말하지 않은 것
-  for (const [key, name] of [['pelvisPeak', '골반 회전'], ['trunkPeak', '몸통 회전']]) {
+// 지난 기록과 달라진 것들(큰 차례) → { found: [{ size, up, name(현장 말), text }], hidden: 흔들림 폭 안이라 말하지 않은 수, compared: 두 기록 다 값이 있어 견준 수 }
+//  · 견주는 것은 골반 · 몸통 회전과 분리각뿐이다 · spread: 이번 흔들림 폭 · prev.spread: 지난 기록의 폭(없을 수 있다)
+export function changeList(m, prev, spread = {}) {
+  const found = [];
+  let hidden = 0, compared = 0;
+  if (!prev) return { found, hidden, compared };
+  const before = prev.metrics || {}, prevSpread = prev.spread || {};
+  for (const [key, name, field] of [['pelvisPeak', '골반 회전', '하체 회전'], ['trunkPeak', '몸통 회전', '상체 회전']]) {
     if (!num(before[key]) || before[key] <= 0 || !num(m[key])) continue;
+    compared += 1;
     const diff = m[key] - before[key], pct = Math.round((diff / before[key]) * 100);
     if (Math.abs(pct) < CHANGE_MIN_PCT) continue;
     if (!beyond(diff, spread[key], prevSpread[key])) { hidden += 1; continue; }
-    found.push({ size: Math.abs(pct), text: `지난 기록보다 ${name}이 ${Math.abs(pct)}% ${pct > 0 ? '빨라졌어요' : '느려졌어요'}(${before[key]} → ${Math.round(m[key])}°/s).` });
+    found.push({ size: Math.abs(pct), up: pct > 0, name: field, text: `지난 기록보다 ${name}이 ${Math.abs(pct)}% ${pct > 0 ? '빨라졌어요' : '느려졌어요'}(${before[key]} → ${Math.round(m[key])}°/s).` });
   }
   if (num(before.maxSeparation) && num(m.maxSeparation)) {
+    compared += 1;
     const d = Math.round(m.maxSeparation) - before.maxSeparation;
     if (Math.abs(d) >= CHANGE_MIN_DEG) {
-      if (beyond(d, spread.maxSeparation, prevSpread.maxSeparation)) found.push({ size: Math.abs(d), text: `지난 기록보다 분리각이 ${Math.abs(d)}° ${d > 0 ? '커졌어요' : '작아졌어요'}(${before.maxSeparation}° → ${Math.round(m.maxSeparation)}°).` });
+      if (beyond(d, spread.maxSeparation, prevSpread.maxSeparation)) found.push({ size: Math.abs(d), up: d > 0, name: '꼬임', text: `지난 기록보다 분리각이 ${Math.abs(d)}° ${d > 0 ? '커졌어요' : '작아졌어요'}(${before.maxSeparation}° → ${Math.round(m.maxSeparation)}°).` });
       else hidden += 1;
     }
   }
-  if (found.length) { found.sort((a, b) => b.size - a.size); return { tone: 'info', text: found[0].text }; }
+  found.sort((a, b) => b.size - a.size);
+  return { found, hidden, compared };
+}
+
+// 지난 기록과 가장 크게 달라진 것 하나
+function changeLine(m, prev, spread = {}) {
+  if (!prev) return { tone: 'info', text: '기록을 저장해 두면 다음부터 같은 종류의 지난 기록과 비교해 드려요.' };
+  const { found, hidden } = changeList(m, prev, spread);
+  if (found.length) return { tone: 'info', text: found[0].text };
   if (hidden) return { tone: 'info', text: '지난 기록과 숫자가 조금 다르지만 흔들림 폭(±) 안이라, 달라졌다고 보기 어려워요.' };
   return { tone: 'info', text: '지난 기록과 회전 속도 · 분리각이 거의 같아요.' };
 }

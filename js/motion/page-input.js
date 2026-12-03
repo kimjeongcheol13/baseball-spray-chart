@@ -8,7 +8,7 @@ import { parseLink } from './link.js?v=1';
 import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=8';
 import { fitCanvas, setRegion, clearClip } from './page-core.js?v=6';
 import { analyze, clearResult } from './page-analyze.js?v=14';
-import { findMoments_ } from './page-find.js?v=12';
+import { findMoments_ } from './page-find.js?v=13';
 import { finishLoad, clearRestore } from './page-records.js?v=23';
 
 // ── 영상 열기 ─────────────────────────────────────────────

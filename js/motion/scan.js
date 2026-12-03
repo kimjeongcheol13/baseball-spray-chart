@@ -8,6 +8,7 @@ import { decodeAt } from './decode.js?v=1';
 
 const SCAN_W = 64, SCAN_H = 36;             // 견줄 화면 크기(픽셀)
 const SCAN_RATE = 4;                        // 재생 배속
+const MAX_RATE = 16;                        // 브라우저가 받아 주는 가장 빠른 재생 배속
 // 차례대로 풀어 훑을 때 견줄 간격(초) — 4배속 재생이 60Hz 화면에서 넘겨주던 간격과 같다
 const SCAN_DT = 1 / 15;
 // 차례대로 풀 때 한 번에 푸는 길이(초) — 긴 영상 파일을 통째로 메모리에 올리지 않게 나눠 푼다
@@ -16,10 +17,10 @@ const BASE_DT = 1 / 30;                     // 움직임을 이 시간 간격(�
 const SMOOTH_S = 0.25;                      // 움직임 곡선을 이만큼(초) 평균 내 다듬는다
 const MIN_GAP_S = 2.0;                      // 후보끼리 이만큼은 떨어져야 다른 동작으로 본다
 const BEFORE_S = 1.6, AFTER_S = 1.0;        // 후보 구간: 움직임이 가장 큰 순간 앞 · 뒤로 이만큼
-const MIN_SHOT_S = 0.8;
+const MIN_SHOT_S = 0.8;                     // 이보다 짧은 장면(영상 초)은 보지 않는다
 const PROBE_BEFORE_S = 1.2, PROBE_AFTER_S = 0.4;   // 후보를 확인할 때 봉우리 앞 · 뒤로 보는 시간
 export const PROBE_STEP_S = 0.15;                  // 확인할 때 이 간격으로 자세를 찾는다
-export const MAX_CHECK = 10, MAX_SHOW = 6;        // 확인은 움직임이 큰 후보부터 최대 10개, 보여 주는 것은 6개까지                     // 이보다 짧은 장면은 보지 않는다
+export const MAX_CHECK = 10, MAX_SHOW = 6;        // 확인은 움직임이 큰 후보부터 최대 10개, 보여 주는 것은 6개까지
 const MAX_CANDIDATES = 16;   // 움직임으로 넉넉히 뽑고, 자세 확인(verifyMoment)으로 거른다
 const LOCAL_S = 3;                          // 「평소」를 잴 때 앞뒤로 보는 시간(초)
 // 기준값 — 실제 영상 두 개로 정했다(아래 findMoments 주석). 값을 바꾸면 테스트 · 실제 영상으로 다시 확인한다
@@ -45,10 +46,12 @@ const quantile = (xs, q) => { const s = xs.slice().sort((a, b) => a - b); return
 const focusWeight = (f, r) => Math.max(0.1, Math.min(1, (f - r.focusLow) / (r.focusHigh - r.focusLow)));
 
 // samples = [{ t(영상 시각), level(시간당 움직임), focus, cut(이 샘플에서 화면이 바뀜) }] → 후보 [{ peak, start, end, score, shotFrom, shotTo }] (시각 순)
+//  · slow = 촬영 속도. 다듬기 · 평소 · 간격 · 구간은 실제 초라 영상 시간으로 slow 배 넓힌다(scanVideo 도 slow 배 띄엄띄엄 견준다)
 //  · 장면마다: 움직임에 몰림 무게를 곱해 0.25초로 다듬고, 앞뒤 3초의 평소(하위 10%)보다 rise 배 넘게 솟은 봉우리를 고른다
 //  · 실제 영상(2026-11-23): 야구장 연습 영상은 스윙 때 평소의 3~4배로 솟았고, 중계 영상의 투구 장면은 움직임이 작지만 몰림이 0.58~0.86,
 //    클로즈업 · 카메라가 따라가는 장면은 움직임이 크지만 몰림이 0.34~0.41 이었다
-export function findMoments(samples, duration, rules = SCAN_RULES) {
+export function findMoments(samples, duration, slow = 1, rules = SCAN_RULES) {
+  const smooth = SMOOTH_S * slow, local = LOCAL_S * slow;
   const shots = [];
   let cur = [];
   for (const s of samples) {
@@ -61,25 +64,34 @@ export function findMoments(samples, duration, rules = SCAN_RULES) {
     const from = shot[0].t, to = shot[shot.length - 1].t;
     if (to - from < MIN_SHOT_S) continue;
     const lv = shot.map((s) => s.level * focusWeight(s.focus, rules));
-    const sm = shot.map((s) => { let sum = 0, n = 0; shot.forEach((o, j) => { if (Math.abs(o.t - s.t) <= SMOOTH_S / 2) { sum += lv[j]; n += 1; } }); return sum / n; });
+    const sm = shot.map((s) => { let sum = 0, n = 0; shot.forEach((o, j) => { if (Math.abs(o.t - s.t) <= smooth / 2) { sum += lv[j]; n += 1; } }); return sum / n; });
     const peaks = [];
     sm.forEach((v, i) => {
       if (v < rules.minLevel || (i > 0 && sm[i - 1] > v) || (i < sm.length - 1 && sm[i + 1] >= v)) return;
-      const near = sm.filter((_, j) => Math.abs(shot[j].t - shot[i].t) <= LOCAL_S), score = v / Math.max(rules.quiet, quantile(near, 0.1));
+      const near = sm.filter((_, j) => Math.abs(shot[j].t - shot[i].t) <= local), score = v / Math.max(rules.quiet, quantile(near, 0.1));
       if (score >= rules.rise) peaks.push({ i, score });
     });
     // 높은 것부터 고르고, 이미 고른 것과 너무 가까우면 버린다
     peaks.sort((a, b) => b.score - a.score);
-    const kept = [];
-    for (const p of peaks) if (kept.every((k) => Math.abs(shot[k.i].t - shot[p.i].t) >= MIN_GAP_S)) kept.push(p);
-    for (const p of kept) {
-      const peak = shot[p.i].t, start = Math.max(0, from, peak - BEFORE_S), end = Math.min(duration, to, peak + AFTER_S);
+    for (const p of keepApart(peaks, slow, (x) => shot[x.i].t)) {
+      const peak = shot[p.i].t;
+      const start = Math.max(0, from, peak - BEFORE_S * slow);
+      const end = Math.min(duration, to, peak + AFTER_S * slow);
       // focus: 봉우리 근처(±0.25초)에서 움직임이 몰린 정도 — 확인할 순서를 정하는 데 쓴다
-      const around = shot.filter((o) => Math.abs(o.t - peak) <= SMOOTH_S), focus = around.reduce((a, o) => a + o.focus, 0) / around.length;
+      const around = shot.filter((o) => Math.abs(o.t - peak) <= smooth), focus = around.reduce((a, o) => a + o.focus, 0) / around.length;
       if (end - start >= MIN_SHOT_S) found.push({ peak, start, end, score: p.score, focus, shotFrom: from, shotTo: to });
     }
   }
   return found.sort((a, b) => b.score - a.score).slice(0, MAX_CANDIDATES).sort((a, b) => a.peak - b.peak);
+}
+
+// 앞에서부터(먼저 넣은 것이 이긴다) 이미 고른 것과 MIN_GAP_S(실제 초) 안에 있으면 뺀다 · at = 시각을 꺼내는 함수
+//  · 간격을 영상 시간으로 재면 슬로 영상의 봉우리가 실제 2초 안에 여럿 남아, 확인 구간이 겹친 이웃 후보 둘이
+//    같은 순간을 골랐다(Conforto 4배 3.37초 × 2 · Bauer 8배 10.27 · 10.87초, 2026-12-03)
+export function keepApart(list, slow, at) {
+  const kept = [];
+  for (const x of list) if (kept.every((k) => Math.abs(at(k) - at(x)) >= MIN_GAP_S * slow)) kept.push(x);
+  return kept;
 }
 
 // ── 후보 확인: 사람이 온전히 보이고 손이 빠르게 움직였나 ─────────────
@@ -139,7 +151,9 @@ export const rangeAround = (m, at, slow = 1, maxLen = Infinity) => {
 //  · blob(영상 파일)을 주면 먼저 차례대로 풀어 SCAN_DT 간격으로 훑는다(decode.js). 못 쓰면 빨리 재생하며 훑는다
 //    재생하며 훑으면 기기 · 그때 바쁜 정도에 따라 넘어오는 프레임이 달라, 같은 영상에서 찾을 때마다 후보가 달랐다
 //    (Yamamoto 33초 영상 4번: 찾은 순간 3 · 5 · 3 · 5곳, 시각도 매번 다름, 2026-12-02)
-export async function scanVideo(url, { region = null, blob = null, onProgress, shouldStop } = {}) {
+//  · slow = 촬영 속도. 실제 시간 간격이 같게 slow 배 띄엄띄엄 견주고, 움직임도 실제 시간당 값으로 맞춘다
+//    영상 시간으로 견주면 느린 스윙은 장면마다 조금씩만 바뀌어 봉우리가 서지 않았다(Conforto 슬로 다시보기, 2026-12-03)
+export async function scanVideo(url, { region = null, blob = null, slow = 1, onProgress, shouldStop } = {}) {
   const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: url });
   const canvas = Object.assign(document.createElement('canvas'), { width: SCAN_W, height: SCAN_H }), ctx = canvas.getContext('2d', { willReadFrequently: true });
   await new Promise((resolve, reject) => { video.addEventListener('loadeddata', resolve, { once: true }); video.addEventListener('error', () => reject(new Error('영상을 읽지 못함')), { once: true }); });
@@ -153,7 +167,7 @@ export async function scanVideo(url, { region = null, blob = null, onProgress, s
   const take = (t, img = video) => {
     const now = grab(img);
     if (prev) {
-      const diff = frameDiff(prev, now), dt = Math.max(t - prevT, 1e-3);
+      const diff = frameDiff(prev, now), dt = Math.max((t - prevT) / slow, 1e-3);
       samples.push({ t, level: (diff * BASE_DT) / dt, focus: focusOf(prev, now), cut: isCut(diff) });
     }
     prev = now; prevT = t;
@@ -161,7 +175,7 @@ export async function scanVideo(url, { region = null, blob = null, onProgress, s
   };
   try {
     if (blob && Number.isFinite(duration)) {
-      const result = await scanDecoded(blob, video, duration, take, shouldStop);
+      const result = await scanDecoded(blob, video, duration, SCAN_DT * slow, take, shouldStop);
       if (result === 'stopped') return null;
       if (result === true) return { samples, duration };
       samples.length = 0;   // 못 썼거나 도중에 실패 → 처음부터 재생하며 훑는다
@@ -178,7 +192,7 @@ export async function scanVideo(url, { region = null, blob = null, onProgress, s
           video.requestVideoFrameCallback(onFrame);
         };
         video.addEventListener('ended', finish, { once: true });
-        video.playbackRate = SCAN_RATE;
+        video.playbackRate = Math.min(MAX_RATE, SCAN_RATE * slow);
         video.requestVideoFrameCallback(onFrame);
         video.play().catch(finish);
       });
@@ -190,13 +204,13 @@ export async function scanVideo(url, { region = null, blob = null, onProgress, s
   }
 }
 
-// 차례대로 풀어 0 · SCAN_DT · 2×SCAN_DT … 초의 프레임을 take(t, frame) 에 넘긴다
+// 차례대로 풀어 0 · step · 2×step … 초의 프레임을 take(t, frame) 에 넘긴다
 //  → true(끝까지) · 'stopped' · false(이 영상 · 브라우저에서 못 씀, 도중 실패 포함)
 //  · SCAN_CHUNK_S 초씩 나눠 푼다(조각마다 앞 키프레임부터 다시 풀지만, 읽는 데이터가 조각만큼으로 줄어든다)
-async function scanDecoded(blob, video, duration, take, shouldStop) {
+async function scanDecoded(blob, video, duration, step, take, shouldStop) {
   const times = [];
-  for (let k = 0; k * SCAN_DT < duration; k++) times.push(k * SCAN_DT);
-  const per = Math.round(SCAN_CHUNK_S / SCAN_DT);
+  for (let k = 0; k * step < duration; k++) times.push(k * step);
+  const per = Math.max(1, Math.round(SCAN_CHUNK_S / step));
   try {
     for (let from = 0; from < times.length; from += per) {
       const part = times.slice(from, from + per);

@@ -4,12 +4,14 @@ import { framingOf, framingChecks } from './framing.js?v=2';
 import { separationStill, rivalEvents } from './spread.js?v=7';
 import { createChart } from './chart.js?v=7';
 import { createSkeleton3D } from './skeleton3d.js?v=6';
-import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText } from './metrics.js?v=5';
+import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=5';
 import { loadLog } from './store.js?v=4';
 import { oldCalc } from './analyze.js?v=10';
 import { readPlayers, samePerson } from './players.js?v=1';
 import { loopRange } from './view.js?v=3';
-import { summaryLines, readText, referenceLine } from './insight.js?v=6';
+import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=7';
+import { headline, talkRows } from './fieldtalk.js?v=1';
+import { pickRecords } from './report.js?v=5';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
 import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=8';
 import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=6';
@@ -101,11 +103,65 @@ export function renderFramingChecks(r) {
 
 export function renderTiles(r) {
   // 지난 기록 = 같은 종류의 가장 최근 기록. 계산 규칙이 바뀌기 전 숫자(다시 계산 못 한 것)는 견줄 수 없어 건너뛴다
-  const prev = loadLog().find((e) => e.mode === r.mode && e.hand === r.hand && !oldCalc(e)) || null;
-  el.insights.replaceChildren(...summaryLines(r, prev, state.spread || {}, cautionOf(r)).map((l) => { const li = node('li', '', l.text); li.dataset.tone = l.tone; return li; }));
+  const prev = loadLog().find((e) => e.mode === r.mode && e.hand === r.hand && !oldCalc(e)) || null, caution = cautionOf(r);
+  renderTalk(r, caution);
+  el.insights.replaceChildren(...summaryLines(r, prev, state.spread || {}, caution).map((l) => { const li = node('li', '', l.text); li.dataset.tone = l.tone; return li; }));
   renderFramingChecks(r);
   el.tiles.replaceChildren(...metricList(r.mode).map((m) => tile(m, r.metrics[m.key], prev, r)), sequenceTile(r.metrics.sequence));
   renderReferenceNote(r.mode);
+}
+
+// ── 선수용 · 전력분석용 ─────────────────────────────────────
+//  · 선수용 = 현장 말(fieldtalk.js)만, 전력분석용 = 숫자 칸 · 풀이 · 참고 범위. 같은 결과를 보는 사람에 맞게 다르게 보여 준다
+//  · 고른 쪽은 이 기기에 기억한다(sl_motion_audience — 이 키는 이 파일만 쓴다). 처음에는 선수용
+const AUDIENCE_KEY = 'sl_motion_audience';
+const REPORT_LABEL = { player: '선수용 리포트 저장', analyst: '전력분석용 리포트 저장' };
+let shown = 'player';   // 지금 보이는 쪽 — 리포트도 이것을 따른다(저장소를 못 써도 화면과 어긋나지 않게)
+
+export const audience = () => shown;
+
+function storedAudience() {
+  try { return localStorage.getItem(AUDIENCE_KEY) === 'analyst' ? 'analyst' : 'player'; } catch { return 'player'; }
+}
+
+function showAudience(who) {
+  shown = who;
+  $('forPlayer').hidden = who !== 'player';
+  $('forAnalyst').hidden = who !== 'analyst';
+  el.report.textContent = REPORT_LABEL[who];
+  for (const input of document.querySelectorAll('input[name="audience"]')) input.checked = input.value === who;
+}
+
+export function startAudience() {
+  showAudience(storedAudience());
+  for (const input of document.querySelectorAll('input[name="audience"]')) {
+    input.addEventListener('change', () => {
+      try { localStorage.setItem(AUDIENCE_KEY, input.value); } catch { /* 기억 못 하면 다음에 다시 선수용 */ }
+      showAudience(input.value);
+    });
+  }
+  // 선수 이름을 바꾸면 「지난번과」도 그 선수 기록으로 다시 견준다
+  el.player.addEventListener('change', () => { if (state.result && state.clip) renderTalk(state.result, cautionOf(state.result)); });
+}
+
+// 지금 분석의 저장 기록(self) · 같은 선수의 지난 기록(prev) — 선수용 화면과 한 장 리포트가 같은 지난 기록을 쓴다(규칙은 report.js pickRecords)
+export function recordsOf(r, name) {
+  const c = state.clip, links = readPlayers();
+  const cur = { mode: r.mode, hand: r.hand, metrics: summarize(r), range: { start: c.start, end: c.start + c.frames.length / c.hz } };
+  return { ...pickRecords(loadLog(), cur, name, links), links };
+}
+
+// 선수용 화면(fieldtalk.js): 맨 위 한 줄 + 이름 · 문장 줄. 지난번과 = 이름 칸의 선수(비었으면 아무 선수)
+function renderTalk(r, caution) {
+  const { prev } = recordsOf(r, el.player.value.trim()), head = headline(r);
+  const change = prev ? changeList(r.metrics, prev, state.spread || {}) : null;
+  $('talkHead').textContent = head.text;
+  $('talkHead').dataset.tone = head.tone;
+  $('talk').replaceChildren(...talkRows(r, change, caution).flatMap((row) => {
+    const dd = node('dd', '', row.text);
+    dd.dataset.tone = row.tone;
+    return [node('dt', '', row.label), dd];
+  }));
 }
 
 // 참고 범위가 누구를 어떻게 잰 값이고 왜 그대로 견주면 안 되는지 + 출처 링크

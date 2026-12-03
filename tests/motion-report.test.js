@@ -13,9 +13,9 @@
   var at = new Date(2026, 11, 1, 15, 30);
 
   test('(준비) 리포트 모듈을 불러온다', async function () {
-    R = await import('/js/motion/report.js?v=4');
+    R = await import('/js/motion/report.js?v=5');
     CALC = (await import('/js/motion/analyze.js?v=10')).ANALYSIS_V;   // 지금 계산 규칙의 판 — 견줄 수 있는 기록
-    D = await import('/js/motion/report-draw.js?v=1');
+    D = await import('/js/motion/report-draw.js?v=2');
     G = await import('/js/motion/metrics.js?v=5');
     ok(R.reportModel && R.reportFileName && D.drawReport && D.wrap && G.metricList, '모듈 로드');
   });
@@ -23,7 +23,7 @@
   test('투수판: 제목 · 선수 줄 · 날짜 · 투수 지표 전부 · 참고 범위 · ± · 지난 기록 대비', async function () {
     var prev = { metrics: { pelvisPeak: 650, armAngle: 45 } };
     var m = R.reportModel({ result: result('pitch'), spread: { pelvisPeak: 20, armAngle: 0.2 }, prev: prev, name: ' 김투수 ', side: '우투', at: at });
-    eq([m.title, m.who, m.date, m.event], ['투수 동작 리포트', '김투수 · 우투 · 신뢰도 보통', '2026.12.01', '릴리스'], '머리');
+    eq([m.title, m.who, m.date, m.event], ['투수 동작 리포트 · 전력분석용', '김투수 · 우투 · 신뢰도 보통', '2026.12.01', '릴리스'], '머리');
     eq(m.rows.map(function (r) { return r.key; }), G.metricList('pitch').map(function (x) { return x.key; }), '투수 지표 순서 그대로');
     var pelvis = m.rows[0], arm = m.rows.filter(function (r) { return r.key === 'armAngle'; })[0];
     eq([pelvis.value, pelvis.unit, pelvis.spread, pelvis.delta], ['700', '°/s', '± 20', '지난 기록 650 · +50'], '골반');
@@ -37,7 +37,7 @@
   test('타자판: 타자 지표 · 이름 없음 · 기록 앱 성적 칸(기록 앱 글자 그대로)', async function () {
     var stats = { games: 2, pa: 3, avg: 0.5, obp: 0.667, slg: 0.5, ops: 1.167, h: 1, s2: 0, s3: 0, hr: 0, kRate: 1 / 3, bbRate: 1 / 3 };
     var m = R.reportModel({ result: result('bat'), spread: null, name: '', side: '우타', at: at, stats: stats });
-    eq([m.title, m.who, m.event], ['타자 동작 리포트', '이름 없음 · 우타 · 신뢰도 보통', '임팩트'], '머리');
+    eq([m.title, m.who, m.event], ['타자 동작 리포트 · 전력분석용', '이름 없음 · 우타 · 신뢰도 보통', '임팩트'], '머리');
     eq(m.rows.length, G.metricList('bat').length, '타자 지표 수');
     eq(m.game.rows.map(function (r) { return r.value; }), ['2경기 · 3타석', '.500 / .667 / .500', '1.167', '1 · 0 · 0', '33% · 33%'], '성적');
     eq(m.game.warnings, [], '타자는 경고 없음');

@@ -9,7 +9,7 @@ import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from '.
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
 import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=15';
 import { shiftRange } from './cut.js?v=2';
-import { packFrames, unpackFrames, orphanKeys, compareRows } from './library.js?v=6';
+import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=6';
 import { slowOf } from './scan.js?v=6';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=7';
@@ -36,33 +36,13 @@ export async function saveVideo() {
     if ((await videoSigs()).includes(f.sig)) return { ref };
     const free = await freeBytes();
     if (free !== null && free < f.size * 1.2) return { ref: null, why: `기기 저장 공간이 모자라 영상(${MB(f.size)}MB)은 넣지 못했어요.` };
-    await putVideoCopy(ref, f.blob);
+    if (f.ready) await f.ready;   // 고른 직후 만든 메모리 사본으로 넣는다(page.js fileRef)
+    await putVideo({ ...ref, blob: f.blob });
     return { ref };
   } catch (e) {
     console.warn('[motion] 영상을 저장하지 못했어요', e);
-    return { ref: null, why: `영상은 저장하지 못했어요(${(e && e.name) || '알 수 없는 오류'}).` };
-  }
-}
-
-// 고른 파일을 그대로 넣다 실패하면 메모리에 옮긴 사본으로 한 번 더 넣는다
-//  · 안드로이드 크롬(갤럭시 S22)에서 고른 영상이 「영상은 저장하지 못했어요」로 빠졌다(폰 확인 2026-12-03, 오류 이름은 못 봄)
-//    갤러리 파일은 브라우저 밖 파일을 가리키는 채로 넘어와서, 그대로 넣으면 읽기에 실패하는 일이 있다
-//  · 사본은 잠깐 영상 크기의 두 배쯤 메모리를 쓴다 → COPY_MAX 보다 큰 영상은 사본을 만들지 않는다(탭이 죽으면 잡을 수 없다)
-//  · 둘 다 실패하면 두 오류 이름을 「첫 오류 → 사본 오류」로 묶어 화면에 보인다(원인을 아직 몰라 다음 폰 확인에서 보려고)
-const COPY_MAX = 200e6;
-async function putVideoCopy(ref, blob) {
-  try {
-    await putVideo({ ...ref, blob });
-  } catch (first) {
-    console.warn('[motion] 영상 파일을 그대로 넣지 못해 사본으로 다시 넣어요', first);
-    if (blob.size > COPY_MAX) throw first;
-    try {
-      await putVideo({ ...ref, blob: new Blob([await blob.arrayBuffer()], { type: blob.type }) });
-    } catch (second) {
-      const both = new Error('사본으로도 넣지 못함');
-      both.name = `${first && first.name} → ${second && second.name}`;
-      throw both;
-    }
+    const big = f.size > COPY_MAX ? ` 영상이 커서(${MB(f.size)}MB) 사본을 만들지 않았어요. ${MB(COPY_MAX)}MB 보다 작은 영상을 골라 주세요.` : '';
+    return { ref: null, why: `영상은 저장하지 못했어요(${(e && e.name) || '알 수 없는 오류'}).${big}` };
   }
 }
 
@@ -90,11 +70,18 @@ export async function pruneLibrary() {
   }
 }
 
+// 기록에 남기는 회전 순서: 차례 + 골반 → 몸통 간격(ms). 간격이 0(같은 프레임)이면 목록 · 비교에서도 「골반 = 몸통」으로 보이게
+//  · gapMs 가 없는 예전 기록은 차례만으로 보인다
+const seqOf = (r) => {
+  const ms = r.metrics.sequence.pelvisToTrunkMs;
+  return { order: r.metrics.sequence.order, gapMs: typeof ms === 'number' ? Math.round(ms) : null };
+};
+
 export async function save() {
   const r = state.result, c = state.clip;
   if (!r || !c) return;
   const entry = { id: Date.now(), at: new Date().toISOString(), name: el.player.value.trim(), mode: r.mode, hand: r.hand, fps: r.fps, calc: ANALYSIS_V, quality: r.quality.level,
-    order: r.metrics.sequence.order, metrics: summarize(r), spread: roundSpread(state.spread), framing: roundFraming(state.framing), range: { start: c.start, end: c.start + c.frames.length / c.hz }, hasData: false, video: null };
+    ...seqOf(r), metrics: summarize(r), spread: roundSpread(state.spread), framing: roundFraming(state.framing), range: { start: c.start, end: c.start + c.frames.length / c.hz }, hasData: false, video: null };
   if (!addEntry(entry)) { el.saveMsg.textContent = '저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'; return; }
   track('motion_save', { mode: entry.mode, quality: entry.quality });
   el.save.disabled = true;
@@ -215,7 +202,7 @@ export function toggleCompare(id, on) {
 export function logItem(e) {
   const li = node('li'), main = node('div', 'mo-log-main'), acts = node('div', 'mo-log-acts'), m = e.metrics;
   main.append(node('b', '', titleOf(e)),
-    node('span', '', `골반 ${formatValue(m.pelvisPeak)}°/s · 몸통 ${formatValue(m.trunkPeak)}°/s · 분리각 ${formatValue(m.maxSeparation)}° · ${sequenceText(e.order)}`),
+    node('span', '', `골반 ${formatValue(m.pelvisPeak)}°/s · 몸통 ${formatValue(m.trunkPeak)}°/s · 분리각 ${formatValue(m.maxSeparation)}° · ${sequenceText(e.order, e.gapMs)}`),
     node('span', '', e.hasData ? (e.video ? `다시 보기 가능 · 영상 포함(${MB(e.video.size)}MB)` : e.cloudVideo ? '다시 보기 가능 · 영상은 불러올 때 받아요' : '다시 보기 가능 · 영상 없음') : '숫자만 저장됨'));
   const pick = node('label', 'mo-check'), box = node('input');
   box.type = 'checkbox'; box.checked = state.compare.includes(e.id);
@@ -247,7 +234,7 @@ export function renderCompare(list) {
     tr.append(th, compareCell(formatValue(row.a)), compareCell(formatValue(row.b)), compareCell(row.diff === null ? '–' : `${row.diff > 0 ? '+' : ''}${Math.round(row.diff)}`));
     body.append(tr);
   }
-  const extra = [['회전 순서', sequenceText(a.order), sequenceText(b.order)], ['신뢰도', QUALITY_TEXT[a.quality] || '–', QUALITY_TEXT[b.quality] || '–']];
+  const extra = [['회전 순서', sequenceText(a.order, a.gapMs), sequenceText(b.order, b.gapMs)], ['신뢰도', QUALITY_TEXT[a.quality] || '–', QUALITY_TEXT[b.quality] || '–']];
   for (const [label, va, vb] of extra) { const tr = node('tr'), th = node('th', '', label); th.scope = 'row'; tr.append(th, compareCell(va), compareCell(vb), compareCell('')); body.append(tr); }
   const thead = node('thead'); thead.append(head); table.append(thead, body);
   const old = [a, b].some(oldCalc) ? ' 계산 방식이 바뀌기 전 숫자인 기록이 있어, 차이를 그대로 믿기 어려워요.' : '';
@@ -286,7 +273,7 @@ async function recalcPatch(e) {
   const input = clipInput(e, clip), r = analyzeMotion(input);
   if (!r.ok) return null;
   const spread = roundSpread(estimateSpread(input, r));
-  return { calc: ANALYSIS_V, quality: r.quality.level, order: r.metrics.sequence.order, metrics: summarize(r), spread };
+  return { calc: ANALYSIS_V, quality: r.quality.level, ...seqOf(r), metrics: summarize(r), spread };
 }
 
 // 페이지를 열 때: 예전 규칙으로 계산한 기록을 다시 계산해 고쳐 두고, 로그인했으면 서버에도 고친다

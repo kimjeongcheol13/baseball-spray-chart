@@ -35,6 +35,18 @@ export function unpackFrames(packed) {
 // 같은 영상 파일인지 가리는 표식 — 같은 영상에서 여러 번 분석해도 영상은 한 번만 저장한다
 export const videoSig = (file) => `${file.name}|${file.size}|${file.lastModified || 0}`;
 
+// 고른 영상을 바로 메모리 사본으로 옮겨 ref.blob 을 바꾼다 → 사본을 만들었으면 true
+//  · 안드로이드 크롬에서 사진 선택기로 고른 파일은 10~25초 뒤 읽을 수 없게 된다(AV1 영상은 1초쯤, 폰 확인 2026-12-04 갤럭시 S22)
+//    영상 요소는 고를 때 이미 열어서 계속 재생되지만, 저장(IndexedDB) · 서버로 보낼 영상 자르기는 나중에 읽다가 실패했다
+//  · 고르자마자 읽으면 된다(6MB 0.17초). 사본은 탭 메모리를 영상 크기만큼 쓰므로 COPY_MAX 보다 큰 영상은 그대로 둔다
+export const COPY_MAX = 300e6;
+export function copyNow(ref, file) {
+  if (!(file.size <= COPY_MAX)) return Promise.resolve(false);
+  return file.arrayBuffer().then(
+    (buf) => { ref.blob = new Blob([buf], { type: file.type }); return true; },
+    (e) => { console.warn('[motion] 고른 영상의 사본을 만들지 못했어요', e); return false; });
+}
+
 // 기록 목록에 없는 분석 데이터 · 어느 기록도 쓰지 않는 영상 → 지울 것 { clips: [id], videos: [sig] }
 export function orphanKeys(log, clipIds, videoSigs) {
   const ids = new Set(log.map((e) => e.id)), sigs = new Set(log.filter((e) => e.video).map((e) => e.video.sig));

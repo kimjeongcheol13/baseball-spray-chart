@@ -36,6 +36,31 @@
     eq(L.orphanKeys([], [4], ['v1']), { clips: [4], videos: ['v1'] }, '목록이 비면 전부');
   });
 
+  test('고른 영상 사본: 고르자마자 메모리로 옮겨, 원본 파일을 나중에 못 읽어도 저장할 영상이 남는다 · 너무 크거나 읽기 실패면 원본 그대로', async function () {
+    // 안드로이드 사진 선택기 파일처럼 「처음엔 읽히다가 얼마 뒤 NotReadableError」인 파일
+    var bytes = new Uint8Array([1, 2, 3, 4, 5]), gone = false, reads = 0;
+    var picked = { name: 'a.mp4', size: 5, type: 'video/mp4', arrayBuffer: function () {
+      reads++;
+      if (gone) { var e = new Error('gone'); e.name = 'NotReadableError'; return Promise.reject(e); }
+      return Promise.resolve(bytes.buffer.slice(0));
+    } };
+    var ref = { blob: picked };
+    eq(await L.copyNow(ref, picked), true, '사본을 만들었다');
+    gone = true;   // 이제 원본은 못 읽는다
+    ok(ref.blob !== picked && ref.blob instanceof Blob, 'blob 이 사본으로 바뀐다');
+    eq(ref.blob.type, 'video/mp4', '형식 유지');
+    eq(Array.from(new Uint8Array(await ref.blob.arrayBuffer())), [1, 2, 3, 4, 5], '원본을 못 읽게 된 뒤에도 사본은 읽힌다');
+
+    var huge = { size: L.COPY_MAX + 1, arrayBuffer: function () { reads++; return Promise.resolve(new ArrayBuffer(0)); } }, r2 = { blob: huge };
+    reads = 0;
+    eq(await L.copyNow(r2, huge), false, '너무 크면 사본을 만들지 않는다');
+    ok(r2.blob === huge && reads === 0, '큰 영상은 읽지도 않는다');
+
+    var bad = { size: 5, arrayBuffer: function () { return Promise.reject(new Error('x')); } }, r3 = { blob: bad };
+    eq(await L.copyNow(r3, bad), false, '읽기 실패');
+    ok(r3.blob === bad, '실패하면 원본 그대로');
+  });
+
   test('두 기록 비교: 같은 종류는 지표 전부, 타격과 투구는 공통 지표만, 차이는 B − A, 값이 없으면 차이도 없다', async function () {
     var bat = { pelvisPeak: 600, trunkPeak: 900, maxSeparation: 20, stride: 80, leadKnee: 150, trunkTilt: 10, headMove: 5 };
     var bat2 = { pelvisPeak: 650, trunkPeak: 850, maxSeparation: null, stride: 90, leadKnee: 160, trunkTilt: 12, headMove: 4 };

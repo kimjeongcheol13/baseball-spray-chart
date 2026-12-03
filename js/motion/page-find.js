@@ -1,15 +1,15 @@
 // 동작 분석 화면 — 긴 영상에서 스윙 · 투구 순간 찾기(scan.js)를 화면에 잇는다
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { loadLandmarker, probeWindows } from './pose.js?v=15';
+import { loadLandmarker, probeWindows } from './pose.js?v=16';
 import {
   scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround,
-  PROBE_STEP_S, MAX_CHECK, MAX_SHOW, VERIFY_RULES,
-} from './scan.js?v=4';
-import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=9';
+  PROBE_STEP_S, VERIFY_RULES,
+} from './scan.js?v=5';
+import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=10';
 
 // ── 스윙 · 투구 순간 찾기 (scan.js) ─────────────────────────────
-// 1) 숨긴 영상으로 빨리 훑어 움직임이 솟은 후보를 뽑고 2) 움직임이 큰 후보부터 자세를 찾아 사람이 빠르게 움직였는지 확인한다
+// 1) 숨긴 영상으로 빨리 훑어 움직임이 솟은 후보를 영상 길이만큼 뽑고 2) 후보마다 자세를 찾아 사람이 빠르게 움직였는지 확인해 통과한 것을 다 보여 준다
 export async function findMoments_() {
   if (state.busy || !state.url) return;
   // 자동으로 고른 네모(page-analyze.js)는 한 구간 첫 프레임에서 고른 것이라 영상 전체를 훑을 때는 쓰지 않는다(중계는 투구마다 화면이 바뀐다)
@@ -24,7 +24,7 @@ export async function findMoments_() {
       onProgress: (p) => { el.progress.value = p * 0.4; },
     });
     if (!scanned || url !== state.url) return;
-    const order = checkOrder(findMoments(scanned.samples, scanned.duration, slow)).slice(0, MAX_CHECK);
+    const order = checkOrder(findMoments(scanned.samples, scanned.duration, slow));   // 영상 길이만큼 뽑은 후보 전부(scan.js candidateCap)
     if (!order.length) { setStatus('움직임이 크게 바뀌는 순간을 찾지 못했어요. 「여기부터」 · 「여기까지」로 직접 구간을 잡아 주세요.'); return; }
     setStatus(`후보 ${order.length}곳에서 사람이 움직였는지 확인하는 중… (처음이면 분석 엔진을 내려받아요)`);
     const landmarker = await loadLandmarker(model);
@@ -39,7 +39,6 @@ export async function findMoments_() {
     if (!frames || url !== state.url) return;
     const checked = order.map((m, k) => ({ m, v: verifyMoment(frames[k], aspect, VERIFY_RULES, slow) }));
     const found = checked.filter((x) => x.v.ok && x.v.at !== null)
-      .sort((a, b) => b.v.speed - a.v.speed).slice(0, MAX_SHOW)
       .map((x) => ({ at: x.v.at, range: rangeAround(x.m, x.v.at, slow, MAX_RANGE_S) })).sort((a, b) => a.at - b.at);
     renderMoments(found, slow === 1);
     track('motion_find', { found: found.length, checked: order.length, picked: Boolean(region) });

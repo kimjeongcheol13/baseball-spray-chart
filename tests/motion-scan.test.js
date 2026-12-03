@@ -15,7 +15,7 @@
   }
 
   test('(준비) 순간 찾기 모듈을 불러온다', async function () {
-    S = await import('/js/motion/scan.js?v=4');
+    S = await import('/js/motion/scan.js?v=5');
     ok(S.findMoments && S.focusOf && S.verifyMoment && S.probeWindow && S.rangeAround && S.keepApart, '모듈 로드');
   });
 
@@ -42,6 +42,21 @@
     var m = S.findMoments(slowed, 120, 4);
     eq(m.map(function (x) { return Math.round(x.peak); }), [20, 48, 100], '세 곳(48 과 51.2 는 실제 2초 안이라 하나로)');
     eq(S.findMoments(slowed, 120).length, 4, '촬영 속도를 모르면 51.2 가 따로 남는다');
+  });
+
+  test('후보 자르기: 긴 영상은 더 뽑고, 한곳에 몰린 움직임(넓은 중계 투구 장면)을 크게 솟은 카메라 이동보다 먼저 남긴다', async function () {
+    // 4분 영상: 7.5초마다 봉우리 30개 — 셋 중 하나는 작지만 몰린 움직임(투구), 나머지는 크고 퍼진 움직임(카메라 이동 · 리플레이)
+    var bursts = [], out = [], i, k;
+    for (k = 0; k < 30; k++) bursts.push(k % 3 === 0 ? [5 + k * 7.5, 0.004, 0.85] : [5 + k * 7.5, 0.03, 0.45]);
+    for (i = 1; i <= 2400; i++) {
+      var t = i / 10, level = 0.001, f = 0.7;
+      bursts.forEach(function (b) { var d = Math.abs(t - b[0]); if (d < 0.3) { level += b[1] * (1 - d / 0.3); f = b[2]; } });
+      out.push({ t: t, level: level, focus: f, cut: false });
+    }
+    eq([S.candidateCap(240), S.candidateCap(60), S.candidateCap(240, 4), S.candidateCap(3600)], [24, 16, 16, 60], '4분 = 24개 · 짧으면 16개 · 4배 슬로 4분 = 실제 1분 · 1시간도 60개까지');
+    var m = S.findMoments(out, 240), pitches = bursts.filter(function (b) { return b[2] > 0.5; });
+    eq(m.length, 24, '영상 길이만큼');
+    ok(pitches.every(function (b) { return m.some(function (x) { return Math.abs(x.peak - b[0]) < 0.5; }); }), '몰린 봉우리 10곳이 다 남는다');
   });
 
   test('간격 거르기: 먼저 넣은 것(빠른 것)을 남기고 실제 2초 안의 것은 뺀다', async function () {

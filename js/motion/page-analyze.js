@@ -2,15 +2,16 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion } from './analyze.js?v=10';
-import { estimateSpread } from './spread.js?v=7';
-import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=15';
+import { analyzeMotion } from './analyze.js?v=11';
+import { estimateSpread, spreadQuality } from './spread.js?v=8';
+import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=16';
 import { autoRegion } from './autopick.js?v=1';
-import { FAIL_TEXT } from './metrics.js?v=5';
+import { FAIL_TEXT } from './metrics.js?v=6';
 import { dropStrays } from './track.js?v=3';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=9';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=7';
-import { renderResult, clearViews } from './page-results.js?v=12';
+import { dropDoubles } from './doubles.js?v=1';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=10';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=8';
+import { renderResult, clearViews } from './page-results.js?v=13';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
@@ -101,15 +102,23 @@ async function readPoses(opt, range, hz) {
   if (sampled.stopped) return null;
   // 구간 안에서 화면이 바뀌었으면 가장 긴 장면만 남기고, 구간 표시도 그 장면으로 줄인다
   const shot = sampled.shot || { from: 0, to: sampled.frames.length - 1 };
-  const shotFrames = sampled.frames.slice(shot.from, shot.to + 1);
+  const one = shotFrames(sampled, shot, hz);
   const shotRange = sampled.cuts ? { start: range.start + shot.from / hz, end: range.start + (shot.to + 1) / hz } : null;
-  const aspect = el.video.videoWidth / el.video.videoHeight, kept = dropStrays(shotFrames, aspect);
+  const aspect = el.video.videoWidth / el.video.videoHeight, kept = dropStrays(one.frames, aspect);
   const clip = {
-    frames: kept.frames, start: range.start + shot.from / hz, hz, aspect,
+    frames: kept.frames, start: range.start + (shot.from + one.skip) / hz, hz: one.hz, aspect, doubled: one.hz !== hz,
     missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped,
     others: sampled.others || 0, cuts: sampled.cuts || 0,
   };
   return { clip, range: shotRange, sure: !sampled.late };
+}
+
+// 고른 장면의 프레임 → { frames, skip(앞에서 건너뛴 장 수), hz(실제 초당 장 수) }
+//  · 같은 그림이 두 장씩 든 영상(「60fps」로 늘린 30fps)이면 두 번째 장을 빼고 실제 간격으로 본다(doubles.js)
+function shotFrames(sampled, shot, hz) {
+  const frames = sampled.frames.slice(shot.from, shot.to + 1);
+  if (sampled.doubled === null || sampled.doubled === undefined) return { frames, skip: 0, hz };
+  return { ...dropDoubles(frames, shot.from, sampled.doubled), hz: hz / 2 };
 }
 
 export function onProgress(done, total, frame) {
@@ -135,12 +144,14 @@ export function compute(eventIndex) {
   }
   state.result = result;
   state.spread = estimateSpread(input, result);   // 숫자마다 흔들림 폭(±) — 화면 · 문장 · 저장에 함께 쓴다
+  result.quality = spreadQuality(result, state.spread);   // 흔들림이 값만큼 크면 신뢰도 「낮음」(저장 · 코치도 이 값을 쓴다)
   const strays = c.strays ? ` · 선수와 떨어진 곳에 잡힌 ${c.strays}프레임은 뺐어요` : '';
   // 선수를 고르지 않고 분석하면 화면에서 가장 크게 보이는 사람이 잡힌다 → 다른 사람이 잡혔을 때 할 일을 알려 준다
   const who = state.region ? (c.others ? ` · 네모 안의 다른 사람이 잡힌 ${c.others}프레임은 뺐어요` : '') : ' · 다른 사람이 분석됐으면 「선수 고르기」로 감싼 뒤 다시 분석해 주세요';
   // 구간 안에서 화면이 바뀌었으면(카메라 전환) 가장 긴 장면만 분석했다고 알린다
   const cut = c.cuts ? ` · 구간 안에서 화면이 ${c.cuts}번 바뀌어 가장 긴 장면만 분석했어요(구간도 그 장면으로 줄였어요)` : '';
-  setStatus(`분석 끝 · ${c.frames.length} 프레임 중 ${c.frames.length - c.missing}프레임에서 선수를 찾았어요${strays}${who}${cut}`);
+  const two = c.doubled ? ` · 같은 그림이 두 장씩 든 영상이라 한 장씩만 읽어 초당 ${Math.round(c.hz)}프레임으로 계산했어요` : '';
+  setStatus(`분석 끝 · ${c.frames.length} 프레임 중 ${c.frames.length - c.missing}프레임에서 선수를 찾았어요${strays}${who}${cut}${two}`);
   renderResult();
   seekToFrame(result.events.main);
 }

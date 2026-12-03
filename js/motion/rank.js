@@ -1,7 +1,8 @@
 // 동작 분석 — 순위(베타): 동의한 기기만 공 숫자를 익명으로 보태고, 같은 나이 · 종류 안에서 내 숫자의 자리를 묻는다(sql/21_motion_rank.sql)
 //  · 보내는 것: 기기마다 만든 무작위 번호(sl_motion_rank_id — 계정 · 이름과 잇지 않는다) · 종류 · 나이(수준) · 숫자 하나. 선수 이름 · 영상 · 손은 안 보낸다
 //  · 서버는 기기마다 가장 높은 값 하나씩 센다. 30대가 모이기 전에는 순위를 주지 않고, 준 뒤에도 10% 단위로만 준다
-//  · 배포 주소(github.io)에서만, 자동화 브라우저(시험 · 봇)는 빼고 보낸다
+//  · 숫자를 보내는 것은 배포 주소(github.io)에서만(시험 · 내려받은 사본이 순위를 흐리지 않게), 순위를 묻는 것은 어느 주소에서나 한다(읽기만).
+//    자동화 브라우저(시험 · 봇)는 둘 다 하지 않는다
 //  · 서버와 주고받는 부분은 얇게 두고, 고르기 · 글은 순수 함수로 테스트한다
 const RPC_URL = 'https://bsmbrngkpsdmbwoqcrps.supabase.co/rest/v1/rpc/';
 // 공개용(anon) 열쇠 — sync.js · js/analytics.js 와 같은 값. 표는 막혀 있고 위 함수만 열린다
@@ -33,6 +34,10 @@ export function rankText(kind, r) {
 
 // 보내도 되는 곳인가(배포 주소 · 사람이 쓰는 브라우저)
 export const canSend = (loc = globalThis.location, nav = globalThis.navigator) => /\.github\.io$/.test(loc.hostname) && !nav.webdriver;
+
+// 순위를 물어봐도 되는 곳인가(웹 주소 · 사람이 쓰는 브라우저) — 묻기는 읽기만이라 배포 주소가 아니어도 된다
+//  · 배포 주소에서만 보이게 했더니 내 컴퓨터 · 다른 주소로 연 사람은 순위를 아예 볼 수 없었다(2026-12-03 정우주 시험)
+export const canAsk = (loc = globalThis.location, nav = globalThis.navigator) => /^https?:$/.test(loc.protocol) && !nav.webdriver;
 
 // 이 기기의 무작위 번호(make 면 없을 때 만든다) | null(없음 · 저장소를 못 쓰면 보내지 않는다)
 export function rankId(storage = globalThis.localStorage, make = true) {

@@ -286,7 +286,23 @@ function sequenceOf(ev, fps) {
   };
 }
 
-function assessQuality(valid, jump, win, fps, metrics) {
+// 투구에서 던지는 손보다 반대 손(글러브)이 더 빨랐나 — 그러면 엔진이 왼쪽 · 오른쪽을 바꿔 잡았거나 좌투 · 우투를 잘못 고른 것이다
+//  · 투수 등 쪽(중견수 중계 화면)에서는 엔진이 정면으로 보고 좌우를 바꿔 잡았다(뒷팔꿈치 이름이 글러브 팔에 붙음, 2026-12-03)
+//  · 던지는 손은 릴리스 무렵 글러브 손보다 훨씬 빠르다. 타격은 두 손이 함께 움직여 보지 않는다
+//  · 구간 전체에서 견준다 — 좌우가 바뀌면 릴리스 자체를 글러브 손으로 골라 앞뒤 창이 엉뚱한 곳에 놓인다
+//  · 릴리스 고르기와 같이 몸통을 찾은 프레임 · 양 끝 2칸을 뺀 곳만 본다 — 손목이 가려 이어 붙인 자리는 속도가 튄다
+//  · 글러브 손이 OTHER_HAND_MARGIN 배 넘게 빨라야 바뀐 것으로 본다 — 작은 튐 하나로 좋은 영상을 「낮음」으로 떨어뜨리지 않게
+const OTHER_HAND_MARGIN = 1.2;
+function otherHandFaster(frames, mode, side, sigma, dt, handSpeed, valid) {
+  if (mode !== 'pitch') return false;
+  const glove = handSpeedSeries(frames, mode, { rear: side.lead, lead: side.rear }, sigma, dt);
+  if (!glove) return false;
+  const usable = (v, i) => valid[i] && i >= 2 && i <= valid.length - 3 && Number.isFinite(v);
+  const peak = (s) => Math.max(0, ...s.filter(usable));
+  return peak(glove) > OTHER_HAND_MARGIN * peak(handSpeed);
+}
+
+function assessQuality(valid, jump, win, fps, metrics, otherHand = false) {
   const inWin = valid.slice(win.from, win.to + 1);
   const windowValid = inWin.filter(Boolean).length / inWin.length;
   const jumpRatio = jump.slice(win.from, win.to + 1).filter(Boolean).length / inWin.length;
@@ -298,7 +314,8 @@ function assessQuality(valid, jump, win, fps, metrics) {
   if (jumpRatio > 0.1) notes.push('jumpy');
   const tooFast = Math.max(metrics.pelvisPeak || 0, metrics.trunkPeak || 0) > TOO_FAST;
   if (tooFast) notes.push('tooFast');
-  const level = noRotation || tooFast || windowValid < 0.7 || jumpRatio > 0.3 ? 'low' : notes.length ? 'mid' : 'high';
+  if (otherHand) notes.push('otherHand');
+  const level = noRotation || tooFast || otherHand || windowValid < 0.7 || jumpRatio > 0.3 ? 'low' : notes.length ? 'mid' : 'high';
   return { level, notes, windowValid, jumpRatio, validRatio: valid.filter(Boolean).length / valid.length };
 }
 
@@ -337,5 +354,6 @@ export function analyzeMotion({ frames, mode, hand, fps, aspect = 1, eventIndex 
     sequence: sequenceOf(events, fps),
     ...postureMetrics(frames, mode, side, events, win, aspect),
   };
-  return { ok: true, mode, hand, fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, events, metrics, quality: assessQuality(valid, rot.jump, win, fps, metrics) };
+  const otherHand = otherHandFaster(frames, mode, side, sigma, dt, handSpeed, valid);
+  return { ok: true, mode, hand, fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, events, metrics, quality: assessQuality(valid, rot.jump, win, fps, metrics, otherHand) };
 }

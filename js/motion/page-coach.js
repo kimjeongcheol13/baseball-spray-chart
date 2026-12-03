@@ -4,16 +4,17 @@
 //  · 카드마다 「근거 자세히」, 결과 화면에 「이 앱이 참고한 연구」 — 글은 전부 assets/motion/evidence.json(evidence.js)
 //  · 결과는 sl_motion_coach, 처방(0단계가 다음에 확인할 카드 · 숫자)은 sl_motion_plan, 검증 기록은 sl_motion_verify(localStorage)에만 둔다.
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
-import { summarize } from './metrics.js?v=5';
+import { summarize } from './metrics.js?v=6';
 import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=9';
 import { MODEL, gpuReady, modelCached, loadModel, ask } from './coach-llm.js?v=1';
-import { currentExport, UNSAVED_ID } from './page-export.js?v=14';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=15';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=25';
+import { renderTrend } from './page-records.js?v=26';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=10';
-import { state, el, node } from './page.js?v=9';
+import { framingGap } from './framing.js?v=3';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=11';
+import { state, el, node } from './page.js?v=10';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;
 const TYPE = { bat: 'batting', pitch: 'pitching' };
@@ -125,6 +126,9 @@ function relink(next) {
 const linkTo = (name, other) => relink(linkNames(readPlayers(), name, other));
 const unlinkMe = (name) => relink(unlinkName(readPlayers(), name));
 
+// 지금 분석과 찍은 거리 · 자리가 다른 저장 기록들의 id(문자열) — 촬영 점검과 같은 기준(framing.js framingGap)
+const otherCameraIds = (framing) => new Set(loadLog().filter((e) => framingGap(framing, e.framing)).map((e) => String(e.id)));
+
 export async function runCoachNow() {
   const r = state.result;
   if (!r || btn.disabled) return;   // 결과가 없거나 이미 도는 중(묶기 버튼 두 번 누름 등)
@@ -135,8 +139,12 @@ export async function runCoachNow() {
     const mine = (at < 0 ? all : all.slice(0, at + 1)).filter((s) => s.motion_type === TYPE[r.mode]);
     // 계산 규칙이 바뀌기 전 숫자(다시 계산 못 한 기록)는 지난 기록으로 견주지 않는다 — 지금 기록은 남긴다
     const oldIds = new Set(loadLog().filter(oldCalc).map((e) => String(e.id)));
-    const sessions = mine.filter((s) => s.session_id === got.currentId || !oldIds.has(s.session_id));
-    const skippedOld = mine.length - sessions.length;
+    // 찍은 거리 · 자리가 다른 기록도 견주지 않는다 — 촬영 차이를 폼 변화로 읽는다(옆 리플레이 보폭 164% vs 중견수 화면 95% → 「보폭 되찾기」 처방, 2026-12-03)
+    const camIds = otherCameraIds(state.framing);
+    const isOld = (s) => oldIds.has(s.session_id), isCam = (s) => !isOld(s) && camIds.has(s.session_id);
+    const sessions = mine.filter((s) => s.session_id === got.currentId || (!isOld(s) && !isCam(s)));
+    const prevs = mine.filter((s) => s.session_id !== got.currentId);
+    const skippedOld = prevs.filter(isOld).length, skippedCam = prevs.filter(isCam).length;
     const snapshot = { player: { id: got.playerId }, sessions };
     const name = el.player.value.trim(), players = playersFor(name, r.mode, sessions.length > 1);
     const cur = sessions[sessions.length - 1], plan = findPlan(cur, all);
@@ -153,8 +161,10 @@ export async function runCoachNow() {
     const { linked, others } = players;
     const linkedNote = linked.length ? `${linked.map((n) => `「${n}」`).join(', ')} 이름도 같은 선수로 묶여 있어요(저장한 이름은 그대로예요).` : null;
     const oldNote = `계산 방식이 바뀌기 전에 저장한 기록 ${skippedOld}개는 숫자를 다시 계산할 데이터가 없어 견주지 않았어요.`;
-    const note = sessions.length > 1 ? linkedNote : skippedOld ? oldNote : noPrevReason({ name, motion: r.mode === 'bat' ? '타격' : '투구', others,
+    const camNote = skippedCam ? `찍은 거리 · 자리가 다른 지난 기록 ${skippedCam}개는 견주지 않았어요 — 촬영 차이를 폼 변화로 잘못 읽을 수 있어요. 같은 자리 · 같은 방향에서 찍은 기록끼리 견줘요.` : null;
+    const why = sessions.length > 1 ? linkedNote : skippedOld ? oldNote : camNote ? null : noPrevReason({ name, motion: r.mode === 'bat' ? '타격' : '투구', others,
       later: at < 0 ? 0 : all.slice(at + 1).filter((s) => s.motion_type === TYPE[r.mode]).length });
+    const note = [why, camNote].filter(Boolean).join(' ') || null;
     if (note) { const s2 = res.steps.find((s) => s.n === 2); if (s2) s2.lines.splice(1, 0, note); }
     const saved = {
       at: new Date().toISOString(), verify, snapshot, status: res.status, source: res.source, summary: res.summary, steps: res.steps,

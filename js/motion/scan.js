@@ -20,8 +20,15 @@ const BEFORE_S = 1.6, AFTER_S = 1.0;        // 후보 구간: 움직임이 가�
 const MIN_SHOT_S = 0.8;                     // 이보다 짧은 장면(영상 초)은 보지 않는다
 const PROBE_BEFORE_S = 1.2, PROBE_AFTER_S = 0.4;   // 후보를 확인할 때 봉우리 앞 · 뒤로 보는 시간
 export const PROBE_STEP_S = 0.15;                  // 확인할 때 이 간격으로 자세를 찾는다
-export const MAX_CHECK = 10, MAX_SHOW = 6;        // 확인은 움직임이 큰 후보부터 최대 10개, 보여 주는 것은 6개까지
-const MAX_CANDIDATES = 16;   // 움직임으로 넉넉히 뽑고, 자세 확인(verifyMoment)으로 거른다
+// 후보 수: 움직임으로 넉넉히 뽑고 자세 확인(verifyMoment)으로 거른다. 긴 영상일수록 더 뽑는다(실제 시간 1분에 CANDIDATES_PER_MIN 개)
+//  · 16개로 묶었더니 중계 4분 36초 영상(투구 10개)에서 화면 전환 · 리플레이가 자리를 차지해 투구는 4개만 남았다(정우주, 2026-12-03)
+//  · 확인은 뽑은 후보 전부, 보여 주는 것도 확인을 통과한 것 전부(시각 순)
+//  · ponytail: 위로는 MAX_CANDIDATES 에서 멈춘다(10분 넘는 경기 통째 영상도 확인이 몇 분 안에 끝나게). 경기 전체를 넣는 일이 잦으면 나눠 찾기로
+const MIN_CANDIDATES = 16, CANDIDATES_PER_MIN = 6, MAX_CANDIDATES = 60;
+export const candidateCap = (duration, slow = 1) => {
+  const perLength = Math.ceil(duration / slow / 60 * CANDIDATES_PER_MIN);
+  return Math.min(MAX_CANDIDATES, Math.max(MIN_CANDIDATES, perLength));
+};
 const LOCAL_S = 3;                          // 「평소」를 잴 때 앞뒤로 보는 시간(초)
 // 기준값 — 실제 영상 두 개로 정했다(아래 findMoments 주석). 값을 바꾸면 테스트 · 실제 영상으로 다시 확인한다
 export const SCAN_RULES = { rise: 2.2, minLevel: 0.0012, quiet: 0.0008, focusLow: 0.3, focusHigh: 0.6 };
@@ -86,7 +93,9 @@ export function findMoments(samples, duration, slow = 1, rules = SCAN_RULES) {
       if (end - start >= MIN_SHOT_S) found.push({ peak, start, end, score: p.score, focus, shotFrom: from, shotTo: to });
     }
   }
-  return found.sort((a, b) => b.score - a.score).slice(0, MAX_CANDIDATES).sort((a, b) => a.peak - b.peak);
+  // 자를 때도 확인할 순서(checkOrder — 움직임이 한곳에 몰린 것부터)로 자른다. 솟은 크기로만 자르면 중계의 넓은 투구 장면(몰림 0.85~0.90,
+  // 솟음 4~5배)이 카메라 이동 · 리플레이(솟음 5~18배)에 밀려 후보에서 빠졌다(정우주 24.8 · 115 · 155 · 180초, 2026-12-03)
+  return checkOrder(found).slice(0, candidateCap(duration, slow)).sort((a, b) => a.peak - b.peak);
 }
 
 // 앞에서부터(먼저 넣은 것이 이긴다) 이미 고른 것과 MIN_GAP_S(실제 초) 안에 있으면 뺀다 · at = 시각을 꺼내는 함수

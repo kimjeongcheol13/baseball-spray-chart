@@ -2,62 +2,118 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion } from './analyze.js?v=12';
-import { estimateSpread, spreadQuality } from './spread.js?v=9';
+import { analyzeMotion, fixedReadRange } from './analyze.js?v=13';
+import { estimateSpread, spreadQuality } from './spread.js?v=10';
 import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=17';
 import { autoRegion } from './autopick.js?v=1';
 import { FAIL_TEXT } from './metrics.js?v=7';
 import { dropStrays } from './track.js?v=3';
 import { dropDoubles } from './doubles.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=12';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=10';
-import { renderResult, clearViews } from './page-results.js?v=15';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=13';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=11';
+import { renderResult, clearViews } from './page-results.js?v=16';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 let picks = new Map();                       // 자동 선수 고르기 결과(같은 영상 · 구간 시작 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
 const REUSED_TEXT = ' · 같은 구간이라 아까 읽은 동작을 다시 썼어요';
+const FIXED_TEXT = ' · 같은 영상이면 같은 숫자가 나오게 릴리스 · 임팩트 앞뒤만 다시 읽었어요(구간도 그렇게 바꿨어요)';
+const AIM_TOL_S = 0.1;   // 다시 읽은 데서 찾은 릴리스 · 임팩트가 이보다 멀면 다른 순간으로 본다 (실제 시간 초) · 칸 경계 판단 폭
+let readLabel = '동작을 읽는 중…';   // 읽는 동안 상태 글(다시 읽을 때는 그렇다고 알린다)
 
 export async function analyze() {
   if (state.busy || !el.video.videoWidth) return;
-  const opt = options(), range = { ...state.range };
+  const opt = options();
   clearResult();
   setBusy(true);
-  let read, reused = false, picked = false;
+  let first, last;
   try {
     setStatus('준비하는 중…');
-    const hz = await estimateFps(el.video), src = el.video.currentSrc || el.video.src;
-    picked = await pickAuto(opt, range, src);
-    const region = state.region;
-    if (src !== readsSrc) { reads = makeReadCache(); picks = new Map(); readsSrc = src; }
-    const keyOf = (r) => readKey({ src, start: r.start, end: r.end, region, model: opt.model, hz });
-    read = reads.get(keyOf(range));
-    reused = Boolean(read);
-    if (!read) read = await readPoses(opt, range, hz);
-    if (!read) { setStatus('분석을 중단했어요.'); return; }
-    if (read.sure) remember(keyOf, range, read);
-    if (read.range) setRange(read.range);
-    setClip({ ...read.clip });
+    const hz = await estimateFps(el.video);
+    first = await readRange(opt, { ...state.range }, hz);
+    if (!first) { setStatus('분석을 중단했어요.'); return; }
+    last = await settle(opt, first, hz).catch((e) => { console.warn('[motion] 다시 읽기 실패 — 처음 읽은 것으로', e); return first; });
+    if (!last) { setStatus('분석을 중단했어요.'); return; }
   } catch (e) {
     console.error('[motion] 분석 실패', e);
     setStatus('분석 엔진을 불러오거나 실행하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.', true);
     return;
   } finally {
+    readLabel = '동작을 읽는 중…';
     setBusy(false);
   }
-  compute(null);
+  showRead(last);
+  const { reused, picked } = last, fixed = last !== first;
   const r = state.result;
   if (r && reused) setStatus(el.status.textContent + REUSED_TEXT);
   if (r && picked) setStatus(`${el.status.textContent} · ${AUTO_PICK_TEXT}`);
+  if (r && fixed) setStatus(el.status.textContent + FIXED_TEXT);
   // 결과는 영상 카드 아래에 생긴다 → 폰에서는 화면 두 장 넘게 아래라 끝난 줄 모르기 쉽다. 새로 분석했을 때만 결과로 내려간다(기록 불러오기 · 좌우 바꾸기는 그대로)
   if (r) el.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), auto: picked, fps: Math.round(r.fps), reused });
+}
+
+// 구간을 읽는다(같은 구간 · 같은 네모면 아까 읽은 것을 다시 쓴다) → { read, asked, range, region, regionAuto, reused, picked }, 중단했으면 null
+//  · asked = 읽으라고 한 구간, range = 실제로 남긴 구간(화면이 바뀌었으면 가장 긴 장면으로 줄어든다)
+async function readRange(opt, range, hz) {
+  const src = el.video.currentSrc || el.video.src;
+  if (src !== readsSrc) { reads = makeReadCache(); picks = new Map(); readsSrc = src; }
+  const picked = await pickAuto(opt, range, src);
+  const keyOf = (r) => readKey({ src, start: r.start, end: r.end, region: state.region, model: opt.model, hz });
+  let read = reads.get(keyOf(range));
+  const reused = Boolean(read);
+  if (!read) read = await readPoses(opt, range, hz);
+  if (!read) return null;
+  if (read.sure) remember(keyOf, range, read);
+  return { read, asked: range, range: read.range || range, region: state.region, regionAuto: state.regionAuto, reused, picked };
+}
+
+// 처음 읽은 것에서 릴리스 · 임팩트를 찾아, 그 앞뒤(analyze.js fixedReadRange)를 다시 읽는다 → 쓸 것 | null(중단)
+//  · 엔진은 앞 프레임을 이어 받으므로, 같은 영상 · 같은 릴리스라도 처음 구간이 다르면 숫자가 7~10% 달랐다
+//  · 릴리스가 칸 경계 가까이(AIM_TOL_S 안)면 이웃 두 칸을 다 읽고, 처음 구간과 상관없는 규칙으로 고른다:
+//    제 릴리스로 구간을 다시 정해도 그 구간인 칸 중 앞 칸 → 없으면 릴리스를 제대로 찾은 앞 칸 → 없으면 처음 읽은 것
+//  · 네모는 처음 읽기와 같은 규칙(pickAuto: 구간 첫 프레임에서 가장 크게 찍힌 사람)이라 다시 읽는 구간만으로 정해진다
+async function settle(opt, first, hz) {
+  const aim = eventTime(first, opt), tol = AIM_TOL_S * opt.slow;
+  if (aim === null) return first;
+  const at = (t) => fixedReadRange(t, { slow: opt.slow, duration: el.video.duration, maxLen: MAX_RANGE_S });
+  const wins = [at(aim - tol), at(aim + tol)].filter((w, i, all) => i === 0 || !sameRange(w, all[0]));
+  let fallback = null;
+  for (const w of wins) {
+    readLabel = '같은 숫자가 나오게 릴리스 · 임팩트 앞뒤를 다시 읽는 중…';
+    const read = sameRange(w, first.asked) ? first : await readRange(opt, w, hz);
+    if (!read) return null;
+    const t = eventTime(read, opt);
+    if (t === null || Math.abs(t - aim) > tol) continue;
+    if (sameRange(at(t), w)) return read;
+    fallback = fallback || read;
+  }
+  return fallback || first;
+}
+
+// 읽은 것의 릴리스 · 임팩트 시각(영상 초) | null
+function eventTime({ read }, opt) {
+  const c = read.clip, found = analyzeMotion(inputOf(c, opt, null));
+  return found.ok ? c.start + found.events.main / c.hz : null;
+}
+
+function sameRange(a, b) {
+  return Math.abs(a.start - b.start) < 1e-6 && Math.abs(a.end - b.end) < 1e-6;
+}
+
+// 읽은 것을 화면에 올리고 지표를 계산한다
+function showRead({ read, range, region, regionAuto }) {
+  setRange(range);
+  setRegion(region, regionAuto);   // 읽은 것의 네모로(다시 읽다 그만둔 네모가 남지 않게)
+  setClip({ ...read.clip });
+  compute(null);
 }
 
 // 네모를 직접 고르지 않았으면(또는 앞서 자동으로 골랐으면) 구간 첫 프레임에서 가장 크게 찍힌 사람을 골라 네모로 둔다 → 골랐으면 true
 //  · 한 사람뿐이거나 못 고르면 네모 없이(화면 전체) 읽는다 — 지금까지와 같다. 사용자가 네모를 지웠으면 하지 않는다
 //  · 자동 고르기가 실패해도 분석은 화면 전체로 이어 간다
 //  · 첫 프레임만 본다: 구간이 다른 장면(클로즈업 · 다시 보기)으로 시작하면 그 장면에서 고른다. 그럴 땐 「선수 고르기」로 직접 감싼다
+//    (다시 읽기 구간은 릴리스 2초 앞에서 시작하므로, 구간 시작을 옮겨 장면을 피하는 방법은 통하지 않는다)
 async function pickAuto(opt, range, src) {
   const allowed = state.region ? Boolean(state.regionAuto) : state.regionAuto !== false;
   if (!allowed) return false;
@@ -69,7 +125,7 @@ async function pickAuto(opt, range, src) {
     picks.set(key, null);
   }
   const found = picks.get(key);
-  setRegion(found ? found.region : null, Boolean(found));
+  setRegion(found ? found.region : null, found ? true : null);   // 못 골랐다고 false(사용자가 지움)로 두면 다음 분석부터 안 고른다
   return Boolean(found);
 }
 
@@ -125,15 +181,20 @@ export function onProgress(done, total, frame) {
   setLiveFrame(frame);
   el.progress.value = done / total;
   const left = Math.round(((performance.now() - state.readStart) / done) * (total - done) / 1000);
-  setStatus(`동작을 읽는 중… ${done} / ${total} 프레임${done >= 5 ? ` · 약 ${left}초 남음` : ''}`);
+  setStatus(`${readLabel} ${done} / ${total} 프레임${done >= 5 ? ` · 약 ${left}초 남음` : ''}`);
   draw();
+}
+
+// 읽은 포즈 → analyzeMotion 입력(compute · eventTime 이 같은 입력을 쓰게 한 곳에)
+function inputOf(c, opt, eventIndex) {
+  return { frames: c.frames, mode: opt.mode, hand: opt.hand, fps: c.hz * opt.slow, aspect: c.aspect, eventIndex };
 }
 
 // 뽑아 둔 포즈로 지표를 계산해 화면에 올린다. eventIndex = 임팩트 · 릴리스를 직접 정한 프레임(null 이면 자동)
 export function compute(eventIndex) {
   const c = state.clip, opt = options();
   if (!c) return;
-  const input = { frames: c.frames, mode: opt.mode, hand: opt.hand, fps: c.hz * opt.slow, aspect: c.aspect, eventIndex };
+  const input = inputOf(c, opt, eventIndex);
   const result = analyzeMotion(input);
   if (!result.ok) {
     clearResult();

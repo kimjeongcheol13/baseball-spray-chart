@@ -7,7 +7,7 @@ import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=8';
 import { drawOverlay } from './overlay.js?v=7';
 import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=7';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=15';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=16';
 import { shiftRange } from './cut.js?v=2';
 import { setSlow } from './slow.js?v=1';
 import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=6';
@@ -16,14 +16,14 @@ import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeByt
 import { createDuel } from './duel.js?v=7';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=3';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=2';
-import { renderGames } from './page-games.js?v=5';
+import { renderGames } from './page-games.js?v=6';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=11';
-import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=9';
-import { compute, clearResult } from './page-analyze.js?v=18';
+} from './page.js?v=12';
+import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=10';
+import { compute, clearResult } from './page-analyze.js?v=19';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));

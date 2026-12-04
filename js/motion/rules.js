@@ -9,3 +9,7 @@ export const MIN_FPS = 50;
 // 지난 기록과 이 비율(5%) 이상 달라야 「달라졌다」고 본다(흔들림 폭 합보다도 커야 한다)
 export const MIN_CHANGE = 0.05;
 export const MIN_CHANGE_PCT = Math.round(MIN_CHANGE * 100);
+
+// 손이 가장 빠른 순간 후보가 둘: 다른 봉우리가 이 비율 이상 빠르고 이 시간(초) 이상 떨어짐 (analyze.js 투구 릴리스 · spread.js 「후보가 둘」 알림)
+//  · 같은 영상에서 두 봉우리 비율이 0.86~0.98 이었고, 분석마다 임팩트로 고른 프레임이 62 · 23 으로 바뀌었다
+export const RIVAL_RATIO = 0.8, RIVAL_GAP_S = 0.3;

@@ -3,8 +3,8 @@
 //  · 고른 나이대(투수 · 타자 따로) · 마지막 이름은 이 기기에 기억한다(sl_motion_stuff — 이 키는 이 파일만 쓴다)
 import { addBall, removeBall, loadBalls, ballsOf, latestByKind } from './ballbook.js?v=1';
 import { ballValue, pitchCompare, batCompare, PITCH_LEVELS, BAT_LEVELS, STUFF_SOURCES, STUFF_NOTE, SWEET_SPOT } from './stuff.js?v=2';
-import { $, el, node, options } from './page.js?v=13';
-import { startRank, renderRank, shareSaved } from './page-rank.js?v=6';
+import { $, el, node, options } from './page.js?v=14';
+import { startRank, renderRank, shareSaved } from './page-rank.js?v=7';
 
 const PREF_KEY = 'sl_motion_stuff';
 const RECENT = 5;   // 아래 목록에 보일 최근 기록 수

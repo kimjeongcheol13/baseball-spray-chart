@@ -4,6 +4,7 @@ import { COLOR } from './overlay.js?v=7';
 import { createMirror } from './mirror.js?v=2';
 import { videoSig, copyNow } from './library.js?v=6';
 import { slowOf } from './scan.js?v=6';
+import { makeAwake } from './awake.js?v=1';
 // page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)
 
 export const MAX_RANGE_S = 12;
@@ -121,8 +122,13 @@ export function setStatus(text, bad = false) {
   el.status.classList.toggle('bad', bad);
 }
 
+// 분석 · 찾기 동안 화면이 저절로 꺼지지 않게 한다(awake.js) — awake.set 은 setBusy 에서만 부른다
+const awake = makeAwake();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') awake.resume(); });
+
 export function setBusy(busy) {
   state.busy = busy;
+  awake.set(busy);
   state.stopping = false;
   for (const part of [el.setup, el.transport, el.rangeRow, el.pickRow, el.momentRow, el.momentList]) part.inert = busy;
   el.analyze.disabled = busy;

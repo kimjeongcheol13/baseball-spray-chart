@@ -35,7 +35,7 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=12'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=3');
+    A = await import('/js/motion/analyze.js?v=13'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=3');
     M = await import('/js/motion/metrics.js?v=7'); ST = await import('/js/motion/store.js?v=4');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog, '모듈 로드');
   });
@@ -315,7 +315,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=9');
+    var SP = await import('/js/motion/spread.js?v=10');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -360,7 +360,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=9');
+    var SP = await import('/js/motion/spread.js?v=10');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다
@@ -375,5 +375,16 @@
     var rv = SP.rivalEvents(A.analyzeMotion({ frames: twice, mode: 'pitch', hand: 'R', fps: 60 }));
     ok(rv && rv.length === 2 && rv[1] - rv[0] >= 18, '후보 둘(0.3초 이상 떨어짐): ' + JSON.stringify(rv));
     eq([SP.separationStill({ ok: false }), SP.rivalEvents(null)], [null, null], '실패한 결과');
+  });
+
+  test('고정 구간: 0.25초 칸 안에서는 같은 구간 · 슬로는 배수만큼 · 0 과 영상 끝에서 자른다', async function () {
+    var R = A.fixedReadRange;
+    eq(R(6.65), { start: 4.5, end: 7 }, '6.65초 → 0.25초 칸에 맞춘 시작(릴리스 앞 2.15초 · 뒤 0.35초)');
+    eq([R(6.65 - 1 / 30), R(6.65 + 1 / 30), R(6.5001)], [R(6.65), R(6.65), R(6.65)], '같은 칸이면 같은 구간');
+    eq(R(6.75), { start: 4.75, end: 7.25 }, '칸을 넘으면 다음 칸');
+    eq(R(12, { slow: 4 }), { start: 4, end: 14 }, '슬로 4배: 1초 칸, 10초 길이');
+    eq(R(0.3), { start: 0, end: 2.5 }, '영상 앞쪽은 0 에서');
+    eq(R(6.65, { duration: 6.9 }), { start: 4.5, end: 6.9 }, '영상 끝에서 자름');
+    eq(R(20, { slow: 8, maxLen: 12 }), { start: 9.6, end: 21.6 }, '슬로 8배라도 12초까지만(배수 4.8)');
   });
 })();

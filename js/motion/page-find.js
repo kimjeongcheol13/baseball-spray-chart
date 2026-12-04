@@ -6,7 +6,7 @@ import {
   scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround,
   PROBE_STEP_S, VERIFY_RULES,
 } from './scan.js?v=6';
-import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=12';
+import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=13';
 import {
   FIND_RULES, compact, pickInBox, nearWindows, spliceDense, emptyTimes, windowsOf, fillEmpty, judge, sceneOf, sceneTrack,
 } from './find-rules.js?v=1';

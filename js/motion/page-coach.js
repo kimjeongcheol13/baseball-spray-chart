@@ -13,7 +13,7 @@ import { renderTrend } from './page-records.js?v=29';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
 import { framingGap } from './framing.js?v=3';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=12';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=13';
 import { state, el, node } from './page.js?v=13';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;

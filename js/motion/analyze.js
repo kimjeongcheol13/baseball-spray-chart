@@ -37,6 +37,23 @@ const HAND_SETTLE_S = 0.15;    // 다시 잡은 뒤 이만큼은 위치가 흔�
 const SETTLE_KEEP = 0.6;       // 그때 다른 곳에 이 비율 넘는 봉우리가 있으면 그쪽을 임팩트 · 릴리스로 고른다 (가정 — 실제 영상 1개로 정함)
 const TORSO = [LM.L_SHOULDER, LM.R_SHOULDER, LM.L_HIP, LM.R_HIP];
 
+// 같은 릴리스면 늘 같은 자리부터 다시 읽을 구간(영상 시각 초, 실제 시간 × slow)
+//  · 엔진은 앞 프레임을 이어 받아 매끄럽게 하므로, 읽기 시작한 자리가 다르면 같은 프레임도 값이 달랐다
+//    (같은 투구 · 같은 릴리스: 구간 4.70초부터 612 · 638°/s, 0초부터 654 · 578°/s, 갤럭시 S22 2026-12-04)
+//  · 시작을 grid 칸(영상 0초 기준)에 맞춰, 릴리스가 한두 프레임 달라도 대개 같은 구간이 나오게 한다
+//    (칸 경계 가까이면 page-analyze settle 이 이웃 칸도 읽어 같은 규칙으로 고른다). 릴리스 앞 2.0~2.25초 · 뒤 0.25~0.5초를 읽는다
+//  · 앞을 1초 남짓만 읽으면 엔진이 아직 자리를 못 잡아 0.6초 뒤에 가짜 손 속도 봉우리가 섰다(릴리스 6.65초를 6.08초로).
+//    2초 넘게 읽은 5개 구간은 모두 6.65초를 찾았다 (중계 투구 영상 1개, 헤드리스 Chrome 2026-12-04 — 가정)
+export const FIXED_READ = { before: 2.0, after: 0.5, grid: 0.25 };
+const round6 = (t) => Math.round(t * 1e6) / 1e6;
+//  · maxLen: 구간 길이 상한(영상 초). 슬로가 커도 이보다 길게 읽지 않는다(page-find rangeAround 와 같은 방식)
+export function fixedReadRange(t, { slow = 1, duration = Infinity, maxLen = Infinity } = {}) {
+  const k = Math.min(slow, maxLen / (FIXED_READ.before + FIXED_READ.after)), grid = FIXED_READ.grid * k;
+  const start = Math.max(0, Math.floor(round6((t - FIXED_READ.before * k) / grid)) * grid);
+  const end = Math.min(duration, start + (FIXED_READ.before + FIXED_READ.after) * k);
+  return { start: round6(start), end: round6(end) };
+}
+
 const median = (xs) => { const s = xs.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
 const fail = (reason, extra = {}) => ({ ok: false, reason, ...extra });
 

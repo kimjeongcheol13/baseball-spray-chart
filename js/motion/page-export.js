@@ -1,15 +1,15 @@
 // 동작 분석 화면 — 「측정 숫자 내보내기(JSON)」 버튼: 지금 분석 + 같은 선수의 저장한 기록을 파일 하나로 내려받는다
 //  · 서버로는 아무것도 보내지 않는다. 단계 시각은 이 기기 IndexedDB 에 있는 관절 좌표로 다시 찾는다(다른 기기에서 온 좌표는 받으러 가지 않는다)
 import { track } from './usage.js?v=1';
-import { analyzeMotion } from './analyze.js?v=11';
-import { roundSpread } from './spread.js?v=8';
+import { analyzeMotion } from './analyze.js?v=12';
+import { roundSpread } from './spread.js?v=9';
 import { summarize } from './metrics.js?v=7';
 import { loadLog } from './store.js?v=4';
 import { unpackFrames } from './library.js?v=6';
 import { getClip } from './db.js?v=1';
 import { samePlayer, savedMatch, playerIdFor, buildExport, exportFileName } from './export.js?v=8';
 import { readPlayers, rootOf, namesOf } from './players.js?v=1';
-import { el, state } from './page.js?v=11';
+import { el, state } from './page.js?v=12';
 
 // 저장한 기록의 단계 시각용: 이 기기에 남은 관절 좌표로 다시 분석 → detail | null
 async function savedDetail(e) {

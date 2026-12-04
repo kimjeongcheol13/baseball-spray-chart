@@ -32,6 +32,9 @@ const FLIP_GAP = 3;            // 프레임 번호 차이가 이보다 크면(�
 const FLIP_FAR_DEG = 90;       // 긴 빈칸 너머는 실제로 돈 것과 구별이 어려워 이만큼(°) 넘게 바뀐 것만 뒤집힘 후보로 본다(뒤집힘은 보통 180° 가까이)
                                //  · 84° 바뀐 것까지 잡으면 deGrom 골반에서 맞는 쪽을 지웠다(빈칸 9프레임, 2026-12-02)
 const MIN_FOOT_SPAN = 0.2;     // 두 발목이 다리 길이의 이만큼도 안 벌어졌으면 「앞쪽」 방향을 정할 수 없다고 본다
+const HAND_GAP_S = 0.2;        // 손목을 이만큼(초) 이상 놓쳤다가
+const HAND_SETTLE_S = 0.15;    // 다시 잡은 뒤 이만큼은 위치가 흔들려 손 속도가 튄다
+const SETTLE_KEEP = 0.6;       // 그때 다른 곳에 이 비율 넘는 봉우리가 있으면 그쪽을 임팩트 · 릴리스로 고른다 (가정 — 실제 영상 1개로 정함)
 const TORSO = [LM.L_SHOULDER, LM.R_SHOULDER, LM.L_HIP, LM.R_HIP];
 
 const median = (xs) => { const s = xs.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
@@ -143,18 +146,48 @@ function rotationSeries(frames, sigma, dt) {
 }
 
 // 손 속도(m/초, 골반 기준) — 투구는 던지는 손목, 타격은 두 손목의 가운데
+// 손 속도를 잴 점: 투구는 던지는 손목, 타격은 두 손목 가운데(하나만 보이면 그것). 안 보이면 null
+function handPoint(f, mode, side) {
+  const rear = visible(f.world, side.rear.wrist) ? f.world[side.rear.wrist] : null;
+  if (mode === 'pitch') return rear;
+  const lead = visible(f.world, side.lead.wrist) ? f.world[side.lead.wrist] : null;
+  return rear && lead ? mid(rear, lead) : rear || lead;
+}
+
 function handSpeedSeries(frames, mode, side, sigma, dt) {
-  const hand = (f) => {
-    const rear = visible(f.world, side.rear.wrist) ? f.world[side.rear.wrist] : null;
-    if (mode === 'pitch') return rear;
-    const lead = visible(f.world, side.lead.wrist) ? f.world[side.lead.wrist] : null;
-    return rear && lead ? mid(rear, lead) : rear || lead;
-  };
-  const axis = (k) => smoothSeries(frames, (f) => { const p = hand(f); return p ? p[k] : null; }, sigma);
+  const axis = (k) => smoothSeries(frames, (f) => { const p = handPoint(f, mode, side); return p ? p[k] : null; }, sigma);
   const x = axis('x'), y = axis('y'), z = axis('z');
   if (!x || !y || !z) return null;
   const vx = derivative(x, dt), vy = derivative(y, dt), vz = derivative(z, dt);
   return vx.map((_, i) => Math.hypot(vx[i], vy[i], vz[i]));
+}
+
+// 손목을 HAND_GAP_S 이상 놓친 칸(메운 값이라 속도가 지어낸 것) + 다시 잡은 직후(HAND_SETTLE_S) 칸 → true
+function shakyHandMask(frames, mode, side, fps) {
+  const gap = Math.round(HAND_GAP_S * fps);
+  const settle = Math.round(HAND_SETTLE_S * fps);
+  const out = frames.map(() => false);
+  let missing = 0;
+  frames.forEach((f, i) => {
+    if (!handPoint(f, mode, side)) { missing++; return; }
+    if (missing >= gap) out.fill(true, i - missing, i + settle);
+    missing = 0;
+  });
+  return out;
+}
+
+// 자동 임팩트 · 릴리스: 몸통을 찾은 프레임에서 손이 가장 빠른 순간 — 빈 프레임을 이어 붙인 자리는 속도가 튀기 쉽다
+//  · 손목을 오래 놓쳤다 다시 잡은 직후의 봉우리는 다른 곳에 SETTLE_KEEP 배 넘는 봉우리가 있으면 버린다
+//    (옆에서 찍은 투구 8초: 팔로스루에서 손목을 0.75초 놓친 뒤 다시 잡은 자리가 7.1 > 실제 릴리스 6.5 → 골반 184 · 몸통 306°/s 로 엉뚱, 2026-12-04)
+//  · 다른 봉우리가 작으면 그대로 고른다 — 팔이 몸에 가려졌다 릴리스 직전에 나타나는 투구도 있다
+function autoMain(handSpeed, valid, shaky, n) {
+  const pick = (ok) => argMax(handSpeed.map((v, i) => (ok(i) ? v : null)), 2, n - 3);
+  const best = pick((i) => valid[i]);
+  if (best < 0 || !shaky[best]) return best;
+  // 흔들린 칸 바로 뒤는 같은 릴리스 봉우리의 내리막일 수 있다 → 앞뒤보다 빠른 진짜 봉우리만 본다
+  const peak = (i) => handSpeed[i] >= handSpeed[i - 1] && handSpeed[i] >= handSpeed[i + 1];
+  const calm = pick((i) => valid[i] && !shaky[i] && peak(i));
+  return calm >= 0 && handSpeed[calm] >= SETTLE_KEEP * handSpeed[best] ? calm : best;
 }
 
 // 타깃 쪽으로 도는 방향(+1 | -1): 구간 동안 골반이 실제로 돈 쪽
@@ -332,8 +365,7 @@ export function analyzeMotion({ frames, mode, hand, fps, aspect = 1, eventIndex 
   const handSpeed = handSpeedSeries(frames, mode, side, sigma, dt);
   if (!rot || !handSpeed) return fail('noPose');
 
-  // 자동 임팩트 · 릴리스는 몸통을 찾은 프레임에서만 고른다 — 빈 프레임을 이어 붙인 자리는 속도가 튀기 쉽다
-  const auto = argMax(handSpeed.map((v, i) => (valid[i] ? v : null)), 2, n - 3);
+  const auto = autoMain(handSpeed, valid, shakyHandMask(frames, mode, side, fps), n);
   const main = eventIndex === null ? auto : Math.max(0, Math.min(n - 1, eventIndex));
   const win = { from: Math.max(0, main - Math.round(WINDOW_BEFORE_S * fps)), to: Math.min(n - 1, main + Math.round(WINDOW_AFTER_S * fps)) };
   const dir = rotationDirection(rot, win, main);

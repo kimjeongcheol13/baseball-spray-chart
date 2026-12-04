@@ -159,9 +159,15 @@ export function showVideo(blob) {
 }
 
 // 이 영상을 지금 영상으로 쓴다 · ref = fileRef(file) 모양 { blob, name, size, sig }
+//  · 고른 파일이면 메모리 사본(ref.ready)이 생긴 뒤 연다. 찾기 · 분석은 state.url 로 숨은 영상을 새로 여는데,
+//    안드로이드 사진 선택기의 원본 파일은 10~25초 뒤 못 읽어 그때부터 「영상을 읽지 못함」이 났다(갤럭시 S22, 2026-12-04)
+//  · 기다리는 동안 앞 영상은 바로 내린다 — 남겨 두면 「분석 시작」 · 찾기가 앞 영상의 시각과 새 파일을 섞어 읽는다
 export function useVideo(ref) {
+  if (!ref.ready) { state.file = ref; showVideo(ref.blob); return; }
+  dropVideo();
   state.file = ref;
-  showVideo(ref.blob);
+  const show = () => { if (state.file === ref) showVideo(ref.blob); };
+  ref.ready.then(show, show);   // 사본을 못 만들었으면 원본 그대로 연다
 }
 
 // 영상을 내린다(영상 없이 불러온 기록을 볼 때)

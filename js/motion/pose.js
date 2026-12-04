@@ -339,19 +339,23 @@ export async function looksDoubled(blob, video, fps, t) {
 }
 
 // ── 후보 확인(scan.js) ─────────────────────────────────────────
-// 영상의 몇 구간에서만 step 초 간격으로 사람을 찾는다 → 구간마다 [{ t, world, image }]
+// 영상의 몇 구간에서만 step 초 간격으로 사람을 찾는다 → 구간마다 [{ t, world, image, people }]
+//  · poses = 한 장면에서 찾을 사람 수. people = 찾은 사람 모두의 관절(화면 비율 좌표) — image 는 그 첫 사람
+//  · tap(t, img) = 엔진에 넣기 전 그 장면의 그림을 받는다(화면 전체 — 장면 같음을 잰다, find-rules.js sceneOf)
 //  · 구간마다 빈 화면을 먼저 넣어 앞 구간의 추적을 끊는다. 재생하며 읽는다(멈춘 채 옮기면 화면이 안 바뀌는 브라우저가 있다)
 //  · 장면마다 따로 찾는 IMAGE 방식도 시험했지만, 중계처럼 선수가 작은 화면에서 손목을 자주 놓쳐 투구 장면 3곳이 탈락했다(2026-11-23)
 //  · video 는 화면의 영상과 다른 숨긴 영상 요소를 넘긴다
 //  · blob(영상 파일)을 주면 구간마다 먼저 차례대로 풀어 from + k × step 초를 읽는다(decode.js). 못 쓰면 재생하며 읽는다
 //    재생하며 읽으면 그때 넘어오는 프레임이 달라 찾을 때마다 결과가 달랐다(scan.js scanVideo 참고)
-export async function probeWindows(video, landmarker, windows, { region = null, step = 0.1, blob = null, onProgress, shouldStop } = {}) {
-  await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: 1 });
+export async function probeWindows(video, landmarker, windows, { region = null, step = 0.1, poses = 1, tap = null, blob = null, onProgress, shouldStop } = {}) {
+  await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: poses });
   const source = makeSource(video, region), out = [];
   const cut = () => { lastTimestamp += 1; landmarker.detectForVideo(BLANK, lastTimestamp); };   // 앞 구간의 추적을 끊는다
   const detect = (t, img) => {
     lastTimestamp += Math.max(1, Math.round(step * 1000));
-    return { t, ...toFrame(landmarker.detectForVideo(source(img), lastTimestamp), region) };
+    if (tap) tap(t, img || video);
+    const res = landmarker.detectForVideo(source(img), lastTimestamp);
+    return { t, ...toFrame(res, region), people: (res.landmarks || []).map((lm) => mapToFrame(lm, region)) };
   };
   for (const [n, w] of windows.entries()) {
     if (shouldStop && shouldStop()) return null;

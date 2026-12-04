@@ -4,14 +4,14 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion } from './analyze.js?v=12';
 import { estimateSpread, spreadQuality } from './spread.js?v=9';
-import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=17';
+import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=18';
 import { autoRegion } from './autopick.js?v=1';
 import { FAIL_TEXT } from './metrics.js?v=7';
 import { dropStrays } from './track.js?v=3';
 import { dropDoubles } from './doubles.js?v=1';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange } from './page.js?v=12';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=10';
-import { renderResult, clearViews } from './page-results.js?v=15';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=12';
+import { renderResult, clearViews } from './page-results.js?v=17';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다

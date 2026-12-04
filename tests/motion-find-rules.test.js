@@ -1,0 +1,108 @@
+// 동작 분석 — 선수 상자로 스윙 · 투구 찾기 판정 규칙 (js/motion/find-rules.js): 상자 안 선수 · 투구 · 스윙 · 확실 / 후보 · 장면 같음
+(function () {
+  var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
+  var F;
+  // 서 있는 사람 13관절 [x, y, 보임] (몸통 길이 0.2 · 화면 비율 1): 0 코 · 1·2 어깨 · 3·4 팔꿈치 · 5·6 손목 · 7·8 골반 · 9·10 무릎 · 11·12 발목
+  function person(dx, mods) {
+    var p = [[0.5, 0.3], [0.47, 0.4], [0.53, 0.4], [0.45, 0.48], [0.55, 0.48], [0.45, 0.55], [0.55, 0.55],
+      [0.48, 0.6], [0.52, 0.6], [0.48, 0.72], [0.52, 0.72], [0.48, 0.88], [0.52, 0.88]];
+    p = p.map(function (q) { return [q[0] + (dx || 0), q[1], 1]; });
+    Object.keys(mods || {}).forEach(function (k) { p[k] = [mods[k][0], mods[k][1], 1]; });
+    return p;
+  }
+  // 0.1초마다 한 사람: at(t) → 관절 고치기
+  function clip(from, to, at) {
+    var out = [];
+    for (var k = Math.round(from * 10); k <= Math.round(to * 10); k++) out.push({ t: k / 10, p: person(0, at ? at(k / 10) : null) });
+    return out;
+  }
+  // 투구: 2.0~2.5초 왼 무릎 들기 → 3.0~3.3초 오른 손목이 0.1초에 0.15씩(몸통 7.5배/초)
+  function pitchAt(t) {
+    if (t >= 2 && t <= 2.5) return { 9: [0.48, 0.62] };
+    if (t >= 3 && t <= 3.3) return { 6: [0.55 + (t - 3) * 1.5, 0.55] };
+    if (t > 3.3) return { 6: [0.55 + 0.45, 0.55] };
+    return null;
+  }
+  // 스윙: 두 손목을 붙여 쥐고 함께 옆으로
+  function swingAt(t) {
+    var x = t >= 3 && t <= 3.3 ? (t - 3) * 1.5 : t > 3.3 ? 0.45 : 0;
+    return { 5: [0.40 + x, 0.5], 6: [0.42 + x, 0.5] };
+  }
+  var same = function () { return 1; };
+
+  test('불러오기', async function () {
+    F = await import('/js/motion/find-rules.js?v=1');
+    ok(F && F.judge, 'find-rules.js');
+  });
+
+  test('상자 안 선수: 골반 가운데가 상자 안인 사람 중 가장 큰 사람 · 없으면 null', async function () {
+    var inside = lm33(person(0)), outside = lm33(person(0.4));
+    var picked = F.pickInBox([{ t: 0, people: [outside, inside] }, { t: 0.1, people: [outside] }], { x: 0.3, y: 0.3, w: 0.4, h: 0.6 });
+    eq(picked[0].p[7][0], 0.48, '상자 안 사람');
+    eq(picked[1].p, null, '상자 안에 없으면 null');
+  });
+
+  test('투구: 무릎 들기 뒤 2초 안에 빠른 팔 → 확실 1곳, 후보 없음', async function () {
+    var r = F.judge(clip(0, 6, pitchAt), 1, same);
+    eq(r.sure.length, 1, '확실 1곳'); eq(r.sure[0].kind, 'P', '투구');
+    ok(r.sure[0].at > 2.9 && r.sure[0].at < 3.4, '손이 가장 빠른 때 ' + r.sure[0].at);
+    eq(r.cand.length, 0, '확실 근처의 빠른 팔은 후보로 또 나오지 않는다');
+  });
+
+  test('무릎을 안 들면 빠른 팔은 후보만 · 장면이 다르면(리플레이) 후보도 아님', async function () {
+    var noLift = function (t) { return t >= 2 && t <= 2.5 ? null : pitchAt(t); };
+    var r = F.judge(clip(0, 6, noLift), 1, same);
+    eq([r.sure.length, r.cand.length], [0, 1], '확실 0 · 후보 1');
+    var other = F.judge(clip(0, 6, noLift), 1, function () { return 0.05; });
+    eq([other.sure.length, other.cand.length], [0, 0], '장면 같음 0.05 → 없음');
+  });
+
+  test('스윙: 두 손목을 붙여 함께 옆으로 빠르게 → 확실 S', async function () {
+    var r = F.judge(clip(0, 6, swingAt), 1, same);
+    eq(r.sure.length, 1, '확실 1곳'); eq(r.sure[0].kind, 'S', '스윙');
+  });
+
+  test('묶기: 2초 안이면 한 묶음, 한 묶음은 2초까지', async function () {
+    var ms = F.momentsOf([0, 1, 1.9, 2.5, 5].map(function (t) { return { t: t, speed: 7 }; }));
+    eq(ms.map(function (m) { return m.length; }), [3, 1, 1], '0·1·1.9 / 2.5(첫 장면에서 2초 넘음) / 5');
+  });
+
+  test('아슬아슬: 손목 4~6 은 ±0.5초 다시 읽기, 6 넘으면 안 읽음, 겹치면 하나로', async function () {
+    var slow = function (t) { return t >= 3 && t <= 3.3 ? { 6: [0.55 + (t - 3) * 1.0, 0.55] } : t > 3.3 ? { 6: [0.85, 0.55] } : null; };
+    var w = F.nearWindows(clip(0, 6, slow), 1);
+    eq(w.length, 1, '빠르기 5 → 한 곳'); ok(w[0].to - w[0].from > 0.99 && w[0].to - w[0].from < 1.01, '±0.5초');
+    eq(F.nearWindows(clip(0, 6, pitchAt), 1).length, 0, '빠르기 7.5 → 다시 안 읽음');
+    var dense = [{ t: 3.04, p: person(0) }], spliced = F.spliceDense(clip(2, 4), dense, [{ from: 3, to: 3.1 }]);
+    eq(spliced.filter(function (f) { return f.t >= 3 && f.t <= 3.1; }).map(function (f) { return f.t; }), [3.04], '구간 안은 다시 읽은 장면으로');
+  });
+
+  test('상자가 빌 때: 앞뒤 0.5초 비고 같은 장면만 화면 전체에서 평소 크기 사람으로 채운다', async function () {
+    var gap = clip(1.1, 2.4).map(function (f) { return { t: f.t, p: null }; });
+    var picked = clip(0, 1).concat(gap, clip(2.5, 3.5));
+    eq(F.emptyTimes(picked, same), [1.6, 1.7, 1.8, 1.9], '1.1~2.4 가 비었으면 앞뒤 0.5초가 다 빈 1.6~1.9');
+    eq(F.emptyTimes(picked, function () { return 0.3; }), [], '다른 장면(0.3)이면 안 읽음');
+    eq(F.windowsOf([1.4, 1.5, 1.6, 3.0]), [{ from: 1.4, to: 1.6 }, { from: 3, to: 3 }], '이어진 시각끼리 구간');
+    var tiny = person(0).map(function (q) { return [q[0], 0.5 + (q[1] - 0.5) * 0.3, 1]; });
+    var full = [{ t: 1.7, people: [tiny, person(0.3)] }];
+    var filled = F.fillEmpty(picked, full).filter(function (f) { return Math.abs(f.t - 1.7) < 1e-6; })[0];
+    eq(filled.p[7][0], 0.78, '너무 작은 사람은 빼고 평소 크기 사람');
+  });
+
+  test('장면 같음: 같은 색 1 · 다른 색 0 · 기준이 없으면 1', async function () {
+    var red = new Uint8ClampedArray(16), blue = new Uint8ClampedArray(16);
+    for (var i = 0; i < 16; i += 4) { red[i] = 255; red[i + 3] = 255; blue[i + 2] = 255; blue[i + 3] = 255; }
+    var hr = F.histOf(red), hb = F.histOf(blue);
+    eq(hr[15], 1, '빨강 = 색 0 · 채도 3 · 밝기 3 칸');
+    eq(F.sameScene(hr, hr), 1, '같은 장면'); eq(F.sameScene(hr, hb), 0, '다른 장면'); eq(F.sameScene(hr, null), 1, '기준 없음');
+    var at = F.sceneTrack([{ t: 0, hist: hr }, { t: 0.5, hist: hb }], hr);
+    eq([at(0.1), at(0.4), F.sceneTrack([], hr)(3)], [1, 0, 1], '가장 가까운 장면 · 장면이 없으면 1');
+  });
+
+  // 13관절 → MediaPipe 33개 모양(compact 가 되돌린다)
+  function lm33(p) {
+    var J = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28], out = [];
+    for (var i = 0; i < 33; i++) out.push({ x: 0, y: 0, visibility: 0 });
+    J.forEach(function (j, k) { out[j] = { x: p[k][0], y: p[k][1], visibility: p[k][2] }; });
+    return F.compact(out);
+  }
+})();

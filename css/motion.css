@@ -191,6 +191,12 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-checks li { font-size: 13px; }
 .mo-moments .mo-btn { font-variant-numeric: tabular-nums; }
 .mo-moments .mo-btn[aria-pressed="true"] { background: var(--mo-ink); color: var(--mo-bg); }
+/* 선수 상자로 찾았을 때(page-find.js): 「확실」 · 「후보」 줄 이름은 한 줄을 다 쓰고, 후보는 테두리만 · 옆에 ✕ 지우기 */
+.mo-tier { flex-basis: 100%; font-size: 13px; color: var(--mo-ink3); }
+.mo-tier:empty { display: none; }
+.mo-cand { display: inline-flex; gap: 2px; }
+.mo-cand .mo-pick:not([aria-pressed="true"]) { background: transparent; border-color: var(--mo-line2); }
+.mo-moments .mo-x { padding: 0; width: 44px; color: var(--mo-ink3); }
 .mo-trend { margin-top: 12px; }
 .mo-game { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 16px; margin: 12px 0 0; }
 .mo-game dt { font-size: 13px; font-weight: 700; color: var(--mo-ink2); }

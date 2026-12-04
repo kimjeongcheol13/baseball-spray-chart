@@ -35,7 +35,7 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=11'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=3');
+    A = await import('/js/motion/analyze.js?v=12'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=3');
     M = await import('/js/motion/metrics.js?v=7'); ST = await import('/js/motion/store.js?v=4');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog, '모듈 로드');
   });
@@ -243,6 +243,22 @@
     ok(Math.abs(r.events.main - m) <= 2, '원래 자리 근처여야 한다: ' + r.events.main + ' vs ' + m);
   });
 
+  // 손목(16)을 a~b-1 프레임 동안 놓치게 한다 · at 부터 2프레임 손목을 d 만큼 옮긴다(다시 잡은 직후 위치가 흔들림)
+  var hideWrist = function (f, a, b) { for (var i = a; i < b; i++) f[i].world[16] = Object.assign({}, f[i].world[16], { visibility: 0.2 }); };
+  var joltWrist = function (f, at, d) { for (var i = at; i < at + 2; i++) f[i].world[16] = Object.assign({}, f[i].world[16], { x: f[i].world[16].x + d }); };
+
+  test('손목을 0.2초 이상 놓쳤다 다시 잡은 직후 튄 속도는 릴리스로 고르지 않고, 릴리스 직전에 손이 나타난 경우는 그대로 고른다', async function () {
+    var m = run({ fps: 120 }).events.main;
+    var a = clip(120); hideWrist(a, 80, 106); joltWrist(a, 107, 2.5);           // 팔로스루에서 놓침 → 다시 잡은 자리의 속도가 릴리스보다 빠르다
+    var ra = A.analyzeMotion({ frames: a, mode: 'pitch', hand: 'R', fps: 120 });
+    ok(Math.max.apply(null, ra.series.handSpeed.slice(100, 112)) > ra.series.handSpeed[m], '준비: 다시 잡은 자리가 더 빨라야 한다');
+    eq(ra.events.main, m, '다시 잡은 직후가 아니라 실제 릴리스');
+    var b = clip(120); hideWrist(b, 36, 68);                                    // 팔이 가려졌다 릴리스 직전에 나타남 — 다른 봉우리가 없다
+    near(A.analyzeMotion({ frames: b, mode: 'pitch', hand: 'R', fps: 120 }).events.main, m, 1, '릴리스 직전에 나타나도 릴리스(메운 칸 때문에 한 프레임은 밀릴 수 있다)');
+    var c = clip(120); hideWrist(c, 30, 56);                                    // 릴리스 0.13초 전에 나타남 — 흔들린 칸 바로 뒤는 봉우리의 내리막
+    near(A.analyzeMotion({ frames: c, mode: 'pitch', hand: 'R', fps: 120 }).events.main, m, 1, '내리막을 릴리스로 고르지 않는다');
+  });
+
   test('임팩트 · 릴리스를 직접 정하면 그 프레임 기준으로 다시 잰다', async function () {
     var r = run({ fps: 120, eventIndex: 66 });
     eq([r.events.main, r.events.auto], [66, false], '직접 정한 프레임');
@@ -299,7 +315,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=8');
+    var SP = await import('/js/motion/spread.js?v=9');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -344,7 +360,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=8');
+    var SP = await import('/js/motion/spread.js?v=9');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다

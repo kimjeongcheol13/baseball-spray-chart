@@ -39,14 +39,31 @@ async function build(model) {
 }
 
 // model = 'full' | 'lite'. 실패하면 다음에 다시 받을 수 있게 캐시에서 지운다
+//  · 찾다가 엔진이 한 번 오류를 내면(크기 0 인 영상 등) 그 엔진은 그 뒤로 모든 프레임에 「Graph has errors」를 낸다
+//    → 캐시에서 지워 다음 찾기 · 분석은 새 엔진으로 한다. 예전엔 새로고침 전까지 찾기 · 분석이 계속 실패했다(갤럭시 S22, 2026-12-04)
 export function loadLandmarker(model) {
   if (!MODELS[model]) throw new Error('unknown model: ' + model);
   if (!landmarkers.has(model)) {
-    const pending = build(model);
+    const forget = () => { if (landmarkers.get(model) === pending) landmarkers.delete(model); };
+    const pending = build(model).then((lm) => dropOnError(lm, forget));
     pending.catch(() => landmarkers.delete(model));
     landmarkers.set(model, pending);
   }
   return landmarkers.get(model);
+}
+
+function dropOnError(lm, drop) {
+  const detect = lm.detectForVideo.bind(lm);
+  lm.detectForVideo = (...args) => {
+    try {
+      return detect(...args);
+    } catch (e) {
+      drop();
+      try { lm.close(); } catch (_) { /* 이미 깨진 엔진 */ }   // GPU 자원을 놓는다(폰에서 쌓이지 않게)
+      throw e;
+    }
+  };
+  return lm;
 }
 
 // 영상(주소)마다 잰 fps — 한 번 60 으로 재면 그 뒤로는 다시 재지 않고 같은 값을 쓴다
@@ -169,7 +186,10 @@ function makeSource(video, region) {
   const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(sw * scale), height: Math.round(sh * scale) });
   const ctx = canvas.getContext('2d');
   return (img = video) => {
+    // 크기 0 인 그림을 넣으면 엔진이 깨져 그 뒤 모든 프레임이 실패한다 → 엔진에 넣기 전에 멈춘다
+    if (!video.videoWidth) throw new Error('영상 크기를 아직 모른다');
     if (!region && img === video) return video;
+    if (!canvas.width) throw new Error('영상 크기를 아직 모른다');
     ctx.drawImage(img, r.x * video.videoWidth, r.y * video.videoHeight, sw, sh, 0, 0, canvas.width, canvas.height);
     return canvas;
   };

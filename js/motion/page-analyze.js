@@ -2,9 +2,9 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion } from './analyze.js?v=11';
-import { estimateSpread, spreadQuality } from './spread.js?v=8';
-import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=16';
+import { analyzeMotion } from './analyze.js?v=12';
+import { estimateSpread, spreadQuality } from './spread.js?v=9';
+import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=17';
 import { autoRegion } from './autopick.js?v=1';
 import { FAIL_TEXT } from './metrics.js?v=7';
 import { dropStrays } from './track.js?v=3';

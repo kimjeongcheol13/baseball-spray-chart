@@ -162,7 +162,7 @@ export const regionScene = () => pickScene;
 export function onPickUp(e) {
   if (!state.drag) return;
   const { a } = state.drag, b = stagePoint(e), v = el.video;
-  pickScene = v.videoWidth ? sceneOf(v) : null;
+  pickScene = v.readyState >= 2 ? sceneOf(v) : null;   // 아직 지금 장면을 못 받았으면 잴 수 없다
   setRegion(pickRegion(a, b, v.videoWidth / v.videoHeight));
   setStatus(state.clip ? '선수를 골랐어요. 「분석 시작」을 다시 눌러 주세요.' : '선수를 골랐어요. 구간을 확인하고 「분석 시작」을 눌러 주세요.');
 }

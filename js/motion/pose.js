@@ -347,20 +347,27 @@ export async function looksDoubled(blob, video, fps, t) {
 //  · video 는 화면의 영상과 다른 숨긴 영상 요소를 넘긴다
 //  · blob(영상 파일)을 주면 구간마다 먼저 차례대로 풀어 from + k × step 초를 읽는다(decode.js). 못 쓰면 재생하며 읽는다
 //    재생하며 읽으면 그때 넘어오는 프레임이 달라 찾을 때마다 결과가 달랐다(scan.js scanVideo 참고)
-export async function probeWindows(video, landmarker, windows, { region = null, step = 0.1, poses = 1, tap = null, blob = null, onProgress, shouldStop } = {}) {
+//  · onProgress(끝낸 구간 수, 전체) · onFrame() = 장면 하나를 읽을 때마다(긴 구간도 진행 막대가 움직이게)
+//  · shouldStop() 이 true 면 장면 사이에서도 멈추고 null
+export async function probeWindows(video, landmarker, windows, opts = {}) {
+  const { region = null, step = 0.1, poses = 1, tap = null, blob = null, onProgress, onFrame, shouldStop } = opts;
   await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: poses });
   const source = makeSource(video, region), out = [];
+  const stopped = () => Boolean(shouldStop && shouldStop());
   const cut = () => { lastTimestamp += 1; landmarker.detectForVideo(BLANK, lastTimestamp); };   // 앞 구간의 추적을 끊는다
   const detect = (t, img) => {
     lastTimestamp += Math.max(1, Math.round(step * 1000));
     if (tap) tap(t, img || video);
+    if (onFrame) onFrame();
     const res = landmarker.detectForVideo(source(img), lastTimestamp);
     return { t, ...toFrame(res, region), people: (res.landmarks || []).map((lm) => mapToFrame(lm, region)) };
   };
   for (const [n, w] of windows.entries()) {
-    if (shouldStop && shouldStop()) return null;
-    const decoded = blob ? await probeDecoded(video, w, step, blob, { cut, detect }) : null;
-    out.push(decoded || await probePlayed(video, w, step, { cut, detect }));
+    if (stopped()) return null;
+    const decoded = blob ? await probeDecoded(video, w, step, blob, { cut, detect, stopped }) : null;
+    if (stopped()) return null;
+    out.push(decoded || await probePlayed(video, w, step, { cut, detect, stopped }));
+    if (stopped()) return null;
     if (onProgress) onProgress(n + 1, windows.length);
   }
   return out;
@@ -368,13 +375,14 @@ export async function probeWindows(video, landmarker, windows, { region = null, 
 
 // 후보 구간 하나를 차례대로 풀어 읽는다 → [{ t, … }] 또는 null(못 씀 · 도중 실패 → 재생하며 다시 읽는다)
 //  · t 는 고른 시각(재생하며 읽을 때는 실제로 나온 프레임 시각) — 두 길의 t 는 한 프레임까지 다를 수 있다
-async function probeDecoded(video, w, step, blob, { cut, detect }) {
+async function probeDecoded(video, w, step, blob, { cut, detect, stopped }) {
   const times = [];
   for (let k = 0; w.from + k * step <= w.to + 1e-6; k++) times.push(w.from + k * step);
   const frames = [];
   cut();
   try {
-    const result = await decodeAt(blob, video, times, (k, frame) => { frames.push(detect(times[k], frame)); });
+    const each = (k, frame) => { frames.push(detect(times[k], frame)); };
+    const result = await decodeAt(blob, video, times, each, { shouldStop: stopped });
     return result === true ? frames : null;
   } catch (e) {
     console.warn('[motion] 차례대로 풀어 후보를 확인하다 실패해 재생하며 읽는다', e);
@@ -383,16 +391,20 @@ async function probeDecoded(video, w, step, blob, { cut, detect }) {
 }
 
 // 후보 구간 하나를 재생하며 step 초마다 멈춰 읽는다 → [{ t, … }]
-async function probePlayed(video, w, step, { cut, detect }) {
+//  · 장면을 읽을 때마다 기다리는 시간을 새로 잰다(20초 구간을 폰에서 읽으면 한 번에 정한 시간을 넘겨 뒤가 잘렸다)
+async function probePlayed(video, w, step, { cut, detect, stopped }) {
   await seekTo(video, w.from);
   cut();
   const frames = [];
   await new Promise((resolve) => {
     let done = false, next = w.from;
     const finish = () => { if (!done) { done = true; clearTimeout(guard); video.pause(); resolve(); } };
-    const guard = setTimeout(finish, (w.to - w.from) * 1000 + PROBE_GUARD_MS);
+    const wait = () => setTimeout(finish, step * 1000 + PROBE_GUARD_MS);
+    let guard = setTimeout(finish, (w.to - w.from) * 1000 + PROBE_GUARD_MS);
     const onFrame = (_, meta) => {
       if (done) return;
+      if (stopped()) { finish(); return; }
+      clearTimeout(guard); guard = wait();
       const t = meta.mediaTime;
       if (t >= next - 1e-3) {
         video.pause();

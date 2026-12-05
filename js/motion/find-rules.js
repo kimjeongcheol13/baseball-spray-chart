@@ -7,6 +7,13 @@
 export const FIND_RULES = {
   vis: 0.5,                 // 이보다 덜 보이는 관절은 안 본다
   step: 0.1,                // 영상 전체를 읽는 간격(초)
+  chunk: 20,                //   이 길이(초) 조각으로 나눠 읽는다(연구 도구 s42.py 와 같은 조각)
+  poses: 3,                 //   한 장면에서 사람 3명까지
+  sceneEvery: 0.5,          // 장면 같음을 재는 간격(초, 연구 도구 scentrack.py)
+  // 짧은 구간(다시 읽기 · 빈 곳)은 이만큼(초) 앞에서부터 읽고 버린다 — 추적이 자리 잡게
+  //  (연구 판은 영상을 처음부터 이어 읽었다.
+  //   1초면 v1 은 되지만 v4 330.4초에서 선수 한 명을 놓쳐 후보 1곳이 빠졌다 → 2초, 2026-12-05)
+  warm: 2.0,
   pairMax: 0.31,            // 손목 빠르기: 이 시간 안의 두 장면을 견준다
   minGap: 0.08,             //   이보다 가까운 두 장면은 안 견준다(촘촘히 다시 읽은 곳의 떨림)
   sizeMin: 0.04, sizeMax: 0.3,   // 몸통 길이(화면 높이 대비)가 이 밖이면 빠르기를 재지 않는다
@@ -18,15 +25,19 @@ export const FIND_RULES = {
   link: { gapS: 0.3, reach: 0.6, size: 1.8 },   // 장면끼리 같은 사람으로 잇기
   sure: { win: 1.5, seen: 0.5, size: 1.2, scene: 0.1 },
   cand: { fast: 5.5, apart: 2.5, win: 1.0, size: 1.5, knee: 0.4, scene: 0.1 },
-  near: { low: 4, half: 0.5, step: 0.04 },      // 손목 low~fast 로 아깝게 못 넘은 곳만 ±half 초를 step 간격으로 다시 읽는다
-  empty: { hold: 0.5, scene: 0.5, size: 1.5 },  // 상자가 비었을 때 화면 전체에서 찾기
+  // 손목 low~fast 로 아깝게 못 넘은 곳만 ±half 초를 step 간격으로 다시 읽는다
+  near: { low: 4, half: 0.5, step: 0.04 },
+  // 상자가 비었을 때 화면 전체에서 찾기
+  empty: { hold: 0.5, scene: 0.5, size: 1.5 },
 };
 const R = FIND_RULES;
 
 // ── 관절 ───────────────────────────────────────────────────────
 // MediaPipe 33개 → 13개 [x, y, 보임]: 0 코 · 1·2 어깨 · 3·4 팔꿈치 · 5·6 손목 · 7·8 골반 · 9·10 무릎 · 11·12 발목
 const JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
-export const compact = (lm) => JOINTS.map((i) => [lm[i].x, lm[i].y, lm[i].visibility ?? 1]);
+//  · 좌표는 0.0001, 보임은 0.01 로 맞춘다 — 연구 도구가 이렇게 저장한 자료로 값을 골랐다(보임 0.497 → 0.50 은 「보임」)
+const fix = (x, n) => +x.toFixed(n);   // 연구 도구 s42.py 와 같은 반올림(toFixed)
+export const compact = (lm) => JOINTS.map((i) => [fix(lm[i].x, 4), fix(lm[i].y, 4), fix(lm[i].visibility ?? 1, 2)]);
 
 const shown = (p, ...ks) => ks.every((k) => p[k][2] >= R.vis);
 const mid = (p, a, b, k) => (p[a][k] + p[b][k]) / 2;
@@ -111,7 +122,10 @@ function extent(p, A) {
   const top = Math.min(...ys), bottom = Math.max(...ys);
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (top + bottom) / 2, h: bottom - top };
 }
-const linked = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= R.link.reach * a.h && b.h / a.h > 1 / R.link.size && b.h / a.h < R.link.size;
+function linked(a, b) {
+  const ratio = b.h / a.h;
+  return Math.hypot(a.x - b.x, a.y - b.y) <= R.link.reach * a.h && ratio > 1 / R.link.size && ratio < R.link.size;
+}
 
 // 한 사람의 보인 장면들 [{ t, p, L }] (L = 앞뒤 nearL 초 몸통 길이의 가운데 값)
 function seenOf(track, A) {
@@ -125,13 +139,17 @@ function* pairsOf(seen) {
       const dt = seen[k].t - seen[i].t;
       if (dt > R.pairMax) break;
       const L = (seen[i].L + seen[k].L) / 2;
-      if (dt >= R.minGap - 1e-6 && L >= R.sizeMin && L <= R.sizeMax) yield { a: seen[i], b: seen[k], L, t: (seen[i].t + seen[k].t) / 2 };
+      if (dt < R.minGap - 1e-6 || L < R.sizeMin || L > R.sizeMax) continue;
+      yield { a: seen[i], b: seen[k], L, t: (seen[i].t + seen[k].t) / 2 };
     }
   }
 }
 const wristSpeed = (a, b, w, L, A) => Math.hypot((b.p[w][0] - a.p[w][0]) * A, b.p[w][1] - a.p[w][1]) / (b.t - a.t) / L;
 // 두 손목 중 빠른 쪽(두 장면 모두 보인 손목만) · 없으면 0
-const armSpeed = (a, b, L, A) => Math.max(0, ...[5, 6].filter((w) => shown(a.p, w) && shown(b.p, w)).map((w) => wristSpeed(a, b, w, L, A)));
+function armSpeed(a, b, L, A) {
+  const wrists = [5, 6].filter((w) => shown(a.p, w) && shown(b.p, w));
+  return Math.max(0, ...wrists.map((w) => wristSpeed(a, b, w, L, A)));
+}
 
 // ── 모양 규칙: 투구 · 스윙 ──────────────────────────────────────
 // 한 무릎 들기: 몸통이 서 있고, 든 무릎이 골반 가까이 · 디딤 발목은 무릎보다 아래로 곧게
@@ -143,7 +161,10 @@ function lifted(p, L) {
     && (p[a][1] - hy) / L >= P.standHip && (p[o][1] - hy) / L >= P.standKnee);
 }
 const gripOf = (p, L, A) => Math.hypot((p[5][0] - p[6][0]) * A, p[5][1] - p[6][1]) / L;
-const sidewaysOf = (a, b, A) => Math.abs(mid(b.p, 5, 6, 0) - mid(a.p, 5, 6, 0)) * A / Math.max(Math.abs(mid(b.p, 5, 6, 1) - mid(a.p, 5, 6, 1)), 1e-6);
+function sidewaysOf(a, b, A) {
+  const dx = Math.abs(mid(b.p, 5, 6, 0) - mid(a.p, 5, 6, 0)) * A, dy = Math.abs(mid(b.p, 5, 6, 1) - mid(a.p, 5, 6, 1));
+  return dx / Math.max(dy, 1e-6);
+}
 
 // 스윙: 두 손목이 붙어(grip) 함께 fast 이상 · 위아래보다 옆으로 · 발목까지 보임
 function swingSpeed(pair, A) {
@@ -171,7 +192,8 @@ export function shapeHits(tracks, A) {
   }
   const P = R.pitch;
   for (const arm of arms) {
-    const after = (l) => arm.t - l.t >= 0 && arm.t - l.t <= P.liftTo && Math.hypot(arm.at[0] - l.at[0], arm.at[1] - l.at[1]) <= P.reach * arm.L;
+    const after = (l) => arm.t - l.t >= 0 && arm.t - l.t <= P.liftTo
+      && Math.hypot(arm.at[0] - l.at[0], arm.at[1] - l.at[1]) <= P.reach * arm.L;
     if (lifts.some(after)) hits.push({ t: arm.t, speed: arm.speed, L: arm.L, kind: 'P' });
   }
   return hits.sort(byTime);
@@ -282,7 +304,10 @@ export const sameScene = (a, b) => (a && b ? a.reduce((s, x, i) => s + Math.min(
 let tiny = null;
 // 영상 요소 · 풀린 프레임 → 색 분포
 export function sceneOf(img) {
-  tiny = tiny || Object.assign(document.createElement('canvas'), { width: SCENE_W, height: SCENE_H }).getContext('2d', { willReadFrequently: true });
+  if (!tiny) {
+    const c = Object.assign(document.createElement('canvas'), { width: SCENE_W, height: SCENE_H });
+    tiny = c.getContext('2d', { willReadFrequently: true });
+  }
   tiny.drawImage(img, 0, 0, SCENE_W, SCENE_H);
   return histOf(tiny.getImageData(0, 0, SCENE_W, SCENE_H).data);
 }

@@ -1,29 +1,29 @@
 // 동작 분석 화면 — 저장 · 불러오기 · 기록 목록 · 비교 · 나란히 보기 · 내 기록 추이 · 이미지 저장
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { roundFraming } from './framing.js?v=3';
+import { roundFraming } from './framing.js?v=4';
 import { track } from './usage.js?v=1';
-import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=13';
-import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=10';
+import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=14';
+import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=11';
 import { drawOverlay } from './overlay.js?v=7';
-import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=7';
+import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=8';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=17';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=18';
 import { shiftRange } from './cut.js?v=2';
 import { setSlow } from './slow.js?v=1';
-import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=6';
+import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=7';
 import { slowOf } from './scan.js?v=6';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=7';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=3';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=2';
-import { renderGames } from './page-games.js?v=7';
+import { renderGames } from './page-games.js?v=8';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=13';
-import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=11';
-import { compute, clearResult } from './page-analyze.js?v=20';
+} from './page.js?v=14';
+import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=12';
+import { compute, clearResult } from './page-analyze.js?v=21';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));

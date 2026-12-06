@@ -8,7 +8,7 @@ import {
 } from './scan.js?v=6';
 import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=13';
 import {
-  FIND_RULES, compact, pickInBox, nearWindows, spliceDense, emptyTimes, windowsOf, fillEmpty, judge, sceneOf, sceneTrack,
+  FIND_RULES, compact, pickInBox, nearWindows, spliceDense, emptyTimes, windowsOf, fillEmpty, judge, sceneOf, sceneTrack, unreadOf,
 } from './find-rules.js?v=1';
 import { regionScene } from './page-core.js?v=12';
 
@@ -132,7 +132,7 @@ async function openProbe(url) {
 }
 
 // 1) 상자만 0.1초마다 2) 아깝게 못 넘은 곳만 0.04초로 다시 3) 상자가 빈 같은 장면만 화면 전체로
-//  → { sure, cand } · 멈추면 null
+//  → { sure, cand, unread(못 읽은 초) } · 멈추면 null
 async function scanBox(video, landmarker, { url, region, blob, duration }) {
   const A = video.videoWidth / video.videoHeight, ref = regionScene(), scenes = [];
   const reader = { video, landmarker, blob, shouldStop: () => state.stopping || url !== state.url };
@@ -157,7 +157,7 @@ async function scanBox(video, landmarker, { url, region, blob, duration }) {
     picked = fillEmpty(picked, full);
   }
   el.progress.value = 1;
-  return judge(picked, A, sceneAt);
+  return { ...judge(picked, A, sceneAt), unread: unreadOf(swept, duration) };
 }
 
 // windows 를 step 초마다 사람 R.poses 명까지 읽는다 → [{ t, people: [13관절] }] · 멈추면 null
@@ -192,8 +192,9 @@ const onGrid = (w) => ({ from: Math.ceil(w.from / R.near.step - 1e-6) * R.near.s
 // ── 확실 · 후보 두 줄. 후보는 ✕ 로 지울 수 있다 ──
 const momentOf = new WeakMap();   // 버튼 → 찾은 순간
 
-function renderBoxMoments({ sure, cand }, duration) {
-  if (!sure.length && !cand.length) { setStatus(NOT_FOUND); return; }
+function renderBoxMoments({ sure, cand, unread }, duration) {
+  const hole = unread ? ` 기기가 바빠 영상 ${Math.round(unread)}초를 못 읽었어요. 다른 앱을 닫고 다시 찾아 주세요.` : '';
+  if (!sure.length && !cand.length) { setStatus(unread ? hole.trim() : NOT_FOUND, Boolean(unread)); return; }
   const shot = { shotFrom: 0, shotTo: duration };
   const asFound = (m) => ({ at: m.at, range: rangeAround(shot, m.at, 1, MAX_RANGE_S) });
   const sureRow = sure.map((m, k) => momentButton(asFound(m), `${k + 1}. ${sec(m.at)}`));
@@ -207,7 +208,7 @@ function renderBoxMoments({ sure, cand }, duration) {
   candCount();
   el.momentText.textContent = '찾은 순간을 누르면 그 앞뒤로 구간을 잡아요. 「후보」는 맞는지 한 번 보고 아니면 지워 주세요.';
   setStatus(`스윙 · 투구 확실 ${sure.length}곳 · 후보 ${cand.length}곳을 찾았어요. `
-    + '눌러서 구간을 고른 뒤 「분석 시작」을 눌러 주세요.');
+    + '눌러서 구간을 고른 뒤 「분석 시작」을 눌러 주세요.' + hole);
   const first = el.momentList.querySelector('.mo-pick');
   useMoment(momentOf.get(first), first);
 }

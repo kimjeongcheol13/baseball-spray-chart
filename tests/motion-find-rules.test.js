@@ -62,6 +62,14 @@
     eq(r.sure.length, 1, '확실 1곳'); eq(r.sure[0].kind, 'S', '스윙');
   });
 
+  test('못 읽은 곳: 1초 넘게 빈 곳만 더한다(처음 · 가운데 · 끝)', async function () {
+    var at = function (ts) { return ts.map(function (t) { return { t: t }; }); };
+    eq(F.unreadOf(at([0, 0.5, 1]), 1.5), 0, '다 읽음');
+    eq(F.unreadOf(at([0, 0.5, 20.5, 21]), 21), 20, '가운데 20초');
+    eq(F.unreadOf(at([3, 3.5]), 10), 9.5, '처음 3초 + 끝 6.5초');
+    eq(F.unreadOf([], 10), 10, '하나도 못 읽음');
+  });
+
   test('묶기: 2초 안이면 한 묶음, 한 묶음은 2초까지', async function () {
     var ms = F.momentsOf([0, 1, 1.9, 2.5, 5].map(function (t) { return { t: t, speed: 7 }; }));
     eq(ms.map(function (m) { return m.length; }), [3, 1, 1], '0·1·1.9 / 2.5(첫 장면에서 2초 넘음) / 5');

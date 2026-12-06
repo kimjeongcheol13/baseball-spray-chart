@@ -58,6 +58,31 @@
     eq(out.frames.length, 5, '나머지는 그대로 읽는다');
   });
 
+  // 재생하며 읽다 도중에 화면이 안 오면(기기가 바쁨) 끊긴 자리부터 이어 읽는다 — 예전에는 남은 구간을 말없이 버렸다(v2 20초, 2026-12-07)
+  function playingVideo(stallsAt) {
+    var v = fakeVideo(), stalled = 0, cbs = [];
+    v.played = 0; v.ended = false;
+    v.requestVideoFrameCallback = function (cb) { cbs.push(cb); return 0; };
+    v.play = function () {
+      setTimeout(function () {
+        if (!cbs.length) return;
+        var next = v.currentTime + 0.05;
+        if (stalled < stallsAt.length && next >= stallsAt[stalled]) { stalled++; cbs = []; return; }   // 화면이 더 안 온다
+        v.currentTime = next; cbs.shift()(0, { mediaTime: next });
+      }, 5);
+      return Promise.resolve();
+    };
+    return v;
+  }
+  test('재생하며 읽기: 도중에 끊겨도 끊긴 자리부터 이어서 끝까지 읽는다', async function () {
+    var video = playingVideo([1.5]), raf = window.requestAnimationFrame, out;
+    window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 16); };
+    try { out = await P.probeWindows(video, fakeLandmarker(video, []), [{ from: 1, to: 2 }], { step: 0.1 }); } finally { window.requestAnimationFrame = raf; }
+    var ts = out[0].map(function (f) { return f.t; });
+    ok(ts[0] < 1.15 && ts[ts.length - 1] > 1.85, '처음부터 끝까지: ' + ts.map(function (t) { return t.toFixed(2); }).join(' '));
+    ok(ts.every(function (t, i) { return !i || (t > ts[i - 1] && t - ts[i - 1] < 0.35); }), '빈 곳 · 되돌아감 없음');
+  });
+
   // fps 재기: 바빠서 프레임을 건너뛴 60fps 영상도 60 으로 · 같은 영상(주소)은 한 번만 재고 그 값을 다시 쓴다
   test('fps: 건너뛴 프레임이 많아도 60 · 같은 영상은 다시 재생하지 않고 같은 값', async function () {
     var steps = [1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2], plays = 0;

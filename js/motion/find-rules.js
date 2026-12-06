@@ -7,6 +7,7 @@
 export const FIND_RULES = {
   vis: 0.5,                 // 이보다 덜 보이는 관절은 안 본다
   step: 0.1,                // 영상 전체를 읽는 간격(초)
+  hole: 1,                  //   읽은 장면이 이만큼(초) 넘게 비면 못 읽은 곳으로 본다
   chunk: 20,                //   이 길이(초) 조각으로 나눠 읽는다(연구 도구 s42.py 와 같은 조각)
   poses: 3,                 //   한 장면에서 사람 3명까지
   sceneEvery: 0.5,          // 장면 같음을 재는 간격(초, 연구 도구 scentrack.py)
@@ -84,6 +85,12 @@ export function fillEmpty(picked, full) {
   return picked.map((f) => (f.p || !byT.has(tenth(f.t)) ? f : { t: f.t, p: largest(byT.get(tenth(f.t)).filter(fits)) }));
 }
 const tenth = (t) => Math.round(t * 10);
+
+// 읽은 장면 사이가 hole 초 넘게 빈 시간의 합(초) — 기기가 바쁘면 영상 일부를 못 읽는다
+export function unreadOf(frames, duration) {
+  const ts = [0, ...frames.map((f) => f.t), duration];
+  return ts.slice(1).reduce((sum, t, i) => (t - ts[i] > R.hole ? sum + t - ts[i] : sum), 0);
+}
 
 // 시각들 → 이어진 것끼리 묶은 읽을 구간들 [{ from, to }] (0.1초 칸)
 export function windowsOf(times) {

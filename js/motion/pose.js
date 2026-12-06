@@ -373,26 +373,43 @@ export async function probeWindows(video, landmarker, windows, opts = {}) {
   return out;
 }
 
-// 후보 구간 하나를 차례대로 풀어 읽는다 → [{ t, … }] 또는 null(못 씀 · 도중 실패 → 재생하며 다시 읽는다)
+// 후보 구간 하나를 차례대로 풀어 읽는다 → [{ t, … }] 또는 null(못 씀 · 두 번 다 도중 실패 → 재생하며 다시 읽는다)
 //  · t 는 고른 시각(재생하며 읽을 때는 실제로 나온 프레임 시각) — 두 길의 t 는 한 프레임까지 다를 수 있다
 async function probeDecoded(video, w, step, blob, { cut, detect, stopped }) {
   const times = [];
   for (let k = 0; w.from + k * step <= w.to + 1e-6; k++) times.push(w.from + k * step);
-  const frames = [];
-  cut();
-  try {
-    const each = (k, frame) => { frames.push(detect(times[k], frame)); };
-    const result = await decodeAt(blob, video, times, each, { shouldStop: stopped });
-    return result === true ? frames : null;
-  } catch (e) {
-    console.warn('[motion] 차례대로 풀어 후보를 확인하다 실패해 재생하며 읽는다', e);
-    return null;
+  for (let tries = 0; tries < 2; tries++) {
+    const frames = [];
+    cut();
+    try {
+      const each = (k, frame) => { frames.push(detect(times[k], frame)); };
+      const result = await decodeAt(blob, video, times, each, { shouldStop: stopped });
+      return result === true ? frames : null;
+    } catch (e) {
+      console.warn('[motion] 차례대로 풀어 후보를 확인하다 실패', e);
+    }
   }
+  return null;
 }
 
-// 후보 구간 하나를 재생하며 step 초마다 멈춰 읽는다 → [{ t, … }]
+// 후보 구간 하나를 재생하며 읽는다. 기기가 바빠 도중에 끊기면 끊긴 자리부터 이어 읽는다
+//  · 그래도 못 읽은 곳은 빈 채로 돌려준다(부른 쪽이 시각을 보고 안다 — find-rules.js unreadOf)
+const RESUME_MAX = 3;
+async function probePlayed(video, w, step, tools) {
+  const frames = [];
+  let from = w.from;
+  for (let k = 0; k <= RESUME_MAX && from <= w.to + 1e-6 && !tools.stopped(); k++) {
+    const got = await playAndRead(video, { from, to: w.to }, step, tools);
+    frames.push(...got);
+    if (video.ended) break;
+    from = (got.length ? got[got.length - 1].t : from) + step;
+  }
+  return frames;
+}
+
+// 구간을 재생하며 step 초마다 멈춰 읽는다 → [{ t, … }] (기다리다 끊기면 거기까지)
 //  · 장면을 읽을 때마다 기다리는 시간을 새로 잰다(20초 구간을 폰에서 읽으면 한 번에 정한 시간을 넘겨 뒤가 잘렸다)
-async function probePlayed(video, w, step, { cut, detect, stopped }) {
+async function playAndRead(video, w, step, { cut, detect, stopped }) {
   await seekTo(video, w.from);
   cut();
   const frames = [];

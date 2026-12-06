@@ -11,7 +11,7 @@ export const COACH_RULES = {
   maxRelSpread: 0.25,  // 흔들림 폭(±)이 값의 이 비율을 넘으면 그 지표는 쓰지 않는다 (가정값 — 현장 검증 때 조정)
   minUsable: 3,        // 쓸 수 있는 지표가 이보다 적으면 멈추고 다시 찍기 안내
   minChange: MIN_CHANGE, // 지난 기록과 이 비율 이상 달라야 변화로 본다(rules.js)
-  maxPick: 2, maxRetries: 2, timeoutMs: 90000, reasonMax: 60, summaryMax: 80,
+  maxPick: 2, maxRetries: 2, timeoutMs: 90000, reasonMax: 60,
   seqMinFps: 120,      // 회전 순서는 이보다 적으면 보지 않는다 — 타격 순서 간격이 8~12ms(120fps 의 한 프레임 남짓 · docs/EVIDENCE.md punchihewa2020)
   seqMinFrames: 2,     // 뒤 부위가 이 프레임 수 이상 먼저 가장 빨라졌을 때만 「어긋남」 — 장비끼리도 같은 순간을 2프레임까지 다르게 잡았다(fleisig2021)
   maxSameRuns: 1,      // 0단계: 처방 카드가 「그대로」면 이 횟수까지 「한 주 더」, 그다음 「그대로」는 바꾸기
@@ -29,6 +29,27 @@ const IS_TEXT = { lower_than_last: '지난 기록보다 낮아짐', higher_than_
 const ENDED = /요[.!?]?$/;
 // 영어 낱말(「피크 velocity」처럼 key 를 그대로 옮긴 것)을 막는다. 단위 °/s · ms 는 괜찮다
 const hasEnglish = (t) => /[A-Za-z]{2,}/.test(t.replace(/°\/s|ms/g, ''));
+// 쓸 수 있는 글자: 상용 한글 2,350자(KS X 1001) · 숫자 · 공백 · 아래 부호 · 단위(°/s · ms 는 영어 낱말 검사처럼 먼저 뺀다)
+//  · 한자 · 가나 · 자모 낱자(ㄱ · ㅏ) · 그 밖의 음절(「곩」 같은 깨진 글자) · 이모지는 안 된다 (2026-12-06 배포본에서 「곩자처럼」이 검사를 통과했다)
+//  · 2,350자 = EUC-KR 한글 자리(앞 바이트 B0~C8 × 뒤 바이트 A1~FE)를 풀어 만든다
+const MARKS = new Set([...'0123456789 .,!?·()「」—→%°±~:/\'"…-−']);
+let hangul = null;
+export function ksHangul() {
+  if (hangul) return hangul;
+  const dec = new TextDecoder('euc-kr');
+  hangul = new Set();
+  for (let a = 0xb0; a <= 0xc8; a++) for (let b = 0xa1; b <= 0xfe; b++) hangul.add(dec.decode(new Uint8Array([a, b])));
+  return hangul;
+}
+// 쓸 수 없는 글자들(겹침 없이) · 빈 배열이면 통과
+export const badChars = (t) => [...new Set([...t.replace(/°\/s|ms/g, '')].filter((ch) => !MARKS.has(ch) && !ksHangul().has(ch)))];
+// 이유의 방향: 카드를 고르게 한 숫자와 반대로 말하면 되돌린다(머리 이동이 높아졌는데 「낮아져서」). 카드 why 가 걸리지 않는 선에서 정했다(시험이 본다)
+const AGAINST = {
+  lower_than_last: /높아|높았|늘어|늘었|올라|올랐|커[져졌지]|길어/,
+  higher_than_last: /낮아|낮았|줄어|줄었|떨어|작아|작았|짧아/,
+};
+// 처음 받는 훈련 방향인데 지난번 · 이전 훈련을 말하는 이유를 막는다(「지난 기록」은 괜찮다)
+const PAST_TRAINING = /(지난번|지난|이전|저번) ?(훈련|연습)/;
 export const FORBIDDEN = /부상|예방|치료|재활|통증|진단|처방|의학|의사|병원|정확|틀림없|확실|반드시|무조건|프로(?!그램)|국가대표|메이저|최고 수준|연구|논문|출처|효과|구속|타구 ?속도|배트 ?속도/;
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -159,7 +180,7 @@ const DECISION_TEXT = {
   change: '다른 훈련으로 바꿔요.',
   hold: '판단을 미루고 카드는 그대로 둬요. 이 숫자가 잡히게 다시 찍어 주세요.',
 };
-// 이어가는 카드의 이유 — AI 가 아니라 코드가 쓴다(작은 AI 가 판정과 어긋나거나 깨진 문장을 써도 4단계 검사는 글자 수 · 금지 표현만 본다)
+// 이어가는 카드의 이유 — AI 가 아니라 코드가 쓴다(작은 AI 가 「나아져서 계속」 같은 0단계 판정과 어긋나는 문장을 써도 4단계는 그 판정까지는 보지 않는다)
 const PLAN_REASON = {
   keep: '지난번 훈련 뒤 숫자가 나아져서 이어서 해요.',
   more: '지난번 훈련 뒤 숫자가 그대로라 한 주 더 해요.',
@@ -347,26 +368,38 @@ export function prepareCoach({ snapshot, cards, plan = null, rules = COACH_RULES
   return { cur, prev, check, findings, verdict, candidates };
 }
 
+// 후보 카드의 근거 숫자: key(numbers_used 에 쓸 이름) · 한국어 이름표 · 방향 낱말 — AI 에게는 이것만 준다
+function candidateNumbers(c) {
+  return candidateKeys(c).map((key) => {
+    const from = c.findings.find((f) => f.key === key) || c.plan.targets.find((t) => t.key === key);
+    return { key, name: from.label, change: IS_TEXT[from.is] };
+  });
+}
+
 // ── 3단계 · AI 에게 줄 메시지. feedback = 4단계가 되돌린 이유(있으면), verdict = 0단계 판정
 //  · AI 에게는 「처방」 대신 「지난번 훈련」이라고 쓴다 — 「처방」은 금지 표현이라 AI 가 따라 쓰면 4단계에서 되돌려진다
-export function buildMessages(findings, candidates, usable, feedback = null, verdict = null) {
+//  · 쓸 수 있는 숫자 key 전체 목록은 주지 않는다 — 주면 AI 가 영어 key 를 멋대로 옮겨 없는 지표 이름(「땅바닥 이동량」)을 지어냈다(2026-12-06)
+//  · 요약은 AI 에게 쓰게 하지 않는다 — 앱이 가장 크게 달라진 숫자로 쓴다(AI 요약이 숫자와 반대 방향 · 없는 지난번 훈련을 말했다)
+export function buildMessages(findings, candidates, feedback = null, verdict = null) {
+  const firstTime = !(verdict && verdict.plan);
   const system = [
     '너는 아마추어 야구 선수의 훈련 방향을 고르는 도우미다.',
     '반드시 아래 「후보 카드」 안에서만 1~2장을 고른다. 새 훈련을 지어내지 않는다.',
-    'reason 은 왜 그 카드를 골랐는지 숫자와 잇는 짧은 한국어 한 문장(40자 안팎, 60자를 넘기지 않는다), summary 는 전체 요약 한국어 한 문장(50자 안팎, 80자를 넘기지 않는다).',
-    'numbers_used 에는 「쓸 수 있는 숫자」의 key 만 쓴다.',
+    'reason 은 왜 그 카드를 골랐는지 그 카드 numbers 의 name 과 change 로 잇는 짧은 한국어 한 문장(40자 안팎, 60자를 넘기지 않는다).',
+    'reason 에는 그 카드 numbers 의 name 만 쓰고, change 와 반대 방향(낮아짐 ↔ 높아짐)으로 쓰지 않는다. 숫자 이름을 지어내지 않는다.',
+    'numbers_used 에는 그 카드 numbers 의 key 만 쓴다.',
     '부상 · 예방 · 치료 · 통증 같은 의학 표현, 「정확하다」 같은 단정, 프로 · 국가대표 같은 비교를 쓰지 않는다. 쉬운 말로, 「~해요」체로 쓴다.',
-    '영어 낱말 · key 이름을 문장에 쓰지 않는다. 문장은 짧게 끊고 「~요.」로 끝낸다.',
+    '영어 낱말 · key 이름을 문장에 쓰지 않는다. 한자 · 일본어 글자 · 이모지를 쓰지 않는다. 한글과 숫자로만 쓰고, 문장은 짧게 끊고 「~요.」로 끝낸다.',
     '연구 · 논문 · 출처 · 효과 · 구속 · 타구 속도 · 배트 속도 같은 말을 쓰지 않는다. 근거는 앱이 카드 아래에 따로 보여 준다.',
+    ...(firstTime ? ['이번이 처음 받는 훈련 방향이다. 지난번 훈련 · 이전 훈련을 말하지 않는다.'] : []),
     'must_include 카드(지난번 훈련을 이어가는 카드)는 꼭 넣고, must_not 카드는 넣지 않는다. 지난번과 견준 문장은 앱이 따로 쓰니 reason 에는 이번 숫자만 쓴다.',
-    '출력은 JSON 하나만: {"picked":[{"card_id":"","reason":"","numbers_used":[""]}],"summary":""}',
-    '예시(모양만 참고): {"picked":[{"card_id":"bat_hip_turn","reason":"골반 회전이 지난 기록보다 낮아져서 골랐어요.","numbers_used":["pelvis_peak_velocity"]}],"summary":"골반을 먼저 돌리는 연습부터 해 봐요."}',
+    '출력은 JSON 하나만: {"picked":[{"card_id":"","reason":"","numbers_used":[""]}]}',
+    '예시(모양만 참고): {"picked":[{"card_id":"bat_hip_turn","reason":"골반 회전이 지난 기록보다 낮아져서 골랐어요.","numbers_used":["pelvis_peak_velocity"]}]}',
   ].join('\n');
   const user = JSON.stringify({
     findings: findings.map((f) => ({ key: f.key, text: findingText(f) })),
     // 카드의 why(60자 넘는 설명)는 주지 않는다 — 주면 그대로 베껴 글자 수를 넘겼다
-    candidates: candidates.map((c) => ({ card_id: c.card.id, title: c.card.title, matched: candidateKeys(c) })),
-    usable_keys: usable,
+    candidates: candidates.map((c) => ({ card_id: c.card.id, title: c.card.title, numbers: candidateNumbers(c) })),
     last_plan: verdict ? verdict.cards.map((v) => ({ card_id: v.card_id, result: RESULT_LABEL[v.result], decision: DECISION_LABEL[v.decision] })) : [],
     must_include: candidates.filter((c) => c.plan).map((c) => c.card.id),
     must_not: verdict ? changedCards(verdict).map((v) => v.card_id) : [],
@@ -376,22 +409,23 @@ export function buildMessages(findings, candidates, usable, feedback = null, ver
   return messages;
 }
 
-// AI 출력 모양(web-llm 이 이 모양으로만 내게 강제한다) — card_id · numbers_used 는 후보 · 쓸 수 있는 숫자로, 글자 수는 4단계 한도로 좁힌다
+// AI 출력 모양(web-llm 이 이 모양으로만 내게 강제한다) — card_id 는 후보로, numbers_used 는 후보 카드의 근거 숫자로, 글자 수는 4단계 한도로 좁힌다
 //  · 글자 수 한도가 없으면 1.5B 모델이 64자 이유를 되돌림 3번 내내 그대로 냈다(2026-11-28 실측)
 //  · card_id 는 후보만(바꾸기 카드는 후보에 없다). 이어가는 카드 수보다 적게 고를 수 없다
+//  · 후보 카드에 근거 숫자가 하나도 없으면(이어가는 카드의 숫자를 이번에 다 못 잼) 쓸 수 있는 숫자로 — 그 카드의 숫자는 앱이 바꿔 쓴다
 export function outputSchema(candidates, usable) {
   const mustPick = candidates.filter((c) => c.plan).length;
+  const keys = [...new Set(candidates.flatMap(candidateKeys))];
   return {
-    type: 'object', required: ['picked', 'summary'],
+    type: 'object', required: ['picked'],
     properties: {
       picked: { type: 'array', minItems: Math.max(1, mustPick), maxItems: COACH_RULES.maxPick, items: { type: 'object', required: ['card_id', 'reason', 'numbers_used'],
-        properties: { card_id: { type: 'string', enum: candidates.map((c) => c.card.id) }, reason: { type: 'string', minLength: 10, maxLength: COACH_RULES.reasonMax }, numbers_used: { type: 'array', minItems: 1, items: { type: 'string', enum: usable } } } } },
-      summary: { type: 'string', minLength: 10, maxLength: COACH_RULES.summaryMax },
+        properties: { card_id: { type: 'string', enum: candidates.map((c) => c.card.id) }, reason: { type: 'string', minLength: 10, maxLength: COACH_RULES.reasonMax }, numbers_used: { type: 'array', minItems: 1, items: { type: 'string', enum: keys.length ? keys : usable } } } } },
     },
   };
 }
 
-// AI 가 쓴 문장 하나의 첫 문제. 없으면 null · name = 「bat_hip_turn 이유」 · 「요약」처럼 문장 이름
+// AI 가 쓴 문장 하나의 첫 문제. 없으면 null · name = 「bat_hip_turn 이유」처럼 문장 이름
 function textError(text, name, max) {
   const t = typeof text === 'string' ? text.trim() : '';
   const len = [...t].length;
@@ -400,34 +434,56 @@ function textError(text, name, max) {
   if (FORBIDDEN.test(t)) return `${name}에 쓰면 안 되는 표현이 있어요: 「${t.match(FORBIDDEN)[0]}」`;
   if (!ENDED.test(t)) return `${name} 문장이 끝나지 않았어요(「~요.」로 끝내 주세요)`;
   if (hasEnglish(t)) return `${name}에 영어 낱말이 있어요(한국어로만 써 주세요)`;
+  const bad = badChars(t);
+  if (bad.length) return `${name}에 쓸 수 없는 글자가 있어요: 「${bad.join('')}」(상용 한글 · 숫자로만 써 주세요)`;
   return null;
 }
 
+// 새로 고른 카드의 이유 검사 → 첫 문제 | null
+//  · ctx.labels = 이번 기록의 { key: 지표 이름표 }, ctx.firstTime = 0단계가 「처음 받는 훈련 방향」
+function reasonError(p, c, ctx, rules) {
+  const name = `${p.card_id} 이유`;
+  const plain = textError(p.reason, name, rules.reasonMax);
+  if (plain) return plain;
+  const t = p.reason.trim(), keys = candidateKeys(c);
+  const against = c.findings.map((f) => AGAINST[f.is]).find((re) => re && re.test(t));
+  if (against) return `${name}의 방향이 숫자와 반대예요: 「${t.match(against)[0]}」(${c.findings.map((f) => `${f.label} ${IS_TEXT[f.is]}`).join(', ')})`;
+  const other = Object.entries(ctx.labels || {}).find(([k, label]) => label && !keys.includes(k) && t.includes(label));
+  if (other) return `${name}에 이 카드를 고르게 한 숫자가 아닌 「${other[1]}」 이름이 있어요`;
+  if (ctx.firstTime && PAST_TRAINING.test(t)) return `${name}에서 없는 지난번 훈련을 말했어요(처음 받는 훈련 방향이에요)`;
+  return null;
+}
+
+// 이번 기록의 지표 이름표 { key: label } — 4단계 「다른 숫자 이름」 검사가 쓴다
+export const labelsOf = (session) => ({ ...Object.fromEntries((session.metrics || []).map((m) => [m.key, m.label])), [SEQUENCE_KEY]: '회전 순서' });
+
 // ── 4단계 · 검사 → [실패 이유] (빈 배열 = 통과)
 //  · banned = 0단계에서 바꾸기로 한 카드 id. 후보 중 plan 칸이 있는 카드(이어가는 카드)는 꼭 들어가야 한다
-//  · 이어가는 카드의 이유와(이어가는 카드가 있으면) 요약은 앱이 바꿔 쓰므로 검사하지 않는다 — 버릴 글 때문에 AI 에게 다시 묻지 않게
-export function validatePick(out, candidates, usable, rules = COACH_RULES, banned = []) {
-  const errs = [], ids = new Set(candidates.map((c) => c.card.id)), ok = new Set(usable);
-  const kept = new Set(candidates.filter((c) => c.plan).map((c) => c.card.id));
+//  · ctx = { labels, firstTime } (reasonError). 요약은 AI 가 쓰지 않는다(앱 문장)
+//  · 이어가는 카드의 이유 · 근거 숫자는 앱이 바꿔 쓰므로 글 · 카드 숫자는 검사하지 않는다 — 버릴 글 때문에 AI 에게 다시 묻지 않게
+export function validatePick(out, candidates, usable, rules = COACH_RULES, banned = [], ctx = {}) {
+  const errs = [], byId = new Map(candidates.map((c) => [c.card.id, c])), ok = new Set(usable);
   if (!out || typeof out !== 'object' || !Array.isArray(out.picked)) return ['JSON 모양이 아니에요(picked 목록이 없어요)'];
   if (!out.picked.length || out.picked.length > rules.maxPick) errs.push(`카드는 1~${rules.maxPick}장이어야 해요(${out.picked.length}장)`);
   const seen = new Set();
   for (const p of out.picked) {
     if (p && banned.includes(p.card_id)) { errs.push(`지난번에 바꾸기로 한 카드예요: ${p.card_id}`); continue; }
-    if (!p || !ids.has(p.card_id)) { errs.push(`후보에 없는 카드예요: ${p && p.card_id}`); continue; }
+    if (!p || !byId.has(p.card_id)) { errs.push(`후보에 없는 카드예요: ${p && p.card_id}`); continue; }
     if (seen.has(p.card_id)) errs.push(`같은 카드를 두 번 골랐어요: ${p.card_id}`);
     seen.add(p.card_id);
-    const reasonErr = kept.has(p.card_id) ? null : textError(p.reason, `${p.card_id} 이유`, rules.reasonMax);
+    const c = byId.get(p.card_id), keys = candidateKeys(c);
+    const reasonErr = c.plan ? null : reasonError(p, c, ctx, rules);
     if (reasonErr) errs.push(reasonErr);
     const used = Array.isArray(p.numbers_used) ? p.numbers_used : [];
     if (!used.length) errs.push(`${p.card_id} 근거 숫자가 비었어요`);
-    for (const k of used) if (!ok.has(k)) errs.push(`${p.card_id} 근거 숫자 ${k} 는 1단계에서 뺐거나 없는 숫자예요`);
+    for (const k of used) {
+      if (!ok.has(k)) errs.push(`${p.card_id} 근거 숫자 ${k} 는 1단계에서 뺐거나 없는 숫자예요`);
+      else if (!c.plan && !keys.includes(k)) errs.push(`${p.card_id} 근거 숫자 ${k} 는 이 카드를 고르게 한 숫자가 아니에요(${keys.join(', ')} 중에서)`);
+    }
   }
   for (const c of candidates) {
     if (c.plan && !seen.has(c.card.id)) errs.push(`지난번에 이어가기로 한 카드가 빠졌어요: ${c.card.id}`);
   }
-  const summaryErr = kept.size ? null : textError(out.summary, '요약', rules.summaryMax);
-  if (summaryErr) errs.push(summaryErr);
   return errs;
 }
 
@@ -447,8 +503,8 @@ function findingSummary(top) {
   return withFinding ? findingText(withFinding.findings.slice().sort((a, b) => b.size - a.size)[0]) : '';
 }
 
-// 이어가는 카드가 있으면 그 카드의 이유와 전체 요약은 코드가 쓴다 — 규칙 결과는 rulePick, AI 결과는 runCoach 의 withPlanText 가 이 두 함수를 쓴다
-//  · written = AI 가 쓴 글(또는 카드 설명 · 규칙 요약). 이어가는 카드가 없으면 그대로 쓴다
+// 이어가는 카드의 이유와 전체 요약은 코드가 쓴다 — 규칙 결과는 rulePick, AI 결과는 runCoach 의 withCodeText 가 이 두 함수를 쓴다
+//  · written = AI 가 쓴 이유(또는 카드 설명) · 가장 크게 달라진 숫자 문장. 이어가는 카드가 없으면 그대로 쓴다
 const reasonOf = (c, written) => (c.plan ? PLAN_REASON[c.plan.decision] : written);
 function summaryOf(top, written) {
   const kept = top.filter((c) => c.plan), added = top.filter((c) => !c.plan);
@@ -463,8 +519,9 @@ const parseJson = (text) => { try { return JSON.parse(String(text).trim().replac
 //  · llm = async (messages, schema) → 글자 | null(AI 없이). timeout = (ms) → 그만큼 뒤에 끝나는 Promise (시험에서 바꿔 끼운다)
 //  · plan = 0단계에서 확인할 지난번 훈련(lastPlan) | null. 결과의 plan_check = 0단계 판정(judgePlan)
 export async function runCoach({ snapshot, cards, llm = null, plan = null, rules = COACH_RULES, timeout = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
-  const { prev, check, findings, verdict, candidates } = prepareCoach({ snapshot, cards, plan, rules });
+  const { cur, prev, check, findings, verdict, candidates } = prepareCoach({ snapshot, cards, plan, rules });
   const changed = changedCards(verdict), banned = changed.map((v) => v.card_id);
+  const firstTime = !verdict.plan, ctx = { labels: labelsOf(cur), firstTime };
   const steps = [], step = (n, title, lines) => steps.push({ n, title, lines });
   step(0, '지난번 훈련 확인', verdict.lines);
   step(1, '측정 점검', check.lines);
@@ -490,10 +547,10 @@ export async function runCoach({ snapshot, cards, llm = null, plan = null, rules
     return { status: 'ok', source, findings, candidates, check, steps, plan_check: verdict, summary: out.summary,
       picked: out.picked.map((p) => ({ card: byId.get(p.card_id).card, reason: p.reason, numbers_used: numbersFor(p) })) };
   };
-  // AI 결과의 이어가는 카드 이유 · 요약을 코드 문장으로 바꾼다(규칙 결과는 rulePick 이 이미 바꿨다)
-  const withPlanText = (out) => {
+  // AI 결과의 요약 · 이어가는 카드 이유를 코드 문장으로 쓴다(규칙 결과와 같은 문장 — rulePick). AI 가 요약을 내도 쓰지 않는다
+  const withCodeText = (out) => {
     const top = out.picked.map((p) => byId.get(p.card_id));
-    return { summary: summaryOf(top, out.summary), picked: out.picked.map((p, i) => ({ ...p, reason: reasonOf(top[i], p.reason) })) };
+    return { summary: summaryOf(top, findingSummary(top)), picked: out.picked.map((p, i) => ({ ...p, reason: reasonOf(top[i], p.reason) })) };
   };
   const hasPlan = candidates.some((c) => c.plan);
   const order = hasPlan ? '지난번 훈련에서 이어가는 카드를 먼저 넣고, 남는 칸은 차이가 큰 순서로' : '차이가 큰 순서로';
@@ -510,19 +567,21 @@ export async function runCoach({ snapshot, cards, llm = null, plan = null, rules
     if (left <= 0) break;
     let text;
     try {
-      const messages = buildMessages(findings, candidates, check.usable, feedback, verdict);
+      const messages = buildMessages(findings, candidates, feedback, verdict);
       text = await Promise.race([llm(messages, outputSchema(candidates, check.usable)), timeout(left).then(() => { throw new Error('timeout'); })]);
     } catch (e) {
       lines3.push(e.message === 'timeout' ? `${Math.round(rules.timeoutMs / 1000)}초 안에 AI 답이 오지 않았어요.` : `AI 실행이 멈췄어요(${e.message}).`);
       break;
     }
-    const out = parseJson(text), errs = validatePick(out, candidates, check.usable, rules, banned);
+    const out = parseJson(text), errs = validatePick(out, candidates, check.usable, rules, banned, ctx);
     lines3.push(`${attempt ? `다시 ${attempt}번째: ` : ''}AI 가 후보 ${candidates.length}장 중 ${out && Array.isArray(out.picked) ? out.picked.map((p) => p && p.card_id).join(', ') : '(읽을 수 없는 답)'} 을 골랐어요.`);
     if (!errs.length) {
+      const pastCheck = firstTime ? ', 없는 지난번 훈련 언급' : '';
       const planCheck = verdict.plan ? ', 지난번 훈련(이어갈 카드 · 바꿀 카드)' : '';
-      const byCode = out.picked.some((p) => byId.get(p.card_id).plan) ? ' 이어가는 카드의 이유와 요약은 AI 글 대신 앱이 정한 문장으로 바꿨어요(그 글은 검사하지 않았어요).' : '';
+      const byCode = out.picked.some((p) => byId.get(p.card_id).plan) ? ' 이어가는 카드의 이유는 AI 글 대신 앱이 정한 문장으로 바꿨어요(그 글은 검사하지 않았어요).' : '';
+      const checked = `후보 안의 카드인지, 근거 숫자(그 카드를 고르게 한 숫자만), 글자 수, 글자(상용 한글 · 숫자 · 정한 부호만), 방향(숫자가 달라진 쪽과 같은지), 다른 숫자 이름, 쓰면 안 되는 표현${pastCheck}${planCheck}`;
       step(3, '훈련 방향 (AI)', lines3);
-      return finish(withPlanText(out), 'ai', [...lines4, `후보 안의 카드인지, 근거 숫자, 글자 수, 쓰면 안 되는 표현${planCheck}을 확인했어요 — 통과.${byCode}`]);
+      return finish(withCodeText(out), 'ai', [...lines4, `${checked}을 확인했어요 — 통과. 요약은 AI 가 아니라 앱이 정한 문장이에요.${byCode}`]);
     }
     lines4.push(`되돌림 ${attempt + 1}: ${errs.join(' / ')}`);
     feedback = errs.join(' / ');

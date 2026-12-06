@@ -318,6 +318,10 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-verdict .mo-btn[aria-pressed="true"] { background: var(--mo-ink); color: var(--mo-bg); }
 .mo-verify { margin-top: 12px; padding: 16px; border-radius: var(--mo-r-card); border: 1px dashed var(--mo-amber); display: grid; gap: 8px; }
 .mo-verify p { margin: 0; }
+/* 기기 점검(검증 모드) — 「이 기기에서 AI 점검」 결과 줄 */
+.mo-aicheck-out { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--mo-ink2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mo-aicheck-out:empty { display: none; }
+.mo-aicheck-warn { color: var(--mo-amber); }
 .mo-dialog { max-width: min(440px, calc(100vw - 32px)); padding: 22px; border-radius: var(--mo-r-card); border: 0; background: var(--mo-card); color: var(--mo-ink); }
 .mo-dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .mo-dialog h3 { margin: 0 0 8px; font-size: 18px; font-weight: 800; }

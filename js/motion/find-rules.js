@@ -27,7 +27,7 @@ export const FIND_RULES = {
   link: { gapS: 0.3, reach: 0.6, size: 1.8 },   // 장면끼리 같은 사람으로 잇기(gapS 초까지는 안 보여도 잇는다)
   sure: { win: 1.5, seen: 0.5, size: 1.2, scene: 0.1 },
   // vis = 후보를 찾을 때만 쓰는 손목 문턱: 팔이 가장 빠를 때 흐려져 vis 0.5 아래로 떨어지고, 그 정도가 기기마다 다르다
-  cand: { fast: 4, vis: 0.4, apart: 2.5, win: 1.0, size: 1.5, knee: 0.3, scene: 0.2 },
+  cand: { fast: 4, vis: 0.4, apart: 2, win: 1.0, size: 1.5, knee: 0.3, scene: 0.2 },
   // 손목 low~fast 로 아깝게 못 넘은 곳만 ±half 초를 step 간격으로 다시 읽는다
   near: { low: 3.5, half: 0.5, step: 0.04 },
   // 상자가 비었을 때 화면 전체에서 찾기

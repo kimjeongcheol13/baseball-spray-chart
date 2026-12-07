@@ -1,6 +1,7 @@
 // 동작 분석 — 선수 상자를 그렸을 때 스윙 · 투구 순간 찾기의 판정 규칙 (page-find.js 가 부른다)
 //  · 연구 도구(tools/find-research: sigs.py · speed.py · final.py · score.py · mkhyb.py)를 그대로 옮겼다
-//    영상 11개 · 정답 181개: 놓침 0 · 확실 133 맞음 / 10 틀림 · 지울 후보 분당 0.94 (2026-12-05, 설계 DESIGN.md)
+//  · 2026-12-07 후보 규칙을 고쳤다: 컴퓨터 GPU · CPU 로 읽은 자세와 0.05초 어긋나게 읽은 자세까지 네 벌로 채점했다
+//    (영상 11개 · 정답 181개. 채점표와 까닭은 DESIGN.md 9-2)
 //  · 값을 바꾸면 연구 도구로 다시 채점한다. 자세는 영상 전체를 0.1초마다 · 사람 3명까지 읽은 것을 받는다
 //  · 장면 같음(sceneOf)만 캔버스를 쓰고, 나머지는 모두 순수 함수다
 
@@ -23,11 +24,12 @@ export const FIND_RULES = {
   pitch: { kneeUp: 0.45, stand: 1.1, standHip: 1.3, standKnee: 0.5, upright: 0.3, liftTo: 2.0, reach: 1.0 },
   swing: { grip: 0.8, sideways: 1.0 },
   gap: 2.0, maxLen: 2.0,    // 묶기: 2초 안이면 한 순간, 한 묶음은 2초까지
-  link: { gapS: 0.3, reach: 0.6, size: 1.8 },   // 장면끼리 같은 사람으로 잇기
+  link: { gapS: 0.3, reach: 0.6, size: 1.8 },   // 장면끼리 같은 사람으로 잇기(gapS 초까지는 안 보여도 잇는다)
   sure: { win: 1.5, seen: 0.5, size: 1.2, scene: 0.1 },
-  cand: { fast: 5.5, apart: 2.5, win: 1.0, size: 1.5, knee: 0.4, scene: 0.1 },
+  // vis = 후보를 찾을 때만 쓰는 손목 문턱: 팔이 가장 빠를 때 흐려져 vis 0.5 아래로 떨어지고, 그 정도가 기기마다 다르다
+  cand: { fast: 4, vis: 0.4, apart: 2.5, win: 1.0, size: 1.5, knee: 0.3, scene: 0.2 },
   // 손목 low~fast 로 아깝게 못 넘은 곳만 ±half 초를 step 간격으로 다시 읽는다
-  near: { low: 4, half: 0.5, step: 0.04 },
+  near: { low: 3.5, half: 0.5, step: 0.04 },
   // 상자가 비었을 때 화면 전체에서 찾기
   empty: { hold: 0.5, scene: 0.5, size: 1.5 },
 };
@@ -109,15 +111,15 @@ export function spliceDense(picked, dense, windows) {
 }
 
 // ── 같은 사람으로 잇기 · 빠르기 ─────────────────────────────────
-// 0.3초 넘게 비거나 한 장면이라도 안 보이면 끊는다(연구 도구 feat.tracks_of 와 같다)
+// link.gapS 초 넘게 안 보이면 끊는다(한 장면만 놓쳐도 끊으면 그 한 장면이 기기마다 달라 투구를 놓쳤다)
 export function tracksOf(picked, A) {
   const tracks = [];
   let live = null, prev = null;
   for (const { t, p } of picked) {
-    if (prev !== null && t - prev > R.link.gapS) live = null;
-    prev = t;
     const e = p && extent(p, A);
-    if (!e || e.h <= 0) { live = null; continue; }
+    if (!e || e.h <= 0) continue;
+    if (prev !== null && t - prev > R.link.gapS + 1e-6) live = null;
+    prev = t;
     if (!live || !linked(live.at, e)) { live = { pts: [] }; tracks.push(live); }
     live.pts.push({ t, p }); live.at = e;
   }
@@ -152,9 +154,9 @@ function* pairsOf(seen) {
   }
 }
 const wristSpeed = (a, b, w, L, A) => Math.hypot((b.p[w][0] - a.p[w][0]) * A, b.p[w][1] - a.p[w][1]) / (b.t - a.t) / L;
-// 두 손목 중 빠른 쪽(두 장면 모두 보인 손목만) · 없으면 0
-function armSpeed(a, b, L, A) {
-  const wrists = [5, 6].filter((w) => shown(a.p, w) && shown(b.p, w));
+// 두 손목 중 빠른 쪽(두 장면 모두 vis 이상 보인 손목만) · 없으면 0
+function armSpeed({ a, b, L }, A, vis) {
+  const wrists = [5, 6].filter((w) => Math.min(a.p[w][2], b.p[w][2]) >= vis);
   return Math.max(0, ...wrists.map((w) => wristSpeed(a, b, w, L, A)));
 }
 
@@ -191,7 +193,7 @@ export function shapeHits(tracks, A) {
     if (seen.length < 3) continue;
     for (const f of seen) if (lifted(f.p, f.L)) lifts.push({ t: f.t, at: hipAt(f.p, A) });
     for (const pair of pairsOf(seen)) {
-      const arm = armSpeed(pair.a, pair.b, pair.L, A);
+      const arm = armSpeed(pair, A, R.vis);
       if (arm >= R.fast) arms.push({ t: pair.t, speed: arm, L: pair.L, at: hipAt(pair.b.p, A) });
       const swing = swingSpeed(pair, A);
       if (swing) hits.push({ t: pair.t, speed: swing, L: pair.L, kind: 'S' });
@@ -207,14 +209,14 @@ export function shapeHits(tracks, A) {
 }
 const byTime = (a, b) => a.t - b.t || a.speed - b.speed;
 
-// 빠르기만: 손목이 fast 이상인 순간들
+// 빠르기만: 손목이 fast 이상인 순간들(후보 · 다시 읽을 곳)
 export function speedHits(tracks, A, fast) {
   const hits = [];
   for (const track of tracks) {
     const seen = seenOf(track, A);
     if (seen.length < 3) continue;
     for (const pair of pairsOf(seen)) {
-      const arm = armSpeed(pair.a, pair.b, pair.L, A);
+      const arm = armSpeed(pair, A, R.cand.vis);
       if (arm >= fast) hits.push({ t: pair.t, speed: arm, L: pair.L, kind: 'P' });
     }
   }
@@ -254,16 +256,15 @@ function mergeWindows(wins) {
 // ── 확실 · 후보 ────────────────────────────────────────────────
 // picked [{ t, p }] · sceneAt(t) = 상자를 그린 장면과 색이 같은 정도 → { sure, cand } 각각 [{ at(손 가장 빠른 때), start, kind }] (시각 순)
 //  · 확실: 모양 규칙 묶음 중 앞뒤 win 초 절반 넘게 선수가 보이고 · 몸이 평소보다 size 배 넘게 크지 않고 · 같은 장면
-//  · 후보: 손목 cand.fast 이상 묶음 중 모양 규칙 묶음에서 apart 초 밖 · 몸 크기(앞뒤 1초 가운데 값)가 평소 근처 · 무릎이 보임 · 같은 장면
+//  · 후보: 손목 cand.fast 이상 묶음 중 확실에서 apart 초 밖 · 몸 크기가 평소 근처 · 무릎이 보임 · 같은 장면
 export function judge(picked, A, sceneAt) {
   const Ls = picked.filter((f) => f.p).map((f) => torso(f.p, A)).filter(Boolean);
   if (!Ls.length) return { sure: [], cand: [] };
   const med = median(Ls), tracks = tracksOf(picked, A);
   const shapes = momentsOf(shapeHits(tracks, A));
-  const starts = shapes.map((m) => m[0].t);
   const sure = shapes.filter((m) => isSure(m, picked, med, sceneAt)).map(asMoment);
   const cand = momentsOf(speedHits(tracks, A, R.cand.fast))
-    .filter((m) => !starts.some((u) => Math.abs(m[0].t - u) <= R.cand.apart))
+    .filter((m) => !sure.some((s) => Math.abs(m[0].t - s.start) <= R.cand.apart))
     .filter((m) => isCand(m, picked, A, med, sceneAt)).map(asMoment);
   return { sure, cand };
 }
@@ -275,9 +276,10 @@ function isSure(m, picked, med, sceneAt) {
   const seen = win.filter((f) => f.p).length / Math.max(win.length, 1);
   return seen >= S.seen && b.L / med <= S.size && sceneAt(b.t) >= S.scene;
 }
+// 몸 크기 · 무릎은 묶음 전체와 앞뒤 win 초로 본다(가장 빠른 한 순간만 보면 그 순간이 기기마다 달라 결과가 갈린다)
 function isCand(m, picked, A, med, sceneAt) {
-  const b = peakOf(m), C = R.cand;
-  const near = picked.filter((f) => f.p && Math.abs(f.t - b.t) <= C.win).map((f) => f.p);
+  const b = peakOf(m), C = R.cand, from = m[0].t - C.win, to = m[m.length - 1].t + C.win;
+  const near = picked.filter((f) => f.p && f.t >= from && f.t <= to).map((f) => f.p);
   const Ls = near.map((p) => torso(p, A)).filter(Boolean);
   const size = (Ls.length ? median(Ls) : b.L) / med;
   const knee = near.filter((p) => Math.min(p[9][2], p[10][2]) >= R.vis).length / Math.max(near.length, 1);

@@ -57,6 +57,28 @@
     eq([other.sure.length, other.cand.length], [0, 0], '장면 같음 0.05 → 없음');
   });
 
+  test('후보: 팔이 빠를 때 손목이 흐려도(보임 0.45) 찾고, 거의 안 보이면(0.3) 안 찾는다', async function () {
+    var blurred = function (vis) {
+      var frames = clip(0, 6, function (t) { return t >= 2 && t <= 2.5 ? null : pitchAt(t); });
+      frames.forEach(function (f) { if (f.t >= 2.9 && f.t <= 3.4) f.p[5][2] = f.p[6][2] = vis; });
+      return F.judge(frames, 1, same);
+    };
+    eq([blurred(0.45).sure.length, blurred(0.45).cand.length], [0, 1], '0.45 → 후보 1');
+    eq([blurred(0.3).sure.length, blurred(0.3).cand.length], [0, 0], '0.3 → 없음');
+  });
+
+  test('확실에서 탈락한 투구(앞뒤로 선수가 거의 안 보임)는 후보로 남는다', async function () {
+    var frames = clip(0, 6, pitchAt).map(function (f) { return { t: f.t, p: f.t >= 2 && f.t <= 3.35 ? f.p : null }; });
+    var r = F.judge(frames, 1, same);
+    eq([r.sure.length, r.cand.length], [0, 1], '확실 0 · 후보 1');
+  });
+
+  test('같은 사람으로 잇기: 0.3초까지는 안 보여도 잇고, 넘으면 끊는다', async function () {
+    var hide = function (from, to) { return clip(0, 2).map(function (f) { return { t: f.t, p: f.t > from && f.t < to ? null : f.p }; }); };
+    eq(F.tracksOf(hide(0.95, 1.15), 1).length, 1, '두 장면 안 보임 → 한 사람');
+    eq(F.tracksOf(hide(0.95, 1.35), 1).length, 2, '네 장면 안 보임 → 끊음');
+  });
+
   test('스윙: 두 손목을 붙여 함께 옆으로 빠르게 → 확실 S', async function () {
     var r = F.judge(clip(0, 6, swingAt), 1, same);
     eq(r.sure.length, 1, '확실 1곳'); eq(r.sure[0].kind, 'S', '스윙');
@@ -75,7 +97,7 @@
     eq(ms.map(function (m) { return m.length; }), [3, 1, 1], '0·1·1.9 / 2.5(첫 장면에서 2초 넘음) / 5');
   });
 
-  test('아슬아슬: 손목 4~6 은 ±0.5초 다시 읽기, 6 넘으면 안 읽음, 겹치면 하나로', async function () {
+  test('아슬아슬: 손목 3.5~6 은 ±0.5초 다시 읽기, 6 넘으면 안 읽음, 겹치면 하나로', async function () {
     var slow = function (t) { return t >= 3 && t <= 3.3 ? { 6: [0.55 + (t - 3) * 1.0, 0.55] } : t > 3.3 ? { 6: [0.85, 0.55] } : null; };
     var w = F.nearWindows(clip(0, 6, slow), 1);
     eq(w.length, 1, '빠르기 5 → 한 곳'); ok(w[0].to - w[0].from > 0.99 && w[0].to - w[0].from < 1.01, '±0.5초');

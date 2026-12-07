@@ -256,15 +256,16 @@ function mergeWindows(wins) {
 // ── 확실 · 후보 ────────────────────────────────────────────────
 // picked [{ t, p }] · sceneAt(t) = 상자를 그린 장면과 색이 같은 정도 → { sure, cand } 각각 [{ at(손 가장 빠른 때), start, kind }] (시각 순)
 //  · 확실: 모양 규칙 묶음 중 앞뒤 win 초 절반 넘게 선수가 보이고 · 몸이 평소보다 size 배 넘게 크지 않고 · 같은 장면
-//  · 후보: 손목 cand.fast 이상 묶음 중 확실에서 apart 초 밖 · 몸 크기가 평소 근처 · 무릎이 보임 · 같은 장면
+//  · 후보: 확실에서 apart 초 밖인 손목 cand.fast 이상 순간들의 묶음 · 몸 크기가 평소 근처 · 무릎이 보임 · 같은 장면
 export function judge(picked, A, sceneAt) {
   const Ls = picked.filter((f) => f.p).map((f) => torso(f.p, A)).filter(Boolean);
   if (!Ls.length) return { sure: [], cand: [] };
   const med = median(Ls), tracks = tracksOf(picked, A);
   const shapes = momentsOf(shapeHits(tracks, A));
   const sure = shapes.filter((m) => isSure(m, picked, med, sceneAt)).map(asMoment);
-  const cand = momentsOf(speedHits(tracks, A, R.cand.fast))
-    .filter((m) => !sure.some((s) => Math.abs(m[0].t - s.start) <= R.cand.apart))
+  // 확실 근처는 묶기 전에 순간마다 뺀다(묶음째 빼면 바로 다음 투구까지 같이 빠진다 — v8 140.7, 앞 투구와 3.6초)
+  const far = (h) => !sure.some((s) => Math.abs(h.t - s.start) <= R.cand.apart);
+  const cand = momentsOf(speedHits(tracks, A, R.cand.fast).filter(far))
     .filter((m) => isCand(m, picked, A, med, sceneAt)).map(asMoment);
   return { sure, cand };
 }

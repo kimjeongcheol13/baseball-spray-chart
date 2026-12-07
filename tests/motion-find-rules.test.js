@@ -73,6 +73,19 @@
     eq([r.sure.length, r.cand.length], [0, 1], '확실 0 · 후보 1');
   });
 
+  test('확실 바로 뒤의 빠른 팔: 앞쪽이 확실 2초 안에 걸쳐도 2초 밖의 팔은 후보로 남는다', async function () {
+    // 확실 투구는 3.0~3.3. 4.6~4.8 · 5.6~5.9 의 팔은 한 묶음이다(1.5~1.7 의 팔이 앞 묶음을 열어 3.4 에서 끊기게 한다)
+    var at = function (t) {
+      if (t <= 1.7) return { 6: [t < 1.5 ? 0.25 : 0.25 + (t - 1.5) * 1.5, 0.55] };
+      if (t < 4.6) return pitchAt(t);
+      var x = t <= 4.8 ? 1.0 - (t - 4.6) * 1.5 : t < 5.6 ? 0.7 : t <= 5.9 ? 0.7 - (t - 5.6) * 1.5 : 0.25;
+      return { 6: [x, 0.55] };
+    };
+    var r = F.judge(clip(0, 9, at), 1, same);
+    eq([r.sure.length, r.cand.length], [1, 1], '확실 1 · 후보 1');
+    ok(r.cand[0].start > 5.3, '후보는 뒤의 팔 ' + r.cand[0].start);
+  });
+
   test('같은 사람으로 잇기: 0.3초까지는 안 보여도 잇고, 넘으면 끊는다', async function () {
     var hide = function (from, to) { return clip(0, 2).map(function (f) { return { t: f.t, p: f.t > from && f.t < to ? null : f.p }; }); };
     eq(F.tracksOf(hide(0.95, 1.15), 1).length, 1, '두 장면 안 보임 → 한 사람');

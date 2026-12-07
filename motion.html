@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/motion.css?v=28">
+<link rel="stylesheet" href="css/motion.css?v=29">
 </head>
 <body>
 <header class="mo-top">
@@ -340,6 +340,19 @@
     </div>
   </section>
 
+  <section class="mo-card" id="aiCheck" hidden>
+    <h2>AI 점검 (검증용)</h2>
+    <p class="mo-hint">영상 없이, 앱에 넣어 둔 가상 타격 기록으로 이 기기에서 AI 훈련 코치가 도는지와 걸린 시간을 봐요. 결과는 저장하지 않아요.</p>
+    <p class="mo-hint mo-aicheck-warn" id="aiCheckWarn" hidden></p>
+    <div class="mo-actions">
+      <button type="button" class="mo-btn primary" id="btnAiCheck">이 기기에서 AI 점검</button>
+      <button type="button" class="mo-btn" id="btnAiCheckCopy" hidden>점검 결과 복사</button>
+      <span class="mo-status" id="aiCheckMsg" role="status" aria-live="polite"></span>
+    </div>
+    <progress class="mo-coach-progress" id="aiCheckProgress" max="1" value="0" hidden></progress>
+    <ul class="mo-aicheck-out" id="aiCheckOut"></ul>
+  </section>
+
   <footer class="mo-foot">
     <p>모든 값은 카메라 한 대의 영상에서 추정한 값이에요. 측정 장비의 값과 다를 수 있으니, 같은 조건으로 찍은 내 영상끼리 비교하는 데 써 주세요.</p>
     <p>포즈 인식은 Google MediaPipe(Apache License 2.0)를 써요. 분석을 처음 누를 때 엔진 파일을 jsDelivr · Google 서버에서 내려받아요.</p>
@@ -358,6 +371,6 @@
     </div>
   </form>
 </dialog>
-<script type="module" src="js/motion/app.js?v=73"></script>
+<script type="module" src="js/motion/app.js?v=75"></script>
 </body>
 </html>

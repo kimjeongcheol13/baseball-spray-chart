@@ -25,7 +25,7 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=10');
+    C = await import('/js/motion/coach.js?v=12');
     X = await import('/js/motion/export.js?v=9');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
@@ -117,32 +117,142 @@
     var cand = C.candidatesFor(f, bat);
     eq(cand[0].card.id, 'bat_head_still', '차이 큰 카드가 먼저(머리 7 → 10 = 43% > 골반 600 → 500 = 17%)');
     ok(cand.some(function (c) { return c.card.id === 'bat_head_still'; }) && cand.some(function (c) { return c.card.id === 'bat_trunk_turn'; }), '머리 · 몸통 카드 후보');
-    var sys = C.buildMessages(f, cand, use)[0].content;
-    ok(/근거는 앱이 카드 아래에/.test(sys) && /지난 기록보다 낮아져서 골랐어요/.test(sys) && !/참고 범위/.test(sys), 'AI 지시: 근거 말 금지 · 예시는 지난 기록');
+    var msgs = C.buildMessages(f, cand), sys = msgs[0].content, input = JSON.parse(msgs[1].content);
+    ok(/근거는 앱이 카드 아래에/.test(sys) && /지난 기록보다 낮아져서 이 연습을 추천해요/.test(sys) && !/참고 범위/.test(sys), 'AI 지시: 근거 말 금지 · 예시는 지난 기록');
+    ok(!/골랐어요/.test(sys), '예시를 「골랐어요」로 끝내지 않는다 — 1.5B 모델이 「곩니다」 같은 깨진 글자로 미끄러졌다');
+    ok(/한자 · 일본어 글자/.test(sys) && /처음 받는 훈련 방향이다/.test(sys) && !/summary/.test(sys), 'AI 지시: 한자 · 일본어 금지 · 처음이면 지난번 훈련 금지 · 요약은 쓰지 않음');
+    ok(!('usable_keys' in input), 'AI 입력에 쓸 수 있는 숫자 전체 목록이 없다');
+    var head = input.candidates.filter(function (c) { return c.card_id === 'bat_head_still'; })[0];
+    eq(head.numbers, [{ key: 'head_displacement', name: 'head_displacement', change: '지난 기록보다 높아짐' }], '후보 카드마다 근거 숫자의 이름표 · 방향 낱말');
+    var schema = C.outputSchema(cand, use);
+    eq(schema.required, ['picked'], '출력 모양에 요약 없음');
+    eq(schema.properties.picked.items.properties.numbers_used.items.enum.slice().sort(), ['head_displacement', 'pelvis_peak_velocity', 'trunk_peak_velocity'], 'numbers_used 는 후보 카드의 근거 숫자만');
+    eq(Object.keys(schema.properties.picked.items.properties.reason), ['type'], '이유에 글자 수 한도를 걸지 않는다(출력 틀 만드는 데만 252초 → 1.2초, 글자 수는 4단계가 본다)');
   });
 
   test('4단계 검사: 후보 밖 카드 · 숫자 · 글자 수 · 금지 표현(근거 주장 포함)을 잡는다', function () {
-    var cand = [{ card: { id: 'a' }, findings: [] }, { card: { id: 'b' }, findings: [] }], use = ['pelvis_peak_velocity'];
-    var good = { picked: [{ card_id: 'a', reason: '골반 회전이 낮게 나와 골랐어요.', numbers_used: ['pelvis_peak_velocity'] }], summary: '골반 회전을 먼저 연습해요.' };
+    var low = { key: 'pelvis_peak_velocity', label: '골반 회전 피크', is: 'lower_than_last' };
+    var cand = [{ card: { id: 'a' }, findings: [low] }, { card: { id: 'b' }, findings: [] }], use = ['pelvis_peak_velocity'];
+    var good = { picked: [{ card_id: 'a', reason: '골반 회전이 낮게 나와 골랐어요.', numbers_used: ['pelvis_peak_velocity'] }] };
     eq(C.validatePick(good, cand, use), [], '통과');
     var bad = function (o) { return C.validatePick(Object.assign({}, good, o), cand, use).length > 0; };
     var reason = function (t) { return { picked: [{ card_id: 'a', reason: t, numbers_used: ['pelvis_peak_velocity'] }] }; };
     ok(bad({ picked: [{ card_id: 'z', reason: '이유', numbers_used: ['pelvis_peak_velocity'] }] }), '후보 밖 카드');
     ok(bad({ picked: [{ card_id: 'a', reason: '이유', numbers_used: ['trunk_tilt'] }] }), '못 쓰는 숫자');
     ok(bad(reason(new Array(62).join('가'))), '이유 61자');
-    ok(bad({ summary: new Array(82).join('가') }), '요약 81자');
-    ['부상 예방에 좋아요', '정확하게 나왔어요', '프로 선수처럼', '국가대표 수준', '치료가 필요해요'].forEach(function (t) { ok(bad({ summary: t }), '금지: ' + t); });
+    ok(bad(reason('낮아요.')), '이유 4자 — 10자 이상이어야 한다(출력 모양이 아니라 4단계가 본다)');
+    ['부상 예방에 좋아요.', '정확하게 나왔어요.', '프로 선수처럼 해요.', '국가대표 수준이에요.', '치료가 필요해요.'].forEach(function (t) { ok(bad(reason(t)), '금지: ' + t); });
     ok(bad(reason('연구에서 좋다고 나와 골랐어요.')), '이유에 「연구」');
     ok(bad(reason('구속이 오르는 연습이라 골랐어요.')), '이유에 「구속」');
-    ['논문대로 연습해요.', '효과가 있는 연습이에요.', '배트 속도가 빨라져요.', '타구속도가 올라가요.'].forEach(function (t) { ok(bad({ summary: t }), '금지: ' + t); });
-    ok(!bad({ summary: '이 프로그램대로 연습해요' }), '「프로그램」은 괜찮음');
-    ok(bad({ summary: '골반 회전을 먼저 연습하면 도움이 될 수' }), '잘린 요약');
-    ok(bad({ summary: '골반 회전을 먼저 연습하는 것이 중요하다.' }), '「~다」체');
-    ok(bad({ summary: '골반 피크 velocity 가 낮아요.' }), '영어 낱말');
-    ok(!bad({ summary: '골반 회전이 430°/s 로 낮아요.' }), '단위 °/s 는 괜찮음');
+    ['논문대로 연습해요.', '효과가 있는 연습이에요.', '배트 속도가 빨라져요.', '타구속도가 올라가요.'].forEach(function (t) { ok(bad(reason(t)), '금지: ' + t); });
+    ok(!bad(reason('이 프로그램대로 연습해요')), '「프로그램」은 괜찮음');
+    ok(bad(reason('골반 회전을 먼저 연습하면 도움이 될 수')), '잘린 이유');
+    ok(bad(reason('골반 회전을 먼저 연습하는 것이 중요하다.')), '「~다」체');
+    ok(bad(reason('골반 피크 velocity 가 낮아요.')), '영어 낱말');
+    ok(!bad(reason('골반 회전이 430°/s 로 낮아요.')), '단위 °/s 는 괜찮음');
     ok(bad(reason('어깨를 잠깐닫')), '잘린 이유');
     ok(bad({ picked: [good.picked[0], good.picked[0], good.picked[0]] }), '3장');
+    ok(!bad({ summary: '부상 예방에 좋아요' }), 'AI 가 요약을 내도 검사하지 않는다(쓰지 않는다)');
     ok(C.validatePick(null, cand, use).length === 1, 'JSON 아님');
+  });
+
+  test('4단계 글자: 상용 한글 2,350자 · 숫자 · 정한 부호만', function () {
+    var ks = C.ksHangul();
+    eq([ks.size, ks.has('가'), ks.has('힝'), ks.has('곩'), ks.has('똠')], [2350, true, true, false, false], '2,350자 · 「가」 있음 · 「곩」 · 「똠」 없음');
+    eq(C.badChars('골반 회전 피크가 600 → 500°/s(±10)로 낮아졌어요. 「하체」 · 50ms, 12%~!?'), [], '정상 문장 · 단위 · 부호');
+    eq(C.badChars('곩자처럼 漢字 ひらがな カナ ㄱㅏ 👍'), ['곩', '漢', '字', 'ひ', 'ら', 'が', 'な', 'カ', 'ナ', 'ㄱ', 'ㅏ', '👍'], '깨진 음절 · 한자 · 가나 · 자모 · 이모지');
+  });
+
+  test('4단계 정상 문장 오탐 0: 카드 글 · 지표 이름표 · 코드 문장 · 카드 why 를 이유로 써도 통과', async function () {
+    var M = await import('/js/motion/metrics.js?v=8'), wide = Object.assign({}, C.COACH_RULES, { reasonMax: 300 });
+    var texts = [];
+    // 근거 요약(evidence.summary)은 넣지 않는다 — AI 가 쓰지도, AI 에게 주지도 않는 근거 파일 글이고 통계 표기(r=0.29 · m/s)가 있다
+    bat.concat(pitch).forEach(function (c) { texts.push(c.title, c.why, c.caution); texts.push.apply(texts, c.how); });
+    ['bat', 'pitch'].forEach(function (m) { M.metricList(m).forEach(function (x) { texts.push(x.label); }); });
+    var cur = session({ metrics: session().metrics.map(function (m) { return Object.assign({}, m, { label: m.key === 'pelvis_peak_velocity' ? '골반 회전 피크' : m.label }); }) });
+    var snap = { player: { id: 'P-1' }, sessions: [prevSession(), cur] };
+    var codeTexts = [C.RETAKE, C.findingText({ label: '골반 회전 피크', is: 'lower_than_last', last: 600, value: 500, unit: 'deg/s' }),
+      C.findingText({ label: '골반 → 몸통 피크 간격', is: 'higher_than_last', last: -5, value: 12.5, unit: 'ms' }), C.findingText({ label: '회전 순서', is: 'sequence_off', value: '몸통 → 골반 → 손' })];
+    texts.push.apply(texts, codeTexts);
+    texts.push((await C.runCoach({ snapshot: snap, cards: bat })).summary);
+    var hits = texts.filter(function (t) { return C.badChars(t).length; });
+    eq(hits, [], '글자 검사에 걸린 정상 문장 없음(' + texts.length + '개)');
+    // 카드 why 를 그 카드의 이유로: 방향 · 다른 숫자 이름 · 지난번 훈련(처음) 검사까지
+    var realLabels = { pelvis_peak_velocity: '골반 회전 피크', trunk_peak_velocity: '몸통 회전 피크', max_hip_shoulder_separation: '최대 분리각', stride_length: '스트라이드 폭',
+      lead_knee_angle: '임팩트 앞무릎', trunk_tilt: '임팩트 몸통 기울기', head_displacement: '머리 이동', rotation_sequence: '회전 순서', pelvis_to_trunk_peak_gap: '골반 → 몸통 피크 간격' };
+    bat.concat(pitch).forEach(function (c) {
+      var w = c.when[0], cand = [{ card: c, findings: [{ key: w.metric, label: realLabels[w.metric], is: w.is }] }];
+      var out = { picked: [{ card_id: c.id, reason: c.why, numbers_used: [w.metric] }] };
+      eq(C.validatePick(out, cand, [w.metric], wide, [], { labels: realLabels, firstTime: true }), [], c.id + ' why 가 이유 검사 통과');
+    });
+  });
+
+  // ── 2026-12-06 배포본(검증 모드 · PC 크롬)에서 「과정 보기」 통과로 나온 나쁜 답 ①②③ + 일부러 틀린 답
+  test('검사를 통과했던 나쁜 답 ①②③: ①은 4단계에서 되돌림, ②③ AI 요약은 결과에 쓰이지 않는다', async function () {
+    var headUp = session({ session_id: 's0', recorded_at: '2026-11-10T01:00:00.000Z', metrics: [metric('pelvis_peak_velocity', 600), metric('head_displacement', 7, { unit: 'pct_leg_length', uncertainty: 1, label: '머리 이동' })] });
+    var cur = withMetric('head_displacement', { label: '머리 이동' });
+    var snap = { player: { id: 'P-1' }, sessions: [headUp, cur] };
+    var one = '머리 움직임이 지난 기록보다 낮아져서 곩자처럼 높아져서 곩자처럼 골랐어요.';
+    var two = '이번 훈련은 이전 훈련과 견주어 몸통 기울기, 임팩트 무릎, 그리고 땅바닥 이동량을 개선하는 연습이었어요.';
+    var prep = C.prepareCoach({ snapshot: snap, cards: bat });
+    var errs = C.validatePick({ picked: [{ card_id: 'bat_head_still', reason: one, numbers_used: ['head_displacement'] }], summary: two }, prep.candidates, prep.check.usable, C.COACH_RULES, [], { labels: C.labelsOf(cur), firstTime: true });
+    ok(errs.some(function (e) { return /쓸 수 없는 글자가 있어요: 「곩」/.test(e); }), '① 「곩」: ' + errs.join(' / '));
+    var calls = 0, aiOne = async function () { calls++; return JSON.stringify({ picked: [{ card_id: 'bat_head_still', reason: one, numbers_used: ['head_displacement'] }], summary: two }); };
+    var r = await C.runCoach({ snapshot: snap, cards: bat, llm: aiOne });
+    eq([r.source, calls], ['rules', 3], '① 3번 모두 되돌려 규칙 결과');
+    ok(stepOf(r, 4).lines[0].indexOf('곩') >= 0, '① 되돌림 이유가 「과정 보기」 4단계에 남는다');
+    var oneFixedChars = one.replace(/곩자처럼 /g, '');
+    var dirErr = C.validatePick({ picked: [{ card_id: 'bat_head_still', reason: oneFixedChars, numbers_used: ['head_displacement'] }] }, prep.candidates, prep.check.usable, C.COACH_RULES, [], { labels: C.labelsOf(cur), firstTime: true });
+    ok(dirErr.some(function (e) { return /방향이 숫자와 반대예요: 「낮아」/.test(e); }), '① 「곩」을 빼도 「낮아져서」(머리 이동은 높아짐)로 걸린다: ' + dirErr.join(' / '));
+
+    var aiTwo = async function () { return JSON.stringify({ picked: [{ card_id: 'bat_hip_turn', reason: '골반 회전이 지난 기록보다 낮아져서 골랐어요.', numbers_used: ['pelvis_peak_velocity'] }], summary: two }); };
+    r = await C.runCoach({ snapshot: snap, cards: bat, llm: aiTwo });
+    eq([r.source, r.summary], ['ai', C.rulePick([prep.candidates.filter(function (c) { return c.card.id === 'bat_hip_turn'; })[0]]).summary], '② AI 요약 대신 규칙과 같은 코드 문장');
+    ok(r.summary !== two && /낮아졌어요\.$/.test(r.summary), '② 요약 = 가장 크게 달라진 숫자: ' + r.summary);
+    ok(/요약은 AI 가 아니라 앱이 정한 문장이에요/.test(stepOf(r, 4).lines.join(' ')) && /글자\(상용 한글/.test(stepOf(r, 4).lines.join(' ')) && /방향/.test(stepOf(r, 4).lines.join(' ')) && /다른 숫자 이름/.test(stepOf(r, 4).lines.join(' ')), '4단계 문장에 새 검사 항목');
+
+    var stride = function (v) { return metric('stride_length', v, { unit: 'pct_leg_length', uncertainty: 2, label: '스트라이드 폭' }); };
+    var pSnap = { player: { id: 'P-2' }, sessions: [session({ session_id: 'p0', recorded_at: '2026-11-10T01:00:00.000Z', motion_type: 'pitching', metrics: [stride(100)] }),
+      session({ motion_type: 'pitching', metrics: session().metrics.concat([stride(80)]) })] };
+    var three = '앞발 내딛기 폭이 높아져요.';
+    var aiThree = async function () { return JSON.stringify({ picked: [{ card_id: 'pitch_stride', reason: '스트라이드 폭이 지난 기록보다 줄어 골랐어요.', numbers_used: ['stride_length'] }], summary: three }); };
+    r = await C.runCoach({ snapshot: pSnap, cards: pitch, llm: aiThree });
+    eq([r.source, r.picked[0].card.id], ['ai', 'pitch_stride'], '③ AI 결과');
+    eq(r.summary, '스트라이드 폭이 지난 기록 100% → 이번 80%로 낮아졌어요.', '③ 요약은 「높아져요」가 아니라 코드 문장');
+  });
+
+  test('일부러 틀린 답 7개를 4단계가 모두 잡는다', function () {
+    var cur = session({ metrics: [metric('pelvis_peak_velocity', 500, { label: '골반 회전 피크' }), metric('trunk_peak_velocity', 900, { label: '몸통 회전 피크' }),
+      metric('max_hip_shoulder_separation', 33, { unit: 'deg', uncertainty: 3, label: '최대 분리각' }), metric('head_displacement', 10, { unit: 'pct_leg_length', uncertainty: 1, label: '머리 이동' })] });
+    var prev = session({ session_id: 's0', recorded_at: '2026-11-10T01:00:00.000Z', metrics: [metric('pelvis_peak_velocity', 600), metric('trunk_peak_velocity', 900), metric('max_hip_shoulder_separation', 33, { unit: 'deg', uncertainty: 3 }), metric('head_displacement', 10, { unit: 'pct_leg_length', uncertainty: 1 })] });
+    var prep = C.prepareCoach({ snapshot: { player: { id: 'P-1' }, sessions: [prev, cur] }, cards: bat });
+    eq(prep.candidates.map(function (c) { return c.card.id; }), ['bat_hip_turn'], '후보 = 골반 카드');
+    var check = function (reason, nums) {
+      return C.validatePick({ picked: [{ card_id: 'bat_hip_turn', reason: reason, numbers_used: nums || ['pelvis_peak_velocity'] }] }, prep.candidates, prep.check.usable, C.COACH_RULES, [], { labels: C.labelsOf(cur), firstTime: true });
+    };
+    eq(check('골반 회전이 지난 기록보다 낮아져서 골랐어요.'), [], '바른 답은 통과');
+    var wrong = [
+      ['한자 섞임', '골반 回轉이 지난 기록보다 낮아져서 골랐어요.', /쓸 수 없는 글자/],
+      ['가나', '골반 회전이 낮아져서の 골랐어요.', /쓸 수 없는 글자/],
+      ['자모 낱자', '골반 회전이 ㄴ낮아져서 골랐어요.', /쓸 수 없는 글자/],
+      ['방향 반대', '골반 회전이 지난 기록보다 높아져서 골랐어요.', /방향이 숫자와 반대/],
+      ['다른 숫자 이름', '골반 회전과 최대 분리각이 낮아져서 골랐어요.', /최대 분리각/],
+      ['카드와 무관한 숫자', '골반 회전이 지난 기록보다 낮아져서 골랐어요.', /고르게 한 숫자가 아니에요/, ['pelvis_peak_velocity', 'max_hip_shoulder_separation']],
+      ['없는 지난번 훈련', '지난번 훈련 뒤로 골반 회전이 낮아져 골랐어요.', /없는 지난번 훈련/],
+    ];
+    var caught = wrong.filter(function (w) { var e = check(w[1], w[3]); return e.some(function (x) { return w[2].test(x); }); });
+    eq(caught.map(function (w) { return w[0]; }), wrong.map(function (w) { return w[0]; }), '7개 모두 잡음');
+    eq(C.validatePick({ picked: [{ card_id: 'bat_hip_turn', reason: '지난번 훈련 뒤로 골반 회전이 낮아져 골랐어요.', numbers_used: ['pelvis_peak_velocity'] }] }, prep.candidates, prep.check.usable, C.COACH_RULES, [], { labels: C.labelsOf(cur), firstTime: false }), [], '지난번 훈련이 있으면 「지난번 훈련」은 괜찮다');
+  });
+
+  test('기기 점검 가상 기록: 이름 · 영상 없이 후보 카드 3장', async function () {
+    var L = await import('/js/motion/coach-llm.js?v=2');
+    var s = L.DEVICE_SAMPLE;
+    ok(!/name|video_url|frames/.test(JSON.stringify(s.player)) && s.sessions.every(function (x) { return !x.name && !x.video.url; }), '이름 · 영상 없음');
+    var prep = C.prepareCoach({ snapshot: s, cards: C.usableCards(bat, true) });
+    eq([prep.check.stop, prep.candidates.length], [null, 3], '멈추지 않고 후보 3장: ' + prep.candidates.map(function (c) { return c.card.id; }).join(', '));
+    eq(Object.keys(L.GPU_TEXT).sort(), ['fallback', 'insecure', 'no_adapter', 'no_f16', 'no_webgpu', 'ok'], '기기 판정 이유 6가지');
+    eq(L.LOAD_MARK, 'sl_motion_ai_load', '불러오기 표시 키');
   });
 
   test('규칙 결과 · AI 되돌림 2번 뒤 규칙 · 90초 초과 · 다시 찍기 · 지난 기록 없음', async function () {
@@ -294,7 +404,8 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
   });
 
   test('4단계 검사: 이어가는 카드가 빠지거나 바꾸기 카드가 들어가면 되돌림 · AI 입력에 지난번 훈련', async function () {
-    var cand = [{ card: { id: 'a' }, findings: [], plan: { targets: [] } }, { card: { id: 'b' }, findings: [] }], use = ['pelvis_peak_velocity'];
+    var low = { key: 'pelvis_peak_velocity', label: '골반 회전 피크', is: 'lower_than_last' };
+    var cand = [{ card: { id: 'a' }, findings: [], plan: { targets: [] } }, { card: { id: 'b' }, findings: [low] }], use = ['pelvis_peak_velocity'];
     var out = function (cardIds) {
       return { picked: cardIds.map(function (id) { return { card_id: id, reason: '골반 회전이 낮게 나와 골랐어요.', numbers_used: ['pelvis_peak_velocity'] }; }), summary: '골반 회전을 먼저 연습해요.' };
     };

@@ -25,7 +25,7 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=11');
+    C = await import('/js/motion/coach.js?v=12');
     X = await import('/js/motion/export.js?v=9');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
@@ -118,7 +118,8 @@
     eq(cand[0].card.id, 'bat_head_still', '차이 큰 카드가 먼저(머리 7 → 10 = 43% > 골반 600 → 500 = 17%)');
     ok(cand.some(function (c) { return c.card.id === 'bat_head_still'; }) && cand.some(function (c) { return c.card.id === 'bat_trunk_turn'; }), '머리 · 몸통 카드 후보');
     var msgs = C.buildMessages(f, cand), sys = msgs[0].content, input = JSON.parse(msgs[1].content);
-    ok(/근거는 앱이 카드 아래에/.test(sys) && /지난 기록보다 낮아져서 골랐어요/.test(sys) && !/참고 범위/.test(sys), 'AI 지시: 근거 말 금지 · 예시는 지난 기록');
+    ok(/근거는 앱이 카드 아래에/.test(sys) && /지난 기록보다 낮아져서 이 연습을 추천해요/.test(sys) && !/참고 범위/.test(sys), 'AI 지시: 근거 말 금지 · 예시는 지난 기록');
+    ok(!/골랐어요/.test(sys), '예시를 「골랐어요」로 끝내지 않는다 — 1.5B 모델이 「곩니다」 같은 깨진 글자로 미끄러졌다');
     ok(/한자 · 일본어 글자/.test(sys) && /처음 받는 훈련 방향이다/.test(sys) && !/summary/.test(sys), 'AI 지시: 한자 · 일본어 금지 · 처음이면 지난번 훈련 금지 · 요약은 쓰지 않음');
     ok(!('usable_keys' in input), 'AI 입력에 쓸 수 있는 숫자 전체 목록이 없다');
     var head = input.candidates.filter(function (c) { return c.card_id === 'bat_head_still'; })[0];
@@ -126,6 +127,7 @@
     var schema = C.outputSchema(cand, use);
     eq(schema.required, ['picked'], '출력 모양에 요약 없음');
     eq(schema.properties.picked.items.properties.numbers_used.items.enum.slice().sort(), ['head_displacement', 'pelvis_peak_velocity', 'trunk_peak_velocity'], 'numbers_used 는 후보 카드의 근거 숫자만');
+    eq(Object.keys(schema.properties.picked.items.properties.reason), ['type'], '이유에 글자 수 한도를 걸지 않는다(출력 틀 만드는 데만 252초 → 1.2초, 글자 수는 4단계가 본다)');
   });
 
   test('4단계 검사: 후보 밖 카드 · 숫자 · 글자 수 · 금지 표현(근거 주장 포함)을 잡는다', function () {
@@ -138,6 +140,7 @@
     ok(bad({ picked: [{ card_id: 'z', reason: '이유', numbers_used: ['pelvis_peak_velocity'] }] }), '후보 밖 카드');
     ok(bad({ picked: [{ card_id: 'a', reason: '이유', numbers_used: ['trunk_tilt'] }] }), '못 쓰는 숫자');
     ok(bad(reason(new Array(62).join('가'))), '이유 61자');
+    ok(bad(reason('낮아요.')), '이유 4자 — 10자 이상이어야 한다(출력 모양이 아니라 4단계가 본다)');
     ['부상 예방에 좋아요.', '정확하게 나왔어요.', '프로 선수처럼 해요.', '국가대표 수준이에요.', '치료가 필요해요.'].forEach(function (t) { ok(bad(reason(t)), '금지: ' + t); });
     ok(bad(reason('연구에서 좋다고 나와 골랐어요.')), '이유에 「연구」');
     ok(bad(reason('구속이 오르는 연습이라 골랐어요.')), '이유에 「구속」');

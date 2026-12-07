@@ -11,7 +11,7 @@ export const COACH_RULES = {
   maxRelSpread: 0.25,  // 흔들림 폭(±)이 값의 이 비율을 넘으면 그 지표는 쓰지 않는다 (가정값 — 현장 검증 때 조정)
   minUsable: 3,        // 쓸 수 있는 지표가 이보다 적으면 멈추고 다시 찍기 안내
   minChange: MIN_CHANGE, // 지난 기록과 이 비율 이상 달라야 변화로 본다(rules.js)
-  maxPick: 2, maxRetries: 2, timeoutMs: 90000, reasonMax: 60,
+  maxPick: 2, maxRetries: 2, timeoutMs: 90000, reasonMin: 10, reasonMax: 60,
   seqMinFps: 120,      // 회전 순서는 이보다 적으면 보지 않는다 — 타격 순서 간격이 8~12ms(120fps 의 한 프레임 남짓 · docs/EVIDENCE.md punchihewa2020)
   seqMinFrames: 2,     // 뒤 부위가 이 프레임 수 이상 먼저 가장 빨라졌을 때만 「어긋남」 — 장비끼리도 같은 순간을 2프레임까지 다르게 잡았다(fleisig2021)
   maxSameRuns: 1,      // 0단계: 처방 카드가 「그대로」면 이 횟수까지 「한 주 더」, 그다음 「그대로」는 바꾸기
@@ -380,12 +380,13 @@ function candidateNumbers(c) {
 //  · AI 에게는 「처방」 대신 「지난번 훈련」이라고 쓴다 — 「처방」은 금지 표현이라 AI 가 따라 쓰면 4단계에서 되돌려진다
 //  · 쓸 수 있는 숫자 key 전체 목록은 주지 않는다 — 주면 AI 가 영어 key 를 멋대로 옮겨 없는 지표 이름(「땅바닥 이동량」)을 지어냈다(2026-12-06)
 //  · 요약은 AI 에게 쓰게 하지 않는다 — 앱이 가장 크게 달라진 숫자로 쓴다(AI 요약이 숫자와 반대 방향 · 없는 지난번 훈련을 말했다)
+//  · 예시 문장을 「~ 골랐어요.」로 끝내지 않는다 — 1.5B 모델이 「골」 옆 음절로 미끄러져 「곩니다」 같은 깨진 글자를 되풀이했다(2026-12-06 · 07 실측)
 export function buildMessages(findings, candidates, feedback = null, verdict = null) {
   const firstTime = !(verdict && verdict.plan);
   const system = [
     '너는 아마추어 야구 선수의 훈련 방향을 고르는 도우미다.',
     '반드시 아래 「후보 카드」 안에서만 1~2장을 고른다. 새 훈련을 지어내지 않는다.',
-    'reason 은 왜 그 카드를 골랐는지 그 카드 numbers 의 name 과 change 로 잇는 짧은 한국어 한 문장(40자 안팎, 60자를 넘기지 않는다).',
+    'reason 은 왜 그 카드를 골랐는지 그 카드 numbers 의 name 과 change 로 잇는 짧은 한국어 한 문장(40자 안팎, 10자 이상 60자 이내).',
     'reason 에는 그 카드 numbers 의 name 만 쓰고, change 와 반대 방향(낮아짐 ↔ 높아짐)으로 쓰지 않는다. 숫자 이름을 지어내지 않는다.',
     'numbers_used 에는 그 카드 numbers 의 key 만 쓴다.',
     '부상 · 예방 · 치료 · 통증 같은 의학 표현, 「정확하다」 같은 단정, 프로 · 국가대표 같은 비교를 쓰지 않는다. 쉬운 말로, 「~해요」체로 쓴다.',
@@ -394,7 +395,7 @@ export function buildMessages(findings, candidates, feedback = null, verdict = n
     ...(firstTime ? ['이번이 처음 받는 훈련 방향이다. 지난번 훈련 · 이전 훈련을 말하지 않는다.'] : []),
     'must_include 카드(지난번 훈련을 이어가는 카드)는 꼭 넣고, must_not 카드는 넣지 않는다. 지난번과 견준 문장은 앱이 따로 쓰니 reason 에는 이번 숫자만 쓴다.',
     '출력은 JSON 하나만: {"picked":[{"card_id":"","reason":"","numbers_used":[""]}]}',
-    '예시(모양만 참고): {"picked":[{"card_id":"bat_hip_turn","reason":"골반 회전이 지난 기록보다 낮아져서 골랐어요.","numbers_used":["pelvis_peak_velocity"]}]}',
+    '예시(모양만 참고): {"picked":[{"card_id":"bat_hip_turn","reason":"골반 회전이 지난 기록보다 낮아져서 이 연습을 추천해요.","numbers_used":["pelvis_peak_velocity"]}]}',
   ].join('\n');
   const user = JSON.stringify({
     findings: findings.map((f) => ({ key: f.key, text: findingText(f) })),
@@ -409,8 +410,10 @@ export function buildMessages(findings, candidates, feedback = null, verdict = n
   return messages;
 }
 
-// AI 출력 모양(web-llm 이 이 모양으로만 내게 강제한다) — card_id 는 후보로, numbers_used 는 후보 카드의 근거 숫자로, 글자 수는 4단계 한도로 좁힌다
-//  · 글자 수 한도가 없으면 1.5B 모델이 64자 이유를 되돌림 3번 내내 그대로 냈다(2026-11-28 실측)
+// AI 출력 모양(web-llm 이 이 모양으로만 내게 강제한다) — card_id 는 후보로, numbers_used 는 후보 카드의 근거 숫자로 좁힌다
+//  · reason 에는 글자 수(minLength · maxLength)를 걸지 않는다 — 걸면 출력 틀을 만드는 데만 252초가 걸렸다(빼면 1.2초, 2026-12-07 데스크톱 Chrome 실측).
+//    폰에서는 그 사이에 90초가 지나 AI 답을 아예 못 쓴다. 글자 수는 4단계가 보고(reasonMin · reasonMax) 틀리면 다시 묻는다
+//  · 글자 종류도 걸지 않는다 — web-llm 0.2.88 의 문법 엔진(xgrammar 0.1.27)은 pattern 의 한글 묶음([가-힣])을 잘못 읽어 바른 문장도 막는다(2026-12-07 확인)
 //  · card_id 는 후보만(바꾸기 카드는 후보에 없다). 이어가는 카드 수보다 적게 고를 수 없다
 //  · 후보 카드에 근거 숫자가 하나도 없으면(이어가는 카드의 숫자를 이번에 다 못 잼) 쓸 수 있는 숫자로 — 그 카드의 숫자는 앱이 바꿔 쓴다
 export function outputSchema(candidates, usable) {
@@ -420,16 +423,18 @@ export function outputSchema(candidates, usable) {
     type: 'object', required: ['picked'],
     properties: {
       picked: { type: 'array', minItems: Math.max(1, mustPick), maxItems: COACH_RULES.maxPick, items: { type: 'object', required: ['card_id', 'reason', 'numbers_used'],
-        properties: { card_id: { type: 'string', enum: candidates.map((c) => c.card.id) }, reason: { type: 'string', minLength: 10, maxLength: COACH_RULES.reasonMax }, numbers_used: { type: 'array', minItems: 1, items: { type: 'string', enum: keys.length ? keys : usable } } } } },
+        properties: { card_id: { type: 'string', enum: candidates.map((c) => c.card.id) }, reason: { type: 'string' }, numbers_used: { type: 'array', minItems: 1, items: { type: 'string', enum: keys.length ? keys : usable } } } } },
     },
   };
 }
 
 // AI 가 쓴 문장 하나의 첫 문제. 없으면 null · name = 「bat_hip_turn 이유」처럼 문장 이름
-function textError(text, name, max) {
+//  · 글자 수는 출력 모양이 아니라 여기서 본다(outputSchema 설명) — 그래서 min · max 를 둘 다 받는다
+function textError(text, name, min, max) {
   const t = typeof text === 'string' ? text.trim() : '';
   const len = [...t].length;
   if (!t) return `${name}${josa(name, '이', '가')} 비었어요`;
+  if (len < min) return `${name}${josa(name, '이', '가')} ${len}자예요(${min}자 이상)`;
   if (len > max) return `${name}${josa(name, '이', '가')} ${len}자예요(${max}자 이내)`;
   if (FORBIDDEN.test(t)) return `${name}에 쓰면 안 되는 표현이 있어요: 「${t.match(FORBIDDEN)[0]}」`;
   if (!ENDED.test(t)) return `${name} 문장이 끝나지 않았어요(「~요.」로 끝내 주세요)`;
@@ -443,7 +448,7 @@ function textError(text, name, max) {
 //  · ctx.labels = 이번 기록의 { key: 지표 이름표 }, ctx.firstTime = 0단계가 「처음 받는 훈련 방향」
 function reasonError(p, c, ctx, rules) {
   const name = `${p.card_id} 이유`;
-  const plain = textError(p.reason, name, rules.reasonMax);
+  const plain = textError(p.reason, name, rules.reasonMin, rules.reasonMax);
   if (plain) return plain;
   const t = p.reason.trim(), keys = candidateKeys(c);
   const against = c.findings.map((f) => AGAINST[f.is]).find((re) => re && re.test(t));

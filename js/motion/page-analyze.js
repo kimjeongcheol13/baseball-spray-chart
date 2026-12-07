@@ -2,16 +2,16 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange } from './analyze.js?v=13';
-import { estimateSpread, spreadQuality } from './spread.js?v=10';
+import { analyzeMotion, fixedReadRange } from './analyze.js?v=14';
+import { estimateSpread, spreadQuality } from './spread.js?v=11';
 import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=18';
 import { autoRegion } from './autopick.js?v=1';
-import { FAIL_TEXT } from './metrics.js?v=7';
+import { FAIL_TEXT } from './metrics.js?v=8';
 import { dropStrays } from './track.js?v=3';
 import { dropDoubles } from './doubles.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=13';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=12';
-import { renderResult, clearViews } from './page-results.js?v=17';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=15';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=13';
+import { renderResult, clearViews } from './page-results.js?v=18';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다

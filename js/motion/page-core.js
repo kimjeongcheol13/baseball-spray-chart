@@ -2,9 +2,9 @@
 //  · page.js 만 부른다 — 여러 page-*.js 가 이 파일을 부른다
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=7';
-import { formatValue, sequenceText } from './metrics.js?v=7';
+import { formatValue, sequenceText } from './metrics.js?v=8';
 import { loopRange, nearestPose, pickRegion } from './view.js?v=3';
-import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=13';
+import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=15';
 import { sceneOf } from './find-rules.js?v=1';
 
 // ── 재생 · 프레임 ───────────────────────────────────────────

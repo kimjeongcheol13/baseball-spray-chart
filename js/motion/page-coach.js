@@ -4,17 +4,19 @@
 //  · 카드마다 「근거 자세히」, 결과 화면에 「이 앱이 참고한 연구」 — 글은 전부 assets/motion/evidence.json(evidence.js)
 //  · 결과는 sl_motion_coach, 처방(0단계가 다음에 확인할 카드 · 숫자)은 sl_motion_plan, 검증 기록은 sl_motion_verify(localStorage)에만 둔다.
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
-import { summarize } from './metrics.js?v=7';
-import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=9';
-import { MODEL, gpuReady, modelCached, loadModel, ask } from './coach-llm.js?v=1';
-import { currentExport, UNSAVED_ID } from './page-export.js?v=18';
+//  · 검증 모드에는 「이 기기에서 AI 점검」(영상 없이 가상 기록으로 AI 가 도는지 · 걸린 시간)도 보인다
+import { summarize } from './metrics.js?v=8';
+import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=12';
+import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=2';
+import { makeAwake } from './awake.js?v=1';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=20';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=30';
+import { renderTrend } from './page-records.js?v=31';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
-import { framingGap } from './framing.js?v=3';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=13';
-import { state, el, node } from './page.js?v=13';
+import { framingGap } from './framing.js?v=4';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=14';
+import { state, el, node } from './page.js?v=15';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;
 const TYPE = { bat: 'batting', pitch: 'pitching' };
@@ -90,19 +92,39 @@ function askConsent() {
   });
 }
 
-// AI 를 쓸 수 있으면 llm 함수, 아니면 { llm: null, note }
-async function prepareAi() {
-  if (!(await gpuReady())) return { llm: null, note: '이 기기 · 브라우저는 AI 실행(WebGPU · 16비트 연산)을 지원하지 않아 AI 없이 받았어요.' };
-  if (!(await modelCached())) {
+// AI 를 쓸 수 있으면 { llm, device }, 아니면 { llm: null, note, device } · 동의 창을 닫으면 null
+//  · device = { gpu: 판정 code, gpu_text, model: 'cached' | 'downloaded' | null(안 받음), load_s: AI 파일 준비 초 }
+//  · view = 진행률을 보일 { bar, msg } — 「훈련 방향 받기」와 기기 점검이 같은 함수를 쓴다
+const awake = makeAwake();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') awake.resume(); });
+const secs = (s) => `${s.toFixed(1)}초`;
+async function prepareAi(view = { bar, msg }) {
+  const gpu = await gpuStatus(), device = { gpu: gpu.code, gpu_text: gpu.text, model: null, load_s: null };
+  if (!gpu.ok) return { llm: null, device, note: `이 기기 · 브라우저에서는 AI 를 돌릴 수 없어 AI 없이 받았어요 — ${gpu.text}.` };
+  const cached = await modelCached();
+  if (!cached) {
     const pick = await askConsent();
     if (pick === null) return null;
-    if (pick === 'rules') return { llm: null, note: '「AI 없이 받기」를 골라 규칙으로 받았어요.' };
+    if (pick === 'rules') return { llm: null, device, note: '「AI 없이 받기」를 골라 규칙으로 받았어요.' };
   }
-  bar.hidden = false; bar.value = 0;
-  const engine = await loadModel((p) => { bar.value = p; msg.textContent = `AI 파일 준비 중 ${Math.round(p * 100)}% (처음 한 번만 받아요)`; });
-  bar.hidden = true;
-  return engine ? { llm: ask, note: null } : { llm: null, note: 'AI 를 불러오지 못해(메모리 부족 등) AI 없이 받았어요.' };
+  device.model = cached ? 'cached' : 'downloaded';
+  view.bar.hidden = false; view.bar.value = 0;
+  awake.set(true);   // 받는 동안 화면이 꺼지면 안드로이드가 GPU 를 끊는다(awake.js)
+  const t0 = performance.now();
+  const engine = await loadModel((p) => { view.bar.value = p; view.msg.textContent = `AI 파일 준비 중 ${Math.round(p * 100)}% (처음 한 번만 받아요)`; });
+  device.load_s = (performance.now() - t0) / 1000;
+  awake.set(false);
+  view.bar.hidden = true;
+  return engine ? { llm: ask, device } : { llm: null, device, note: 'AI 를 불러오지 못해(메모리 부족 등) AI 없이 받았어요.' };
 }
+
+// AI 답 시간(초)을 시도마다 times 에 남기는 llm — 시작할 때 null 을 넣고 답이 오면 채운다(90초 안에 안 오면 null 로 남는다)
+const timedAsk = (times) => async (messages, schema) => {
+  const i = times.push(null) - 1, t0 = performance.now();
+  try { return await ask(messages, schema); } finally { times[i] = (performance.now() - t0) / 1000; }
+};
+const answerText = (times) => (times.length ? times.map((t) => (t === null ? '답 없음' : secs(t))).join(' · ') : '없음');
+const timeLine = (device, times) => `AI 파일 준비 ${secs(device.load_s)} · AI 답 ${answerText(times)}`;
 
 // ── 같은 선수 (players.js) — 저장 이름이 달라도 한 번 묶으면 이 기기에서 계속 같은 선수로 본다. 저장한 이름은 바꾸지 않는다
 // 지금 이름 → { names: 묶음의 이름 전부, linked: 묶은 다른 이름들, others: 「같은 선수로 묶기」 버튼에 보일 이름들 }
@@ -132,6 +154,7 @@ const otherCameraIds = (framing) => new Set(loadLog().filter((e) => framingGap(f
 export async function runCoachNow() {
   const r = state.result;
   if (!r || btn.disabled) return;   // 결과가 없거나 이미 도는 중(묶기 버튼 두 번 누름 등)
+  if (checking) { msg.textContent = 'AI 점검이 끝난 뒤 눌러 주세요.'; return; }   // AI 를 둘이 같이 돌리지 않는다
   btn.disabled = true; msg.textContent = '숫자를 모으는 중…';
   try {
     const verify = verifyMode(), got = await currentExport(new Date()), cards = usableCards(await cardsFor(r.mode), verify);
@@ -150,11 +173,15 @@ export async function runCoachNow() {
     const cur = sessions[sessions.length - 1], plan = findPlan(cur, all);
     // AI 가 필요한지 먼저 본다 — 다시 찍어야 하거나 맞는 카드가 없으면 모델을 받지 않는다
     const needAi = prepareCoach({ snapshot, cards, plan }).candidates.length > 0;
-    let ai = { llm: null, note: null };
+    let ai = { llm: null, note: null, device: null };
     if (needAi) { ai = await prepareAi(); if (!ai) { msg.textContent = ''; btn.disabled = false; return; } }
     msg.textContent = ai.llm ? 'AI 가 훈련 카드를 고르는 중…(최대 90초)' : '훈련 카드를 고르는 중…';
-    const res = await runCoach({ snapshot, cards, llm: ai.llm, plan });
-    if (ai.note) { const s3 = res.steps.find((s) => s.n === 3); if (s3) s3.lines.unshift(ai.note); }
+    const times = [];
+    const res = await runCoach({ snapshot, cards, llm: ai.llm && timedAsk(times), plan });
+    const s3 = res.steps.find((s) => s.n === 3);
+    if (s3 && ai.note) s3.lines.unshift(ai.note);
+    if (s3 && ai.llm) s3.lines.push(`${timeLine(ai.device, times)}.`);
+    const device = ai.device && { ...ai.device, answer_s: times.slice() };   // 검증 기록에 남긴다(AI 를 부르지 않았으면 null · 답이 안 온 시도는 null)
     const unkept = keepPlan(res, snapshot);
     if (unkept) res.steps.find((s) => s.n === 0).lines.push(unkept);
     // 지난 기록이 없으면 왜 없는지(이름 칸 비었음 · 첫 기록을 열었음 · 이름이 다름)를 결과 카드와 2단계에 적는다
@@ -168,7 +195,7 @@ export async function runCoachNow() {
     if (note) { const s2 = res.steps.find((s) => s.n === 2); if (s2) s2.lines.splice(1, 0, note); }
     const saved = {
       at: new Date().toISOString(), verify, snapshot, status: res.status, source: res.source, summary: res.summary, steps: res.steps,
-      name, note, alias: linked, others,   // name = 이 결과를 만든 이름, alias = 같은 선수로 묶인 다른 이름들, others = 묶기 버튼에 보일 이름들
+      name, note, alias: linked, others, device,   // name = 이 결과를 만든 이름, alias = 같은 선수로 묶인 다른 이름들, others = 묶기 버튼에 보일 이름들
       plan_check: planCheckSummary(res.plan_check),
       picked: res.picked.map((p) => ({ card: p.card, reason: p.reason, numbers: p.numbers_used.map((k) => numberOf(cur, res.findings, k)) })),
     };
@@ -269,6 +296,7 @@ function verifyPanel(saved) {
     const list = read(VERIFY_KEY, []), last = saved.snapshot.sessions[saved.snapshot.sessions.length - 1];
     list.push({ at: new Date().toISOString(), player_id: saved.snapshot.player.id, session_id: last.session_id, snapshot: saved.snapshot,
       evidence_version: evidence ? evidence.version : null,
+      device: saved.device || null,   // 기기 판정 · AI 파일 준비 · 답 시간(초) — 1.3 부터
       coach: { status: saved.status, source: saved.source, summary: saved.summary, plan_check: saved.plan_check || [], picked: saved.picked.map((p) => ({ card_id: p.card.id, evidence_level: (p.card.evidence && p.card.evidence.level) || null, reason: p.reason, numbers: p.numbers.map((n) => n.key) })), steps: saved.steps },
       checks: saved.picked.map((p) => ({ card_id: p.card.id, verdict: (draft.checks[p.card.id] || {}).verdict || null, memo: (draft.checks[p.card.id] || {}).memo || '' })),
       answer: draft.answer });
@@ -292,7 +320,7 @@ const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0'
 // 검증 기록 전부(스냅숏 · 코치 결과 · 지도자 확인 · 선수 응답)를 파일 하나로. 선수 이름은 처음부터 없다(익명 ID 만)
 function exportVerify() {
   const list = read(VERIFY_KEY, []), now = new Date();
-  download(new Blob([JSON.stringify({ schema_version: '1.2', evidence_version: evidence ? evidence.version : null, exported_at: now.toISOString(), app: 'SprayLab Motion · AI 훈련 코치', pass_rule: PASS, tally: tally(list), records: list }, null, 2)], { type: 'application/json' }), `spraylab-verify_${ymd(now)}.json`);
+  download(new Blob([JSON.stringify({ schema_version: '1.3', evidence_version: evidence ? evidence.version : null, exported_at: now.toISOString(), app: 'SprayLab Motion · AI 훈련 코치', pass_rule: PASS, tally: tally(list), records: list }, null, 2)], { type: 'application/json' }), `spraylab-verify_${ymd(now)}.json`);
 }
 
 // ── 결과 카드 그림(PNG) — 기기 안 캔버스로 만들고 바로 내려받는다(올리지 않는다)
@@ -335,11 +363,65 @@ function savePng(saved) {
   c.toBlob((blob) => { if (blob) download(blob, `spraylab-coach_${ymd(new Date())}.png`); }, 'image/png');
 }
 
+// ── 기기 점검(검증 모드): 영상 없이, 넣어 둔 가상 타격 기록(DEVICE_SAMPLE)으로 이 기기에서 AI 가 도는지 본다
+//  · 실제 runCoach 를 AI 로 한 번 돌린다. 결과는 sl_motion_coach · sl_motion_plan · sl_motion_verify 어디에도 저장하지 않는다
+const MODEL_TEXT = { cached: '이미 있음', downloaded: '새로 받음' };
+let checkText = '', checking = false;
+async function runDeviceCheck() {
+  const go = $('btnAiCheck'), copy = $('btnAiCheckCopy'), list = $('aiCheckOut'), view = { bar: $('aiCheckProgress'), msg: $('aiCheckMsg') };
+  if (btn.disabled) { view.msg.textContent = '「훈련 방향 받기」가 끝난 뒤 눌러 주세요.'; return; }   // AI 를 둘이 같이 돌리지 않는다
+  const lines = [`SprayLab Motion AI 점검 · ${new Date().toLocaleString('ko-KR')}`, `브라우저: ${navigator.userAgent}`];
+  const show = (t) => { lines.push(t); list.append(node('li', '', t)); };
+  checking = true; go.disabled = true; copy.hidden = true; list.replaceChildren(); view.msg.textContent = '기기를 확인하는 중…';
+  try {
+    const ai = await prepareAi(view);
+    if (!ai) { view.msg.textContent = '점검을 멈췄어요.'; return; }
+    show(`기기 판정: ${ai.device.gpu_text}`);
+    if (!ai.llm) {
+      view.msg.textContent = '';
+      show(ai.device.gpu !== 'ok' ? 'AI 를 돌릴 수 없는 기기라 점검을 멈췄어요.'
+        : ai.device.model ? `AI 파일을 불러오지 못했어요(메모리가 모자랐을 수 있어요) · ${secs(ai.device.load_s)}` : '「AI 없이 받기」를 골라 점검을 멈췄어요.');
+      return;
+    }
+    show(`AI 파일: ${MODEL_TEXT[ai.device.model]} · 준비 ${secs(ai.device.load_s)}`);
+    view.msg.textContent = 'AI 가 가상 기록으로 훈련 카드를 고르는 중…(최대 90초)';
+    const times = [], cards = usableCards(await cardsFor('bat'), true);
+    const res = await runCoach({ snapshot: DEVICE_SAMPLE, cards, llm: timedAsk(times) });
+    const back = res.steps.find((s) => s.n === 4).lines.filter((l) => l.startsWith('되돌림'));
+    show(`AI 답: ${answerText(times)} (시도 ${times.length}번)`);
+    for (const l of res.steps.find((s) => s.n === 3).lines) if (!l.includes('을 골랐어요')) show(l);   // 90초 넘음 · AI 실행 멈춤
+    show(`되돌림 ${back.length}번${back.length ? ` — ${back.join(' / ')}` : ''}`);
+    show(`최종 출처: ${res.source === 'ai' ? 'AI' : '규칙(AI 결과를 쓰지 못함)'}`);
+    for (const p of res.picked) show(`고른 카드: 「${p.card.title}」 — ${p.reason}`);
+    view.msg.textContent = '';
+  } catch (e) {
+    console.warn('[motion] AI 점검이 멈췄어요', e);
+    show(`점검이 멈췄어요(${e.message}).`);
+    view.msg.textContent = '';
+  } finally {
+    checkText = lines.join('\n');
+    checking = false; go.disabled = false; copy.hidden = list.children.length === 0;
+  }
+}
+
+function copyCheck() {
+  const m = $('aiCheckMsg');
+  if (!(navigator.clipboard && navigator.clipboard.writeText)) { m.textContent = '이 주소(https 아님)에서는 복사할 수 없어요. 글을 길게 눌러 복사해 주세요.'; return; }
+  navigator.clipboard.writeText(checkText).then(() => { m.textContent = '점검 결과를 복사했어요.'; }, () => { m.textContent = '복사하지 못했어요. 글을 길게 눌러 복사해 주세요.'; });
+}
+
+function startDeviceCheck() {
+  $('aiCheck').hidden = false;
+  if (loadCrashed()) { const w = $('aiCheckWarn'); w.textContent = '지난번에 AI 파일을 불러오다 페이지가 닫혔어요(메모리가 모자랐을 수 있어요).'; w.hidden = false; }
+  $('btnAiCheck').addEventListener('click', runDeviceCheck);
+  $('btnAiCheckCopy').addEventListener('click', copyCheck);
+}
+
 export function startCoach() {
   // 예전 「견주기」로 묶었던 이름을 같은 선수 묶음으로 옮긴다(처음 한 번). app.js 가 기록 목록 · 추이보다 먼저 부른다
   migrateOldLinks(Object.values(read(RESULT_KEY, {})), loadLog());
   btn.addEventListener('click', () => runCoachNow());
-  if (verifyMode()) document.body.dataset.verify = '1';
+  if (verifyMode()) { document.body.dataset.verify = '1'; startDeviceCheck(); }
   // 결과 화면(숫자 칸)이 새로 그려질 때마다 버튼 · 지난 결과 · 「이 앱이 참고한 연구」를 맞춘다 — page-results.js 를 고치지 않고 따라간다
   new MutationObserver(() => { refreshCoach(); mountReferences($('refNote'), state.result && state.result.mode); }).observe($('tiles'), { childList: true });
 }

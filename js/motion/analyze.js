@@ -5,7 +5,7 @@
 import { LM, sides, visible } from './landmarks.js?v=1';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, elevationDeg } from './geometry.js?v=1';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=3';
-import { MIN_FPS } from './rules.js?v=1';
+import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S } from './rules.js?v=2';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
 //  · 2: 뒤집힌 프레임 빼기(flipRuns, 2026-12-01)
@@ -207,6 +207,39 @@ function autoMain(handSpeed, valid, shaky, n) {
   return calm >= 0 && handSpeed[calm] >= SETTLE_KEEP * handSpeed[best] ? calm : best;
 }
 
+// 앞뒤 2칸보다 빠른 손 속도 봉우리들 → 빠른 순
+export function handPeaks(h) {
+  const num = (v) => typeof v === 'number' && Number.isFinite(v), peaks = [];
+  for (let k = 2; k < h.length - 2; k++) {
+    if (num(h[k]) && [-2, -1, 1, 2].every((d) => !(h[k + d] > h[k]))) peaks.push(k);
+  }
+  return peaks.sort((a, b) => h[b] - h[a]);
+}
+
+// main 과 겨루는 봉우리(RIVAL_GAP_S 넘게 떨어진 가장 빠른 봉우리가 main 의 RIVAL_RATIO 이상) | -1. ok(k) 로 쓸 칸만 본다
+export function rivalOf(h, main, fps, ok = () => true) {
+  const k = handPeaks(h).find((i) => ok(i) && Math.abs(i - main) >= RIVAL_GAP_S * fps);
+  return k !== undefined && h[k] >= RIVAL_RATIO * h[main] ? k : -1;
+}
+
+// 투구 릴리스: main 보다 RIVAL_GAP_S 넘게 뒤에서 가장 빠른 봉우리가 main 의 RIVAL_RATIO 이상이면 그리로 옮기고, 거기서 다시 뒤를 본다
+//  · 기준은 끝까지 main 의 RIVAL_RATIO — 옮긴 봉우리로 기준을 바꾸면 8 → 6.5 → 5.2 처럼 점점 느린 봉우리(팔로스루)까지 간다
+//  · 와인드업 · 다리 들 때 손이 튄 봉우리는 실제 릴리스보다 먼저 온다. 봉우리 셋(와인드업 → 다리 들기 → 릴리스)이어도 릴리스까지 간다
+//  · 「가장 늦은 봉우리」로 하면 릴리스 봉우리가 두 프레임 같은 값일 때 뒤 프레임으로 밀린다
+//  · 중계 투구 8초 전체: 6.08초 손 7.9(다리 든 자세) vs 실제 릴리스 6.65초 손 7.7 — 영상 프레임으로 확인(헤드리스 Chrome 2026-12-05)
+//  · 몸통 회전 빠르기로 가리려 했으나, 다리 들 때 몸이 옆으로 돌며 가짜 회전(−522°/s)이 잡혀 못 썼다. 찾기(scan.js)도 뒤 장면을 고른다
+//  · 타격은 뒤 봉우리가 팔로스루일 수 있어 쓰지 않는다(analyzeMotion 이 투구만 부른다)
+export function laterPeak(h, main, fps, ok = () => true) {
+  const peaks = handPeaks(h);                                   // 빠른 순
+  const fastestAfter = (at) => peaks.find((k) => ok(k) && k - at >= RIVAL_GAP_S * fps);
+  let cur = main, k = main < 0 ? undefined : fastestAfter(main);
+  while (k !== undefined && h[k] >= RIVAL_RATIO * h[main]) {
+    cur = k;
+    k = fastestAfter(cur);
+  }
+  return cur;
+}
+
 // 타깃 쪽으로 도는 방향(+1 | -1): 구간 동안 골반이 실제로 돈 쪽
 function rotationDirection(rot, win, main) {
   const net = rot.pelvisYaw[main] - rot.pelvisYaw[win.from];
@@ -382,7 +415,9 @@ export function analyzeMotion({ frames, mode, hand, fps, aspect = 1, eventIndex 
   const handSpeed = handSpeedSeries(frames, mode, side, sigma, dt);
   if (!rot || !handSpeed) return fail('noPose');
 
-  const auto = autoMain(handSpeed, valid, shakyHandMask(frames, mode, side, fps), n);
+  const shaky = shakyHandMask(frames, mode, side, fps);
+  const first = autoMain(handSpeed, valid, shaky, n), calm = (k) => valid[k] && !shaky[k];
+  const auto = mode === 'pitch' ? laterPeak(handSpeed, first, fps, calm) : first;
   const main = eventIndex === null ? auto : Math.max(0, Math.min(n - 1, eventIndex));
   const win = { from: Math.max(0, main - Math.round(WINDOW_BEFORE_S * fps)), to: Math.min(n - 1, main + Math.round(WINDOW_AFTER_S * fps)) };
   const dir = rotationDirection(rot, win, main);

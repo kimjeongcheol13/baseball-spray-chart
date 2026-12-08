@@ -340,6 +340,20 @@
     eq(A.analyzeMotion({ frames: f, mode: 'bat', hand: 'R', fps: 120 }).raising, false, '타격은 보지 않는다');
   });
 
+  test('투구: 와인드업에서 두 손을 머리 위로 올렸다 내려도(올리기 → 내리기 → 1초 뒤 릴리스) 실제 릴리스를 고른다', async function () {
+    var fps = 60, releaseAt = 1.9;
+    var ease = function (t, mid, len) { var u = Math.max(0, Math.min(1, (t - mid) / len + 0.5)); return u * u * (3 - 2 * u); };
+    var f = Array.from({ length: 144 }, function (_, i) {
+      var t = (i + 0.5) / fps, one = pose(t - (releaseAt - 0.6), 'R', 1);          // pose 의 릴리스는 0.6초
+      var lift = 1.7 * (ease(t, 0.4, 0.13) - ease(t, 0.75, 0.22));                 // 0.4초에 올리고 0.75초에 내린다
+      one.world[16] = Object.assign({}, one.world[16], { y: one.world[16].y - lift });
+      return one;
+    });
+    var r = A.analyzeMotion({ frames: f, mode: 'pitch', hand: 'R', fps: fps }), h = r.series.handSpeed;
+    ok(A.handPeaks(h)[0] < 0.5 * fps, '준비: 손을 올리는 봉우리가 가장 빠르다');
+    near(r.events.main / fps, releaseAt, 0.05, '릴리스');
+  });
+
   test('임팩트 · 릴리스를 직접 정하면 그 프레임 기준으로 다시 잰다', async function () {
     var r = run({ fps: 120, eventIndex: 66 });
     eq([r.events.main, r.events.auto], [66, false], '직접 정한 프레임');

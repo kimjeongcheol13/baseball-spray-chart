@@ -15,8 +15,9 @@ import { timeAxis, asAxis } from './timeaxis.js?v=1';
 //  · 2: 뒤집힌 프레임 빼기(flipRuns, 2026-12-01)
 //    (2026-12-02 빠른 회전 중 · 처음 · 끝 · 긴 빈칸 너머 뒤집힘까지 넓힘 — 실제 영상 80개 계열에서 숫자가 하나도 안 바뀌어 판은 그대로 둠.
 //     올리면 영상 없이 숫자만 남은 기록이 모두 「예전 계산」이 되어 비교에서 빠진다)
-//  · 자동 릴리스를 고르는 규칙(laterPeak 2026-12-05 · pitchRelease 2026-12-08)을 고쳤을 때도 올리지 않았다 — 릴리스를 잘못 골랐던 투구만
-//    달라지는데, 올리면 타격까지 숫자만 남은 기록이 모두 비교에서 빠진다. 잘못 고른 예전 기록은 영상을 다시 분석해야 바뀐다
+//  · 자동 릴리스를 고르는 규칙(laterPeak 2026-12-05 · pitchRelease 2026-12-08)을 고쳤을 때도 올리지 않았다 — 일부 투구의
+//    릴리스 · 회전 순서만 달라지는데, 올리면 타격까지 숫자만 남은 기록이 모두 비교에서 빠진다.
+//    그래서 예전 투구 기록은 목록 · 추이에는 옛 숫자가 남고, 다시 열면 새 규칙으로 계산한 숫자가 나온다
 export const ANALYSIS_V = 3;
 export const oldCalc = (entry) => (entry.calc || 1) < ANALYSIS_V;
 
@@ -283,13 +284,13 @@ export function beforeRaise(h, rise, main, axisOrFps, ok = () => true) {
 }
 
 // 투구 릴리스: 가장 빠른 곳(first)에서 시작해 팔 올리기 · 와인드업 봉우리를 지나 실제 릴리스로
-//  · 팔 올리기 뒤의 릴리스를 바로 찾았으면 더 뒤는 보지 않는다(팔로스루에서 팔을 당기는 봉우리가 있다)
+//  · 팔 올리기 뒤의 릴리스(direct)를 찾았으면 그 바로 뒤(RAISE_MAX_S 안)의 빠른 봉우리는 팔로스루로 본다.
+//    그보다 뒤에 빠른 봉우리가 있으면 direct 는 와인드업(두 손을 머리 위로 올렸다 내림)이었다
 //  · 끝까지 올라가는 봉우리뿐이면 그대로 둔다 — 손이 올라가며 놓는 투수(언더핸드)도 있다
 function pitchRelease(h, rise, first, axis, ok) {
-  const direct = afterRaise(h, rise, first, axis, ok);
-  if (direct !== first) return direct;
-  const later = afterRaise(h, rise, laterPeak(h, first, axis, ok), axis, ok);
-  return beforeRaise(h, rise, later, axis, ok);
+  const direct = afterRaise(h, rise, first, axis, ok), later = laterPeak(h, first, axis, ok);
+  if (direct !== first && later <= axis.after(direct, RAISE_MAX_S)) return direct;
+  return beforeRaise(h, rise, afterRaise(h, rise, later, axis, ok), axis, ok);
 }
 
 // 타깃 쪽으로 도는 방향(+1 | -1): 구간 동안 골반이 실제로 돈 쪽

@@ -7,7 +7,7 @@
   var memStore = function (init) { var m = {}; if (init) m.sl_motion_log = JSON.stringify(init); return { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); } }; };
 
   test('(준비) 기록 잇기 · 저장 모듈을 불러온다 (서버 요청 없이)', async function () {
-    S = await import('/js/motion/sync.js?v=6'); ST = await import('/js/motion/store.js?v=4');
+    S = await import('/js/motion/sync.js?v=7'); ST = await import('/js/motion/store.js?v=4');
     ok(S.planSync && S.encodeClip && S.decodeClip && S.toCloudEntry && S.fromCloudRow && S.hasSession && ST.mergeEntries, '모듈 로드');
   });
 
@@ -31,12 +31,15 @@
   test('좌표 묶음: 서버 모양으로 바꿨다가 되돌리면 그대로', async function () {
     var n = 3, world = new Float32Array(n * 33 * 4), image = new Float32Array(n * 33 * 4), i;
     for (i = 0; i < world.length; i++) { world[i] = i * 0.25 - 7.5; image[i] = Math.sin(i); }
-    var clip = { id: 9, hz: 30, start: 1.5, aspect: 1.77, slow: 1, eventIndex: null, n: n, found: Uint8Array.from([1, 0, 1]), world: world, image: image };
+    var clip = { id: 9, hz: 30, start: 1.5, aspect: 1.77, slow: 1, eventIndex: null, n: n, times: [1.5, 1.55, 1.6], found: Uint8Array.from([1, 0, 1]), world: world, image: image };
     var enc = S.encodeClip(clip);
     ok(typeof enc.world === 'string' && typeof enc.found === 'string' && JSON.parse(JSON.stringify(enc)).n === 3, 'JSON 으로 보낼 수 있다');
     var dec = S.decodeClip(JSON.parse(JSON.stringify(enc)), 9);
     eq([dec.id, dec.hz, dec.start, dec.aspect, dec.slow, dec.eventIndex, dec.n], [9, 30, 1.5, 1.77, 1, null, 3], '나머지 값');
     eq(Array.from(dec.found), [1, 0, 1], 'found');
+    // times 가 빠지면 다른 기기에서 다시 계산할 때 고른 간격으로 계산되어 숫자가 달라진다
+    ok(dec.times && dec.times.length === 3 && dec.times.every(function (v, k) { return Math.abs(v - clip.times[k]) < 1e-6; }), '칸마다의 시각이 그대로');
+    eq(S.decodeClip(JSON.parse(JSON.stringify(Object.assign({}, enc, { times: null }))), 9).times, null, '예전(v1) 행에는 시각이 없다');
     ok(dec.world instanceof Float32Array && dec.world.length === world.length && dec.world.every(function (v, k) { return v === world[k]; }), 'world 숫자가 그대로');
     ok(dec.image.every(function (v, k) { return v === image[k]; }), 'image 숫자가 그대로');
   });

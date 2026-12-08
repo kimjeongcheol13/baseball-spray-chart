@@ -1,15 +1,16 @@
 // 동작 분석 화면 — 「측정 숫자 내보내기(JSON)」 버튼: 지금 분석 + 같은 선수의 저장한 기록을 파일 하나로 내려받는다
 //  · 서버로는 아무것도 보내지 않는다. 단계 시각은 이 기기 IndexedDB 에 있는 관절 좌표로 다시 찾는다(다른 기기에서 온 좌표는 받으러 가지 않는다)
 import { track } from './usage.js?v=1';
-import { analyzeMotion } from './analyze.js?v=14';
-import { roundSpread } from './spread.js?v=11';
-import { summarize } from './metrics.js?v=8';
+import { analyzeMotion } from './analyze.js?v=16';
+import { roundSpread } from './spread.js?v=13';
+import { summarize } from './metrics.js?v=9';
 import { loadLog } from './store.js?v=4';
-import { unpackFrames } from './library.js?v=7';
+import { unpackFrames } from './library.js?v=8';
 import { getClip } from './db.js?v=1';
-import { samePlayer, savedMatch, playerIdFor, buildExport, exportFileName } from './export.js?v=9';
+import { samePlayer, savedMatch, playerIdFor, buildExport, exportFileName } from './export.js?v=10';
 import { readPlayers, rootOf, namesOf } from './players.js?v=1';
-import { el, state } from './page.js?v=14';
+import { clipRange } from './timeaxis.js?v=1';
+import { el, state } from './page.js?v=16';
 
 // 저장한 기록의 단계 시각용: 이 기기에 남은 관절 좌표로 다시 분석 → detail | null
 async function savedDetail(e) {
@@ -18,7 +19,8 @@ async function savedDetail(e) {
     const clip = await getClip(e.id);
     if (!clip) return null;
     const frames = unpackFrames(clip);
-    return { result: analyzeMotion({ frames, mode: e.mode, hand: e.hand, fps: clip.hz * clip.slow, aspect: clip.aspect, eventIndex: clip.eventIndex }), n: frames.length };
+    const times = clip.times ? clip.times.map((t) => t / clip.slow) : null;   // 저장할 때와 같은 조건(page-records.js clipInput)
+    return { result: analyzeMotion({ frames, mode: e.mode, hand: e.hand, fps: clip.hz * clip.slow, times, aspect: clip.aspect, eventIndex: clip.eventIndex }), n: frames.length };
   } catch (err) {
     console.warn('[motion] 내보낼 기록의 좌표를 읽지 못했어요', err);
     return null;
@@ -38,7 +40,7 @@ export async function currentExport(now = new Date()) {
   if (!r || !c) return null;
   const name = el.player.value.trim();
   const cur = { id: UNSAVED_ID, at: now.toISOString(), name, mode: r.mode, hand: r.hand, fps: r.fps, quality: r.quality.level, order: r.metrics.sequence.order,
-    metrics: summarize(r), spread: roundSpread(state.spread), range: { start: c.start, end: c.start + c.frames.length / c.hz } };
+    metrics: summarize(r), spread: roundSpread(state.spread), range: clipRange(c) };
   const links = readPlayers(), log = loadLog();
   const saved = namesOf(links, name).flatMap((n) => samePlayer(log, n)), match = savedMatch(saved, cur);
   const entries = match ? saved : saved.concat(cur), details = {};

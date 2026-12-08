@@ -3,7 +3,7 @@
 //  · 좌타 · 반대 방향 회전 · 사람이 안 잡힌 프레임 · 30fps 에서도 같은 결론인지, 저장(sl_motion_log)은 가짜 저장소로 확인한다
 (function () {
   var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
-  var A, G, S, M, ST;
+  var A, G, S, M, ST, TA;
   var near = function (v, want, tol, m) { ok(typeof v === 'number' && Math.abs(v - want) <= tol, m + ' — 기대 ' + want + ' ± ' + tol + ', 실제 ' + v); };
   var step = function (t, mid, len) { var u = Math.max(0, Math.min(1, (t - (mid - len / 2)) / len)); return u * u * (3 - 2 * u); };
   var rad = function (d) { return d * Math.PI / 180; };
@@ -35,9 +35,10 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=14'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=3');
-    M = await import('/js/motion/metrics.js?v=8'); ST = await import('/js/motion/store.js?v=4');
-    ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog, '모듈 로드');
+    A = await import('/js/motion/analyze.js?v=16'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=5');
+    M = await import('/js/motion/metrics.js?v=9'); ST = await import('/js/motion/store.js?v=4');
+    TA = await import('/js/motion/timeaxis.js?v=1');
+    ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog && TA.timeAxis, '모듈 로드');
   });
 
   test('각도: 팔꿈치 직각 90° · 편 팔 180° · ±180 접기 · 수직 기울기 · 팔 높이', async function () {
@@ -172,25 +173,25 @@
     ok(r.metrics.trunkPeak < 2500, '한계를 넘는 피크 ' + r.metrics.trunkPeak);
     eq(clean.quality.jumpRatio, 0, '깨끗한 영상은 뺀 프레임이 없다');
     ok(r.quality.jumpRatio > 0 && r.quality.jumpRatio < 0.1, '뺀 비율 ' + r.quality.jumpRatio);
-    var d = A.dropJumps([0, 2, 181, 4, null, 6], 1 / 120);
+    var d = A.dropJumps([0, 2, 181, 4, null, 6], 120);
     eq([d.values, d.jump], [[0, 2, null, 4, null, 6], [false, false, true, false, false, false]], 'dropJumps');
-    var many = A.dropJumps([0, 180, 180, 180, 180, 180, 180, 180], 1 / 120);
+    var many = A.dropJumps([0, 180, 180, 180, 180, 180, 180, 180], 120);
     eq(many.values[6], 180, '연달아 튀면 실제 자세로 받아들인다');
     // 몇 프레임 뒤집혔다 돌아오면 통째로 뺀다(k1.mp4 골반 · 30fps). 앞 값과만 견주면 -12 부터는 두 칸 사이로 나눠 재서 남았다
-    var flip = A.dropJumps([-148, -149, -150, -152, -23, -12, -11, -10, -104, -113, -120, -125], 1 / 30);
+    var flip = A.dropJumps([-148, -149, -150, -152, -23, -12, -11, -10, -104, -113, -120, -125], 30);
     eq(flip.values, [-148, -149, -150, -152, null, null, null, null, -104, -113, -120, -125], '튀었다 돌아온 네 프레임');
     eq(flip.jump.filter(Boolean).length, 4, '뺀 표시');
-    var gapFlip = A.dropJumps([-148, -149, -150, -152, null, -23, null, -12, -104, -113, -120, -125], 1 / 30);
+    var gapFlip = A.dropJumps([-148, -149, -150, -152, null, -23, null, -12, -104, -113, -120, -125], 30);
     eq(gapFlip.values, [-148, -149, -150, -152, null, null, null, null, -104, -113, -120, -125], '빈 프레임 바로 뒤 튐도');
     var before = [-140, -141, -142, -143, -144, -145, -146, -147, -148, -150];
-    var longFlip = A.dropJumps(before.concat([-23, -12, -11, -10, -9, -8], [-104, -113, -120, -125]), 1 / 30);
+    var longFlip = A.dropJumps(before.concat([-23, -12, -11, -10, -9, -8], [-104, -113, -120, -125]), 30);
     eq(longFlip.values, before.concat([null, null, null, null, null, null], [-104, -113, -120, -125]), '5프레임보다 긴 뒤집힘도');
     // 뒤집힌 쪽이 양옆을 합친 것보다 길면 어느 쪽이 맞는지 모르므로 빼지 않는다
-    var major = A.dropJumps([-150, -152, -23, -12, -11, -10, -9, -104], 1 / 30);
+    var major = A.dropJumps([-150, -152, -23, -12, -11, -10, -9, -104], 30);
     eq(major.values.slice(3, 7), [-12, -11, -10, -9], '뒤집힌 쪽이 더 길면 그대로');
-    var drop = A.dropJumps([0, 30, null, 90, 120, null, 180, 210], 1 / 30);
+    var drop = A.dropJumps([0, 30, null, 90, 120, null, 180, 210], 30);
     eq(drop.values, [0, 30, null, 90, 120, null, 180, 210], '빈칸을 건넌 빠른(900°/s) 실제 회전은 그대로');
-    var turn = A.dropJumps([0, 30, 60, 90, 115, 140, 160, 175, 170], 1 / 30);
+    var turn = A.dropJumps([0, 30, 60, 90, 115, 140, 160, 175, 170], 30);
     eq(turn.values, [0, 30, 60, 90, 115, 140, 160, 175, 170], '빠르지만(900°/s) 이어지는 회전은 그대로');
     ok(M.noteText('jumpy', { jumpRatio: 0.2, windowValid: 1 }).indexOf('20%') >= 0, '안내 문구');
   });
@@ -200,26 +201,26 @@
     var ramp = function (n, v0, per) { var out = []; for (var i = 0; i < n; i++) out.push(wrap(v0 + per * i)); return out; };
     var flip = function (v, a, b) { return v.map(function (x, i) { return i >= a && i < b && x !== null ? wrap(x + 180) : x; }); };
     var blank = function (v, a, b) { return v.map(function (x, i) { return i >= a && i < b ? null : x; }); };
-    var dt = 1 / 30;
+    var fps = 30;
     // 1000°/s 로 도는 중 4프레임 뒤집힘: 돌아온 값이 처음 값과 멀어져(165°) 「돌아왔다」로 못 봤다
     var spin = ramp(40, -170, 33.3);
-    eq(A.dropJumps(flip(spin, 20, 24), dt).values, blank(spin, 20, 24), '빠르게 도는 중');
+    eq(A.dropJumps(flip(spin, 20, 24), fps).values, blank(spin, 20, 24), '빠르게 도는 중');
     // 처음 · 끝에 붙은 3프레임 뒤집힘(돌아올 곳이 없다)
     var slow = ramp(40, -100, 3);
-    eq(A.dropJumps(flip(slow, 0, 3), dt).values, blank(slow, 0, 3), '처음');
-    eq(A.dropJumps(flip(slow, 37, 40), dt).values, blank(slow, 37, 40), '끝');
+    eq(A.dropJumps(flip(slow, 0, 3), fps).values, blank(slow, 0, 3), '처음');
+    eq(A.dropJumps(flip(slow, 37, 40), fps).values, blank(slow, 37, 40), '끝');
     // 빈 프레임 5개 너머 4프레임 뒤집힘
     var gap = blank(slow, 15, 20);
-    eq(A.dropJumps(flip(gap, 20, 24), dt).values, blank(gap, 20, 24), '긴 빈칸 너머');
+    eq(A.dropJumps(flip(gap, 20, 24), fps).values, blank(gap, 20, 24), '긴 빈칸 너머');
     // 구간 처음 바로 뒤의 실제 스윙(k2.mp4 몸통): 처음 12프레임을 뒤집힘으로 보고 지우면 안 된다 · 거꾸로 두면 끝 쪽
     var k2 = [-133, -130, -130, -135, -135, -137, -138, -137, -132, -125, -120, -118, -20, -12, -16, -17, -9, -6, -8];
-    eq(A.dropJumps(k2, dt).values.slice(0, 12), k2.slice(0, 12), '처음 옆 스윙');
+    eq(A.dropJumps(k2, fps).values.slice(0, 12), k2.slice(0, 12), '처음 옆 스윙');
     var k2r = k2.slice().reverse();
-    eq(A.dropJumps(k2r, dt).values.slice(8), k2r.slice(8), '끝 옆 스윙(튄 첫 프레임 하나는 원래대로 뺀다)');
+    eq(A.dropJumps(k2r, fps).values.slice(8), k2r.slice(8), '끝 옆 스윙(튄 첫 프레임 하나는 원래대로 뺀다)');
     // 빈칸 하나를 건넌 실제 회전(1500°/s · 60fps)은 처음 · 끝에서도 그대로
     var fast = ramp(40, -100, 25);
-    eq(A.dropJumps(blank(fast, 3, 4), 1 / 60).values, blank(fast, 3, 4), '처음 쪽 빈칸 너머 실제 회전');
-    eq(A.dropJumps(blank(fast, 36, 37), 1 / 60).values, blank(fast, 36, 37), '끝 쪽 빈칸 너머 실제 회전');
+    eq(A.dropJumps(blank(fast, 3, 4), 60).values, blank(fast, 3, 4), '처음 쪽 빈칸 너머 실제 회전');
+    eq(A.dropJumps(blank(fast, 36, 37), 60).values, blank(fast, 36, 37), '끝 쪽 빈칸 너머 실제 회전');
   });
 
   test('회전 속도가 사람 몸으로 나오기 어려운 값이면 신뢰도를 낮추고 알린다', async function () {
@@ -352,7 +353,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=11');
+    var SP = await import('/js/motion/spread.js?v=13');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -376,7 +377,7 @@
   });
 
   test('빈 프레임 메우기: ±180° 근처의 빈 칸을 먼 길(340°)로 메우지 않는다 · 그 때문에 피크가 수천 °/s 로 튀지 않는다', async function () {
-    var SG = await import('/js/motion/signal.js?v=3');
+    var SG = await import('/js/motion/signal.js?v=5');
     eq(SG.unwrapGaps([170, null, -170, null, null, 175]), [170, null, 190, null, null, 175], '값이 있는 칸끼리 짧은 쪽으로 잇는다');
     eq(SG.fillGaps(SG.unwrapGaps([170, null, -170])), [170, 180, 190], '메우면 180 을 지난다(0 을 지나지 않는다)');
     eq(SG.unwrapGaps([null, 10, null]), [null, 10, null], '앞뒤 빈 칸');
@@ -397,7 +398,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=11');
+    var SP = await import('/js/motion/spread.js?v=13');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다
@@ -423,5 +424,38 @@
     eq(R(0.3), { start: 0, end: 2.5 }, '영상 앞쪽은 0 에서');
     eq(R(6.65, { duration: 6.9 }), { start: 4.5, end: 6.9 }, '영상 끝에서 자름');
     eq(R(20, { slow: 8, maxLen: 12 }), { start: 9.6, end: 21.6 }, '슬로 8배라도 12초까지만(배수 4.8)');
+  });
+  test('시간 축: 시각이 없으면 예전 식과 같고, 주면 실제 간격을 쓴다', function () {
+    var u = TA.timeAxis({ times: null, fps: 30, n: 10 });
+    eq([u.uniform, u.fps], [true, 30], '시각이 없으면 고른 간격');
+    near(u.span(2, 5), 3 / 30, 1e-9, '간격 = (b - a) / fps');
+    near(u.step(4), 1 / 30, 1e-9, '한 칸 = 1 / fps');
+    eq([u.steps(0.2), u.after(4, 0.1), u.before(4, 0.1)], [6, 7, 1], '0.2초 = 6칸 · 0.1초는 3칸(올림)');
+    var t = [0, 0.1, 0.2, 0.5, 0.6];                                  // 가운데가 벌어진 영상
+    var v = TA.timeAxis({ times: t, fps: 60, n: 5 });
+    eq(v.uniform, false, '시각을 주면 fps 를 무시하고 실제 간격');
+    near(v.fps, 4 / 0.6, 1e-9, '대표 초당 프레임 = (칸 수 - 1) / 전체 시간');
+    near(v.span(1, 3), 0.4, 1e-9, '벌어진 구간은 길게 잡는다');
+    near(v.step(2), 0.3, 1e-9, '그 자리 한 칸의 시간');
+    eq([v.after(1, 0.3), v.before(3, 0.3)], [3, 2], '0.3초 이상 떨어진 가장 가까운 칸');
+    near(v.at(99), 0.6, 1e-9, '구간 밖은 끝에서 자른다');
+    eq(TA.asAxis(30, 10).uniform, true, '숫자를 주면 초당 프레임으로 본다');
+    eq(TA.asAxis(v, 5), v, '축을 주면 그대로');
+  });
+
+  test('같은 그림 두 장: 겹친 칸을 빼고 실제 시각으로 재면 진짜 30fps 와 같다', function () {
+    var f30 = clip(30), dbl = [], times = [], i;
+    for (i = 0; i < f30.length; i++) { dbl.push(f30[i], f30[i]); times.push(i / 30, i / 30); }
+    var real = run({ fps: 30 }).metrics.pelvisPeak;                   // 진짜 30fps
+    // 겹친 칸을 그대로 두고 60 으로 읽으면 값이 흔들린다. 프레임 시각은 맞으므로 2배가 되는 것은 아니고,
+    //   잡음 없는 이 가짜 골격에서는 10%대다 — 실제 중계 영상에서는 훨씬 크다(2026-12-07 pitch1: 겹침 포함 1646 · 빼면 540)
+    var kept = A.analyzeMotion({ frames: dbl, mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }).metrics.pelvisPeak;
+    var off = Math.abs(kept - real) / real;
+    ok(off > 0.05, '겹친 칸을 두면 값이 달라진다 — 기대 5% 넘게, 실제 ' + Math.round(off * 100) + '%');
+    // 겹친 칸을 빼고 남은 칸의 실제 시각을 주면, fps 를 60 으로 줘도 진짜 30fps 와 같다
+    var odd = times.filter(function (_, k) { return k % 2 === 0; });
+    var fixed = A.analyzeMotion({ frames: f30, mode: 'pitch', hand: 'R', fps: 60, times: odd, aspect: 1 });
+    near(fixed.metrics.pelvisPeak, real, 2, '실제 시각을 쓰면 진짜 30fps 와 같다');
+    near(fixed.fps, 30, 0.01, '화면 · 저장에 쓰는 대표 초당 프레임도 30');
   });
 })();

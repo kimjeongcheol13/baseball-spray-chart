@@ -1,17 +1,21 @@
 // 동작 분석 — 포즈 프레임 → 야구 지표 (순수 함수 · 화면 · 저장 · MediaPipe 를 모른다)
 //  · 입력 frames[i] = { world, image } : world = 골반 중심 3D 좌표(미터, 추정), image = 화면 좌표(0~1). 못 찾은 프레임은 둘 다 null
 //  · fps = 실제 시간 기준 초당 표본 수 (슬로모션 영상이면 표본 수 × 배속)
+//  · times = 프레임마다의 실제 시각(초). 주면 간격이 고르지 않아도 맞게 잰다(timeaxis.js) — 없으면 fps 로 고른 간격
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
 import { LM, sides, visible } from './landmarks.js?v=1';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, elevationDeg } from './geometry.js?v=1';
-import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=3';
-import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S } from './rules.js?v=2';
+import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=5';
+import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S } from './rules.js?v=3';
+import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
+//  · 3: 프레임마다의 실제 시각으로 계산(timeaxis.js, 2026-12-07) — 같은 그림이 두 장씩 든 영상은 속도가 절반으로,
+//       그 밖의 영상도 실제 간격(59.94 등)을 써서 조금 달라진다
 //  · 2: 뒤집힌 프레임 빼기(flipRuns, 2026-12-01)
 //    (2026-12-02 빠른 회전 중 · 처음 · 끝 · 긴 빈칸 너머 뒤집힘까지 넓힘 — 실제 영상 80개 계열에서 숫자가 하나도 안 바뀌어 판은 그대로 둠.
 //     올리면 영상 없이 숫자만 남은 기록이 모두 「예전 계산」이 되어 비교에서 빠진다)
-export const ANALYSIS_V = 2;
+export const ANALYSIS_V = 3;
 export const oldCalc = (entry) => (entry.calc || 1) < ANALYSIS_V;
 
 const WINDOW_BEFORE_S = 0.5;    // 임팩트 · 릴리스 앞 이만큼에서 회전 피크를 찾는다
@@ -65,18 +69,18 @@ function smoothSeries(frames, pick, sigma, unwrap = false) {
 }
 
 // a · b 프레임 사이 각도가 사람 몸이 돌 수 없을 만큼(MAX_TURN) 빨리 바뀌었는지 — 튐을 가르는 규칙은 여기 하나
-const turnsTooFast = (values, a, b, dt) => Math.abs(wrapDeg(values[b] - values[a])) / ((b - a) * dt) > MAX_TURN;
+const turnsTooFast = (values, a, b, span) => Math.abs(wrapDeg(values[b] - values[a])) / span(a, b) > MAX_TURN;
 
 // k 번째 있는 프레임(idx[k])에서 앞으로 갈 수 있는 길 두 개: 그 자리에 멈춘 길 · 바로 앞 칸의 속도로 이어 가는 길
 //  · 빠르게 도는 중에 뒤집히면 멈춘 길로는 「돌아왔다」를 못 본다 — 도는 사이 각도가 계속 바뀌어 돌아온 값이 처음 값과 멀어진다
 //    (1000°/s 로 도는 중 4프레임 뒤집힘: 돌아온 값이 처음 값과 165° 벌어졌다, 2026-12-02 인공 각도)
 //  · 이어 가는 길만 쓰면 흔들리는 구간에서 속도가 틀려 멀리 갈수록 빗나갔다(Cole 몸통 8프레임 뒤 177°) → 둘 다 본다
 //  · 앞 칸이 없거나 그 칸이 한계를 넘게 튀었으면 멈춘 길 하나만
-function pathsFrom(values, idx, k, dt) {
+function pathsFrom(values, idx, k, axis) {
   const a = idx[k], p = idx[k - 1], still = () => values[a];
-  if (p === undefined || turnsTooFast(values, p, a, dt)) return [still];
-  const speed = wrapDeg(values[a] - values[p]) / (a - p);
-  return [still, (b) => values[a] + speed * (b - a)];
+  if (p === undefined || turnsTooFast(values, p, a, axis.span)) return [still];
+  const speed = wrapDeg(values[a] - values[p]) / axis.span(p, a);   // °/초
+  return [still, (b) => values[a] + speed * axis.span(a, b)];
 }
 const offPath = (values, path, b) => Math.abs(wrapDeg(values[b] - path(b)));
 
@@ -85,11 +89,11 @@ const offPath = (values, path, b) => Math.abs(wrapDeg(values[b] - path(b)));
 //    나누면 빈칸 뒤 뒤집힘이 한계 안으로 들어왔다([-152, 빈칸, -23] 은 30fps 두 칸 사이 1935°/s)
 //  · 빈칸 너머 실제로 크게 돈 것도 여기 걸리지만, 돌아오지 않으면 flipRuns 가 빼지 않는다
 //  · 빈칸 앞 속도로 이어 가며 견주지 않는다: 뒤집힌 구간의 속도로 이으면 우연히 맞아 튐을 놓쳤다(deGrom 몸통, 2026-12-02)
-function flipStep(values, a, b, dt) {
-  if (turnsTooFast(values, a, b, dt)) return true;
+function flipStep(values, a, b, axis) {
+  if (turnsTooFast(values, a, b, axis.span)) return true;
   const d = Math.abs(wrapDeg(values[b] - values[a]));
-  const least = Math.max(MAX_TURN * dt, FLIP_MIN_DEG, b - a > FLIP_GAP ? FLIP_FAR_DEG : 0);
-  return b - a > 1 && (b - a) * dt <= FLIP_MAX_S && d > least;
+  const least = Math.max(MAX_TURN * axis.step(a), FLIP_MIN_DEG, b - a > FLIP_GAP ? FLIP_FAR_DEG : 0);
+  return b - a > 1 && axis.span(a, b) <= FLIP_MAX_S && d > least;
 }
 
 // 좌우 · 앞뒤가 몇 프레임 뒤집혔다 돌아온 구간 → 그 프레임 번호들
@@ -101,17 +105,17 @@ function flipStep(values, a, b, dt) {
 //    (빈칸을 건넌 flipStep 은 실제 회전에도 걸려, 돌아옴을 따지지 않는 끝에서는 실제 회전을 지웠다 — 리뷰, 2026-12-02)
 //    (더 길게 잡으면 구간 처음 · 끝 바로 옆의 실제 스윙을 뒤집힘으로 보고 지웠다 — k2 몸통 처음 12프레임, Cole 몸통 끝 25프레임, 2026-12-02)
 //  · ponytail: FLIP_MAX_S 보다 긴 뒤집힘은 실제 자세로 남긴다 — 그런 영상이 나오면 그 길이를 늘린다
-function flipRuns(values, dt) {
+function flipRuns(values, axis) {
   const idx = values.flatMap((v, i) => (v === null ? [] : [i]));
-  const step = (k) => flipStep(values, idx[k - 1], idx[k], dt);
-  const hard = (k) => turnsTooFast(values, idx[k - 1], idx[k], dt);
+  const step = (k) => flipStep(values, idx[k - 1], idx[k], axis);
+  const hard = (k) => turnsTooFast(values, idx[k - 1], idx[k], axis.span);
   const runEnd = (k) => { while (k + 1 < idx.length && !step(k + 1)) k++; return idx[k]; };
-  const span = Math.round(FLIP_MAX_S / dt), out = [];
+  const span = axis.steps(FLIP_MAX_S), out = [];
   const head = edgeStart(idx, step, hard, runEnd, out);
   let from = idx[head];   // 지금 구간(마지막 튐 뒤)의 첫 프레임
   for (let n = head + 1; n < idx.length; n++) {
     if (!step(n)) continue;
-    const before = idx[n - 1], paths = pathsFrom(values, idx, n - 1, dt);
+    const before = idx[n - 1], paths = pathsFrom(values, idx, n - 1, axis);
     const nearer = (j) => paths.some((path) => offPath(values, path, idx[j]) < offPath(values, path, idx[n]));
     let m = n + 1;   // 뒤집히기 전 길 쪽으로 다시 튀어 돌아온 자리
     while (m < idx.length && idx[m] - idx[n] <= span && !(step(m) && nearer(m))) m++;
@@ -139,13 +143,15 @@ function edgeStart(idx, step, hard, runEnd, out) {
 // 앞 프레임에서 사람 몸이 돌 수 없는 만큼 튄 각도는 인식 오류(카메라 한 대라 좌우 · 앞뒤가 순간 뒤집힌다)로 보고 뺀다
 //  → { values(뺀 자리는 null), jump(프레임별 뺐는지) }. 빼지 않으면 한 프레임 튄 것이 수천 °/s 피크로 잡힌다
 //  · 먼저 튀었다 돌아온 구간을 통째로 빼고, 남은 것은 앞 값과 견줘 뺀다(돌아오지 않고 이어지면 실제 자세로 받아들인다)
-export function dropJumps(values, dt) {
+// axisOrFps = 시간 축(timeaxis.js) 또는 초당 프레임 하나. 이 파일에서 숫자를 받는 곳은 모두 「초당 프레임」이다
+export function dropJumps(values, axisOrFps) {
+  const axis = asAxis(axisOrFps, values.length);
   const out = values.slice(), jump = values.map(() => false);
-  for (const i of flipRuns(values, dt)) { out[i] = null; jump[i] = true; }
+  for (const i of flipRuns(values, axis)) { out[i] = null; jump[i] = true; }
   let prevI = -1, run = 0;
   for (let i = 0; i < out.length; i++) {
     if (out[i] === null) continue;
-    const tooFast = prevI >= 0 && turnsTooFast(out, prevI, i, dt);
+    const tooFast = prevI >= 0 && turnsTooFast(out, prevI, i, axis.span);
     if (tooFast && run < MAX_JUMP_RUN) { out[i] = null; jump[i] = true; run++; continue; }
     prevI = i; run = 0;
   }
@@ -153,13 +159,13 @@ export function dropJumps(values, dt) {
 }
 
 // 골반선 · 어깨선의 수평 방향(도)과 각속도(도/초). jump = 튀어서 뺀 프레임
-function rotationSeries(frames, sigma, dt) {
-  const yaw = (a, b) => dropJumps(frames.map((f) => (visible(f.world, a, b) ? yawDeg(f.world[a], f.world[b]) : null)), dt);
+function rotationSeries(frames, sigma, axis) {
+  const yaw = (a, b) => dropJumps(frames.map((f) => (visible(f.world, a, b) ? yawDeg(f.world[a], f.world[b]) : null)), axis);
   const tidy = (values) => { const filled = fillGaps(unwrapGaps(values)); return filled && smooth(filled, sigma); };
   const pelvis = yaw(LM.L_HIP, LM.R_HIP), trunk = yaw(LM.L_SHOULDER, LM.R_SHOULDER);
   const pelvisYaw = tidy(pelvis.values), trunkYaw = tidy(trunk.values);
   if (!pelvisYaw || !trunkYaw) return null;
-  return { pelvisYaw, trunkYaw, pelvisVel: derivative(pelvisYaw, dt), trunkVel: derivative(trunkYaw, dt), jump: pelvis.jump.map((j, i) => j || trunk.jump[i]) };
+  return { pelvisYaw, trunkYaw, pelvisVel: derivative(pelvisYaw, axis.span), trunkVel: derivative(trunkYaw, axis.span), jump: pelvis.jump.map((j, i) => j || trunk.jump[i]) };
 }
 
 // 손 속도(m/초, 골반 기준) — 투구는 던지는 손목, 타격은 두 손목의 가운데
@@ -171,18 +177,18 @@ function handPoint(f, mode, side) {
   return rear && lead ? mid(rear, lead) : rear || lead;
 }
 
-function handSpeedSeries(frames, mode, side, sigma, dt) {
-  const axis = (k) => smoothSeries(frames, (f) => { const p = handPoint(f, mode, side); return p ? p[k] : null; }, sigma);
-  const x = axis('x'), y = axis('y'), z = axis('z');
+function handSpeedSeries(frames, mode, side, sigma, axis) {
+  const coord = (k) => smoothSeries(frames, (f) => { const p = handPoint(f, mode, side); return p ? p[k] : null; }, sigma);
+  const x = coord('x'), y = coord('y'), z = coord('z');
   if (!x || !y || !z) return null;
-  const vx = derivative(x, dt), vy = derivative(y, dt), vz = derivative(z, dt);
+  const vx = derivative(x, axis.span), vy = derivative(y, axis.span), vz = derivative(z, axis.span);
   return vx.map((_, i) => Math.hypot(vx[i], vy[i], vz[i]));
 }
 
 // 손목을 HAND_GAP_S 이상 놓친 칸(메운 값이라 속도가 지어낸 것) + 다시 잡은 직후(HAND_SETTLE_S) 칸 → true
-function shakyHandMask(frames, mode, side, fps) {
-  const gap = Math.round(HAND_GAP_S * fps);
-  const settle = Math.round(HAND_SETTLE_S * fps);
+function shakyHandMask(frames, mode, side, axis) {
+  const gap = axis.steps(HAND_GAP_S);
+  const settle = axis.steps(HAND_SETTLE_S);
   const out = frames.map(() => false);
   let missing = 0;
   frames.forEach((f, i) => {
@@ -217,8 +223,11 @@ export function handPeaks(h) {
 }
 
 // main 과 겨루는 봉우리(RIVAL_GAP_S 넘게 떨어진 가장 빠른 봉우리가 main 의 RIVAL_RATIO 이상) | -1. ok(k) 로 쓸 칸만 본다
-export function rivalOf(h, main, fps, ok = () => true) {
-  const k = handPeaks(h).find((i) => ok(i) && Math.abs(i - main) >= RIVAL_GAP_S * fps);
+export function rivalOf(h, main, axisOrFps, ok = () => true) {
+  const axis = asAxis(axisOrFps, h.length);
+  const after = axis.after(main, RIVAL_GAP_S), before = axis.before(main, RIVAL_GAP_S);
+  const far = (i) => i >= after || i <= before;
+  const k = handPeaks(h).find((i) => ok(i) && far(i));
   return k !== undefined && h[k] >= RIVAL_RATIO * h[main] ? k : -1;
 }
 
@@ -229,9 +238,10 @@ export function rivalOf(h, main, fps, ok = () => true) {
 //  · 중계 투구 8초 전체: 6.08초 손 7.9(다리 든 자세) vs 실제 릴리스 6.65초 손 7.7 — 영상 프레임으로 확인(헤드리스 Chrome 2026-12-05)
 //  · 몸통 회전 빠르기로 가리려 했으나, 다리 들 때 몸이 옆으로 돌며 가짜 회전(−522°/s)이 잡혀 못 썼다. 찾기(scan.js)도 뒤 장면을 고른다
 //  · 타격은 뒤 봉우리가 팔로스루일 수 있어 쓰지 않는다(analyzeMotion 이 투구만 부른다)
-export function laterPeak(h, main, fps, ok = () => true) {
+export function laterPeak(h, main, axisOrFps, ok = () => true) {
+  const axis = asAxis(axisOrFps, h.length);
   const peaks = handPeaks(h);                                   // 빠른 순
-  const fastestAfter = (at) => peaks.find((k) => ok(k) && k - at >= RIVAL_GAP_S * fps);
+  const fastestAfter = (at) => { const from = axis.after(at, RIVAL_GAP_S); return peaks.find((k) => ok(k) && k >= from); };
   let cur = main, k = main < 0 ? undefined : fastestAfter(main);
   while (k !== undefined && h[k] >= RIVAL_RATIO * h[main]) {
     cur = k;
@@ -273,14 +283,14 @@ function legLength(frames, space, leg, aspect) {
 }
 
 // 앞발 착지 프레임: 화면에서 앞 발목이 가장 빨리 움직인 뒤 멈춘 순간. 내딛지 않았거나 못 찾으면 null
-function findPlant(frames, side, main, fps, aspect, sigma) {
+function findPlant(frames, side, main, axis, aspect, sigma) {
   const leg = legLength(frames, 'image', side.lead, aspect);
   const pick = (k) => (f) => (visible(f.image, side.lead.ankle) ? imagePoint(f.image[side.lead.ankle], aspect)[k] : null);
   const x = smoothSeries(frames, pick('x'), sigma), y = smoothSeries(frames, pick('y'), sigma);
   if (!leg || !x || !y) return null;
-  const vx = derivative(x, 1 / fps), vy = derivative(y, 1 / fps);
+  const vx = derivative(x, axis.span), vy = derivative(y, axis.span);
   const speed = vx.map((_, i) => Math.hypot(vx[i], vy[i]) / leg);
-  const from = Math.max(0, main - Math.round(STRIDE_LOOKBACK_S * fps));
+  const from = Math.max(0, main - axis.steps(STRIDE_LOOKBACK_S));
   const fastest = argMax(speed, from, main);
   if (fastest < 0 || speed[fastest] < PLANT_MIN_SPEED) return null;
   for (let i = fastest + 1; i <= main; i++) if (speed[i] < speed[fastest] * PLANT_STOP_RATIO) return i;
@@ -357,15 +367,15 @@ function postureMetrics(frames, mode, side, ev, win, aspect) {
 }
 
 // 피크 순서. 이상적인 순서는 골반 → 몸통 → 손(몸 중심에서 바깥으로)
-function sequenceOf(ev, fps) {
+function sequenceOf(ev, axis) {
   const parts = [['pelvis', ev.pelvisPeak], ['trunk', ev.trunkPeak], ['hand', ev.handPeak]].filter(([, i]) => i !== null);
   const order = parts.slice().sort((a, b) => a[1] - b[1]).map(([k]) => k);
   const complete = parts.length === 3;
   return {
     order,
     proximalToDistal: complete ? ev.pelvisPeak <= ev.trunkPeak && ev.trunkPeak <= ev.handPeak : null,
-    pelvisToTrunkMs: ev.pelvisPeak !== null && ev.trunkPeak !== null ? ((ev.trunkPeak - ev.pelvisPeak) / fps) * 1000 : null,
-    resolutionMs: 1000 / fps,
+    pelvisToTrunkMs: ev.pelvisPeak !== null && ev.trunkPeak !== null ? axis.span(ev.pelvisPeak, ev.trunkPeak) * 1000 : null,
+    resolutionMs: 1000 / axis.fps,
   };
 }
 
@@ -376,9 +386,9 @@ function sequenceOf(ev, fps) {
 //  · 릴리스 고르기와 같이 몸통을 찾은 프레임 · 양 끝 2칸을 뺀 곳만 본다 — 손목이 가려 이어 붙인 자리는 속도가 튄다
 //  · 글러브 손이 OTHER_HAND_MARGIN 배 넘게 빨라야 바뀐 것으로 본다 — 작은 튐 하나로 좋은 영상을 「낮음」으로 떨어뜨리지 않게
 const OTHER_HAND_MARGIN = 1.2;
-function otherHandFaster(frames, mode, side, sigma, dt, handSpeed, valid) {
+function otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid) {
   if (mode !== 'pitch') return false;
-  const glove = handSpeedSeries(frames, mode, { rear: side.lead, lead: side.rear }, sigma, dt);
+  const glove = handSpeedSeries(frames, mode, { rear: side.lead, lead: side.rear }, sigma, axis);
   if (!glove) return false;
   const usable = (v, i) => valid[i] && i >= 2 && i <= valid.length - 3 && Number.isFinite(v);
   const peak = (s) => Math.max(0, ...s.filter(usable));
@@ -404,22 +414,25 @@ function assessQuality(valid, jump, win, fps, metrics, otherHand = false) {
 
 // mode = 'bat' | 'pitch' · hand = 'R' | 'L' · aspect = 영상 가로/세로 · eventIndex = 임팩트 · 릴리스 프레임을 직접 정할 때
 //  · smoothScale: 평활 폭에 곱하는 배수(기본 1). 흔들림 폭을 잴 때(spread.js)만 바꾼다
-export function analyzeMotion({ frames, mode, hand, fps, aspect = 1, eventIndex = null, smoothScale = 1 }) {
+export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 1, eventIndex = null, smoothScale = 1 }) {
   const n = frames.length, side = sides(hand);
   if (n < MIN_FRAMES) return fail('short');
   const valid = frames.map((f) => visible(f.world, ...TORSO));
   if (valid.filter(Boolean).length / n < MIN_VALID_RATIO) return fail('noPose');
 
-  const sigma = Math.max(1, SMOOTH_S * fps) * smoothScale, dt = 1 / fps;
-  const rot = rotationSeries(frames, sigma, dt);
-  const handSpeed = handSpeedSeries(frames, mode, side, sigma, dt);
+  const axis = timeAxis({ times, fps, n });
+  // ponytail: 평활 폭은 표본 수 단위다(대표 초당 프레임 기준) — 간격이 크게 들쭉날쭉한 영상에서는 폭이 조금씩 달라진다.
+  //   잡음을 거르는 폭이라 속도 · 시간 계산에는 영향이 없다. 문제되면 시간 단위 커널로 바꿀 것
+  const sigma = Math.max(1, SMOOTH_S * axis.fps) * smoothScale;
+  const rot = rotationSeries(frames, sigma, axis);
+  const handSpeed = handSpeedSeries(frames, mode, side, sigma, axis);
   if (!rot || !handSpeed) return fail('noPose');
 
-  const shaky = shakyHandMask(frames, mode, side, fps);
+  const shaky = shakyHandMask(frames, mode, side, axis);
   const first = autoMain(handSpeed, valid, shaky, n), calm = (k) => valid[k] && !shaky[k];
-  const auto = mode === 'pitch' ? laterPeak(handSpeed, first, fps, calm) : first;
+  const auto = mode === 'pitch' ? laterPeak(handSpeed, first, axis, calm) : first;
   const main = eventIndex === null ? auto : Math.max(0, Math.min(n - 1, eventIndex));
-  const win = { from: Math.max(0, main - Math.round(WINDOW_BEFORE_S * fps)), to: Math.min(n - 1, main + Math.round(WINDOW_AFTER_S * fps)) };
+  const win = { from: Math.max(0, main - axis.steps(WINDOW_BEFORE_S)), to: Math.min(n - 1, main + axis.steps(WINDOW_AFTER_S)) };
   const dir = rotationDirection(rot, win, main);
   // 타깃 쪽 회전을 + 로 맞춘 시계열
   const pelvisVel = rot.pelvisVel.map((v) => v * dir), trunkVel = rot.trunkVel.map((v) => v * dir);
@@ -427,7 +440,7 @@ export function analyzeMotion({ frames, mode, hand, fps, aspect = 1, eventIndex 
 
   const events = {
     main, auto: eventIndex === null,
-    plant: findPlant(frames, side, main, fps, aspect, sigma),
+    plant: findPlant(frames, side, main, axis, aspect, sigma),
     pelvisPeak: peakIn(pelvisVel, win), trunkPeak: peakIn(trunkVel, win), handPeak: argMax(handSpeed, win.from, win.to),
   };
   const sepPeak = argMax(separation, win.from, main);
@@ -435,9 +448,9 @@ export function analyzeMotion({ frames, mode, hand, fps, aspect = 1, eventIndex 
     pelvisPeak: events.pelvisPeak === null ? null : pelvisVel[events.pelvisPeak],
     trunkPeak: events.trunkPeak === null ? null : trunkVel[events.trunkPeak],
     maxSeparation: sepPeak >= 0 ? Math.max(0, separation[sepPeak]) : null,
-    sequence: sequenceOf(events, fps),
+    sequence: sequenceOf(events, axis),
     ...postureMetrics(frames, mode, side, events, win, aspect),
   };
-  const otherHand = otherHandFaster(frames, mode, side, sigma, dt, handSpeed, valid);
-  return { ok: true, mode, hand, fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, events, metrics, quality: assessQuality(valid, rot.jump, win, fps, metrics, otherHand) };
+  const otherHand = otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid);
+  return { ok: true, mode, hand, fps: axis.fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, events, metrics, quality: assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand) };
 }

@@ -4,7 +4,7 @@
 //  · 판단 기준(어떤 숫자면 어떤 훈련)은 코드가 아니라 assets/motion/drills_*.json 카드에 있다. 여기서는 카드의 when 을 읽기만 한다
 //  · 단계마다 사람이 읽을 문장을 steps 에 남긴다(화면의 「과정 보기」)
 
-import { MIN_FPS, MIN_CHANGE } from './rules.js?v=2';
+import { MIN_FPS, MIN_CHANGE } from './rules.js?v=3';
 
 export const COACH_RULES = {
   minFps: MIN_FPS,     // 이보다 적으면 회전 속도 · 피크 간격은 쓰지 않는다(rules.js)
@@ -191,6 +191,28 @@ const RESULT_PRIORITY = ['worse', 'better', 'same', 'unknown'];
 const newestFirst = (a, b) => (a < b ? 1 : a > b ? -1 : 0);
 const shortTitle = (card) => card.title.split(' — ')[0];
 const metricOf = (session, key) => (session.metrics || []).find((m) => m.key === key) || null;
+
+// 계산 규칙이 바뀌기 전에 남긴 처방(plan.calc < ANALYSIS_V)을 그대로 써도 되는지 → true | false
+//  · 처방은 기준으로 삼은 숫자(targets[].value)를 그 기록에서 잰 값으로 적어 둔다. 그 값이 지금 그 기록의 값과
+//    모두 같으면, 규칙이 바뀌어도 이 처방이 보던 숫자는 바뀌지 않았다는 뜻이라 그대로 쓴다
+//  · 규칙을 올려도 프레임 간격이 고른 영상은 숫자가 그대로다(ANALYSIS_V 3). 처방을 전부 버리면 모든 사용자의
+//    「지난 훈련 확인」이 한 번 빈칸이 되므로, 숫자가 달라진 기록의 처방만 버린다
+//  · 숫자 하나라도 확인할 수 없으면(그 기록에서 못 쟀거나 사라졌으면) 쓰지 않는다 — 달라졌는지 알 수 없다
+//  · 숫자가 아예 없는 처방(카드를 다 바꾸기로 한 빈 처방)은 기준값이 없으니 그대로 쓴다
+export function planStillFits(plan, sessions) {
+  const s = (sessions || []).find((x) => x.session_id === plan.session_id);
+  if (!s) return false;
+  let total = 0, same = 0;
+  for (const c of plan.cards || []) {
+    for (const t of c.targets || []) {
+      if (!num(t.value)) continue;                 // 회전 순서처럼 글자인 기준값은 세지 않는다
+      total++;
+      const m = metricOf(s, t.key);
+      if (m && num(m.value) && m.value === t.value) same++;
+    }
+  }
+  return total === same;
+}
 
 // 같은 선수 · 같은 동작에서, 지금 기록보다 앞선 기록의 가장 최근 처방 | null
 //  · 같은 선수의 처방 = 처방을 받은 기록(session_id)이 sessionIds(이 선수의 저장 기록들) 안에 있는 것 — 이름을 묶거나 풀어 익명 ID 가 바뀌어도 그대로 찾는다

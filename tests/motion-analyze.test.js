@@ -297,6 +297,37 @@
     near(A.analyzeMotion({ frames: f, mode: 'bat', hand: 'R', fps: 120 }).events.main, early, 1, '타격은 가장 빠른 곳 그대로');
   });
 
+  test('투구: 팔을 올리는 봉우리를 골랐으면 바로 뒤 내려오는 봉우리로 옮긴다', async function () {
+    var h = [0, 0, 9, 0, 0, 6, 0, 0, 7, 0, 0, 0, 0], rise = h.map(function () { return 0; });   // 10fps: 올리기 0.2초 · 0.5초 · 0.8초
+    rise[2] = 0.8; rise[5] = -0.6; rise[8] = -0.6;
+    eq(A.afterRaise(h, rise, 2, 10), 5, '0.5초 안의 내려오는 봉우리(0.8초 것은 너무 멀다)');
+    eq(A.afterRaise(h, rise, 5, 10), 5, '이미 내려오는 중이면 그대로');
+    eq(A.afterRaise(h, rise.map(function (v, i) { return i === 5 ? 0.2 : v; }), 2, 10), 2, '뒤 봉우리도 올라가는 중이면 그대로');
+    eq(A.afterRaise(h.map(function (v, i) { return i === 5 ? 4 : v; }), rise, 2, 10), 2, '절반보다 느린 봉우리로는 안 옮긴다');
+    eq(A.afterRaise(h, rise, 2, 10, function (k) { return k !== 5; }), 2, '쓸 수 없는 칸은 건너뛴다');
+    eq(A.afterRaise(h, rise, -1, 10), -1, '못 고른 경우 그대로');
+  });
+
+  // c 프레임을 가운데로 손목(16)이 d 만큼 아래에서 제자리로 올라온다(팔을 머리 쪽으로 올리는 것처럼)
+  var raiseWrist = function (f, c, d) {
+    for (var i = 0; i < c + 16; i++) {
+      var low = d / (1 + Math.exp((i - c) / 2));
+      f[i].world[16] = Object.assign({}, f[i].world[16], { y: f[i].world[16].y + low });
+    }
+  };
+
+  test('투구: 릴리스 바로 앞에서 손이 더 빨리 올라가도 릴리스를 고르고, 올라가는 봉우리만 있으면 raising 으로 알린다', async function () {
+    var m = run({ fps: 120 }).events.main, up = m - 40, f = clip(120);            // 릴리스 0.33초 앞
+    raiseWrist(f, up, 2.2);
+    var r = A.analyzeMotion({ frames: f, mode: 'pitch', hand: 'R', fps: 120 }), h = r.series.handSpeed;
+    ok(h[m] < 0.8 * h[up] && h[m] > 0.5 * h[up], '준비: 올라가는 봉우리가 laterPeak 로는 못 넘는 만큼 빠르다 — ' + [h[up], h[m]].join(' / '));
+    near(r.events.main, m, 1, '릴리스');
+    eq(r.raising, false, '릴리스를 찾았으면 raising 아님');
+    var cut = A.analyzeMotion({ frames: f.slice(0, up + 12), mode: 'pitch', hand: 'R', fps: 120 });   // 릴리스 앞에서 끝난 구간
+    eq(cut.ok && cut.raising, true, '올라가는 봉우리만 보였다');
+    eq(A.analyzeMotion({ frames: f, mode: 'bat', hand: 'R', fps: 120 }).raising, false, '타격은 보지 않는다');
+  });
+
   test('임팩트 · 릴리스를 직접 정하면 그 프레임 기준으로 다시 잰다', async function () {
     var r = run({ fps: 120, eventIndex: 66 });
     eq([r.events.main, r.events.auto], [66, false], '직접 정한 프레임');

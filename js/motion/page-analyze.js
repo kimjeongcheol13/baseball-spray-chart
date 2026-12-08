@@ -2,7 +2,7 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange } from './analyze.js?v=16';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=16';
 import { estimateSpread, spreadQuality } from './spread.js?v=13';
 import { loadLandmarker, estimateFps, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=21';
 import { autoRegion, lookTimes, pickMover, shotFromFar } from './autopick.js?v=2';
@@ -76,10 +76,13 @@ async function readRange(opt, range, hz) {
 //  · 엔진은 앞 프레임을 이어 받으므로, 같은 영상 · 같은 릴리스라도 처음 구간이 다르면 숫자가 7~10% 달랐다
 //  · 릴리스가 칸 경계 가까이(AIM_TOL_S 안)면 이웃 두 칸을 다 읽고, 처음 구간과 상관없는 규칙으로 고른다:
 //    제 릴리스로 구간을 다시 정해도 그 구간인 칸 중 앞 칸 → 없으면 릴리스를 제대로 찾은 앞 칸 → 없으면 처음 읽은 것
+//  · 처음 읽은 것에서 팔을 올리는 순간만 보였으면(raising) 실제 릴리스가 있을 조금 뒤를 겨눈다.
+//    그대로 겨누면 다시 읽는 구간이 진짜 릴리스 앞에서 끝나 끝까지 못 찾았다(뒤에서 찍은 좌투수 2개, 2026-12-08)
 //  · 네모는 처음 읽기와 같은 규칙(pickAuto)이라 다시 읽는 구간만으로 정해진다
 async function settle(opt, first, hz) {
-  const aim = eventTime(first, opt), tol = AIM_TOL_S * opt.slow;
-  if (aim === null) return first;
+  const found = eventOf(first, opt), tol = AIM_TOL_S * opt.slow;
+  if (!found) return first;
+  const aim = found.t + (found.raising ? RAISE_TO_RELEASE_S * opt.slow : 0);
   const at = (t) => fixedReadRange(t, { slow: opt.slow, duration: el.video.duration, maxLen: MAX_RANGE_S });
   const wins = [at(aim - tol), at(aim + tol)].filter((w, i, all) => i === 0 || !sameRange(w, all[0]));
   let fallback = null;
@@ -87,18 +90,18 @@ async function settle(opt, first, hz) {
     readLabel = '같은 숫자가 나오게 릴리스 · 임팩트 앞뒤를 다시 읽는 중…';
     const read = sameRange(w, first.asked) ? first : await readRange(opt, w, hz);
     if (!read) return null;
-    const t = eventTime(read, opt);
-    if (t === null || Math.abs(t - aim) > tol) continue;
-    if (sameRange(at(t), w)) return read;
+    const again = eventOf(read, opt);
+    if (!again || Math.abs(again.t - aim) > tol) continue;
+    if (sameRange(at(again.t), w)) return read;
     fallback = fallback || read;
   }
   return fallback || first;
 }
 
-// 읽은 것의 릴리스 · 임팩트 시각(영상 초) | null
-function eventTime({ read }, opt) {
+// 읽은 것의 릴리스 · 임팩트 → { t(영상 초), raising(analyze.js: 아직 팔을 올리는 중) } | null
+function eventOf({ read }, opt) {
   const c = read.clip, found = analyzeMotion(inputOf(c, opt, null));
-  return found.ok ? frameTime(c, found.events.main) : null;
+  return found.ok ? { t: frameTime(c, found.events.main), raising: found.raising } : null;
 }
 
 function sameRange(a, b) {
@@ -244,7 +247,7 @@ export function onProgress(done, total, frame) {
   draw();
 }
 
-// 읽은 포즈 → analyzeMotion 입력(compute · eventTime 이 같은 입력을 쓰게 한 곳에)
+// 읽은 포즈 → analyzeMotion 입력(compute · eventOf 가 같은 입력을 쓰게 한 곳에)
 function inputOf(c, opt, eventIndex) {
   // 슬로모션으로 찍은 영상은 실제 시간이 배속만큼 짧다 — fps 는 곱하고 시각은 나눈다
   const times = c.times ? c.times.map((t) => t / opt.slow) : null;

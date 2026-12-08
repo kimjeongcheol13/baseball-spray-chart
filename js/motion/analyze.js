@@ -39,6 +39,11 @@ const MIN_FOOT_SPAN = 0.2;     // 두 발목이 다리 길이의 이만큼도 �
 const HAND_GAP_S = 0.2;        // 손목을 이만큼(초) 이상 놓쳤다가
 const HAND_SETTLE_S = 0.15;    // 다시 잡은 뒤 이만큼은 위치가 흔들려 손 속도가 튄다
 const SETTLE_KEEP = 0.6;       // 그때 다른 곳에 이 비율 넘는 봉우리가 있으면 그쪽을 임팩트 · 릴리스로 고른다 (가정 — 실제 영상 1개로 정함)
+const RAISE_SHARE = 0.3;       // 투구: 손 속도의 이 비율 이상이 위쪽이면 릴리스가 아니라 팔을 올리는 중으로 본다 (투구 24개로 정한 가정)
+const RAISE_SURE = 0.7;        // 이만큼이면 뒤에 쓸 봉우리가 없어도 릴리스가 아니라고 본다(raising)
+const RAISE_KEEP = 0.5;        // 옮겨 갈 봉우리는 팔 올리는 봉우리의 이 비율 이상 빨라야 한다
+const RAISE_GAP_S = 0.5;       // 옮겨 갈 봉우리는 이 시간(초) 안에서만 찾는다
+export const RAISE_TO_RELEASE_S = 0.33;   // 팔을 올리는 봉우리 → 릴리스 (투구 5개에서 0.30~0.36초)
 const TORSO = [LM.L_SHOULDER, LM.R_SHOULDER, LM.L_HIP, LM.R_HIP];
 
 // 같은 릴리스면 늘 같은 자리부터 다시 읽을 구간(영상 시각 초, 실제 시간 × slow)
@@ -185,6 +190,12 @@ function handSpeedSeries(frames, mode, side, sigma, axis) {
   return vx.map((_, i) => Math.hypot(vx[i], vy[i], vz[i]));
 }
 
+// 손 속도 가운데 위쪽으로 움직이는 몫(−1 = 똑바로 아래 ~ 1 = 똑바로 위). world 좌표의 y 는 아래로 갈수록 크다
+function handRiseSeries(frames, mode, side, sigma, axis, handSpeed) {
+  const y = smoothSeries(frames, (f) => { const p = handPoint(f, mode, side); return p ? p.y : null; }, sigma);
+  return derivative(y, axis.span).map((v, i) => (handSpeed[i] > 0 ? -v / handSpeed[i] : 0));
+}
+
 // 손목을 HAND_GAP_S 이상 놓친 칸(메운 값이라 속도가 지어낸 것) + 다시 잡은 직후(HAND_SETTLE_S) 칸 → true
 function shakyHandMask(frames, mode, side, axis) {
   const gap = axis.steps(HAND_GAP_S);
@@ -248,6 +259,17 @@ export function laterPeak(h, main, axisOrFps, ok = () => true) {
     k = fastestAfter(cur);
   }
   return cur;
+}
+
+// 투구 릴리스: 고른 봉우리에서 손이 올라가는 중(RAISE_SHARE)이면, 바로 뒤(RAISE_GAP_S 안) 내려오는 봉우리 중 가장 빠른 곳으로 옮긴다
+//  · 공을 놓을 때 손은 앞 · 아래로 간다. 그 0.3초쯤 앞에서 팔을 등 뒤에서 머리 쪽으로 올리는 봉우리가 더 빠르게 잡히는 영상이 있었다
+//    (뒤에서 찍은 좌투수: 2.27초 손 9.1 위로 · 실제 릴리스 2.60초 근처 손 6.7 아래로, 헤드리스 Chrome 2026-12-08)
+//  · 뒤에 그런 봉우리가 없으면 그대로 둔다 — 손이 올라가며 놓는 투수(언더핸드)도 있다
+export function afterRaise(h, rise, main, axisOrFps, ok = () => true) {
+  if (main < 0 || rise[main] < RAISE_SHARE) return main;
+  const to = asAxis(axisOrFps, h.length).after(main, RAISE_GAP_S);
+  const k = handPeaks(h).find((i) => i > main && i <= to && ok(i) && rise[i] <= 0 && h[i] >= RAISE_KEEP * h[main]);
+  return k === undefined ? main : k;
 }
 
 // 타깃 쪽으로 도는 방향(+1 | -1): 구간 동안 골반이 실제로 돈 쪽
@@ -430,7 +452,8 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
 
   const shaky = shakyHandMask(frames, mode, side, axis);
   const first = autoMain(handSpeed, valid, shaky, n), calm = (k) => valid[k] && !shaky[k];
-  const auto = mode === 'pitch' ? laterPeak(handSpeed, first, axis, calm) : first;
+  const rise = mode === 'pitch' ? handRiseSeries(frames, mode, side, sigma, axis, handSpeed) : null;
+  const auto = rise ? afterRaise(handSpeed, rise, laterPeak(handSpeed, first, axis, calm), axis, calm) : first;
   const main = eventIndex === null ? auto : Math.max(0, Math.min(n - 1, eventIndex));
   const win = { from: Math.max(0, main - axis.steps(WINDOW_BEFORE_S)), to: Math.min(n - 1, main + axis.steps(WINDOW_AFTER_S)) };
   const dir = rotationDirection(rot, win, main);
@@ -452,5 +475,6 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
     ...postureMetrics(frames, mode, side, events, win, aspect),
   };
   const otherHand = otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid);
-  return { ok: true, mode, hand, fps: axis.fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, events, metrics, quality: assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand) };
+  const raising = Boolean(rise) && rise[main] >= RAISE_SURE;   // 투구: 릴리스로 고른 곳이 아직 팔을 올리는 중(손목을 놓쳐 진짜 릴리스를 못 봤다)
+  return { ok: true, raising, mode, hand, fps: axis.fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, events, metrics, quality: assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand) };
 }

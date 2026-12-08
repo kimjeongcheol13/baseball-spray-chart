@@ -132,7 +132,7 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-talk dd[data-tone="warn"] { color: var(--mo-amber); }
 #refNote a { color: var(--mo-ink2); text-decoration: underline; text-underline-offset: 2px; }
 /* 영상을 넣는 자리: 고르기 · 끌어다 놓기 · 화면 녹화가 한곳에 모인다 */
-.mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2); border-radius: 16px; background: var(--mo-bg); }
+div.mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2); border-radius: 16px; background: var(--mo-bg); }
 .mo-pick-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .mo-pick-acts > .mo-btn { flex: 1 1 220px; }
 .mo-pick .mo-hint { margin-top: 10px; }
@@ -290,7 +290,7 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
   #results { gap: 24px; }
   .mo-card { padding: 26px 24px; }
   .mo-hero h1 { font-size: 38px; }
-  .mo-pick { padding: 20px; }
+  div.mo-pick { padding: 20px; }
   .mo-fields { grid-template-columns: repeat(4, 1fr); }
   .mo-seg { grid-column: auto; }
   .mo-file { width: auto; }

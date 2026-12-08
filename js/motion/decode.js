@@ -262,7 +262,7 @@ async function prepare(blob, video) {
 }
 
 // 파일마다 준비는 한 번만(분석 · 다시 읽기마다 moof 를 다시 훑지 않게)
-//  · 잇달아 GIVE_UP_AFTER 번 실패한 파일은 다음부터 바로 옮겨 읽기로(한 번이라도 끝까지 풀면 다시 센다)
+//  · 잇달아 GIVE_UP_AFTER 번 실패한 파일은 다음부터 바로 옮겨 읽기로(실패 없이 끝나거나 사용자가 멈추면 다시 센다)
 const prepared = new WeakMap();
 function prepareOnce(blob, video) {
   if (!blob) return Promise.resolve(skip('파일 없음'));

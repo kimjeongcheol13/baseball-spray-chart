@@ -22,7 +22,7 @@ import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
 } from './page.js?v=15';
-import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=13';
+import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=13';
 import { compute, clearResult } from './page-analyze.js?v=22';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
@@ -121,6 +121,8 @@ export async function loadEntry(e) {
   el.logMsg.textContent = '';
   el.video.pause();
   clearResult();
+  el.momentList.replaceChildren();
+  setRegion(null);   // 앞 영상에서 그린 선수 네모 · 찾은 순간은 이 기록의 영상과 맞지 않는다
   el.setup.elements.mode.value = e.mode; el.setup.elements.hand.value = e.hand; setSlow(el.setup.elements.slow, slowOf(clip.slow));
   const frames = unpackFrames(clip), offset = video ? video.offset : 0;   // 다른 기기에서 받은 영상은 분석 구간만 담겨 있어 시간을 그만큼 당긴다
   setClip({ frames, start: clip.start - offset, hz: clip.hz, aspect: clip.aspect, missing: frames.filter((f) => !f.world).length });

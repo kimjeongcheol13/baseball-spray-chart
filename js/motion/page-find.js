@@ -35,8 +35,7 @@ export async function findMoments_() {
     if (!order.length) { setStatus('움직임이 크게 바뀌는 순간을 찾지 못했어요. 「여기부터」 · 「여기까지」로 직접 구간을 잡아 주세요.'); return; }
     setStatus(`후보 ${order.length}곳에서 사람이 움직였는지 확인하는 중… (처음이면 분석 엔진을 내려받아요)`);
     const landmarker = await loadLandmarker(model);
-    const probe = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: url });
-    await new Promise((resolve, reject) => { probe.addEventListener('loadeddata', resolve, { once: true }); probe.addEventListener('error', reject, { once: true }); });
+    const probe = await openProbe(url);
     const aspect = probe.videoWidth / probe.videoHeight;
     const frames = await probeWindows(probe, landmarker, order.map((m) => probeWindow(m, slow)), {
       region, blob, step: PROBE_STEP_S * slow, shouldStop: () => state.stopping,
@@ -51,11 +50,16 @@ export async function findMoments_() {
     track('motion_find', { found: found.length, checked: order.length, picked: Boolean(region) });
   } catch (err) {
     console.warn('[motion] 스윙 · 투구 순간을 찾지 못함', err);
-    setStatus('스윙 · 투구 순간을 찾지 못했어요. 「여기부터」 · 「여기까지」로 직접 구간을 잡아 주세요.', true);
+    setStatus(FAIL_TEXT, true);
   } finally {
-    setBusy(false);
-    if (state.stopping) setStatus('찾기를 멈췄어요.');
+    endFind();
   }
+}
+// 찾기 끝: 버튼을 되돌리고, 사용자가 멈췄으면 그렇게 알린다
+function endFind() {
+  const stopped = state.stopping;   // setBusy(false) 가 stopping 을 지우므로 먼저 본다
+  setBusy(false);
+  if (stopped) setStatus('찾기를 멈췄어요.');
 }
 
 // slowTip = 「촬영 속도」를 일반으로 두고 찾았다 → 못 찾았으면 슬로모션일 수 있다고 덧붙인다
@@ -77,6 +81,7 @@ export function renderMoments(found, slowTip = false) {
 }
 
 const NOT_FOUND = '사람이 빠르게 움직인 순간을 찾지 못했어요. 선수가 작거나 가려졌으면 「선수 고르기」로 감싼 뒤 다시 찾거나, 직접 구간을 잡아 주세요.';
+const BOX_NOT_FOUND = '네모 안에서 스윙 · 투구를 찾지 못했어요. 「선수 다시 고르기」로 선수가 서는 자리를 넉넉히 감싼 뒤 다시 찾거나, 직접 구간을 잡아 주세요.';
 const SLOW_TIP = ' 슬로모션 영상이면 「촬영 속도」에서 몇 배 느린지 고른 뒤 「스윙 · 투구 찾기」를 다시 눌러 주세요.';
 
 // 찾은 순간 하나를 분석 구간으로 쓴다
@@ -88,7 +93,7 @@ export function useMoment(f, button) {
 }
 
 // ── 선수 상자를 그렸을 때: 영상 전체를 0.1초마다 자세로 읽어 판정 ──
-//  · 규칙은 find-rules.js, 설계와 채점은 tools/find-research/DESIGN.md
+//  · 규칙과 채점 결과는 find-rules.js
 //  · 움직임 후보 방식보다 놓침 · 가짜가 훨씬 적다(영상 11개 · 정답 181: 놓침 0, 2026-12-05)
 //    대신 영상 전체의 자세를 읽어 느리다. 촬영 속도가 일반일 때만(연구는 실제 속도 영상으로만 했다)
 const R = FIND_RULES;
@@ -115,9 +120,7 @@ async function findInBox() {
     setStatus(FAIL_TEXT, true);
   } finally {
     if (video) { video.removeAttribute('src'); video.load(); }
-    const stopped = state.stopping;   // setBusy(false) 가 stopping 을 지우므로 먼저 본다
-    setBusy(false);
-    if (stopped) setStatus('찾기를 멈췄어요.');
+    endFind();
   }
 }
 
@@ -164,16 +167,18 @@ async function scanBox(video, landmarker, { url, region, blob, duration }) {
 //  · 진행 막대는 bar[0] → bar[1] 을 장면마다 채운다
 //  · t 는 1ms 로 맞춘다(연구 도구가 그렇게 저장했다 — 0.5초 · 2초 같은 경계에서 판정이 갈리지 않게)
 //  · warm 초 앞에서부터 읽고 그 장면은 버린다(R.warm)
+//  · 장면마다 쓸 관절만 남긴다(33개 관절을 다 들고 있으면 한 시간 영상에서 수백 MB)
 async function readPoses({ video, landmarker, blob, shouldStop }, wanted, { step, box, bar, tap = null, warm = 0 }) {
   const windows = wanted.map((w) => ({ from: Math.max(0, +(w.from - warm).toFixed(3)), to: w.to }));
   const total = windows.reduce((n, w) => n + Math.floor((w.to - w.from) / step + 1e-6) + 1, 0);
   let done = 0;
   const onFrame = () => { done++; el.progress.value = bar[0] + (bar[1] - bar[0]) * Math.min(1, done / total); };
-  const opts = { region: box, blob, step, poses: R.poses, tap, onFrame, shouldStop };
+  const keep = (f) => ({ t: f.t, people: f.people.map(compact) });
+  const opts = { region: box, blob, step, poses: R.poses, tap, keep, onFrame, shouldStop };
   const read = await probeWindows(video, landmarker, windows, opts);
   if (!read) return null;
   const kept = read.flatMap((frames, k) => frames.filter((f) => f.t >= wanted[k].from - 1e-6));
-  return kept.map((f) => ({ t: +f.t.toFixed(3), people: f.people.map(compact) }));
+  return kept.map((f) => ({ ...f, t: +f.t.toFixed(3) }));
 }
 
 // 장면 같음은 R.sceneEvery 초마다만 잰다(연구 도구 scentrack.py 와 같은 간격)
@@ -194,7 +199,7 @@ const momentOf = new WeakMap();   // 버튼 → 찾은 순간
 
 function renderBoxMoments({ sure, cand, unread }, duration) {
   const hole = unread ? ` 기기가 바빠 영상 ${Math.round(unread)}초를 못 읽었어요. 다른 앱을 닫고 다시 찾아 주세요.` : '';
-  if (!sure.length && !cand.length) { setStatus(unread ? hole.trim() : NOT_FOUND, Boolean(unread)); return; }
+  if (!sure.length && !cand.length) { setStatus(unread ? hole.trim() : BOX_NOT_FOUND + SLOW_TIP, Boolean(unread)); return; }
   const shot = { shotFrom: 0, shotTo: duration };
   const asFound = (m) => ({ at: m.at, range: rangeAround(shot, m.at, 1, MAX_RANGE_S) });
   const sureRow = sure.map((m, k) => momentButton(asFound(m), `${k + 1}. ${sec(m.at)}`));
@@ -232,10 +237,17 @@ function candChip(f, onRemove) {
     const after = chip.nextElementSibling && chip.nextElementSibling.querySelector('.mo-pick');
     chip.remove(); onRemove();
     const next = after || el.momentList.querySelector('.mo-pick');
-    if (!next) return;
+    if (!next) { noneLeft(); return; }
     if (picked) useMoment(momentOf.get(next), next);
     next.focus();
   });
   chip.append(pick, x);
   return chip;
+}
+// 마지막 후보까지 지웠다(확실도 없음)
+function noneLeft() {
+  el.momentList.replaceChildren();
+  el.momentText.textContent = '남은 순간이 없어요.';
+  setStatus('후보를 모두 지웠어요. 「여기부터」 · 「여기까지」로 직접 구간을 잡아 주세요.');
+  el.find.focus();
 }

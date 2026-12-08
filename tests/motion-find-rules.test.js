@@ -46,6 +46,7 @@
     var r = F.judge(clip(0, 6, pitchAt), 1, same);
     eq(r.sure.length, 1, '확실 1곳'); eq(r.sure[0].kind, 'P', '투구');
     ok(r.sure[0].at > 2.9 && r.sure[0].at < 3.4, '손이 가장 빠른 때 ' + r.sure[0].at);
+    ok(Math.abs(r.sure[0].at * 10 - Math.round(r.sure[0].at * 10)) < 1e-6, '두 장면의 가운데가 아니라 뒤 장면 시각');
     eq(r.cand.length, 0, '확실 근처의 빠른 팔은 후보로 또 나오지 않는다');
   });
 
@@ -115,8 +116,17 @@
     var w = F.nearWindows(clip(0, 6, slow), 1);
     eq(w.length, 1, '빠르기 5 → 한 곳'); ok(w[0].to - w[0].from > 0.99 && w[0].to - w[0].from < 1.01, '±0.5초');
     eq(F.nearWindows(clip(0, 6, pitchAt), 1).length, 0, '빠르기 7.5 → 다시 안 읽음');
-    var dense = [{ t: 3.04, p: person(0) }], spliced = F.spliceDense(clip(2, 4), dense, [{ from: 3, to: 3.1 }]);
-    eq(spliced.filter(function (f) { return f.t >= 3 && f.t <= 3.1; }).map(function (f) { return f.t; }), [3.04], '구간 안은 다시 읽은 장면으로');
+  });
+
+  test('다시 읽은 장면으로 바꾸기: 읽은 칸만 바꾸고, 다시 읽다 끊긴 칸은 처음 읽은 장면을 남긴다', async function () {
+    var win = [{ from: 3, to: 3.4 }], at = function (ts) { return ts.map(function (t) { return { t: t, p: person(0) }; }); };
+    var times = function (dense) {
+      return F.spliceDense(clip(2, 4), at(dense), win).map(function (f) { return f.t; }).filter(function (t) { return t >= 3 && t <= 3.4; });
+    };
+    var all = [3, 3.04, 3.08, 3.12, 3.16, 3.2, 3.24, 3.28, 3.32, 3.36, 3.4];
+    eq(times(all), all, '다 읽음 → 모두 다시 읽은 장면');
+    eq(times([3, 3.04, 3.08]), [3, 3.04, 3.08, 3.2, 3.3, 3.4], '3.08 에서 끊김 → 뒤는 처음 읽은 장면');
+    eq(times([]), [3, 3.1, 3.2, 3.3, 3.4], '하나도 못 읽음 → 그대로');
   });
 
   test('상자가 빌 때: 앞뒤 0.5초 비고 같은 장면만 화면 전체에서 평소 크기 사람으로 채운다', async function () {
@@ -124,6 +134,7 @@
     var picked = clip(0, 1).concat(gap, clip(2.5, 3.5));
     eq(F.emptyTimes(picked, same), [1.6, 1.7, 1.8, 1.9], '1.1~2.4 가 비었으면 앞뒤 0.5초가 다 빈 1.6~1.9');
     eq(F.emptyTimes(picked, function () { return 0.3; }), [], '다른 장면(0.3)이면 안 읽음');
+    eq(F.emptyTimes(gap, same), [], '영상 내내 상자가 비었으면 영상을 또 읽지 않음');
     eq(F.windowsOf([1.4, 1.5, 1.6, 3.0]), [{ from: 1.4, to: 1.6 }, { from: 3, to: 3 }], '이어진 시각끼리 구간');
     var tiny = person(0).map(function (q) { return [q[0], 0.5 + (q[1] - 0.5) * 0.3, 1]; });
     var full = [{ t: 1.7, people: [tiny, person(0.3)] }];

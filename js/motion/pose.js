@@ -347,10 +347,11 @@ export async function looksDoubled(blob, video, fps, t) {
 //  · video 는 화면의 영상과 다른 숨긴 영상 요소를 넘긴다
 //  · blob(영상 파일)을 주면 구간마다 먼저 차례대로 풀어 from + k × step 초를 읽는다(decode.js). 못 쓰면 재생하며 읽는다
 //    재생하며 읽으면 그때 넘어오는 프레임이 달라 찾을 때마다 결과가 달랐다(scan.js scanVideo 참고)
+//  · keep(장면) = 장면마다 남길 것만 추린다(t 는 꼭 남긴다). 없으면 통째로
 //  · onProgress(끝낸 구간 수, 전체) · onFrame() = 장면 하나를 읽을 때마다(긴 구간도 진행 막대가 움직이게)
 //  · shouldStop() 이 true 면 장면 사이에서도 멈추고 null
 export async function probeWindows(video, landmarker, windows, opts = {}) {
-  const { region = null, step = 0.1, poses = 1, tap = null, blob = null, onProgress, onFrame, shouldStop } = opts;
+  const { region = null, step = 0.1, poses = 1, tap = null, blob = null, keep = (f) => f, onProgress, onFrame, shouldStop } = opts;
   await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: poses });
   const source = makeSource(video, region), out = [];
   const stopped = () => Boolean(shouldStop && shouldStop());
@@ -360,7 +361,7 @@ export async function probeWindows(video, landmarker, windows, opts = {}) {
     if (tap) tap(t, img || video);
     if (onFrame) onFrame();
     const res = landmarker.detectForVideo(source(img), lastTimestamp);
-    return { t, ...toFrame(res, region), people: (res.landmarks || []).map((lm) => mapToFrame(lm, region)) };
+    return keep({ t, ...toFrame(res, region), people: (res.landmarks || []).map((lm) => mapToFrame(lm, region)) });
   };
   for (const [n, w] of windows.entries()) {
     if (stopped()) return null;
@@ -394,14 +395,16 @@ async function probeDecoded(video, w, step, blob, { cut, detect, stopped }) {
 
 // 후보 구간 하나를 재생하며 읽는다. 기기가 바빠 도중에 끊기면 끊긴 자리부터 이어 읽는다
 //  · 그래도 못 읽은 곳은 빈 채로 돌려준다(부른 쪽이 시각을 보고 안다 — find-rules.js unreadOf)
-const RESUME_MAX = 3;
+//  · 두 번 잇달아 한 장면도 못 읽으면 그만둔다(멈춘 기기에서 구간마다 몇십 초씩 기다리지 않게)
+const RESUME_MAX = 3, EMPTY_MAX = 2;
 async function probePlayed(video, w, step, tools) {
   const frames = [];
-  let from = w.from;
+  let from = w.from, empty = 0;
   for (let k = 0; k <= RESUME_MAX && from <= w.to + 1e-6 && !tools.stopped(); k++) {
     const got = await playAndRead(video, { from, to: w.to }, step, tools);
     frames.push(...got);
-    if (video.ended) break;
+    empty = got.length ? 0 : empty + 1;
+    if (video.ended || empty >= EMPTY_MAX) break;
     from = (got.length ? got[got.length - 1].t : from) + step;
   }
   return frames;
@@ -417,7 +420,7 @@ async function playAndRead(video, w, step, { cut, detect, stopped }) {
     let done = false, next = w.from;
     const finish = () => { if (!done) { done = true; clearTimeout(guard); video.pause(); resolve(); } };
     const wait = () => setTimeout(finish, step * 1000 + PROBE_GUARD_MS);
-    let guard = setTimeout(finish, (w.to - w.from) * 1000 + PROBE_GUARD_MS);
+    let guard = wait();
     const onFrame = (_, meta) => {
       if (done) return;
       if (stopped()) { finish(); return; }

@@ -1,5 +1,6 @@
 // 동작 분석 — 선수 상자를 그렸을 때 스윙 · 투구 순간 찾기의 판정 규칙 (page-find.js 가 부른다)
 //  · 연구 도구(tools/find-research: sigs.py · speed.py · final.py · score.py · mkhyb.py)를 그대로 옮겼다
+//    연구 도구와 설계 문서(DESIGN.md)는 앱 저장소 밖에 따로 둔다
 //  · 2026-12-07 후보 규칙을 고쳤다: 컴퓨터 GPU · CPU 로 읽은 자세와 0.05초 어긋나게 읽은 자세까지 네 벌로 채점했다
 //    (영상 11개 · 정답 181개. 채점표와 까닭은 DESIGN.md 9-2)
 //  · 값을 바꾸면 연구 도구로 다시 채점한다. 자세는 영상 전체를 0.1초마다 · 사람 3명까지 읽은 것을 받는다
@@ -67,8 +68,10 @@ const largest = (ps) => ps.reduce((a, p) => (!a || height(p) > height(a) ? p : a
 
 // 상자가 빈 시각: 앞뒤 hold 초 동안 상자 안에 아무도 없고, 상자를 그린 장면과 색이 scene 이상 같다(클로즈업 · 관중 화면 건너뛰기)
 //  · 카메라 구도가 달라 선수가 상자 밖에 선 투구를 잡으려고 그 시각만 화면 전체를 읽는다(v2 첫 투구, 2026-12-04)
+//  · 영상 내내 상자 안에 아무도 없었으면 견줄 평소 크기가 없어 채울 수 없다 → 읽을 시각도 없다(영상 전체를 헛되이 또 읽지 않게)
 export function emptyTimes(picked, sceneAt) {
   const seen = picked.filter((f) => f.p).map((f) => f.t);
+  if (!seen.length) return [];
   let i = 0;
   return picked.filter(({ t, p }) => {
     while (i < seen.length && seen[i] < t - R.empty.hold) i++;
@@ -105,9 +108,12 @@ export function windowsOf(times) {
 }
 
 // 촘촘히 다시 읽은 장면 dense 로 그 구간(windows)의 장면을 바꾼다
+//  · 다시 읽다 끊겨 빈 0.1초 칸은 처음 읽은 장면을 그대로 둔다(지우면 그 투구가 통째로 사라진다)
 export function spliceDense(picked, dense, windows) {
+  const reread = new Set(dense.map((f) => tenth(f.t)));
   const inWin = (t) => windows.some((w) => t >= w.from - 1e-6 && t <= w.to + 1e-6);
-  return picked.filter((f) => !inWin(f.t)).concat(dense).sort((a, b) => a.t - b.t);
+  const replaced = ({ t }) => reread.has(tenth(t)) && inWin(t);
+  return picked.filter((f) => !replaced(f)).concat(dense).sort((a, b) => a.t - b.t);
 }
 
 // ── 같은 사람으로 잇기 · 빠르기 ─────────────────────────────────
@@ -139,7 +145,12 @@ function linked(a, b) {
 // 한 사람의 보인 장면들 [{ t, p, L }] (L = 앞뒤 nearL 초 몸통 길이의 가운데 값)
 function seenOf(track, A) {
   const seen = track.pts.map((f) => ({ ...f, L0: torso(f.p, A) })).filter((f) => f.L0);
-  return seen.map((f) => ({ ...f, L: median(seen.filter((o) => Math.abs(o.t - f.t) <= R.nearL).map((o) => o.L0)) }));
+  let from = 0, to = 0;   // seen[from] ~ seen[to - 1] 이 앞뒤 nearL 초(시각 순이라 앞으로만 민다 — 장면마다 전부 훑으면 긴 영상에서 화면이 멈춘다)
+  return seen.map((f) => {
+    while (f.t - seen[from].t > R.nearL) from++;
+    while (to < seen.length && seen[to].t - f.t <= R.nearL) to++;
+    return { ...f, L: median(seen.slice(from, to).map((o) => o.L0)) };
+  });
 }
 // pairMax 초 안 · minGap 초 넘게 떨어진 두 장면 쌍(몸통 길이가 sizeMin~sizeMax 인 것만)
 function* pairsOf(seen) {
@@ -184,7 +195,8 @@ function swingSpeed(pair, A) {
   return both >= R.fast && sidewaysOf(a, b, A) >= R.swing.sideways ? both : 0;
 }
 
-// tracks → 맞은 순간들 [{ t, speed, L, kind: 'P' 투구 | 'S' 스윙 }] (시각 순)
+// tracks → 맞은 순간들 [{ t, end, speed, L, kind: 'P' 투구 | 'S' 스윙 }] (시각 순)
+//  · t = 견준 두 장면의 가운데(판정은 이것으로) · end = 뒤 장면(화면에 보여 줄 시각)
 //  · 투구 = 무릎 들기 뒤 liftTo 초 안에, 들었던 자리에서 몸통 reach 배 안에서 손목 fast 이상
 export function shapeHits(tracks, A) {
   const lifts = [], arms = [], hits = [];
@@ -194,16 +206,16 @@ export function shapeHits(tracks, A) {
     for (const f of seen) if (lifted(f.p, f.L)) lifts.push({ t: f.t, at: hipAt(f.p, A) });
     for (const pair of pairsOf(seen)) {
       const arm = armSpeed(pair, A, R.vis);
-      if (arm >= R.fast) arms.push({ t: pair.t, speed: arm, L: pair.L, at: hipAt(pair.b.p, A) });
+      if (arm >= R.fast) arms.push({ t: pair.t, end: pair.b.t, speed: arm, L: pair.L, at: hipAt(pair.b.p, A) });
       const swing = swingSpeed(pair, A);
-      if (swing) hits.push({ t: pair.t, speed: swing, L: pair.L, kind: 'S' });
+      if (swing) hits.push({ t: pair.t, end: pair.b.t, speed: swing, L: pair.L, kind: 'S' });
     }
   }
   const P = R.pitch;
   for (const arm of arms) {
     const after = (l) => arm.t - l.t >= 0 && arm.t - l.t <= P.liftTo
       && Math.hypot(arm.at[0] - l.at[0], arm.at[1] - l.at[1]) <= P.reach * arm.L;
-    if (lifts.some(after)) hits.push({ t: arm.t, speed: arm.speed, L: arm.L, kind: 'P' });
+    if (lifts.some(after)) hits.push({ t: arm.t, end: arm.end, speed: arm.speed, L: arm.L, kind: 'P' });
   }
   return hits.sort(byTime);
 }
@@ -217,7 +229,7 @@ export function speedHits(tracks, A, fast) {
     if (seen.length < 3) continue;
     for (const pair of pairsOf(seen)) {
       const arm = armSpeed(pair, A, R.cand.vis);
-      if (arm >= fast) hits.push({ t: pair.t, speed: arm, L: pair.L, kind: 'P' });
+      if (arm >= fast) hits.push({ t: pair.t, end: pair.b.t, speed: arm, L: pair.L, kind: 'P' });
     }
   }
   return hits.sort(byTime);
@@ -269,7 +281,8 @@ export function judge(picked, A, sceneAt) {
     .filter((m) => isCand(m, picked, A, med, sceneAt)).map(asMoment);
   return { sure, cand };
 }
-const asMoment = (m) => ({ at: peakOf(m).t, start: m[0].t, kind: peakOf(m).kind });
+// at 은 뒤 장면 시각: 두 장면의 가운데로 잡으면 누른 순간에 스윙 직전 자세가 나왔다(scan.js verifyMoment 와 같은 까닭)
+const asMoment = (m) => ({ at: peakOf(m).end, start: m[0].t, kind: peakOf(m).kind });
 
 function isSure(m, picked, med, sceneAt) {
   const b = peakOf(m), S = R.sure;

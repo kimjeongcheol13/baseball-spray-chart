@@ -641,11 +641,12 @@ export function noPrevReason({ name, later = 0, others = [], motion = '' }) {
   return `「${name}」 이름으로 저장한 다른 ${motion} 기록이 없어요. 이름이 한 글자라도(띄어쓰기 포함) 다르면 다른 선수로 봐요.${list ? ` 저장된 다른 이름: ${list}. 같은 선수면 아래에서 묶어 주세요.` : ''}`;
 }
 
-// 공개 범위: 카드는 모드와 상관없이 다 쓰고, 지도자가 승인하지 않은 카드는 화면에 「초안」이라고 붙인다
+// 공개 범위: 카드는 모드와 상관없이 다 쓰고, 승인 전 카드를 쓴 결과에 「초안」을 붙인다(카드마다의 근거 수준은 evidenceText)
 //  · 전에는 일반 모드에서 승인(coach_approved) 카드만 썼는데, 10장이 다 draft 라 평범한 주소에서는
 //    AI 코치 칸이 끝까지 열리지 않았다(2026-12-08 확인). 승인 절차는 docs/COACH.md 그대로 남는다
 export const draftCard = (card) => !(card && card.evidence && card.evidence.status === 'coach_approved');
-export const DRAFT_NOTE = '지도자 확인 전 초안이에요';
+// 지금은 10장이 다 draft 다 — 「확인 전」이 아니라 「아직 아무 지도자도 확인하지 않았다」가 사실이다(docs/COACH.md 승인 절차)
+export const DRAFT_NOTE = '베타 · 아직 지도자 확인을 받지 않은 초안이에요';
 // 근거 수준 글자 — assets/motion/evidence.json 의 levels 와 같다(시험이 본다)
 export const EVIDENCE_LEVEL = { supported: '뒷받침하는 연구 있음', mixed: '연구 결과 엇갈림', weak: '관련 연구 약함', context: '직접 근거 없음 · 확인용' };
 export const evidenceText = (card) => {

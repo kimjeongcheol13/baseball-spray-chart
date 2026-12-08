@@ -528,4 +528,15 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     var relinked = C.mergePlans(list, plan('r', headTarget(0), { player_id: 'P-2', session_id: 'n25', session_at: at(25) }));
     eq(relinked.filter(function (p) { return p.session_id === 'n25'; }).map(function (p) { return [p.player_id, p.cards[0].card_id]; }), [['P-2', 'r']], '같은 기록을 묶은 뒤(익명 ID 가 바뀜) 다시 받으면 옛 처방을 지운다');
   });
+  // 평범한 주소에서 카드가 0장이던 버그는 page-coach.js 에 있었고, 예전 테스트는 그걸 「맞는 동작」으로 못 박고 있었다.
+  //  화면을 띄우는 테스트는 없으니(하네스 페이지는 index.html) 글로 본다 — 되돌리면 이 테스트가 깨진다
+  test('page-coach.js: 승인 여부로 카드를 걸러내지 않고, 검증 모드 칸은 지금 주소로 가린다', async function () {
+    var src = await (await fetch('/js/motion/page-coach.js')).text();
+    ok(src.indexOf('coach_approved') < 0 && src.indexOf('usableCards') < 0, '승인 여부로 카드를 거르지 않는다');
+    ok(/cards = await cardsFor\(/.test(src), '카드는 받은 그대로 쓴다');
+    ok(/showVerify = \(saved\) => !!saved\.verify && verifyMode\(\)/.test(src), '검증 모드 칸은 저장값 + 지금 주소 둘 다 봐야 보인다');
+    ok(src.indexOf('if (saved.verify)') < 0, '저장값만 보고 검증 모드 칸을 열지 않는다');
+    var shown = src.match(/showVerify\(saved\)/g) || [];
+    eq(shown.length, 2, '지도자 확인 줄 · 검증 기록 칸 두 곳');
+  });
 })();

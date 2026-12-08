@@ -229,6 +229,9 @@ const actionRow = (buttons) => { const row = node('div', 'mo-actions'); row.appe
 
 // 고른 카드 중에 승인 전 카드가 있나 — 화면과 그림이 같이 쓴다(카드가 없는 결과에는 붙이지 않는다)
 const usedDraft = (saved) => (saved.picked || []).some((p) => draftCard(p.card));
+// 검증 모드 칸(지도자 확인 · 선수 응답 · 검증 기록)은 지금 주소가 검증 모드일 때만 — 저장 키(sigOf)에 모드가 없어서,
+//  검증 모드에서 저장한 결과를 평범한 주소에서 열면 그 칸들이 같이 떴다(2026-12-08 카드를 평범한 주소에 열면서 닿게 됐다)
+const showVerify = (saved) => !!saved.verify && verifyMode();
 function render(saved) {
   const card = node('article', 'mo-coach-card'), when = new Date(saved.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   if (usedDraft(saved)) card.append(node('p', 'mo-coach-draft', DRAFT_NOTE));
@@ -247,7 +250,7 @@ function render(saved) {
     ol.append(...p.card.how.map((t) => node('li', '', t)));
     sec.append(node('h4', '', p.card.title), node('p', 'mo-drill-why', p.reason), ol, node('p', 'mo-drill-note', `주의 · ${p.card.caution}`),
       node('p', 'mo-drill-note', `근거 · ${evidenceText(p.card)}`), evidenceDetails(p.card, evidence || { papers: [] }));
-    if (saved.verify) sec.append(verdictRow(p.card.id));
+    if (showVerify(saved)) sec.append(verdictRow(p.card.id));
     card.append(sec);
   }
   const nums = saved.picked.flatMap((p) => p.numbers).filter((n, i, a) => a.findIndex((x) => x.key === n.key) === i);
@@ -260,7 +263,7 @@ function render(saved) {
   png.type = 'button'; png.addEventListener('click', () => savePng(saved));
   acts.append(png);
   out.replaceChildren(card, how, acts);
-  if (saved.verify) out.append(verifyPanel(saved));
+  if (showVerify(saved)) out.append(verifyPanel(saved));
 }
 
 // ── 검증 모드: 지도자 확인 · 선수 응답 · 검증 기록

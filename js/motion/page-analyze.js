@@ -173,10 +173,10 @@ async function lookAround(opt, range, hz, tiles) {
 }
 
 // 보는 시각이 프레임 경계면 옮길 때마다 앞뒤 프레임 중 어느 것이 나올지 달랐다(60fps 영상 1개, 2026-12-06) → 프레임 안쪽(시작에서 0.4 칸)으로 옮긴다
-//  · 0.5 · 0.25 가 아닌 까닭: 실제 촬영 속도가 hz 의 2 · 4배면 그 자리도 경계가 된다
+//  · 0.5 · 0.25 가 아닌 까닭: 실제 촬영 속도가 hz 의 2 · 4배면 그 자리도 경계가 된다 · 59.94 · 29.97fps 는 hz 를 60 · 30 으로 봐서 영상 6~13초쯤에서는 다시 경계에 가까워진다
 const inFrame = (t, hz) => (Math.floor(t * hz + 1e-6) + 0.4) / hz;
 
-// 영상 시각 t 의 사람들. tiles = 화면을 나눌 조각들(pose.js findPeople — 타격 · 투구가 다르다) · step = 상태 글에 붙일 「 2 / 7」
+// 영상 시각 t 의 사람들. tiles = 화면을 나눌 조각들(pose.js findPeople) · step = 상태 글에 붙일 「 2 / 7」
 async function peopleAt(opt, t, tiles, step = '') {
   const key = [t, opt.model, tiles.length].join('|');
   if (seen.has(key)) return seen.get(key);

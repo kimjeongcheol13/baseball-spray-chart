@@ -1,7 +1,7 @@
-// SprayLab Service Worker v25
+// SprayLab Service Worker v26
 // 전략: HTML = 네트워크 우선 + 캐시 저장(오프라인 폴백용)
 //        CSS/JS/이미지 = stale-while-revalidate (캐시 즉시 반환 + 백그라운드 갱신)
-const CACHE_NAME = 'spraylab-v256';
+const CACHE_NAME = 'spraylab-v257';
 
 // HTML 을 이만큼 기다려도 안 오면(신호가 아주 약할 때) 전에 열어 둔 같은 주소를 먼저 보여 준다 (받은 최신본은 그대로 캐시에 들어가 다음에 열 때 쓴다)
 const HTML_WAIT_MS = 3000;
@@ -11,6 +11,8 @@ const HTML_WAIT_MS = 3000;
 const CACHE_FILES = [
   './',
   './index.html',
+  './motion.html',
+  './landing.html',
   './css/styles.css',
   './css/features.css',
   './js/core.js',
@@ -103,6 +105,9 @@ self.addEventListener('fetch', function(e) {
         .catch(function() {
           // 오프라인 폴백: 정확한 URL → index.html → 루트 순서로 탐색
           return caches.match(req)
+            // 같은 페이지를 ?물음표 뒤만 다르게 열었을 때(motion.html?mode=verify) — 이 줄이 없으면 아래 index.html 이
+            // 모든 페이지의 폴백이 되어, 인터넷 없이 모션 페이지를 열면 타구 기록 앱 화면이 떴다
+            .then(function(r) { return r || caches.match(req, { ignoreSearch: true }); })
             .then(function(r) { return r || caches.match('./index.html'); })
             .then(function(r) { return r || caches.match('./'); });
         });

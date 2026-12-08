@@ -1,12 +1,12 @@
 // 동작 분석 화면 — 「훈련 방향 받기」(AI 훈련 코치 · 베타): 버튼 · 동의 창 · 결과 카드 · 과정 보기 · 그림 저장 · 검증 모드
 //  · 계산은 coach.js(4단계), AI 는 coach-llm.js(기기 안 web-llm), 스냅숏은 page-export.js currentExport 를 그대로 쓴다
-//  · 공개 범위: 일반 모드는 지도자가 승인(coach_approved)한 카드가 있을 때만 버튼을 보인다. 주소에 ?mode=verify 면 초안까지 쓰고 「검증용 초안」을 붙인다
+//  · 공개 범위: 카드는 다 쓰고, 승인 전 카드를 쓴 결과에는 「초안」을 붙인다(coach.js draftCard). ?mode=verify 는 지도자 확인 · 선수 응답 · 기기 점검 칸을 더 보인다
 //  · 카드마다 「근거 자세히」, 결과 화면에 「이 앱이 참고한 연구」 — 글은 전부 assets/motion/evidence.json(evidence.js)
 //  · 결과는 sl_motion_coach, 처방(0단계가 다음에 확인할 카드 · 숫자)은 sl_motion_plan, 검증 기록은 sl_motion_verify(localStorage)에만 둔다.
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
 //  · 검증 모드에는 「이 기기에서 AI 점검」(영상 없이 가상 기록으로 AI 가 도는지 · 걸린 시간)도 보인다
 import { summarize } from './metrics.js?v=9';
-import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=14';
+import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, draftCard, DRAFT_NOTE, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=15';
 import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=2';
 import { makeAwake } from './awake.js?v=1';
 import { currentExport, UNSAVED_ID } from './page-export.js?v=21';
@@ -74,7 +74,7 @@ export async function refreshCoach() {
   const r = state.result;
   out.replaceChildren(); msg.textContent = ''; bar.hidden = true;
   if (!r) { box.hidden = true; return; }
-  const cards = usableCards(await cardsFor(r.mode), verifyMode());
+  const cards = await cardsFor(r.mode);
   await withEvidence();
   if (state.result !== r) return;
   box.hidden = !cards.length;
@@ -158,7 +158,7 @@ export async function runCoachNow() {
   if (checking) { msg.textContent = 'AI 점검이 끝난 뒤 눌러 주세요.'; return; }   // AI 를 둘이 같이 돌리지 않는다
   btn.disabled = true; msg.textContent = '숫자를 모으는 중…';
   try {
-    const verify = verifyMode(), got = await currentExport(new Date()), cards = usableCards(await cardsFor(r.mode), verify);
+    const verify = verifyMode(), got = await currentExport(new Date()), cards = await cardsFor(r.mode);
     const all = got.data.sessions, at = all.findIndex((s) => s.session_id === got.currentId);
     const mine = (at < 0 ? all : all.slice(0, at + 1)).filter((s) => s.motion_type === TYPE[r.mode]);
     // 계산 규칙이 바뀌기 전 숫자(다시 계산 못 한 기록)는 지난 기록으로 견주지 않는다 — 지금 기록은 남긴다
@@ -227,9 +227,11 @@ function button(label, onClick) {
 }
 const actionRow = (buttons) => { const row = node('div', 'mo-actions'); row.append(...buttons); return row; };
 
+// 고른 카드 중에 승인 전 카드가 있나 — 화면과 그림이 같이 쓴다(카드가 없는 결과에는 붙이지 않는다)
+const usedDraft = (saved) => (saved.picked || []).some((p) => draftCard(p.card));
 function render(saved) {
   const card = node('article', 'mo-coach-card'), when = new Date(saved.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  if (saved.verify) card.append(node('p', 'mo-coach-draft', '검증용 초안 — 지도자 확인 전이에요'));
+  if (usedDraft(saved)) card.append(node('p', 'mo-coach-draft', DRAFT_NOTE));
   for (const line of saved.plan_check || []) card.append(node('p', 'mo-drill-note', line.text));   // 0단계 판정 (이 칸이 생기기 전 결과에는 없다)
   card.append(node('p', 'mo-coach-summary', saved.summary));
   if (saved.note) card.append(node('p', 'mo-drill-note', saved.note));
@@ -330,7 +332,7 @@ function savePng(saved) {
   const blocks = [];
   const add = (text, size, color, weight = 400, gap = 10) => blocks.push({ text, size, color, weight, gap });
   add('SPRAYLAB MOTION · 훈련 방향', 26, '#4b8cf5', 700, 18);
-  if (saved.verify) add('검증용 초안 — 지도자 확인 전', 26, '#f59e0b', 700, 14);
+  if (usedDraft(saved)) add(DRAFT_NOTE, 26, '#f59e0b', 700, 14);
   for (const line of saved.plan_check || []) add(line.text, 24, '#C3C9D4', 400, 12);
   add(saved.summary, 38, '#F5F7FA', 700, 28);
   for (const p of saved.picked) {
@@ -386,7 +388,7 @@ async function runDeviceCheck() {
     }
     show(`AI 파일: ${MODEL_TEXT[ai.device.model]} · 준비 ${secs(ai.device.load_s)}`);
     view.msg.textContent = 'AI 가 가상 기록으로 훈련 카드를 고르는 중…(최대 90초)';
-    const times = [], cards = usableCards(await cardsFor('bat'), true);
+    const times = [], cards = await cardsFor('bat');
     const res = await runCoach({ snapshot: DEVICE_SAMPLE, cards, llm: timedAsk(times) });
     const back = res.steps.find((s) => s.n === 4).lines.filter((l) => l.startsWith('되돌림'));
     show(`AI 답: ${answerText(times)} (시도 ${times.length}번)`);

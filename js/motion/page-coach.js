@@ -5,18 +5,18 @@
 //  · 결과는 sl_motion_coach, 처방(0단계가 다음에 확인할 카드 · 숫자)은 sl_motion_plan, 검증 기록은 sl_motion_verify(localStorage)에만 둔다.
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
 //  · 검증 모드에는 「이 기기에서 AI 점검」(영상 없이 가상 기록으로 AI 가 도는지 · 걸린 시간)도 보인다
-import { summarize } from './metrics.js?v=8';
-import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=12';
+import { summarize } from './metrics.js?v=9';
+import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=14';
 import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=2';
 import { makeAwake } from './awake.js?v=1';
-import { currentExport, UNSAVED_ID } from './page-export.js?v=20';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=22';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=31';
+import { renderTrend } from './page-records.js?v=34';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
-import { framingGap } from './framing.js?v=4';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=14';
-import { state, el, node } from './page.js?v=15';
+import { framingGap } from './framing.js?v=5';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=16';
+import { state, el, node } from './page.js?v=17';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;
 const TYPE = { bat: 'batting', pitch: 'pitching' };
@@ -44,9 +44,10 @@ function keepResult(sig, saved) {
 
 // ── 처방 (sl_motion_plan)
 // 지난 처방: 이 선수의 저장 기록(같은 이름 + 묶은 이름, all = 스냅숏의 기록들)에서 받은 처방 — 익명 ID 가 아니라 기록 번호로 찾는다
-//  · 계산 규칙이 바뀌기 전에 남긴 처방은 쓰지 않는다 — 처방 숫자(기준값)가 예전 규칙으로 잰 값이라 지금 숫자와 견줄 수 없다
+//  · 계산 규칙이 바뀌기 전에 남긴 처방은, 기준으로 삼은 숫자가 지금 기록의 숫자와 같을 때만 쓴다(coach.js planStillFits)
 function findPlan(cur, all) {
-  const sessionIds = all.map((s) => s.session_id), plans = read(PLAN_KEY, []).filter((p) => !oldCalc(p));
+  const sessionIds = all.map((s) => s.session_id);
+  const plans = read(PLAN_KEY, []).filter((p) => !oldCalc(p) || planStillFits(p, all));
   return lastPlan(plans, { sessionIds, motionType: cur.motion_type, sessionId: cur.session_id, before: cur.recorded_at });
 }
 

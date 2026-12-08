@@ -33,7 +33,10 @@ const bytesOf = (typed) => new Uint8Array(typed.buffer, typed.byteOffset, typed.
 
 // IndexedDB 의 다시 보기 데이터(숫자 배열 묶음) → 서버에 넣을 수 있는 모양(JSON)
 export function encodeClip(clip) {
-  return { v: 1, hz: clip.hz, start: clip.start, aspect: clip.aspect, slow: clip.slow, eventIndex: clip.eventIndex ?? null, n: clip.n,
+  return { v: 2, hz: clip.hz, start: clip.start, aspect: clip.aspect, slow: clip.slow, eventIndex: clip.eventIndex ?? null, n: clip.n,
+    // v2: 프레임마다의 시각. 영상 시작(start)부터 몇 초인지로 보낸다 — 절대 시각을 float32 로 보내면
+    //     10분짜리 영상의 뒤쪽에서 자리가 61µs 까지 벌어져(한 칸의 0.4%) 받는 쪽 숫자가 1~3 달라진다
+    times: clip.times ? bytesToB64(bytesOf(new Float32Array(clip.times.map((t) => t - clip.start)))) : null,
     found: bytesToB64(bytesOf(clip.found)), world: bytesToB64(bytesOf(clip.world)), image: bytesToB64(bytesOf(clip.image)) };
 }
 
@@ -41,6 +44,7 @@ export function encodeClip(clip) {
 export function decodeClip(row, id) {
   const f32 = (b64) => { const b = b64ToBytes(b64); return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4); };
   return { id, hz: row.hz, start: row.start, aspect: row.aspect, slow: row.slow, eventIndex: row.eventIndex, n: row.n,
+    times: row.times ? Array.from(f32(row.times), (t) => t + row.start) : null,
     found: b64ToBytes(row.found), world: f32(row.world), image: f32(row.image) };
 }
 

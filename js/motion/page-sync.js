@@ -1,9 +1,9 @@
 // 동작 분석 화면 — 기록 잇기(sync.js)를 화면에 연결한다: 열 때 맞추기 · 저장 · 지우기 · 다시 보기 데이터 · 영상 받기
-import { hasSession, connect, signedIn, fetchRows, uploadEntry, patchEntry, markDeleted, fetchClip, planSync, maskEmail, uploadVideo, fetchVideo, unsentVideos, brokenCloudVideo, removeVideoFiles, videoUsage, hasRoom, usageText, isQuotaError, VIDEO_QUOTA } from './sync.js?v=6';
+import { hasSession, connect, signedIn, fetchRows, uploadEntry, patchEntry, markDeleted, fetchClip, planSync, maskEmail, uploadVideo, fetchVideo, unsentVideos, brokenCloudVideo, removeVideoFiles, videoUsage, hasRoom, usageText, isQuotaError, VIDEO_QUOTA } from './sync.js?v=7';
 import { cutVideo, canCut, MIN_VIDEO_BYTES } from './cut.js?v=2';
 import { loadLog, mergeEntries, removeEntry, updateEntry } from './store.js?v=4';
 import { getClip, putClip, getVideo, putVideo } from './db.js?v=1';
-import { el, state } from './page.js?v=15';
+import { el, state } from './page.js?v=17';
 import { track } from './usage.js?v=1';
 
 // 기록 목록을 다시 그리고 정리하는 함수 — app.js 가 startSync 에 page-records.js 의 것을 넘긴다

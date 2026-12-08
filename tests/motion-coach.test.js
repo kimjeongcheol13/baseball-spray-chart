@@ -25,8 +25,8 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=12');
-    X = await import('/js/motion/export.js?v=9');
+    C = await import('/js/motion/coach.js?v=14');
+    X = await import('/js/motion/export.js?v=10');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
     pitch = (await (await fetch('/assets/motion/drills_pitching.json?v=3')).json()).cards;
@@ -120,6 +120,7 @@
     var msgs = C.buildMessages(f, cand), sys = msgs[0].content, input = JSON.parse(msgs[1].content);
     ok(/근거는 앱이 카드 아래에/.test(sys) && /지난 기록보다 낮아져서 이 연습을 추천해요/.test(sys) && !/참고 범위/.test(sys), 'AI 지시: 근거 말 금지 · 예시는 지난 기록');
     ok(!/골랐어요/.test(sys), '예시를 「골랐어요」로 끝내지 않는다 — 1.5B 모델이 「곩니다」 같은 깨진 글자로 미끄러졌다');
+    ok(/카드 제목을 되풀이하지 않는다/.test(sys), 'AI 지시: 이유 앞에 카드 제목을 되풀이하지 않는다');
     ok(/한자 · 일본어 글자/.test(sys) && /처음 받는 훈련 방향이다/.test(sys) && !/summary/.test(sys), 'AI 지시: 한자 · 일본어 금지 · 처음이면 지난번 훈련 금지 · 요약은 쓰지 않음');
     ok(!('usable_keys' in input), 'AI 입력에 쓸 수 있는 숫자 전체 목록이 없다');
     var head = input.candidates.filter(function (c) { return c.card_id === 'bat_head_still'; })[0];
@@ -164,7 +165,7 @@
   });
 
   test('4단계 정상 문장 오탐 0: 카드 글 · 지표 이름표 · 코드 문장 · 카드 why 를 이유로 써도 통과', async function () {
-    var M = await import('/js/motion/metrics.js?v=8'), wide = Object.assign({}, C.COACH_RULES, { reasonMax: 300 });
+    var M = await import('/js/motion/metrics.js?v=9'), wide = Object.assign({}, C.COACH_RULES, { reasonMax: 300 });
     var texts = [];
     // 근거 요약(evidence.summary)은 넣지 않는다 — AI 가 쓰지도, AI 에게 주지도 않는 근거 파일 글이고 통계 표기(r=0.29 · m/s)가 있다
     bat.concat(pitch).forEach(function (c) { texts.push(c.title, c.why, c.caution); texts.push.apply(texts, c.how); });
@@ -210,6 +211,22 @@
     eq([r.source, r.summary], ['ai', C.rulePick([prep.candidates.filter(function (c) { return c.card.id === 'bat_hip_turn'; })[0]]).summary], '② AI 요약 대신 규칙과 같은 코드 문장');
     ok(r.summary !== two && /낮아졌어요\.$/.test(r.summary), '② 요약 = 가장 크게 달라진 숫자: ' + r.summary);
     ok(/요약은 AI 가 아니라 앱이 정한 문장이에요/.test(stepOf(r, 4).lines.join(' ')) && /글자\(상용 한글/.test(stepOf(r, 4).lines.join(' ')) && /방향/.test(stepOf(r, 4).lines.join(' ')) && /다른 숫자 이름/.test(stepOf(r, 4).lines.join(' ')), '4단계 문장에 새 검사 항목');
+
+    // ②-2 이유 앞머리의 카드 제목 떼기 — 2026-12-08 기기 점검에서 AI 가 제목을 되풀이했다
+    //  · 떼고 남는 글이 10자보다 짧으면 그대로 둔다(4단계를 통과한 글을 짧게 만들지 않게)
+    var heads = [
+      ['전체 제목 + 조사', '하체부터 돌리기 — 골반 회전이 지난 기록보다 낮아져 이 연습을 추천해요.', '골반 회전이 지난 기록보다 낮아져 이 연습을 추천해요.'],
+      ['전체 제목 + 구분 기호', '하체부터 돌리기 — 골반 회전: 골반이 도는 속도가 낮아졌어요.', '골반이 도는 속도가 낮아졌어요.'],
+      ['앞토막 제목 + 하이픈', '하체부터 돌리기 - 골반이 도는 속도가 지난 기록보다 낮아졌어요.', '골반이 도는 속도가 지난 기록보다 낮아졌어요.'],
+      ['남는 글이 10자보다 짧으면 그대로', '하체부터 돌리기 — 낮아졌어요.', '하체부터 돌리기 — 낮아졌어요.'],
+      ['제목을 안 되풀이한 글은 그대로', '골반 회전이 지난 기록보다 낮아져서 이 연습을 추천해요.', '골반 회전이 지난 기록보다 낮아져서 이 연습을 추천해요.'],
+    ];
+    for (var h = 0; h < heads.length; h++) {
+      var dup = heads[h][1];
+      var aiDup = async function () { return JSON.stringify({ picked: [{ card_id: 'bat_hip_turn', reason: dup, numbers_used: ['pelvis_peak_velocity'] }] }); };
+      r = await C.runCoach({ snapshot: snap, cards: bat, llm: aiDup });
+      eq([r.source, r.picked[0].reason], ['ai', heads[h][2]], '②-2 ' + heads[h][0]);
+    }
 
     var stride = function (v) { return metric('stride_length', v, { unit: 'pct_leg_length', uncertainty: 2, label: '스트라이드 폭' }); };
     var pSnap = { player: { id: 'P-2' }, sessions: [session({ session_id: 'p0', recorded_at: '2026-11-10T01:00:00.000Z', motion_type: 'pitching', metrics: [stride(100)] }),
@@ -460,6 +477,21 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     r = await C.runCoach({ snapshot: better, cards: bat, llm: hipOnly, plan: plan('bat_head_still', headTarget(14)) });
     eq([r.plan_check.cards[0].decision, r.picked.length, r.picked[0].reason, r.summary], ['keep', 1, '지난번 훈련 뒤 숫자가 나아져서 이어서 해요.', '지난번 「머리 움직임 확인하기」 훈련을 이어서 해요.'],
       '나아져 계속하는 카드: AI 가 판정과 어긋나거나 깨진 문장을 써도 화면에는 코드 문장');
+  });
+
+  // 계산 규칙(ANALYSIS_V)을 올리면 예전 처방은 기준 숫자가 그대로일 때만 쓴다
+  test('예전 규칙으로 남긴 처방: 기준 숫자가 지금 기록과 같으면 쓰고, 달라졌으면 버린다', function () {
+    var rec = session({ session_id: 's-old' });                       // head_displacement = 10
+    var sessions = [rec, session()];
+    ok(C.planStillFits(plan('a', headTarget(10)), sessions), '기준 숫자가 그대로면 쓴다');
+    eq(C.planStillFits(plan('a', headTarget(9)), sessions), false, '숫자가 달라졌으면 버린다(다시 계산되어 바뀐 기록)');
+    eq(C.planStillFits(plan('a', { key: 'gone_metric', is: 'higher_than_last', value: 3, uncertainty: 1 }), sessions), false,
+       '그 기록에서 더는 못 재는 숫자면 버린다 — 달라졌는지 알 수 없다');
+    eq(C.planStillFits(plan('a', headTarget(10), { session_id: 'no-such' }), sessions), false, '기준 기록이 없으면 버린다');
+    // 카드를 다 바꾸기로 한 빈 처방은 기준 숫자가 없다 → 규칙이 바뀌어도 그대로 쓴다(안 쓰면 그만둔 카드가 되살아난다)
+    ok(C.planStillFits({ session_id: 's-old', cards: [] }, sessions), '빈 처방은 그대로 쓴다');
+    ok(C.planStillFits(plan('a', { key: 'rotation_sequence', is: 'sequence_off', value: '골반 → 몸통 → 손', uncertainty: null }), sessions),
+       '회전 순서처럼 글자인 기준값은 세지 않는다');
   });
 
   test('지난번 훈련 없음 · 처방 찾기(앞선 기록 · 같은 선수 · 같은 동작) · 쌓기(덮어쓰기 · 20개)', async function () {

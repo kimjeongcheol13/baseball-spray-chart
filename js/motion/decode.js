@@ -279,7 +279,8 @@ function countFail(blob) {
 }
 
 // ── 풀기 ──────────────────────────────────────────────────────
-// times(초, 오름차순) 마다 그 시각의 프레임으로 each(k, frame) 을 차례대로 부른다
+// times(초, 오름차순) 마다 그 시각의 프레임으로 each(k, frame, shownAt) 을 차례대로 부른다
+//  · shownAt = 그 칸에 실제로 쓰인 프레임이 화면에 나오기 시작하는 시각(초). 두 칸이 같은 값이면 같은 그림이다
 //  · each 가 끝나면 프레임을 닫는다
 //  · 못 쓰는 영상 · 브라우저면 each 를 한 번도 부르지 않고 false
 //  · 끝까지 했으면 true, shouldStop 으로 멈췄으면 'stopped'
@@ -313,7 +314,8 @@ function planOf({ samples, starts }, times) {
   const stamp = (i) => Math.round(starts[i] * 1e6);
   const byStamp = new Map();
   for (let i = first; i <= last; i++) byStamp.set(stamp(i), i);
-  return { first, last, base, end, wanted, stamp, byStamp, total: times.length };
+  const shownAt = picks.map((i) => starts[i]);   // 칸마다 실제로 쓰인 프레임의 시각
+  return { first, last, base, end, wanted, stamp, byStamp, shownAt, total: times.length };
 }
 
 async function runDecoder(blob, prep, plan, each, shouldStop) {
@@ -329,7 +331,7 @@ async function runDecoder(blob, prep, plan, each, shouldStop) {
       if (shouldStop && shouldStop()) return 'stopped';
       next = feed(io, next, plan, prep, bytes);
       if (io.held.length) {
-        done += await handOver(io.held.shift(), plan.wanted, each, order);
+        done += await handOver(io.held.shift(), plan, each, order);
         continue;
       }
       if (io.flushed === 'done') break;
@@ -387,11 +389,11 @@ const chunkOf = (s, timestamp, timescale, bytes, base) => new EncodedVideoChunk(
 
 // 풀린 프레임 하나를 그 프레임을 쓰는 칸들에 차례대로 넘기고 닫는다 → 넘긴 칸 수
 //  · 엔진은 앞 칸의 추적을 이어 받으므로 칸 순서가 거꾸로 오면 던진다(옮겨 읽기로)
-async function handOver({ i, frame }, wanted, each, order) {
+async function handOver({ i, frame }, plan, each, order) {
   try {
-    const ks = wanted.get(i);
+    const ks = plan.wanted.get(i);
     if (ks[0] <= order.lastK) throw new Error('풀린 프레임 순서가 어긋났다');
-    for (const k of ks) await each(k, frame);
+    for (const k of ks) await each(k, frame, plan.shownAt[k]);
     order.lastK = ks[ks.length - 1];
     return ks.length;
   } finally {

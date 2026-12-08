@@ -2,7 +2,8 @@
 
 // 초당 이보다 적은 영상은 회전 속도가 낮게 나온다 — 가상 시험에서 30fps 는 11~18% 낮고 흔들림 폭(±)이 60fps 의 약 1.6배였다
 //  · coach.js · framing.js 가 쓰던 값이다. analyze.js 의 「느린 영상」(lowFps)만 60 을 따로 써서, 50fps 영상은 신뢰도에선 느리다고 하고 코치는 그대로 썼다
-//  · 잰 fps 는 24 · 25 · 30 · 50 · 60 중 하나로 맞춰진다(signal.js fpsFromMediaTimes) → 이 값을 바꾸면 실제로 갈리는 건 50fps 영상뿐이다
+//  · 잰 fps 는 보통 24 · 25 · 30 · 50 · 60 중 하나로 맞춰지지만(signal.js fpsFromMediaTimes),
+//    프레임 간격이 고르지 않은 영상은 실제 간격의 평균이 그대로 쓰인다(page-analyze.js rateOf — 예: 30.2 · 41.6)
 //  · 촬영 안내 문장의 「60프레임 이상으로 찍으세요」는 권하는 값이라 이것과 다르다
 export const MIN_FPS = 50;
 

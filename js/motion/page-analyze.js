@@ -2,16 +2,17 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange } from './analyze.js?v=14';
-import { estimateSpread, spreadQuality } from './spread.js?v=11';
-import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=18';
+import { analyzeMotion, fixedReadRange } from './analyze.js?v=16';
+import { estimateSpread, spreadQuality } from './spread.js?v=13';
+import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=21';
 import { autoRegion } from './autopick.js?v=1';
-import { FAIL_TEXT } from './metrics.js?v=8';
+import { FAIL_TEXT } from './metrics.js?v=9';
 import { dropStrays } from './track.js?v=3';
-import { dropDoubles } from './doubles.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=15';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=13';
-import { renderResult, clearViews } from './page-results.js?v=18';
+import { dropSame } from './doubles.js?v=3';
+import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=17';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=16';
+import { renderResult, clearViews } from './page-results.js?v=21';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
@@ -94,7 +95,7 @@ async function settle(opt, first, hz) {
 // 읽은 것의 릴리스 · 임팩트 시각(영상 초) | null
 function eventTime({ read }, opt) {
   const c = read.clip, found = analyzeMotion(inputOf(c, opt, null));
-  return found.ok ? c.start + found.events.main / c.hz : null;
+  return found.ok ? frameTime(c, found.events.main) : null;
 }
 
 function sameRange(a, b) {
@@ -158,24 +159,32 @@ async function readPoses(opt, range, hz) {
   if (sampled.stopped) return null;
   // 구간 안에서 화면이 바뀌었으면 가장 긴 장면만 남기고, 구간 표시도 그 장면으로 줄인다
   const shot = sampled.shot || { from: 0, to: sampled.frames.length - 1 };
-  const one = shotFrames(sampled, shot, hz);
+  const one = shotFrames(sampled, shot, hz, range.start);
   const shotRange = sampled.cuts ? { start: range.start + shot.from / hz, end: range.start + (shot.to + 1) / hz } : null;
   const aspect = el.video.videoWidth / el.video.videoHeight, kept = dropStrays(one.frames, aspect);
   const clip = {
-    frames: kept.frames, start: range.start + (shot.from + one.skip) / hz, hz: one.hz, aspect, doubled: one.hz !== hz,
+    frames: kept.frames, times: one.times, hz: one.hz, aspect, doubled: one.repeats > one.frames.length / 2,   // 절반쯤 빠졌을 때만 — 59.94fps 를 60 칸으로 읽으면 1000칸에 한 번쯤 같은 프레임을 두 번 읽는다
+    start: one.times[0],
     missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped,
     others: sampled.others || 0, cuts: sampled.cuts || 0,
   };
   return { clip, range: shotRange, sure: !sampled.late };
 }
 
-// 고른 장면의 프레임 → { frames, skip(앞에서 건너뛴 장 수), hz(실제 초당 장 수) }
-//  · 같은 그림이 두 장씩 든 영상(「60fps」로 늘린 30fps)이면 두 번째 장을 빼고 실제 간격으로 본다(doubles.js)
-function shotFrames(sampled, shot, hz) {
+// 고른 장면의 프레임 → { frames, times(칸마다의 시각 · 초), hz(실제 초당 장 수), repeats(뺀 칸 수) }
+//  · 같은 그림을 쓴 칸을 뺀다 — 한 프레임을 두 칸이 읽은 경우(시각이 같다)와
+//    그림만 두 장씩 든 「60fps」로 늘린 30fps 영상(시각은 다르다 → 화면 차이로 가린다, doubles.js)
+//  · times = 차례대로 풀어 읽었으면 프레임의 실제 시각, 옮겨 읽었으면 칸 번호로 센 시각
+function shotFrames(sampled, shot, hz, base) {
+  const cut = (a) => (Array.isArray(a) ? a.slice(shot.from, shot.to + 1) : null);
   const frames = sampled.frames.slice(shot.from, shot.to + 1);
-  if (sampled.doubled === null || sampled.doubled === undefined) return { frames, skip: 0, hz };
-  return { ...dropDoubles(frames, shot.from, sampled.doubled), hz: hz / 2 };
+  const shown = cut(sampled.shownAt);
+  const times = risingTimes(shown, frames.length) || frames.map((_, i) => base + (shot.from + i) / hz);
+  const one = dropSame(frames, times, cut(sampled.repeat));
+  return { frames: one.frames, times: one.times, hz: meanRate(one.times, hz), repeats: frames.length - one.frames.length };
 }
+
+// 남은 프레임들의 대표 초당 장 수(화면 재생 · 저장에 쓴다). 한 장뿐이면 읽을 때 쓰던 값
 
 export function onProgress(done, total, frame) {
   setLiveFrame(frame);
@@ -187,7 +196,9 @@ export function onProgress(done, total, frame) {
 
 // 읽은 포즈 → analyzeMotion 입력(compute · eventTime 이 같은 입력을 쓰게 한 곳에)
 function inputOf(c, opt, eventIndex) {
-  return { frames: c.frames, mode: opt.mode, hand: opt.hand, fps: c.hz * opt.slow, aspect: c.aspect, eventIndex };
+  // 슬로모션으로 찍은 영상은 실제 시간이 배속만큼 짧다 — fps 는 곱하고 시각은 나눈다
+  const times = c.times ? c.times.map((t) => t / opt.slow) : null;
+  return { frames: c.frames, mode: opt.mode, hand: opt.hand, fps: c.hz * opt.slow, times, aspect: c.aspect, eventIndex };
 }
 
 // 뽑아 둔 포즈로 지표를 계산해 화면에 올린다. eventIndex = 임팩트 · 릴리스를 직접 정한 프레임(null 이면 자동)
@@ -211,7 +222,7 @@ export function compute(eventIndex) {
   const who = state.region ? (c.others ? ` · 네모 안의 다른 사람이 잡힌 ${c.others}프레임은 뺐어요` : '') : ' · 다른 사람이 분석됐으면 「선수 고르기」로 감싼 뒤 다시 분석해 주세요';
   // 구간 안에서 화면이 바뀌었으면(카메라 전환) 가장 긴 장면만 분석했다고 알린다
   const cut = c.cuts ? ` · 구간 안에서 화면이 ${c.cuts}번 바뀌어 가장 긴 장면만 분석했어요(구간도 그 장면으로 줄였어요)` : '';
-  const two = c.doubled ? ` · 같은 그림이 두 장씩 든 영상이라 한 장씩만 읽어 초당 ${Math.round(c.hz)}프레임으로 계산했어요` : '';
+  const two = c.doubled ? ` · 같은 그림을 쓴 칸은 빼고 초당 ${Math.round(c.hz)}프레임으로 계산했어요(「60fps」로 늘린 30fps 영상 등)` : '';
   setStatus(`분석 끝 · ${c.frames.length} 프레임 중 ${c.frames.length - c.missing}프레임에서 선수를 찾았어요${strays}${who}${cut}${two}`);
   renderResult();
   seekToFrame(result.events.main);

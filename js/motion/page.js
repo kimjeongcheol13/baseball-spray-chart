@@ -2,8 +2,8 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { COLOR } from './overlay.js?v=7';
 import { createMirror } from './mirror.js?v=2';
-import { videoSig, copyNow } from './library.js?v=7';
-import { slowOf } from './scan.js?v=7';
+import { videoSig, copyNow } from './library.js?v=8';
+import { slowOf } from './scan.js?v=9';
 import { makeAwake } from './awake.js?v=1';
 // page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)
 
@@ -82,7 +82,8 @@ export const state = {
   regionAuto: null,    // 네모를 분석 시작 때 자동으로 골랐으면 true (autopick.js) · 사용자가 지웠으면 false(자동으로도 안 고름) · 그 밖 null
   picking: false,      // 선수를 고르는 중
   drag: null,          // 끌고 있는 네모의 두 점
-  clip: null,          // 뽑아 둔 포즈 { frames, start, hz, aspect(영상 가로/세로), missing(못 찾은 장 수), strays(엉뚱한 곳이라 뺀 장 수) }
+  clip: null,          // 뽑아 둔 포즈 { frames, times(칸마다의 영상 시각 · 초 | null), start, hz, aspect(영상 가로/세로),
+                       //            doubled(같은 그림 두 장씩 든 영상), missing(못 찾은 장 수), strays(엉뚱한 곳이라 뺀 장 수) }
   still: null,         // 영상 없이 볼 때 고른 프레임
   loop: null,          // 동작 반복 재생 구간
   // page-analyze.js — 분석 결과

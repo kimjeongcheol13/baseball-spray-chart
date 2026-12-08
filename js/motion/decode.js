@@ -18,6 +18,9 @@ const FEED_AHEAD = 6;
 const HOLD_MAX = 3;
 // 디코더가 이만큼 아무것도 안 내놓으면 멈춘 것으로 보고 던진다(옮겨 읽기로 다시 읽는다)
 const STALL_MS = 4000;
+// 잇달아 이만큼 실패한 파일만 포기한다 — 기기가 잠깐 바빠 한 번 멈춘 것으로 포기하면 남은 영상을 모두 재생하며 읽게 되고,
+//  그러다 20초 구간이 통째로 빠져 투구를 놓쳤다(v2 107.7초, 2026-12-07)
+const GIVE_UP_AFTER = 4;
 // 한 번에 읽을 영상 데이터 상한(키프레임이 아주 드문 큰 파일에서 메모리가 터지지 않게)
 const MAX_SPAN_BYTES = 200 * 1024 * 1024;
 const IDENTITY = [65536, 0, 0, 0, 65536, 0, 0, 0, 0x40000000];
@@ -259,7 +262,7 @@ async function prepare(blob, video) {
 }
 
 // 파일마다 준비는 한 번만(분석 · 다시 읽기마다 moof 를 다시 훑지 않게)
-//  · 도중에 실패한 파일은 다음부터 바로 옮겨 읽기로
+//  · 잇달아 GIVE_UP_AFTER 번 실패한 파일은 다음부터 바로 옮겨 읽기로(실패 없이 끝나거나 사용자가 멈추면 다시 센다)
 const prepared = new WeakMap();
 function prepareOnce(blob, video) {
   if (!blob) return Promise.resolve(skip('파일 없음'));
@@ -268,7 +271,12 @@ function prepareOnce(blob, video) {
   }
   return prepared.get(blob);
 }
-const giveUp = (blob) => prepared.set(blob, Promise.resolve(null));
+const fails = new WeakMap();
+function countFail(blob) {
+  const n = (fails.get(blob) || 0) + 1;
+  fails.set(blob, n);
+  if (n >= GIVE_UP_AFTER) prepared.set(blob, Promise.resolve(null));
+}
 
 // ── 풀기 ──────────────────────────────────────────────────────
 // times(초, 오름차순) 마다 그 시각의 프레임으로 each(k, frame, shownAt) 을 차례대로 부른다
@@ -282,9 +290,11 @@ export async function decodeAt(blob, video, times, each, { shouldStop } = {}) {
   const plan = prep && times.length ? planOf(prep, times) : null;
   if (!plan) return false;
   try {
-    return await runDecoder(blob, prep, plan, each, shouldStop);
+    const result = await runDecoder(blob, prep, plan, each, shouldStop);
+    fails.delete(blob);
+    return result;
   } catch (e) {
-    giveUp(blob);
+    countFail(blob);
     throw e;
   }
 }

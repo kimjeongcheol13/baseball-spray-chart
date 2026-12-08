@@ -4,15 +4,15 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion, fixedReadRange } from './analyze.js?v=16';
 import { estimateSpread, spreadQuality } from './spread.js?v=13';
-import { loadLandmarker, estimateFps, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=21';
+import { loadLandmarker, estimateFps, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=22';
 import { autoRegion, lookTimes, pickMover, shotFromFar } from './autopick.js?v=2';
 import { FAIL_TEXT } from './metrics.js?v=9';
 import { dropStrays } from './track.js?v=3';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=16';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=16';
-import { renderResult, clearViews } from './page-results.js?v=21';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=17';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=17';
+import { renderResult, clearViews } from './page-results.js?v=22';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다

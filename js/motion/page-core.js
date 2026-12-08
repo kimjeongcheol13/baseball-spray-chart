@@ -5,7 +5,8 @@ import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=7';
 import { formatValue, sequenceText } from './metrics.js?v=9';
 import { loopRange, nearestPose, pickRegion } from './view.js?v=3';
 import { frameCell, frameTime, frameIndexAt } from './timeaxis.js?v=1';
-import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=16';
+import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=17';
+import { sceneOf } from './find-rules.js?v=1';
 
 // ── 재생 · 프레임 ───────────────────────────────────────────
 // 지금 영상 위치에 해당하는 프레임 번호. 분석 구간 밖이면 null
@@ -158,9 +159,14 @@ export function onPickMove(e) {
   draw();
 }
 
+// 선수 상자를 그린 장면의 색 분포 — 스윙 · 투구 찾기가 이 장면과 같은 화면(리플레이 · 클로즈업 아님)인지 가른다(page-find.js)
+let pickScene = null;
+export const regionScene = () => pickScene;
+
 export function onPickUp(e) {
   if (!state.drag) return;
   const { a } = state.drag, b = stagePoint(e), v = el.video;
+  pickScene = v.readyState >= 2 ? sceneOf(v) : null;   // 아직 지금 장면을 못 받았으면 잴 수 없다
   setRegion(pickRegion(a, b, v.videoWidth / v.videoHeight));
   setStatus(state.clip ? '선수를 골랐어요. 「분석 시작」을 다시 눌러 주세요.' : '선수를 골랐어요. 구간을 확인하고 「분석 시작」을 눌러 주세요.');
 }

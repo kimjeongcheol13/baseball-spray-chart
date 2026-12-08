@@ -10,7 +10,7 @@ import { getClip } from './db.js?v=1';
 import { samePlayer, savedMatch, playerIdFor, buildExport, exportFileName } from './export.js?v=10';
 import { readPlayers, rootOf, namesOf } from './players.js?v=1';
 import { clipRange } from './timeaxis.js?v=1';
-import { el, state } from './page.js?v=16';
+import { el, state } from './page.js?v=17';
 
 // 저장한 기록의 단계 시각용: 이 기기에 남은 관절 좌표로 다시 분석 → detail | null
 async function savedDetail(e) {

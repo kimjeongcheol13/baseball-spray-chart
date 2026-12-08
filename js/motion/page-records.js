@@ -1,29 +1,30 @@
 // 동작 분석 화면 — 저장 · 불러오기 · 기록 목록 · 비교 · 나란히 보기 · 내 기록 추이 · 이미지 저장
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { roundFraming } from './framing.js?v=4';
+import { roundFraming } from './framing.js?v=5';
 import { track } from './usage.js?v=1';
-import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=14';
-import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=11';
+import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=16';
+import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=13';
 import { drawOverlay } from './overlay.js?v=7';
-import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=8';
+import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=9';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=18';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=20';
 import { shiftRange } from './cut.js?v=2';
+import { clipRange } from './timeaxis.js?v=1';
 import { setSlow } from './slow.js?v=1';
-import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=7';
-import { slowOf } from './scan.js?v=6';
+import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=8';
+import { slowOf } from './scan.js?v=8';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
-import { createDuel } from './duel.js?v=7';
+import { createDuel } from './duel.js?v=8';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=3';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=2';
-import { renderGames } from './page-games.js?v=8';
+import { renderGames } from './page-games.js?v=10';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=14';
-import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=12';
-import { compute, clearResult } from './page-analyze.js?v=21';
+} from './page.js?v=16';
+import { fitCanvas, overlayScene, setClip, clearStill } from './page-core.js?v=15';
+import { compute, clearResult } from './page-analyze.js?v=24';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -50,7 +51,8 @@ export async function saveVideo() {
 // 다시 보기용 데이터(프레임 좌표 + 영상)를 IndexedDB 에 둔다 → { patch(기록에 덧붙일 값), text(알림) }
 export async function saveHeavy(id, r, c) {
   try {
-    await putClip({ id, hz: c.hz, start: c.start, aspect: c.aspect, slow: options().slow, eventIndex: r.events.auto ? null : r.events.main, ...packFrames(c.frames) });
+    // times = 프레임마다의 실제 시각. 이것을 빼면 다시 계산할 때 고른 간격으로 계산되어 숫자가 달라진다(ANALYSIS_V 3)
+    await putClip({ id, hz: c.hz, start: c.start, times: c.times, aspect: c.aspect, slow: options().slow, eventIndex: r.events.auto ? null : r.events.main, ...packFrames(c.frames) });
   } catch (e) {
     console.warn('[motion] 다시 보기 데이터를 저장하지 못했어요', e);
     return { patch: {}, text: '숫자는 저장했지만 다시 보기용 데이터는 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.' };
@@ -81,8 +83,8 @@ const seqOf = (r) => {
 export async function save() {
   const r = state.result, c = state.clip;
   if (!r || !c) return;
-  const entry = { id: Date.now(), at: new Date().toISOString(), name: el.player.value.trim(), mode: r.mode, hand: r.hand, fps: r.fps, calc: ANALYSIS_V, quality: r.quality.level,
-    ...seqOf(r), metrics: summarize(r), spread: roundSpread(state.spread), framing: roundFraming(state.framing), range: { start: c.start, end: c.start + c.frames.length / c.hz }, hasData: false, video: null };
+  const entry = { id: Date.now(), at: new Date().toISOString(), name: el.player.value.trim(), mode: r.mode, hand: r.hand, fps: round2(r.fps), calc: ANALYSIS_V, quality: r.quality.level,
+    ...seqOf(r), metrics: summarize(r), spread: roundSpread(state.spread), framing: roundFraming(state.framing), range: clipRange(c), hasData: false, video: null };
   if (!addEntry(entry)) { el.saveMsg.textContent = '저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'; return; }
   track('motion_save', { mode: entry.mode, quality: entry.quality });
   el.save.disabled = true;
@@ -123,7 +125,7 @@ export async function loadEntry(e) {
   clearResult();
   el.setup.elements.mode.value = e.mode; el.setup.elements.hand.value = e.hand; setSlow(el.setup.elements.slow, slowOf(clip.slow));
   const frames = unpackFrames(clip), offset = video ? video.offset : 0;   // 다른 기기에서 받은 영상은 분석 구간만 담겨 있어 시간을 그만큼 당긴다
-  setClip({ frames, start: clip.start - offset, hz: clip.hz, aspect: clip.aspect, missing: frames.filter((f) => !f.world).length });
+  setClip({ frames, start: clip.start - offset, times: shiftTimes(clip.times, offset), hz: clip.hz, aspect: clip.aspect, missing: frames.filter((f) => !f.world).length });
   state.restore = { range: shiftRange(e.range, offset), eventIndex: clip.eventIndex, name: e.name };
   state.loadedId = e.id; state.attaching = null;   // 「영상 다시 고르기」로 붙인 영상을 이 기록에 저장할 때 쓴다
   el.player.value = e.name || '';
@@ -262,7 +264,13 @@ export function duelVideo(blob) {
 }
 
 // 저장한 다시 보기 데이터 → 분석에 넣을 값(저장할 때와 같은 조건)
-const clipInput = (e, clip) => ({ frames: unpackFrames(clip), mode: e.mode, hand: e.hand, fps: clip.hz * clip.slow, aspect: clip.aspect, eventIndex: clip.eventIndex });
+// 저장한 클립 → analyzeMotion 입력. 슬로모션 영상은 실제 시간이 배속만큼 짧다 — fps 는 곱하고 시각은 나눈다(page-analyze.js inputOf 와 같은 규칙)
+const clipInput = (e, clip) => ({ frames: unpackFrames(clip), mode: e.mode, hand: e.hand, fps: clip.hz * clip.slow,
+  times: clip.times ? clip.times.map((t) => t / clip.slow) : null, aspect: clip.aspect, eventIndex: clip.eventIndex });
+
+const round2 = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+// 저장한 클립의 시각을 영상 시작 기준으로 옮긴다(잘라 저장한 영상은 앞이 offset 만큼 잘려 있다)
+const shiftTimes = (times, offset) => (Array.isArray(times) ? times.map((t) => t - offset) : null);
 
 // 계산 규칙이 바뀌기 전에 저장한 기록 → 지금 규칙으로 다시 계산한 칸들 | null(이 기기에 다시 보기 데이터가 없거나 분석이 안 됨)
 //  · 다른 기기에서 온 기록은 서버에서 데이터를 받아 이 기기에 둔다(clipFor). 다시 계산하면 calc 가 올라 다시 받지 않는다
@@ -299,7 +307,8 @@ export async function duelSide(e) {
   const r = analyzeMotion(input);
   if (!r.ok) return null;
   const stored = await videoFor(e);
-  return { frames, main: r.events.main, fps: r.fps, hz: clip.hz, start: clip.start - (stored ? stored.offset : 0), slow: clip.slow, hand: e.hand, video: await duelVideo(stored && stored.blob) };
+  const offset = stored ? stored.offset : 0;
+  return { frames, main: r.events.main, fps: r.fps, hz: clip.hz, start: clip.start - offset, times: shiftTimes(clip.times, offset), slow: clip.slow, hand: e.hand, video: await duelVideo(stored && stored.blob) };
 }
 
 // 다시 보기 데이터가 없는 기록이 있으면 무엇이 없고 어떻게 하면 되는지 알린다

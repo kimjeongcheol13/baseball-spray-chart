@@ -4,7 +4,7 @@
 //  · 판단 기준(어떤 숫자면 어떤 훈련)은 코드가 아니라 assets/motion/drills_*.json 카드에 있다. 여기서는 카드의 when 을 읽기만 한다
 //  · 단계마다 사람이 읽을 문장을 steps 에 남긴다(화면의 「과정 보기」)
 
-import { MIN_FPS, MIN_CHANGE } from './rules.js?v=2';
+import { MIN_FPS, MIN_CHANGE } from './rules.js?v=3';
 
 export const COACH_RULES = {
   minFps: MIN_FPS,     // 이보다 적으면 회전 속도 · 피크 간격은 쓰지 않는다(rules.js)

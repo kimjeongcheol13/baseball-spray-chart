@@ -5,18 +5,18 @@
 //  · 결과는 sl_motion_coach, 처방(0단계가 다음에 확인할 카드 · 숫자)은 sl_motion_plan, 검증 기록은 sl_motion_verify(localStorage)에만 둔다.
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
 //  · 검증 모드에는 「이 기기에서 AI 점검」(영상 없이 가상 기록으로 AI 가 도는지 · 걸린 시간)도 보인다
-import { summarize } from './metrics.js?v=8';
+import { summarize } from './metrics.js?v=9';
 import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, usableCards, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=12';
 import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=2';
 import { makeAwake } from './awake.js?v=1';
-import { currentExport, UNSAVED_ID } from './page-export.js?v=19';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=21';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=30';
+import { renderTrend } from './page-records.js?v=33';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
-import { framingGap } from './framing.js?v=4';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=14';
-import { state, el, node } from './page.js?v=14';
+import { framingGap } from './framing.js?v=5';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=16';
+import { state, el, node } from './page.js?v=16';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;
 const TYPE = { bat: 'batting', pitch: 'pitching' };

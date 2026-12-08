@@ -4,32 +4,64 @@
 //  · 포즈를 읽을 때 이미 재는 화면 차이(pose.js cutWatcher, 32×18)로 가른다. 두 번째 장은 바로 앞 장과 거의 같다
 //  · 실제 영상(2026-12-03, ffmpeg 32×18): KBO 유튜브 「60fps」는 0.0036 · 0.0003 · 0.0031 · 0.0001 … 처럼 한 칸 건너 작았고
 //    (작은 쪽이 이웃의 0.24배 이하), 진짜 60fps 중계 · 직캠은 0.0007~0.0014 로 고르게 이어졌다(이웃의 0.6배 이상)
+//  · 움직임이 적은 중계 영상(2026-12-07, 정우주 pitch3: 차이 중앙값 0.0014)은 겹치지 않은 쪽 홀짝도 0.40 이 「같은 그림」처럼 보인다.
+//    그래서 반대쪽이 낮은지가 아니라 양쪽 차이(gap)로 가른다. 실측: pitch1 0.98/0.00 · pitch2 0.00/1.00 · pitch3 0.96/0.40 · 스윙 0.00/0.00
 export const DOUBLE_RULES = {
   small: 0.4,      // 차이가 양 이웃 중 작은 쪽의 이 배수보다 작으면 「앞 장과 같은 그림」
   floor: 0.001,    // 이웃 차이가 이보다 작으면(선수가 가만히 있음) 가르지 않는다 — 압축 잡음끼리 견주게 된다
   minCount: 6,     // 가른 칸이 이보다 적으면 판단하지 않는다
   share: 0.8,      // 한쪽 홀짝 칸의 이 비율 넘게 「같은 그림」이고
-  other: 0.2,      // 다른 쪽 홀짝은 이 비율 이하일 때만 두 장씩 든 영상으로 본다
+  gap: 0.4,        // 반대쪽 홀짝보다 이만큼 더 「같은 그림」일 때만 두 장씩 든 영상으로 본다
 };
 
 // diffs[k] = k 번째 프레임과 바로 앞 프레임의 화면 차이(0~1, k = 0 은 없음)
 //  → 두 장씩 든 영상이면 두 번째 장(앞 장과 같은 그림)의 홀짝 0 | 1, 아니면 null
 export function doubledParity(diffs, rules = DOUBLE_RULES) {
-  const same = [0, 0], seen = [0, 0];
-  for (let k = 1; k < diffs.length - 1; k++) {
-    const near = Math.min(diffs[k - 1] ?? 0, diffs[k + 1] ?? 0);
-    if (!(near >= rules.floor) || typeof diffs[k] !== 'number') continue;
-    seen[k % 2] += 1;
-    if (diffs[k] < near * rules.small) same[k % 2] += 1;
+  const { seen, same } = judge(diffs, rules);
+  if (seen.length < rules.minCount) return null;
+  const count = (list, p) => list.filter((k) => k % 2 === p).length;
+  const rate = (p) => (count(seen, p) ? count(same, p) / count(seen, p) : 0);
+  //  · 고르는 쪽 홀짝의 표본이 minCount 는 돼야 한다. 총합만 세면 한쪽 칸 1개로 비율 1.00 이 나와
+  //    진짜 60fps 영상을 절반으로 만든다(반대쪽 표본이 0 인 영상은 정상이다 — 실측 pitch2 가 0/64)
+  for (const p of [0, 1]) {
+    if (count(seen, p) < rules.minCount) continue;
+    if (rate(p) >= rules.share && rate(p) - rate(1 - p) >= rules.gap) return p;
   }
-  if (seen[0] + seen[1] < rules.minCount) return null;
-  const rate = (p) => (seen[p] ? same[p] / seen[p] : 0);
-  for (const p of [0, 1]) if (rate(p) >= rules.share && rate(1 - p) <= rules.other) return p;
   return null;
 }
 
-// 같은 그림인 두 번째 장들을 뺀다 → { frames, skip(앞에서 건너뛴 장 수 0 | 1) }
-//  · from = frames[0] 의 원래 번호(diffs 와 같은 번호), dup = doubledParity 결과. 남은 프레임 간격은 두 배가 된다
-export function dropDoubles(frames, from, dup) {
-  return { frames: frames.filter((_, j) => (from + j) % 2 !== dup), skip: from % 2 === dup ? 1 : 0 };
+// 양 이웃이 바닥값 넘게 움직인 칸(seen)과 그중 「앞 장과 같은 그림」인 칸(same)
+//  · 선수가 가만히 있는 구간은 가리지 않는다 — 압축 잡음끼리 견주게 되므로
+function judge(diffs, rules) {
+  const seen = [], same = [];
+  for (let k = 1; k < diffs.length - 1; k++) {
+    const near = nearOf(diffs, k);
+    if (!(near >= rules.floor) || typeof diffs[k] !== 'number') continue;
+    seen.push(k);
+    if (diffs[k] < near * rules.small) same.push(k);
+  }
+  return { seen, same };
 }
+
+const nearOf = (diffs, k) => Math.min(diffs[k - 1] ?? 0, diffs[k + 1] ?? 0);
+
+// diffs → 「앞 장과 같은 그림」인 칸이 true 인 목록. 두 장씩 든 영상이 아니면 null
+export function repeatMask(diffs, rules = DOUBLE_RULES) {
+  const p = doubledParity(diffs, rules);
+  return p === null ? null : diffs.map((_, k) => k % 2 === p);
+}
+
+// 같은 그림을 쓴 칸 빼기 → { frames, times } · times = 칸마다의 시각(초) · repeat = repeatMask 의 목록 | null
+//  · 시각이 같으면 한 프레임을 두 칸이 읽은 것이고(decode.js shownAt), repeat 가 true 면 그림이 앞 장과 같다
+//  · 차례대로 풀어 읽었을 때만 쓸 수 있다. 픽셀로 추측하는 doubledParity 와 달리 어느 칸이 같은 그림인지 정확히 안다
+//  · 두 가지는 서로를 메운다: 시각으로 빼는 쪽은 홀짝과 무관하고(어긋나도 된다), repeat 는 시각이 다 다른 영상에서 그림을 본다
+export function dropSame(frames, times, repeat) {
+  const keep = [];
+  for (let i = 0; i < frames.length; i++) {
+    const prev = keep[keep.length - 1];
+    if (prev !== undefined && (times[i] === times[prev] || (repeat && repeat[i]))) continue;
+    keep.push(i);
+  }
+  return { frames: keep.map((i) => frames[i]), times: keep.map((i) => times[i]) };
+}
+

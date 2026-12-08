@@ -1,10 +1,11 @@
 // 동작 분석 — 두 기록 나란히 보기: 임팩트 · 릴리스를 같은 순간에 맞춰, 기록마다 「영상 + 선」과 3D 뼈대를 함께 되풀이 재생한다
 //  · side = { frames, main(임팩트 · 릴리스 프레임), fps(실제 시간 기준 초당 장 수), hz(영상 시간 기준 초당 장 수), start(구간 시작 영상 시각),
-//             slow(슬로모션 배수), hand, video(영상 요소 | null) }
+//             times(프레임마다의 영상 시각 · 없으면 null — 있으면 평균 hz 대신 이쪽을 쓴다), slow(슬로모션 배수), hand, video(영상 요소 | null) }
 //  · 촬영 속도가 달라도 실제 시간으로 맞춘다: 시계 t(임팩트 기준 실제 초)를 하나 두고, 영상은 배속 × 슬로모션 배수로 틀어 같은 속도로 흐르게 한다
 import { createSkeleton3D } from './skeleton3d.js?v=6';
 import { createMirror } from './mirror.js?v=2';
 import { LOOP_BEFORE_S, LOOP_AFTER_S, nearestPose } from './view.js?v=3';
+import { frameTime, frameIndexAt } from './timeaxis.js?v=1';
 
 const clampIndex = (side, i) => Math.max(0, Math.min(side.frames.length - 1, i));
 
@@ -13,9 +14,9 @@ export function duelIndex(side, t) {
   return nearestPose(side.frames, clampIndex(side, side.main + Math.round(t * side.fps)));
 }
 // 영상 시각 → 그 영상 프레임의 번호
-export const videoIndex = (side, time) => clampIndex(side, Math.floor((time - side.start) * side.hz));
+export const videoIndex = (side, time) => clampIndex(side, frameIndexAt(side, time));
 // t 순간의 영상 시각(프레임 가운데)
-export const videoTime = (side, t) => side.start + (clampIndex(side, side.main + Math.round(t * side.fps)) + 0.5) / side.hz;
+export const videoTime = (side, t) => frameTime(side, clampIndex(side, side.main + Math.round(t * side.fps)));
 // 실제 시간 기준 rate 배속으로 보이게 하는 영상 재생 속도(브라우저 한계 0.0625~16 안)
 export const playRate = (rate, slow) => Math.max(0.0625, Math.min(16, rate * slow));
 // 되풀이 구간의 프레임 범위

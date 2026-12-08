@@ -3,7 +3,7 @@
 //  · 다 그리면 #cards[data-count] = 그린 카드 수 (tests/motion-cards.test.js 가 본다)
 import { loadEvidence } from './evidence.js?v=2';
 import { COACH_RULES } from './coach.js?v=12';
-import { MIN_CHANGE_PCT } from './rules.js?v=2';
+import { MIN_CHANGE_PCT } from './rules.js?v=3';
 
 const FILES = [['batting', '타격'], ['pitching', '투구']];
 // when 조건 → 쉬운 말. 숫자는 coach.js · rules.js 기준을 그대로 읽는다(여기에 따로 적지 않는다)

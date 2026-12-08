@@ -12,6 +12,7 @@ export const DOUBLE_RULES = {
   minCount: 6,     // 가른 칸이 이보다 적으면 판단하지 않는다
   share: 0.8,      // 한쪽 홀짝 칸의 이 비율 넘게 「같은 그림」이고
   gap: 0.4,        // 반대쪽 홀짝보다 이만큼 더 「같은 그림」일 때만 두 장씩 든 영상으로 본다
+  samePose: 0.25,  // 좌표로 가릴 때: 견줄 수 있는 쌍의 이 비율 넘게 좌표가 똑같으면 두 장씩 든 영상(두 장씩이면 절반쯤)
 };
 
 // diffs[k] = k 번째 프레임과 바로 앞 프레임의 화면 차이(0~1, k = 0 은 없음)
@@ -51,7 +52,25 @@ export function repeatMask(diffs, rules = DOUBLE_RULES) {
   return p === null ? null : diffs.map((_, k) => k % 2 === p);
 }
 
-// 같은 그림을 쓴 칸 빼기 → { frames, times } · times = 칸마다의 시각(초) · repeat = repeatMask 의 목록 | null
+// 저장한 좌표만으로 「앞 장과 같은 그림」 칸을 가린다 → 칸마다 true | false · 두 장씩 든 영상이 아니면 null
+//  · 영상 없이 저장한 기록을 다시 계산할 때 쓴다 — 화면 픽셀을 다시 볼 수 없으니 관절 좌표로 본다
+//  · 같은 그림을 두 번 읽으면 포즈 엔진이 같은 숫자를 내므로 좌표가 한 자리도 다르지 않다.
+//    다른 그림이 좌표까지 똑같이 나오는 일은 없다(float 33개 × 3축)
+//  · 사람을 못 찾은 칸(world = null)은 서로 견주지 않는다 — 둘 다 「없음」이라 전부 같아 보인다
+export function repeatBySamePose(frames, rules = DOUBLE_RULES) {
+  const flags = frames.map(() => false);
+  let pairs = 0, same = 0;
+  for (let i = 1; i < frames.length; i++) {
+    const a = frames[i - 1].world, b = frames[i].world;
+    if (!a || !b) continue;
+    pairs++;
+    if (samePoints(a, b)) { flags[i] = true; same++; }
+  }
+  return pairs >= rules.minCount && same / pairs >= rules.samePose ? flags : null;
+}
+const samePoints = (a, b) => a.length === b.length && a.every((p, k) => p.x === b[k].x && p.y === b[k].y && p.z === b[k].z);
+
+// 같은 그림을 쓴 칸 빼기 → { frames, times, keep(남긴 칸의 원래 번호 — 칸 번호를 쓰는 값은 이것으로 옮긴다) } · times = 칸마다의 시각(초) · repeat = repeatMask 의 목록 | null
 //  · 시각이 같으면 한 프레임을 두 칸이 읽은 것이고(decode.js shownAt), repeat 가 true 면 그림이 앞 장과 같다
 //  · 차례대로 풀어 읽었을 때만 쓸 수 있다. 픽셀로 추측하는 doubledParity 와 달리 어느 칸이 같은 그림인지 정확히 안다
 //  · 두 가지는 서로를 메운다: 시각으로 빼는 쪽은 홀짝과 무관하고(어긋나도 된다), repeat 는 시각이 다 다른 영상에서 그림을 본다
@@ -62,6 +81,6 @@ export function dropSame(frames, times, repeat) {
     if (prev !== undefined && (times[i] === times[prev] || (repeat && repeat[i]))) continue;
     keep.push(i);
   }
-  return { frames: keep.map((i) => frames[i]), times: keep.map((i) => times[i]) };
+  return { frames: keep.map((i) => frames[i]), times: keep.map((i) => times[i]), keep };
 }
 

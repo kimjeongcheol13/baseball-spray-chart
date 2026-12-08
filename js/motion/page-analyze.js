@@ -9,7 +9,7 @@ import { autoRegion } from './autopick.js?v=1';
 import { FAIL_TEXT } from './metrics.js?v=9';
 import { dropStrays } from './track.js?v=3';
 import { dropSame } from './doubles.js?v=3';
-import { frameTime, risingTimes } from './timeaxis.js?v=1';
+import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=16';
 import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=15';
 import { renderResult, clearViews } from './page-results.js?v=20';
@@ -163,7 +163,7 @@ async function readPoses(opt, range, hz) {
   const shotRange = sampled.cuts ? { start: range.start + shot.from / hz, end: range.start + (shot.to + 1) / hz } : null;
   const aspect = el.video.videoWidth / el.video.videoHeight, kept = dropStrays(one.frames, aspect);
   const clip = {
-    frames: kept.frames, times: one.times, hz: one.hz, aspect, doubled: one.repeats > 0,
+    frames: kept.frames, times: one.times, hz: one.hz, aspect, doubled: one.repeats > one.frames.length / 2,   // 절반쯤 빠졌을 때만 — 59.94fps 를 60 칸으로 읽으면 1000칸에 한 번쯤 같은 프레임을 두 번 읽는다
     start: one.times[0],
     missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped,
     others: sampled.others || 0, cuts: sampled.cuts || 0,
@@ -181,11 +181,10 @@ function shotFrames(sampled, shot, hz, base) {
   const shown = cut(sampled.shownAt);
   const times = risingTimes(shown, frames.length) || frames.map((_, i) => base + (shot.from + i) / hz);
   const one = dropSame(frames, times, cut(sampled.repeat));
-  return { frames: one.frames, times: one.times, hz: rateOf(one.times, hz), repeats: frames.length - one.frames.length };
+  return { frames: one.frames, times: one.times, hz: meanRate(one.times, hz), repeats: frames.length - one.frames.length };
 }
 
 // 남은 프레임들의 대표 초당 장 수(화면 재생 · 저장에 쓴다). 한 장뿐이면 읽을 때 쓰던 값
-const rateOf = (times, hz) => (times.length > 1 ? (times.length - 1) / (times[times.length - 1] - times[0]) : hz);
 
 export function onProgress(done, total, frame) {
   setLiveFrame(frame);

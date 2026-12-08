@@ -479,6 +479,21 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
       '나아져 계속하는 카드: AI 가 판정과 어긋나거나 깨진 문장을 써도 화면에는 코드 문장');
   });
 
+  // 계산 규칙(ANALYSIS_V)을 올리면 예전 처방은 기준 숫자가 그대로일 때만 쓴다
+  test('예전 규칙으로 남긴 처방: 기준 숫자가 지금 기록과 같으면 쓰고, 달라졌으면 버린다', function () {
+    var rec = session({ session_id: 's-old' });                       // head_displacement = 10
+    var sessions = [rec, session()];
+    ok(C.planStillFits(plan('a', headTarget(10)), sessions), '기준 숫자가 그대로면 쓴다');
+    eq(C.planStillFits(plan('a', headTarget(9)), sessions), false, '숫자가 달라졌으면 버린다(다시 계산되어 바뀐 기록)');
+    eq(C.planStillFits(plan('a', { key: 'gone_metric', is: 'higher_than_last', value: 3, uncertainty: 1 }), sessions), false,
+       '그 기록에서 더는 못 재는 숫자면 버린다 — 달라졌는지 알 수 없다');
+    eq(C.planStillFits(plan('a', headTarget(10), { session_id: 'no-such' }), sessions), false, '기준 기록이 없으면 버린다');
+    // 카드를 다 바꾸기로 한 빈 처방은 기준 숫자가 없다 → 규칙이 바뀌어도 그대로 쓴다(안 쓰면 그만둔 카드가 되살아난다)
+    ok(C.planStillFits({ session_id: 's-old', cards: [] }, sessions), '빈 처방은 그대로 쓴다');
+    ok(C.planStillFits(plan('a', { key: 'rotation_sequence', is: 'sequence_off', value: '골반 → 몸통 → 손', uncertainty: null }), sessions),
+       '회전 순서처럼 글자인 기준값은 세지 않는다');
+  });
+
   test('지난번 훈련 없음 · 처방 찾기(앞선 기록 · 같은 선수 · 같은 동작) · 쌓기(덮어쓰기 · 20개)', async function () {
     var r = await C.runCoach({ snapshot: { player: { id: 'P-1' }, sessions: [prevSession(), session()] }, cards: bat });
     eq([stepOf(r, 0).lines, r.plan_check.cards], [['처음 받는 훈련 방향이에요.'], []], '지난번 훈련이 없으면');

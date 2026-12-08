@@ -38,7 +38,11 @@ export function usableTimes(times, n) {
   return times;
 }
 
+// 시각 목록 → 대표 초당 장 수(간격의 평균). 셀 수 없으면 fallback
+export const meanRate = (times, fallback) => (times && times.length > 1 ? (times.length - 1) / (times[times.length - 1] - times[0]) : fallback);
+
 // ── 클립의 프레임 번호 ↔ 영상 시각 ─────────────────────────
+//  · 시각의 기준이 둘이다: axis.at() 은 첫 프레임부터(상대), 아래 네 함수는 영상 시작부터(절대)
 // clip = { times(프레임마다의 시각 · 없으면 null), start(첫 칸이 나오는 시각), hz(대표 초당 프레임) }
 //  · 이 환산은 여기 두 함수만 한다 — 평균 hz 로 따로 계산하면 간격이 들쭉날쭉한 영상에서
 //    뼈대가 다른 그림 위에 그려지고, 되풀이 구간과 다시 읽을 구간도 어긋난다

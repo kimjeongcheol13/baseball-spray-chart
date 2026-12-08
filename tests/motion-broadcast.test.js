@@ -58,13 +58,34 @@
 
   test('같은 그림을 쓴 칸 빼기: 시각이 같거나 그림이 앞 장과 같으면 뺀다', function () {
     var f = ['a', 'a', 'b', 'b'], t = [0, 0, 1, 1];
-    eq(D.dropSame(f, t, null), { frames: ['a', 'b'], times: [0, 1] }, '한 프레임을 두 칸이 읽음 — 시각이 같다');
+    eq(D.dropSame(f, t, null), { frames: ['a', 'b'], times: [0, 1], keep: [0, 2] }, '한 프레임을 두 칸이 읽음 — 시각이 같다');
     // 그림만 두 장씩 든 중계 파일: 시각은 모두 다르므로 화면 차이로 가린 목록으로 뺀다
     var times = [0, 1, 2, 3, 4, 5];
     eq(D.dropSame(['a', 'a', 'b', 'b', 'c', 'c'], times, [false, true, false, true, false, true]),
-       { frames: ['a', 'b', 'c'], times: [0, 2, 4] }, '그림이 같은 칸');
+       { frames: ['a', 'b', 'c'], times: [0, 2, 4], keep: [0, 2, 4] }, '그림이 같은 칸(keep = 남긴 칸의 원래 번호)');
     eq(D.dropSame(['a', 'b', 'c'], [0, 1, 2], null).times, [0, 1, 2], '겹침이 없으면 그대로');
     eq(D.dropSame(['a', 'b'], [0, 1], [true, false]).frames, ['a', 'b'], '첫 칸은 언제나 남긴다');
+  });
+
+  // 영상 없이 저장한 기록을 다시 계산하는 길(page-records.js recalcInput)이 쓰는 두 조각
+  test('좌표로 같은 그림 가리기: 관절 좌표가 한 자리도 다르지 않으면 같은 그림이다', function () {
+    var pose = function (v) { var out = [], j; for (j = 0; j < 33; j++) out.push({ x: v + j, y: v, z: 0 }); return out; };
+    var frame = function (v) { return { world: pose(v), image: pose(v) }; };
+    var dbl = [], one = [], i;
+    for (i = 0; i < 20; i++) { dbl.push(frame(i), frame(i)); one.push(frame(i)); }
+    var mask = D.repeatBySamePose(dbl);
+    ok(mask && mask.filter(function (x) { return x; }).length === 20, '두 장씩 든 기록: 둘째 장 20칸을 가린다');
+    ok(mask && !mask[0] && mask[1] && !mask[2], '첫 칸은 가리지 않고 한 칸 건너 가린다');
+    eq(D.repeatBySamePose(one), null, '보통 기록은 null');
+    eq(D.repeatBySamePose([frame(0), frame(1), frame(1)]), null, '견줄 쌍이 적으면(minCount) 판단하지 않는다');
+    var missing = [], k;
+    for (k = 0; k < 20; k++) missing.push({ world: null, image: null });
+    eq(D.repeatBySamePose(missing), null, '사람을 못 찾은 칸끼리는 견주지 않는다(전부 같아 보인다)');
+    // 뺀 뒤 대표 초당 장 수는 반이 된다 → 회전 속도도 반
+    var grid = dbl.map(function (_, i2) { return i2 / 60; });
+    var kept = D.dropSame(dbl, grid, mask);
+    eq(kept.frames.length, 20, '20칸이 남는다');
+    ok(Math.abs(TA.meanRate(kept.times, 60) - 30) < 0.01, '초당 장 수 60 → 30');
   });
 
   test('배속 거꾸로 재기: 아는 구속으로 실제 배수와 ±1 프레임 범위', function () {

@@ -40,8 +40,10 @@ async function eventPhoto(r) {
     const wait = waitSeek(v);
     seekToFrame(i);
     await wait;
-    const [from, to] = frameCell(c, i);   // 옮긴 자리가 그 프레임 칸 안인지(칸 길이는 영상마다 다를 수 있다)
-    hasVideo = v.currentTime >= from && v.currentTime < to;
+    // 옮긴 자리가 그 프레임 칸 안인지(칸 길이는 영상마다 다를 수 있다)
+    //  · 왼쪽은 1ms 넉넉히 본다 — 브라우저가 currentTime 을 디코딩한 프레임의 시각으로 당기면 칸 시작보다 살짝 앞에 설 수 있다
+    const [from, to] = frameCell(c, i);
+    hasVideo = v.currentTime >= from - 1e-3 && v.currentTime < to;
   } else seekToFrame(i);
   const h = hasVideo ? v.videoHeight : STILL_H, w = hasVideo ? v.videoWidth : Math.round(STILL_H * c.aspect);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h });

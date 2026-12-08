@@ -9,7 +9,8 @@ import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from '.
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
 import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=20';
 import { shiftRange } from './cut.js?v=2';
-import { clipRange } from './timeaxis.js?v=1';
+import { clipRange, meanRate } from './timeaxis.js?v=1';
+import { dropSame, repeatBySamePose } from './doubles.js?v=3';
 import { setSlow } from './slow.js?v=1';
 import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=8';
 import { slowOf } from './scan.js?v=8';
@@ -269,6 +270,24 @@ const clipInput = (e, clip) => ({ frames: unpackFrames(clip), mode: e.mode, hand
   times: clip.times ? clip.times.map((t) => t / clip.slow) : null, aspect: clip.aspect, eventIndex: clip.eventIndex });
 
 const round2 = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+
+// 다시 계산할 때 쓸 입력: 프레임마다의 시각이 없는(이 기능 전에 저장한) 기록은 좌표로 같은 그림을 가려 뺀다
+//  · 안 빼면 「60fps」로 늘린 30fps 영상에서 저장된 숫자(골반 1621°/s 등)가 그대로 다시 나오고,
+//    calc 만 지금 규칙으로 올라 바르게 읽은 기록(540°/s)과 나란히 견줘진다
+//  · 좌표가 한 자리도 다르지 않은 칸 = 같은 그림을 두 번 읽은 칸(doubles.js repeatBySamePose)
+//  · 사용자가 직접 정한 임팩트 · 릴리스 칸 번호(eventIndex)도 남긴 칸 쪽으로 옮긴다 — 뺀 칸은 앞 칸과 같은 그림이다
+const keptAt = (keep, i) => { let j = 0; while (j + 1 < keep.length && keep[j + 1] <= i) j++; return j; };
+
+function recalcInput(e, clip) {
+  const input = clipInput(e, clip);
+  if (input.times) return input;
+  const repeat = repeatBySamePose(input.frames);
+  if (!repeat) return input;
+  const grid = input.frames.map((_, i) => i / input.fps);
+  const one = dropSame(input.frames, grid, repeat);
+  return { ...input, frames: one.frames, times: one.times, fps: meanRate(one.times, input.fps),
+    eventIndex: input.eventIndex === null || input.eventIndex === undefined ? null : keptAt(one.keep, input.eventIndex) };
+}
 // 저장한 클립의 시각을 영상 시작 기준으로 옮긴다(잘라 저장한 영상은 앞이 offset 만큼 잘려 있다)
 const shiftTimes = (times, offset) => (Array.isArray(times) ? times.map((t) => t - offset) : null);
 
@@ -279,7 +298,7 @@ const shiftTimes = (times, offset) => (Array.isArray(times) ? times.map((t) => t
 async function recalcPatch(e) {
   const clip = e.hasData ? await clipFor(e) : null;
   if (!clip) return null;
-  const input = clipInput(e, clip), r = analyzeMotion(input);
+  const input = recalcInput(e, clip), r = analyzeMotion(input);
   if (!r.ok) return null;
   const raw = estimateSpread(input, r), spread = roundSpread(raw);
   return { calc: ANALYSIS_V, quality: spreadQuality(r, raw).level, ...seqOf(r), metrics: summarize(r), spread };

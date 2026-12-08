@@ -8,7 +8,7 @@ import { DEFAULT_FPS, fpsFromMediaTimes } from './signal.js?v=5';
 import { mapToFrame } from './view.js?v=3';
 import { wholeIn } from './autopick.js?v=2';
 import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=3';
-import { decodeAt } from './decode.js?v=4';
+import { decodeAt } from './decode.js?v=5';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
 
 const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';

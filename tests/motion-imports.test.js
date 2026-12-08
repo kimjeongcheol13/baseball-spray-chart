@@ -12,7 +12,8 @@
   var LOCAL = /^\.\/([A-Za-z0-9_.-]+\.js)(?:\?v=(\d+))?$/;
   // 기록 앱과 잇는 곳(gamelink.js)만 기록 앱의 계산 모듈(js/features, ?v= 필수)을 부를 수 있다 — 숫자를 기록 앱과 똑같이 내려고
   // 한 장 리포트 그리기(report-draw.js)는 기록 앱 이미지와 같은 카드 · 글꼴 · 로고(imgkit.js)를 쓴다
-  var SHARED = { 'gamelink.js': /^\.\.\/features\/(games|batdata|pitchcalc)\.js\?v=\d+$/, 'report-draw.js': /^\.\.\/features\/imgkit\.js\?v=\d+$/ };
+  // 한꺼번에 분석(batch.js)은 기록 앱과 같은 구종 이름을, 엑셀 저장(xlsx.js)은 기록 앱의 엑셀 묶기를 쓴다. constants.js 는 기록 앱도 ?v= 없이 부른다
+  var SHARED = { 'batch.js': /^\.\.\/constants\.js$/, 'xlsx.js': /^\.\.\/features\/xlsxreport\.js\?v=\d+$/, 'gamelink.js': /^\.\.\/features\/(games|batdata|pitchcalc)\.js\?v=\d+$/, 'report-draw.js': /^\.\.\/features\/imgkit\.js\?v=\d+$/ };
 
   var dropComments = function (text) { return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1'); };
 

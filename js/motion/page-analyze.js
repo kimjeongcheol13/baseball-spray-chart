@@ -4,15 +4,15 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion, fixedReadRange } from './analyze.js?v=16';
 import { estimateSpread, spreadQuality } from './spread.js?v=13';
-import { loadLandmarker, estimateFps, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=22';
+import { loadLandmarker, estimateFps, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=23';
 import { autoRegion, lookTimes, pickMover, shotFromFar } from './autopick.js?v=2';
-import { FAIL_TEXT } from './metrics.js?v=9';
+import { FAIL_TEXT } from './metrics.js?v=10';
 import { dropStrays } from './track.js?v=3';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=17';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=17';
-import { renderResult, clearViews } from './page-results.js?v=22';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=18';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=18';
+import { renderResult, clearViews } from './page-results.js?v=23';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
@@ -23,27 +23,26 @@ const FIXED_TEXT = ' · 같은 영상이면 같은 숫자가 나오게 릴리스
 const AIM_TOL_S = 0.1;   // 다시 읽은 데서 찾은 릴리스 · 임팩트가 이보다 멀면 다른 순간으로 본다 (실제 시간 초) · 칸 경계 판단 폭
 let readLabel = '동작을 읽는 중…';   // 읽는 동안 상태 글(다시 읽을 때는 그렇다고 알린다)
 
+export const ENGINE_FAIL_TEXT = '분석 엔진을 불러오거나 실행하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
+
 export async function analyze() {
   if (state.busy || !el.video.videoWidth) return;
   const opt = options();
   clearResult();
   setBusy(true);
-  let first, last;
+  let got;
   try {
     setStatus('준비하는 중…');
-    const hz = await estimateFps(el.video);
-    first = await readRange(opt, { ...state.range }, hz);
-    if (!first) { setStatus('분석을 중단했어요.'); return; }
-    last = await settle(opt, first, hz).catch((e) => { console.warn('[motion] 다시 읽기 실패 — 처음 읽은 것으로', e); return first; });
-    if (!last) { setStatus('분석을 중단했어요.'); return; }
+    got = await readSettled(opt, { ...state.range }, await estimateFps(el.video));
+    if (!got) { setStatus('분석을 중단했어요.'); return; }
   } catch (e) {
     console.error('[motion] 분석 실패', e);
-    setStatus('분석 엔진을 불러오거나 실행하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.', true);
+    setStatus(ENGINE_FAIL_TEXT, true);
     return;
   } finally {
-    readLabel = '동작을 읽는 중…';
     setBusy(false);
   }
+  const { first, last } = got;
   showRead(last);
   keepPick(opt, last);
   const { reused, picked } = last, fixed = last !== first;
@@ -54,6 +53,28 @@ export async function analyze() {
   // 결과는 영상 카드 아래에 생긴다 → 폰에서는 화면 두 장 넘게 아래라 끝난 줄 모르기 쉽다. 새로 분석했을 때만 결과로 내려간다(기록 불러오기 · 좌우 바꾸기는 그대로)
   if (r) el.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), auto: picked, fps: Math.round(r.fps), reused });
+}
+
+// 구간을 읽고 릴리스 · 임팩트 앞뒤를 다시 읽는다 → { first(처음 읽은 것), last(쓸 것) } | null(중단)
+async function readSettled(opt, range, hz) {
+  try {
+    const first = await readRange(opt, range, hz);
+    if (!first) return null;
+    const last = await settle(opt, first, hz).catch((e) => { console.warn('[motion] 다시 읽기 실패 — 처음 읽은 것으로', e); return first; });
+    return last && { first, last };
+  } finally {
+    readLabel = '동작을 읽는 중…';
+  }
+}
+
+// 구간 하나를 화면에 올리지 않고 잰다(한꺼번에 분석 page-batch.js) — 「분석 시작」과 같은 읽기 · 같은 계산이라 같은 구간이면 숫자가 같다
+//  → { result, spread, at(릴리스 · 임팩트 시각 · 영상 초 | null), other(감싼 선수 대신 다른 사람만 있었다) } | null(중단)
+//  · 부르는 쪽이 setBusy 를 켜고 끈다(한 구간마다 끄면 그 사이 다른 버튼이 눌린다)
+export async function measure(opt, range, hz) {
+  const got = await readSettled(opt, range, hz);
+  if (!got) return null;
+  const { read: { clip }, region } = got.last, { result, spread } = evaluate(clip, opt, null);
+  return { result, spread, at: result.ok ? frameTime(clip, result.events.main) : null, other: onlyOthers(result, clip, region) };
 }
 
 // 구간을 읽는다(같은 구간 · 같은 네모면 아까 읽은 것을 다시 쓴다) → { read, asked, range, region, regionAuto, reused, picked }, 중단했으면 null
@@ -251,22 +272,31 @@ function inputOf(c, opt, eventIndex) {
   return { frames: c.frames, mode: opt.mode, hand: opt.hand, fps: c.hz * opt.slow, times, aspect: c.aspect, eventIndex };
 }
 
+// 포즈 → 지표 · 흔들림 폭(±) · 신뢰도 { result, spread } (분석이 안 됐으면 spread 는 null)
+//  · 흔들림이 값만큼 크면 신뢰도가 「낮음」이 된다 — 화면 · 저장 · 코치 · 한꺼번에 분석이 모두 이 값을 쓴다
+function evaluate(c, opt, eventIndex) {
+  const input = inputOf(c, opt, eventIndex), result = analyzeMotion(input);
+  if (!result.ok) return { result, spread: null };
+  const spread = estimateSpread(input, result);
+  result.quality = spreadQuality(result, spread);
+  return { result, spread };
+}
+
+// 네모 안에 사람은 있었지만 감싼 선수는 아니었다 — 다른 사람을 대신 분석하지 않고 그렇게 알린다
+const onlyOthers = (result, clip, region) => result.reason === 'noPose' && Boolean(region) && clip.others > 0;
+
 // 뽑아 둔 포즈로 지표를 계산해 화면에 올린다. eventIndex = 임팩트 · 릴리스를 직접 정한 프레임(null 이면 자동)
 export function compute(eventIndex) {
   const c = state.clip, opt = options();
   if (!c) return;
-  const input = inputOf(c, opt, eventIndex);
-  const result = analyzeMotion(input);
+  const { result, spread } = evaluate(c, opt, eventIndex);
   if (!result.ok) {
     clearResult();
-    // 네모 안에 사람은 있었지만 감싼 선수는 아니었던 경우: 다른 사람을 대신 분석하지 않고 그렇게 알린다
-    const wrongPerson = result.reason === 'noPose' && state.region && state.clip.others > 0;
-    setStatus(wrongPerson ? NO_WRAPPED_TEXT : FAIL_TEXT[result.reason] || '분석하지 못했어요.', true);
+    setStatus(onlyOthers(result, c, state.region) ? NO_WRAPPED_TEXT : FAIL_TEXT[result.reason] || '분석하지 못했어요.', true);
     return;
   }
   state.result = result;
-  state.spread = estimateSpread(input, result);   // 숫자마다 흔들림 폭(±) — 화면 · 문장 · 저장에 함께 쓴다
-  result.quality = spreadQuality(result, state.spread);   // 흔들림이 값만큼 크면 신뢰도 「낮음」(저장 · 코치도 이 값을 쓴다)
+  state.spread = spread;
   const strays = c.strays ? ` · 선수와 떨어진 곳에 잡힌 ${c.strays}프레임은 뺐어요` : '';
   // 선수를 고르지 않고 분석하면 화면에서 가장 크게 보이는 사람이 잡힌다 → 다른 사람이 잡혔을 때 할 일을 알려 준다
   const who = state.region ? (c.others ? ` · 네모 안의 다른 사람이 잡힌 ${c.others}프레임은 뺐어요` : '') : ' · 다른 사람이 분석됐으면 「선수 고르기」로 감싼 뒤 다시 분석해 주세요';

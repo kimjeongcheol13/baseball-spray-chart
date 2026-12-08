@@ -262,12 +262,18 @@ async function prepare(blob, video) {
 }
 
 // 파일마다 준비는 한 번만(분석 · 다시 읽기마다 moof 를 다시 훑지 않게)
+//  · 준비가 실패하면(mp4box.js 를 못 받음 등) 다음 읽기에서 다시 해 본다
+//    — 한 번 못 받았다고 그 영상을 끝까지 옮겨 읽으면 찾기가 15초 → 50초, 7곳 분석은 100초 → 9분 넘게 걸렸다(33초 60fps, 2026-12-09)
 //  · 잇달아 GIVE_UP_AFTER 번 실패한 파일은 다음부터 바로 옮겨 읽기로(실패 없이 끝나거나 사용자가 멈추면 다시 센다)
 const prepared = new WeakMap();
 function prepareOnce(blob, video) {
   if (!blob) return Promise.resolve(skip('파일 없음'));
   if (!prepared.has(blob)) {
-    prepared.set(blob, prepare(blob, video).catch((e) => skip('준비 실패 ' + e.message)));
+    prepared.set(blob, prepare(blob, video).catch((e) => {
+      prepared.delete(blob);
+      countFail(blob);
+      return skip('준비 실패 ' + e.message);
+    }));
   }
   return prepared.get(blob);
 }

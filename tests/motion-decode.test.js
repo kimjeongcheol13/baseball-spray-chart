@@ -4,7 +4,7 @@
   var D;
 
   test('(준비) 풀기 모듈을 불러온다', async function () {
-    D = await import('/js/motion/decode.js?v=4');
+    D = await import('/js/motion/decode.js?v=5');
     ok(D.decodeAt && D.boxHeader && D.presentTimes && D.framesAt && D.decodeSpan && D.fragmentSamples, '모듈 로드');
   });
 

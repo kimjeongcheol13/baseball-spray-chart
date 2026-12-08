@@ -2,7 +2,7 @@
 //  · 보내기 · 묻기 · 글은 rank.js. 이 파일은 켜기 칸 · 순위 줄을 그리고 잇기만 한다
 //  · 켬/끔은 이 기기에 기억한다(sl_motion_rank_share — 이 키는 이 파일만 쓴다). 처음에는 꺼져 있다
 import { rankSample, rankSamples, rankText, canSend, canAsk, shareSample, askRank, forgetMine } from './rank.js?v=2';
-import { $, node } from './page.js?v=17';
+import { $, node } from './page.js?v=18';
 
 const SHARE_KEY = 'sl_motion_rank_share';
 let current = () => ({ latest: {}, level: '' });   // 카드가 지금 보여 주는 선수의 최근 기록 · 고른 나이(startRank 가 채운다)

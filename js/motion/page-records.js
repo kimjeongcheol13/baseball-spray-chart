@@ -5,27 +5,28 @@ import { track } from './usage.js?v=1';
 import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=16';
 import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=13';
 import { drawOverlay } from './overlay.js?v=7';
-import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=9';
+import { eventName, formatValue, sequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=10';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=21';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=22';
 import { shiftRange } from './cut.js?v=2';
 import { clipRange, meanRate } from './timeaxis.js?v=1';
 import { dropSame, repeatBySamePose } from './doubles.js?v=3';
 import { setSlow } from './slow.js?v=1';
-import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=8';
-import { slowOf } from './scan.js?v=9';
+import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=9';
+import { slowOf } from './scan.js?v=10';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=8';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=3';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=2';
-import { renderGames } from './page-games.js?v=11';
+import { renderGames } from './page-games.js?v=12';
+import { renderGroups } from './page-group.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=17';
-import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=17';
-import { compute, clearResult } from './page-analyze.js?v=26';
+} from './page.js?v=18';
+import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=18';
+import { compute, clearResult } from './page-analyze.js?v=27';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -74,18 +75,11 @@ export async function pruneLibrary() {
   }
 }
 
-// 기록에 남기는 회전 순서: 차례 + 골반 → 몸통 간격(ms). 간격이 0(같은 프레임)이면 목록 · 비교에서도 「골반 = 몸통」으로 보이게
-//  · gapMs 가 없는 예전 기록은 차례만으로 보인다
-const seqOf = (r) => {
-  const ms = r.metrics.sequence.pelvisToTrunkMs;
-  return { order: r.metrics.sequence.order, gapMs: typeof ms === 'number' ? Math.round(ms) : null };
-};
-
 export async function save() {
   const r = state.result, c = state.clip;
   if (!r || !c) return;
   const entry = { id: Date.now(), at: new Date().toISOString(), name: el.player.value.trim(), mode: r.mode, hand: r.hand, fps: round2(r.fps), calc: ANALYSIS_V, quality: r.quality.level,
-    ...seqOf(r), metrics: summarize(r), spread: roundSpread(state.spread), framing: roundFraming(state.framing), range: clipRange(c), hasData: false, video: null };
+    ...sequenceOf(r), metrics: summarize(r), spread: roundSpread(state.spread), framing: roundFraming(state.framing), range: clipRange(c), hasData: false, video: null };
   if (!addEntry(entry)) { el.saveMsg.textContent = '저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'; return; }
   track('motion_save', { mode: entry.mode, quality: entry.quality });
   el.save.disabled = true;
@@ -303,7 +297,7 @@ async function recalcPatch(e) {
   const input = recalcInput(e, clip), r = analyzeMotion(input);
   if (!r.ok) return null;
   const raw = estimateSpread(input, r), spread = roundSpread(raw);
-  return { calc: ANALYSIS_V, quality: spreadQuality(r, raw).level, ...seqOf(r), metrics: summarize(r), spread };
+  return { calc: ANALYSIS_V, quality: spreadQuality(r, raw).level, ...sequenceOf(r), metrics: summarize(r), spread };
 }
 
 // 페이지를 열 때: 예전 규칙으로 계산한 기록을 다시 계산해 고쳐 두고, 로그인했으면 서버에도 고친다
@@ -382,6 +376,7 @@ export function renderLog() {
   renderCompare(list);
   renderTrend(list);
   renderGames(list);
+  renderGroups(list);
 }
 
 // ── 내 기록 추이 (trend.js) ─────────────────────────────────────

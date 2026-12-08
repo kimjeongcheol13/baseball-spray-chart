@@ -1,16 +1,16 @@
 // 동작 분석 화면 — 긴 영상에서 스윙 · 투구 순간 찾기(scan.js)를 화면에 잇는다
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { loadLandmarker, probeWindows } from './pose.js?v=22';
+import { loadLandmarker, probeWindows } from './pose.js?v=23';
 import {
   scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround,
   PROBE_STEP_S, VERIFY_RULES,
-} from './scan.js?v=9';
-import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=17';
+} from './scan.js?v=10';
+import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=18';
 import {
   FIND_RULES, compact, pickInBox, nearWindows, spliceDense, emptyTimes, windowsOf, fillEmpty, judge, sceneOf, sceneTrack, unreadOf,
 } from './find-rules.js?v=1';
-import { regionScene } from './page-core.js?v=17';
+import { regionScene } from './page-core.js?v=18';
 
 // ── 스윙 · 투구 순간 찾기 (scan.js) ─────────────────────────────
 // 1) 숨긴 영상으로 빨리 훑어 움직임이 솟은 후보를 영상 길이만큼 뽑고 2) 후보마다 자세를 찾아 사람이 빠르게 움직였는지 확인해 통과한 것을 다 보여 준다
@@ -67,19 +67,14 @@ function endFind() {
 export function renderMoments(found, slowTip = false) {
   if (!found.length) { setStatus(NOT_FOUND + (slowTip ? SLOW_TIP : '')); return; }
   el.momentText.textContent = '찾은 순간을 누르면 그 앞뒤로 구간을 잡아요. 다른 선수를 보려면 「선수 고르기」 뒤 다시 찾아 주세요.';
-  el.momentList.replaceChildren(...found.map((f, k) => {
-    const b = node('button', 'mo-btn mo-pick', `${k + 1}. ${sec(f.at)}`);
-    b.type = 'button'; b.setAttribute('aria-pressed', 'false');
-    b.setAttribute('aria-label', `${sec(f.at)} 순간을 분석 구간으로`);
-    b.addEventListener('click', () => useMoment(f, b));
-    return b;
-  }));
+  el.momentList.replaceChildren(...found.map((f, k) => momentButton(f, `${k + 1}. ${sec(f.at)}`)));
   // 여러 사람이 나오는 영상(중계 등)은 엔진이 그때그때 다른 사람을 잡아 순간을 놓치기 쉽다 → 선수를 고르고 다시 찾게 안내한다
   const tip = state.region ? '' : ' 여러 사람이 나오는 영상이면 「선수 고르기」로 선수를 감싼 뒤 다시 찾으면 더 정확해요.';
-  setStatus(`스윙 · 투구로 보이는 순간 ${found.length}곳을 찾았어요. 눌러서 구간을 고른 뒤 「분석 시작」을 눌러 주세요.${tip}`);
+  setStatus(`스윙 · 투구로 보이는 순간 ${found.length}곳을 찾았어요. ${NEXT_TEXT}${tip}`);
   useMoment(found[0], el.momentList.firstChild);
 }
 
+const NEXT_TEXT = '하나만 보려면 눌러서 「분석 시작」을, 모두 보려면 「한꺼번에 분석」을 눌러 주세요.';
 const NOT_FOUND = '사람이 빠르게 움직인 순간을 찾지 못했어요. 선수가 작거나 가려졌으면 「선수 고르기」로 감싼 뒤 다시 찾거나, 직접 구간을 잡아 주세요.';
 const BOX_NOT_FOUND = '네모 안에서 스윙 · 투구를 찾지 못했어요. 「선수 다시 고르기」로 선수가 서는 자리를 넉넉히 감싼 뒤 다시 찾거나, 직접 구간을 잡아 주세요.';
 const SLOW_TIP = ' 슬로모션 영상이면 「촬영 속도」에서 몇 배 느린지 고른 뒤 「스윙 · 투구 찾기」를 다시 눌러 주세요.';
@@ -197,23 +192,28 @@ const onGrid = (w) => ({ from: Math.ceil(w.from / R.near.step - 1e-6) * R.near.s
 // ── 확실 · 후보 두 줄. 후보는 ✕ 로 지울 수 있다 ──
 const momentOf = new WeakMap();   // 버튼 → 찾은 순간
 
+// 지금 목록에 남은 순간들(한꺼번에 분석 page-batch.js) [{ at, range, sure(확실 · 후보로 나눈 찾기에서만) }] — 시간 차례
+export function foundMoments() {
+  return [...el.momentList.querySelectorAll('.mo-pick')].map((b) => momentOf.get(b)).sort((a, b) => a.at - b.at);
+}
+
 function renderBoxMoments({ sure, cand, unread }, duration) {
   const hole = unread ? ` 기기가 바빠 영상 ${Math.round(unread)}초를 못 읽었어요. 다른 앱을 닫고 다시 찾아 주세요.` : '';
   if (!sure.length && !cand.length) { setStatus(unread ? hole.trim() : BOX_NOT_FOUND + SLOW_TIP, Boolean(unread)); return; }
   const shot = { shotFrom: 0, shotTo: duration };
-  const asFound = (m) => ({ at: m.at, range: rangeAround(shot, m.at, 1, MAX_RANGE_S) });
-  const sureRow = sure.map((m, k) => momentButton(asFound(m), `${k + 1}. ${sec(m.at)}`));
+  const asFound = (m, isSure) => ({ at: m.at, range: rangeAround(shot, m.at, 1, MAX_RANGE_S), sure: isSure });
+  const sureRow = sure.map((m, k) => momentButton(asFound(m, true), `${k + 1}. ${sec(m.at)}`));
   const candLabel = node('span', 'mo-tier', '');
   const candCount = () => {
     const n = el.momentList.querySelectorAll('.mo-cand').length;
     candLabel.textContent = n ? `후보 ${n}곳 — 스윙 · 투구가 아니면 ✕ 로 지우세요` : '';
   };
-  const candRow = cand.map((m) => candChip(asFound(m), candCount));
+  const candRow = cand.map((m) => candChip(asFound(m, false), candCount));
   el.momentList.replaceChildren(node('span', 'mo-tier', `확실 ${sure.length}곳`), ...sureRow, candLabel, ...candRow);
   candCount();
   el.momentText.textContent = '찾은 순간을 누르면 그 앞뒤로 구간을 잡아요. 「후보」는 맞는지 한 번 보고 아니면 지워 주세요.';
   setStatus(`스윙 · 투구 확실 ${sure.length}곳 · 후보 ${cand.length}곳을 찾았어요. `
-    + '눌러서 구간을 고른 뒤 「분석 시작」을 눌러 주세요.' + hole);
+    + NEXT_TEXT + hole);
   const first = el.momentList.querySelector('.mo-pick');
   useMoment(momentOf.get(first), first);
 }

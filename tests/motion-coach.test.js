@@ -25,7 +25,7 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=12');
+    C = await import('/js/motion/coach.js?v=14');
     X = await import('/js/motion/export.js?v=10');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
@@ -120,6 +120,7 @@
     var msgs = C.buildMessages(f, cand), sys = msgs[0].content, input = JSON.parse(msgs[1].content);
     ok(/근거는 앱이 카드 아래에/.test(sys) && /지난 기록보다 낮아져서 이 연습을 추천해요/.test(sys) && !/참고 범위/.test(sys), 'AI 지시: 근거 말 금지 · 예시는 지난 기록');
     ok(!/골랐어요/.test(sys), '예시를 「골랐어요」로 끝내지 않는다 — 1.5B 모델이 「곩니다」 같은 깨진 글자로 미끄러졌다');
+    ok(/카드 제목을 되풀이하지 않는다/.test(sys), 'AI 지시: 이유 앞에 카드 제목을 되풀이하지 않는다');
     ok(/한자 · 일본어 글자/.test(sys) && /처음 받는 훈련 방향이다/.test(sys) && !/summary/.test(sys), 'AI 지시: 한자 · 일본어 금지 · 처음이면 지난번 훈련 금지 · 요약은 쓰지 않음');
     ok(!('usable_keys' in input), 'AI 입력에 쓸 수 있는 숫자 전체 목록이 없다');
     var head = input.candidates.filter(function (c) { return c.card_id === 'bat_head_still'; })[0];
@@ -210,6 +211,22 @@
     eq([r.source, r.summary], ['ai', C.rulePick([prep.candidates.filter(function (c) { return c.card.id === 'bat_hip_turn'; })[0]]).summary], '② AI 요약 대신 규칙과 같은 코드 문장');
     ok(r.summary !== two && /낮아졌어요\.$/.test(r.summary), '② 요약 = 가장 크게 달라진 숫자: ' + r.summary);
     ok(/요약은 AI 가 아니라 앱이 정한 문장이에요/.test(stepOf(r, 4).lines.join(' ')) && /글자\(상용 한글/.test(stepOf(r, 4).lines.join(' ')) && /방향/.test(stepOf(r, 4).lines.join(' ')) && /다른 숫자 이름/.test(stepOf(r, 4).lines.join(' ')), '4단계 문장에 새 검사 항목');
+
+    // ②-2 이유 앞머리의 카드 제목 떼기 — 2026-12-08 기기 점검에서 AI 가 제목을 되풀이했다
+    //  · 떼고 남는 글이 10자보다 짧으면 그대로 둔다(4단계를 통과한 글을 짧게 만들지 않게)
+    var heads = [
+      ['전체 제목 + 조사', '하체부터 돌리기 — 골반 회전이 지난 기록보다 낮아져 이 연습을 추천해요.', '골반 회전이 지난 기록보다 낮아져 이 연습을 추천해요.'],
+      ['전체 제목 + 구분 기호', '하체부터 돌리기 — 골반 회전: 골반이 도는 속도가 낮아졌어요.', '골반이 도는 속도가 낮아졌어요.'],
+      ['앞토막 제목 + 하이픈', '하체부터 돌리기 - 골반이 도는 속도가 지난 기록보다 낮아졌어요.', '골반이 도는 속도가 지난 기록보다 낮아졌어요.'],
+      ['남는 글이 10자보다 짧으면 그대로', '하체부터 돌리기 — 낮아졌어요.', '하체부터 돌리기 — 낮아졌어요.'],
+      ['제목을 안 되풀이한 글은 그대로', '골반 회전이 지난 기록보다 낮아져서 이 연습을 추천해요.', '골반 회전이 지난 기록보다 낮아져서 이 연습을 추천해요.'],
+    ];
+    for (var h = 0; h < heads.length; h++) {
+      var dup = heads[h][1];
+      var aiDup = async function () { return JSON.stringify({ picked: [{ card_id: 'bat_hip_turn', reason: dup, numbers_used: ['pelvis_peak_velocity'] }] }); };
+      r = await C.runCoach({ snapshot: snap, cards: bat, llm: aiDup });
+      eq([r.source, r.picked[0].reason], ['ai', heads[h][2]], '②-2 ' + heads[h][0]);
+    }
 
     var stride = function (v) { return metric('stride_length', v, { unit: 'pct_leg_length', uncertainty: 2, label: '스트라이드 폭' }); };
     var pSnap = { player: { id: 'P-2' }, sessions: [session({ session_id: 'p0', recorded_at: '2026-11-10T01:00:00.000Z', motion_type: 'pitching', metrics: [stride(100)] }),

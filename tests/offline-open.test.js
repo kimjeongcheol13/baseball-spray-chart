@@ -13,7 +13,8 @@
     var cache = {
       put: function (r, res) { store[key(r)] = res; return Promise.resolve(); },
       match: function (r) { return Promise.resolve(store[key(r)]); },
-      keys: function () { return Promise.resolve([]); }
+      keys: function () { return Promise.resolve([]); },
+      add: function (u) { store[key(u)] = new Response('담김'); return Promise.resolve(); }
     };
     var caches = {
       open: function () { return Promise.resolve(cache); },
@@ -134,9 +135,22 @@
     eq(g2.text, '앱 화면', '모션 페이지가 캐시에 아예 없으면 지금처럼 앱 화면(빈 화면보다 낫다)');
   });
 
-  test('사전 캐싱 목록에 모션 페이지와 모션 스타일이 있다', async function () {
-    var src = await (await fetch('sw.js')).text();
-    ok(src.indexOf("'./motion.html'") > 0, 'motion.html');
-    ok(src.indexOf("'./css/motion.css'") > 0, 'css/motion.css');
+  test('설치하면 사전 캐싱에 앱 · 모션 · 랜딩 페이지가 모두 담긴다', async function () {
+    var sw = await loadSw(function () { return Promise.reject(new TypeError("offline")); }, {});
+    var kept = [];
+    sw.on.install({ waitUntil: function (p) { kept.push(p); } });
+    await Promise.all(kept);
+    ['./index.html', './motion.html', './landing.html', './'].forEach(function (u) {
+      ok(!!sw.store[new URL(u, location.href).href], u + ' 담김');
+    });
+  });
+  // 되메우기(js/swwarm.js)는 두 페이지가 같은 파일을 읽는다 — 한쪽만 고쳐 어긋나지 않게
+  test('모션 페이지도 sw.js 등록과 되메우기 파일을 읽는다', async function () {
+    var html = await (await fetch('motion.html')).text();
+    ok(html.indexOf("navigator.serviceWorker.register('./sw.js'") > 0, 'motion.html 이 sw.js 를 등록');
+    ok(html.indexOf('js/swwarm.js') > 0, 'motion.html 이 swwarm.js 를 읽음');
+    var app = await (await fetch('index.html')).text();
+    ok(app.indexOf('js/swwarm.js') > 0, 'index.html 도 같은 파일을 읽음');
+    ok(app.indexOf('window._slSwWarm = function') < 0, '되메우기 코드가 index.html 에 복사돼 있지 않음');
   });
 })();

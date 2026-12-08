@@ -12,7 +12,7 @@ const CACHE_FILES = [
   './',
   './index.html',
   './motion.html',
-  './css/motion.css',
+  './landing.html',
   './css/styles.css',
   './css/features.css',
   './js/core.js',

@@ -9,14 +9,14 @@ import { summarize } from './metrics.js?v=9';
 import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, draftCard, DRAFT_NOTE, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=15';
 import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=2';
 import { makeAwake } from './awake.js?v=1';
-import { currentExport, UNSAVED_ID } from './page-export.js?v=22';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=23';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=35';
+import { renderTrend } from './page-records.js?v=36';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
 import { framingGap } from './framing.js?v=5';
 import { ANALYSIS_V, oldCalc } from './analyze.js?v=17';
-import { state, el, node } from './page.js?v=16';
+import { state, el, node } from './page.js?v=17';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;
 const TYPE = { bat: 'batting', pitch: 'pitching' };

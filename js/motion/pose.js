@@ -8,7 +8,7 @@ import { DEFAULT_FPS, fpsFromMediaTimes } from './signal.js?v=5';
 import { mapToFrame } from './view.js?v=3';
 import { wholeIn } from './autopick.js?v=2';
 import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=3';
-import { decodeAt } from './decode.js?v=3';
+import { decodeAt } from './decode.js?v=4';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
 
 const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
@@ -346,56 +346,92 @@ export async function looksDoubled(blob, video, fps, t) {
 }
 
 // ── 후보 확인(scan.js) ─────────────────────────────────────────
-// 영상의 몇 구간에서만 step 초 간격으로 사람을 찾는다 → 구간마다 [{ t, world, image }]
+// 영상의 몇 구간에서만 step 초 간격으로 사람을 찾는다 → 구간마다 [{ t, world, image, people }]
+//  · poses = 한 장면에서 찾을 사람 수. people = 찾은 사람 모두의 관절(화면 비율 좌표) — image 는 그 첫 사람
+//  · tap(t, img) = 엔진에 넣기 전 그 장면의 그림을 받는다(화면 전체 — 장면 같음을 잰다, find-rules.js sceneOf)
 //  · 구간마다 빈 화면을 먼저 넣어 앞 구간의 추적을 끊는다. 재생하며 읽는다(멈춘 채 옮기면 화면이 안 바뀌는 브라우저가 있다)
 //  · 장면마다 따로 찾는 IMAGE 방식도 시험했지만, 중계처럼 선수가 작은 화면에서 손목을 자주 놓쳐 투구 장면 3곳이 탈락했다(2026-11-23)
 //  · video 는 화면의 영상과 다른 숨긴 영상 요소를 넘긴다
 //  · blob(영상 파일)을 주면 구간마다 먼저 차례대로 풀어 from + k × step 초를 읽는다(decode.js). 못 쓰면 재생하며 읽는다
 //    재생하며 읽으면 그때 넘어오는 프레임이 달라 찾을 때마다 결과가 달랐다(scan.js scanVideo 참고)
-export async function probeWindows(video, landmarker, windows, { region = null, step = 0.1, blob = null, onProgress, shouldStop } = {}) {
-  await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: 1 });
+//  · keep(장면) = 장면마다 남길 것만 추린다(t 는 꼭 남긴다). 없으면 통째로
+//  · onProgress(끝낸 구간 수, 전체) · onFrame() = 장면 하나를 읽을 때마다(긴 구간도 진행 막대가 움직이게)
+//  · shouldStop() 이 true 면 장면 사이에서도 멈추고 null
+export async function probeWindows(video, landmarker, windows, opts = {}) {
+  const { region = null, step = 0.1, poses = 1, tap = null, blob = null, keep = (f) => f, onProgress, onFrame, shouldStop } = opts;
+  await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: poses });
   const source = makeSource(video, region), out = [];
+  const stopped = () => Boolean(shouldStop && shouldStop());
   const cut = () => { lastTimestamp += 1; landmarker.detectForVideo(BLANK, lastTimestamp); };   // 앞 구간의 추적을 끊는다
   const detect = (t, img) => {
     lastTimestamp += Math.max(1, Math.round(step * 1000));
-    return { t, ...toFrame(landmarker.detectForVideo(source(img), lastTimestamp), region) };
+    if (tap) tap(t, img || video);
+    if (onFrame) onFrame();
+    const res = landmarker.detectForVideo(source(img), lastTimestamp);
+    return keep({ t, ...toFrame(res, region), people: (res.landmarks || []).map((lm) => mapToFrame(lm, region)) });
   };
   for (const [n, w] of windows.entries()) {
-    if (shouldStop && shouldStop()) return null;
-    const decoded = blob ? await probeDecoded(video, w, step, blob, { cut, detect }) : null;
-    out.push(decoded || await probePlayed(video, w, step, { cut, detect }));
+    if (stopped()) return null;
+    const decoded = blob ? await probeDecoded(video, w, step, blob, { cut, detect, stopped }) : null;
+    if (stopped()) return null;
+    out.push(decoded || await probePlayed(video, w, step, { cut, detect, stopped }));
+    if (stopped()) return null;
     if (onProgress) onProgress(n + 1, windows.length);
   }
   return out;
 }
 
-// 후보 구간 하나를 차례대로 풀어 읽는다 → [{ t, … }] 또는 null(못 씀 · 도중 실패 → 재생하며 다시 읽는다)
+// 후보 구간 하나를 차례대로 풀어 읽는다 → [{ t, … }] 또는 null(못 씀 · 두 번 다 도중 실패 → 재생하며 다시 읽는다)
 //  · t 는 고른 시각(재생하며 읽을 때는 실제로 나온 프레임 시각) — 두 길의 t 는 한 프레임까지 다를 수 있다
-async function probeDecoded(video, w, step, blob, { cut, detect }) {
+async function probeDecoded(video, w, step, blob, { cut, detect, stopped }) {
   const times = [];
   for (let k = 0; w.from + k * step <= w.to + 1e-6; k++) times.push(w.from + k * step);
-  const frames = [];
-  cut();
-  try {
-    const result = await decodeAt(blob, video, times, (k, frame) => { frames.push(detect(times[k], frame)); });
-    return result === true ? frames : null;
-  } catch (e) {
-    console.warn('[motion] 차례대로 풀어 후보를 확인하다 실패해 재생하며 읽는다', e);
-    return null;
+  for (let tries = 0; tries < 2; tries++) {
+    const frames = [];
+    cut();
+    try {
+      const each = (k, frame) => { frames.push(detect(times[k], frame)); };
+      const result = await decodeAt(blob, video, times, each, { shouldStop: stopped });
+      return result === true ? frames : null;
+    } catch (e) {
+      console.warn('[motion] 차례대로 풀어 후보를 확인하다 실패', e);
+    }
   }
+  return null;
 }
 
-// 후보 구간 하나를 재생하며 step 초마다 멈춰 읽는다 → [{ t, … }]
-async function probePlayed(video, w, step, { cut, detect }) {
+// 후보 구간 하나를 재생하며 읽는다. 기기가 바빠 도중에 끊기면 끊긴 자리부터 이어 읽는다
+//  · 그래도 못 읽은 곳은 빈 채로 돌려준다(부른 쪽이 시각을 보고 안다 — find-rules.js unreadOf)
+//  · 두 번 잇달아 한 장면도 못 읽으면 그만둔다(멈춘 기기에서 구간마다 몇십 초씩 기다리지 않게)
+const RESUME_MAX = 3, EMPTY_MAX = 2;
+async function probePlayed(video, w, step, tools) {
+  const frames = [];
+  let from = w.from, empty = 0;
+  for (let k = 0; k <= RESUME_MAX && from <= w.to + 1e-6 && !tools.stopped(); k++) {
+    const got = await playAndRead(video, { from, to: w.to }, step, tools);
+    frames.push(...got);
+    empty = got.length ? 0 : empty + 1;
+    if (video.ended || empty >= EMPTY_MAX) break;
+    from = (got.length ? got[got.length - 1].t : from) + step;
+  }
+  return frames;
+}
+
+// 구간을 재생하며 step 초마다 멈춰 읽는다 → [{ t, … }] (기다리다 끊기면 거기까지)
+//  · 장면을 읽을 때마다 기다리는 시간을 새로 잰다(20초 구간을 폰에서 읽으면 한 번에 정한 시간을 넘겨 뒤가 잘렸다)
+async function playAndRead(video, w, step, { cut, detect, stopped }) {
   await seekTo(video, w.from);
   cut();
   const frames = [];
   await new Promise((resolve) => {
     let done = false, next = w.from;
     const finish = () => { if (!done) { done = true; clearTimeout(guard); video.pause(); resolve(); } };
-    const guard = setTimeout(finish, (w.to - w.from) * 1000 + PROBE_GUARD_MS);
+    const wait = () => setTimeout(finish, step * 1000 + PROBE_GUARD_MS);
+    let guard = wait();
     const onFrame = (_, meta) => {
       if (done) return;
+      if (stopped()) { finish(); return; }
+      clearTimeout(guard); guard = wait();
       const t = meta.mediaTime;
       if (t >= next - 1e-3) {
         video.pause();

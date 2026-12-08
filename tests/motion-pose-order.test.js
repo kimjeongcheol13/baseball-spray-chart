@@ -35,7 +35,7 @@
   }
 
   test('(준비) 포즈 모듈을 불러온다', async function () {
-    P = await import('/js/motion/pose.js?v=21');
+    P = await import('/js/motion/pose.js?v=22');
     ok(P.samplePoses, '모듈 로드');
   });
 
@@ -56,6 +56,46 @@
     try { out = await P.samplePoses(video, fakeLandmarker(video, calls), { start: 1, end: 1.2, hz: 30 }); } finally { window.requestAnimationFrame = raf; }
     eq(out.late, 1, '두 번 다 늦은 칸 하나');
     eq(out.frames.length, 5, '나머지는 그대로 읽는다');
+  });
+
+  // 재생하며 읽다 도중에 화면이 안 오면(기기가 바쁨) 끊긴 자리부터 이어 읽는다 — 예전에는 남은 구간을 말없이 버렸다(v2 20초, 2026-12-07)
+  function playingVideo(stallsAt) {
+    var v = fakeVideo(), stalled = 0, cbs = [];
+    v.played = 0; v.ended = false;
+    v.requestVideoFrameCallback = function (cb) { cbs.push(cb); return 0; };
+    v.play = function () {
+      setTimeout(function () {
+        if (!cbs.length) return;
+        var next = v.currentTime + 0.05;
+        if (stalled < stallsAt.length && next >= stallsAt[stalled]) { stalled++; cbs = []; return; }   // 화면이 더 안 온다
+        v.currentTime = next; cbs.shift()(0, { mediaTime: next });
+      }, 5);
+      return Promise.resolve();
+    };
+    return v;
+  }
+  test('재생하며 읽기: 도중에 끊겨도 끊긴 자리부터 이어서 끝까지 읽는다', async function () {
+    var video = playingVideo([1.5]), raf = window.requestAnimationFrame, out;
+    window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 16); };
+    try { out = await P.probeWindows(video, fakeLandmarker(video, []), [{ from: 1, to: 2 }], { step: 0.1 }); } finally { window.requestAnimationFrame = raf; }
+    var ts = out[0].map(function (f) { return f.t; });
+    ok(ts[0] < 1.15 && ts[ts.length - 1] > 1.85, '처음부터 끝까지: ' + ts.map(function (t) { return t.toFixed(2); }).join(' '));
+    ok(ts.every(function (t, i) { return !i || (t > ts[i - 1] && t - ts[i - 1] < 0.35); }), '빈 곳 · 되돌아감 없음');
+  });
+
+  test('재생하며 읽기: 화면이 아예 안 오면 두 번만 해 보고 그만두고, 다음 구간은 읽는다', async function () {
+    var video = playingVideo([1, 1]), tries = 0, play = video.play, raf = window.requestAnimationFrame, out;
+    video.play = function () { if (video.currentTime < 3) tries++; return play(); };
+    window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 16); };
+    try { out = await P.probeWindows(video, fakeLandmarker(video, []), [{ from: 1, to: 2 }, { from: 3, to: 3.3 }], { step: 0.1 }); } finally { window.requestAnimationFrame = raf; }
+    eq([out[0].length, tries], [0, 2], '첫 구간: 못 읽고 두 번에 그만');
+    ok(out[1].length >= 2, '다음 구간은 읽음 ' + out[1].length);
+  });
+  test('재생하며 읽기: keep 은 장면마다 남길 것만 추린다', async function () {
+    var video = playingVideo([]), raf = window.requestAnimationFrame, out;
+    window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 16); };
+    try { out = await P.probeWindows(video, fakeLandmarker(video, []), [{ from: 1, to: 1.3 }], { step: 0.1, keep: function (f) { return { t: f.t }; } }); } finally { window.requestAnimationFrame = raf; }
+    ok(out[0].length >= 2 && out[0].every(function (f) { return Object.keys(f).join() === 't'; }), 't 만 남음');
   });
 
   // fps 재기: 바빠서 프레임을 건너뛴 60fps 영상도 60 으로 · 같은 영상(주소)은 한 번만 재고 그 값을 다시 쓴다

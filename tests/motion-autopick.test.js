@@ -1,4 +1,4 @@
-// 동작 분석 — 자동 선수 고르기 (js/motion/autopick.js): 한 화면의 여러 사람 중 가장 크게 찍힌 사람 · 그 둘레 네모
+// 동작 분석 — 자동 선수 고르기 (js/motion/autopick.js): 한 화면의 여러 사람 중 가장 크게 찍힌 사람(타격) · 크게 움직인 사람(투구) · 그 둘레 네모
 (function () {
   var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
   var A, ASPECT = 16 / 9;
@@ -18,7 +18,7 @@
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=1');
+    A = await import('/js/motion/autopick.js?v=2');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 
@@ -57,5 +57,57 @@
     var edge = A.regionAround(person(0.97, 0.45, 0.5), ASPECT);
     ok(edge.x >= 0 && edge.y >= 0 && edge.x + edge.w <= 1 + 1e-9 && edge.y + edge.h <= 1 + 1e-9, '화면 끝 사람도 네모는 화면 안 ' + JSON.stringify(edge));
     eq(A.autoRegion([person(0.8, 0.05, 0.15), person(0.4, 0.2, 0.6)], ASPECT).index, 1, '자동: 큰 사람 번호');
+  });
+
+  // ── 투구: 구간을 여러 번 보고 크게 움직인 사람 ──
+  // 발 · 손을 벌리고 무릎을 든 정도(0 = 선 자세)만 바꾼 사람
+  function moving(cx, top, h, stride) {
+    var lm = person(cx, top, h), side = stride * 0.3 * h / ASPECT;
+    lm[27].x -= side; lm[28].x += side;
+    lm[15] = { x: cx - side, y: top + 0.3 * h, z: 0, visibility: 1 };
+    lm[16] = { x: cx + side, y: top + 0.3 * h, z: 0, visibility: 1 };
+    lm[25].y -= stride * 0.2 * h;
+    return lm;
+  }
+  var STRIDES = [0, 0.2, 1, 1.5, 0.4];   // 선 자세 → 다리 들기 → 내딛기 → 마무리
+  var centerOf = function (got) { return got && Math.round((got.region.x + got.region.w / 2) * 100) / 100; };
+  var mover = function (looks) { return centerOf(A.pickMover(looks, ASPECT)); };
+
+  test('보는 시각: 0초부터 센 눈금이라 겹치는 구간은 같은 시각을 보고, 길이가 달라도 5~12번 본다', async function () {
+    eq(A.lookTimes({ start: 0.75, end: 3.25 }), [1, 1.5, 2, 2.5, 3], '다시 읽는 2.5초 칸');
+    var whole = A.lookTimes({ start: 0, end: 3.6 });
+    ok(A.lookTimes({ start: 0.75, end: 3.25 }).every(function (t) { return whole.indexOf(t) >= 0; }), '처음 구간에서 이미 본 시각들');
+    [[0, 0.8], [2.1, 3.1], [0.3, 4], [1, 7.5], [0, 12]].forEach(function (r) {
+      var n = A.lookTimes({ start: r[0], end: r[1] }).length;
+      ok(n >= 5 && n <= 12, r.join('~') + '초 → ' + n + '번');
+    });
+  });
+
+  test('투구: 선 코치 · 타자가 더 크게 찍혀도 크게 움직인 사람', async function () {
+    eq(mover(STRIDES.map(function (k) { return [moving(0.8, 0.2, 0.55, 0), moving(0.4, 0.3, 0.45, k)]; })), 0.4, '코치 0.55 · 투수 0.45');
+    eq(mover(STRIDES.map(function (k, i) { return i === 1 ? [moving(0.7, 0.4, 0.3, 0.1)] : [moving(0.7, 0.4, 0.3, 0.1), moving(0.35, 0.4, 0.38, k)]; })), 0.35, '투수를 한 번 못 찾아도');
+  });
+
+  test('투구: 작게 찍힌 사람은 많이 움직여도 안 고르고, 화면보다 큰 클로즈업은 뺀다', async function () {
+    eq(mover(STRIDES.map(function (k) { return [moving(0.4, 0.3, 0.4, k), moving(0.9, 0.1, 0.1, 2 * k)]; })), 0.4, '뒤쪽 야수');
+    var scenes = STRIDES.concat(STRIDES).map(function (k, i) { return i < 4 ? [moving(0.5, -0.1, 1.3, k)] : [moving(0.35, 0.4, 0.38, k), moving(0.7, 0.4, 0.3, 0)]; });
+    eq(mover(scenes), 0.35, '앞 장면이 클로즈업');
+  });
+
+  test('투구: 한 사람뿐이거나 아무도 안 움직이면 고르지 않는다', async function () {
+    eq(mover(STRIDES.map(function (k) { return [moving(0.4, 0.3, 0.5, k), moving(0.4, 0.3, 0.5, k)]; })), null, '한 사람(조각마다 두 번 찾힘)');
+    var far = STRIDES.map(function (k, i) { return [moving(i < 3 ? 0.2 : 0.5, 0.3, 0.5, k)]; });   // 네 번째에 몸통 길이보다 멀리 옮겨 가 둘로 끊긴다
+    eq(mover(far), null, '혼자 크게 내딛어도 두 사람으로 세지 않는다');
+    ok(mover(far.map(function (people) { return people.concat([moving(0.95, 0.1, 0.1, 0)]); })) !== null, '(견주기) 뒤에 한 사람 더 있으면 고른다');
+    eq(mover(STRIDES.map(function () { return [moving(0.4, 0.3, 0.5, 0), moving(0.8, 0.3, 0.4, 0)]; })), null, '둘 다 가만히');
+    eq([mover([]), mover([[], []])], [null, null], '아무도 없음');
+  });
+
+  test('투구: 멀리서 찍은 영상만 작은 조각으로 다시 보고, 너무 작은 사람은 고르지 않는다', async function () {
+    var one = [moving(0.4, 0.3, 0.5, 0)], far = [moving(0.9, 0.4, 0.2, 0)];
+    eq(A.shotFromFar([one, one, one, [], []], ASPECT), false, '혼자 크게 찍힌 투수(다시 보면 폰에서 오래 걸린다)');
+    eq(A.shotFromFar([far, far, far, far, one], ASPECT), true, '작은 사람만 보임');
+    eq(A.shotFromFar([], ASPECT), false, '찾기 전에 중단');
+    eq(mover(STRIDES.map(function (k) { return [moving(0.4, 0.3, 0.06, k), moving(0.8, 0.3, 0.05, 0)]; })), null, '저 멀리 움직이는 사람');
   });
 })();

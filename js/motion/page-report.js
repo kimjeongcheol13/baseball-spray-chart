@@ -7,8 +7,8 @@ import { rootOf, namesOf } from './players.js?v=1';
 import { readGames, gameStats } from './gamelink.js?v=1';
 import { reportModel, reportFileName } from './report.js?v=10';
 import { drawReport } from './report-draw.js?v=2';
-import { cautionOf, audience, recordsOf } from './page-results.js?v=17';
-import { seekToFrame } from './page-core.js?v=12';
+import { cautionOf, audience, recordsOf } from './page-results.js?v=18';
+import { seekToFrame } from './page-core.js?v=13';
 import { el, state, sideText } from './page.js?v=14';
 
 const SEEK_WAIT_MS = 2000;   // 동작 순간으로 옮긴 영상이 그 장면을 그릴 때까지 기다리는 최대 시간

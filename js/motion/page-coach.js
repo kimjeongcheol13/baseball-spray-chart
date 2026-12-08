@@ -11,7 +11,7 @@ import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMP
 import { makeAwake } from './awake.js?v=1';
 import { currentExport, UNSAVED_ID } from './page-export.js?v=19';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=30';
+import { renderTrend } from './page-records.js?v=31';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { loadLog } from './store.js?v=4';
 import { framingGap } from './framing.js?v=4';

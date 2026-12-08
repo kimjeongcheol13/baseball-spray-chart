@@ -7,7 +7,7 @@
 import { createMirror } from './mirror.js?v=2';
 import { loopRange } from './view.js?v=3';
 import { mirror, state } from './page.js?v=14';
-import { drawMirror } from './page-core.js?v=12';
+import { drawMirror } from './page-core.js?v=13';
 
 const blank = document.createElement('canvas');
 const canvasNow = () => document.getElementById('viewVideo');

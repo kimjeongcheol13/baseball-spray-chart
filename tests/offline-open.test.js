@@ -117,4 +117,26 @@
       window.fetch = keep.fetch;
     }
   });
+  // 모션 페이지(motion.html)는 index.html 로 바꿔치면 안 된다 — 인터넷 없이 열었을 때 타구 기록 앱 화면이 떴다(2026-12-08)
+  test('인터넷 없음: 모션 페이지는 ? 뒤만 다른 같은 페이지를 주고, 앱 화면으로 바꿔치지 않는다', async function () {
+    var c = {};
+    c[new URL('./motion.html', location.href).href] = '모션 화면';
+    c[ROOT_HTML] = '앱 화면';
+    var sw = await loadSw(function () { return Promise.reject(new TypeError('offline')); }, c);
+    var got = open(sw, location.origin + '/motion.html?mode=verify');
+    await sleep(50);
+    eq(got.text, '모션 화면', 'motion.html?mode=verify → 모션 페이지');
+
+    var only = {}; only[ROOT_HTML] = '앱 화면';
+    var sw2 = await loadSw(function () { return Promise.reject(new TypeError('offline')); }, only);
+    var g2 = open(sw2, location.origin + '/motion.html');
+    await sleep(50);
+    eq(g2.text, '앱 화면', '모션 페이지가 캐시에 아예 없으면 지금처럼 앱 화면(빈 화면보다 낫다)');
+  });
+
+  test('사전 캐싱 목록에 모션 페이지와 모션 스타일이 있다', async function () {
+    var src = await (await fetch('sw.js')).text();
+    ok(src.indexOf("'./motion.html'") > 0, 'motion.html');
+    ok(src.indexOf("'./css/motion.css'") > 0, 'css/motion.css');
+  });
 })();

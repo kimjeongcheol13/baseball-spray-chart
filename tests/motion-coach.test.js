@@ -25,7 +25,7 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=14');
+    C = await import('/js/motion/coach.js?v=15');
     X = await import('/js/motion/export.js?v=10');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
@@ -52,8 +52,10 @@
     ev.papers.forEach(function (p) { p.cards.forEach(function (id) { ok(cards[id] && cards[id].evidence.refs.indexOf(p.id) >= 0, p.id + ' → ' + id + ' 카드 refs 에도 있음'); }); });
     eq(C.EVIDENCE_LEVEL, ev.levels, 'EVIDENCE_LEVEL 글자 = evidence.json levels');
     pitch.forEach(function (c) { c.when.forEach(function (w) { ok(!/elbow|arm|wrist/.test(w.metric), c.id + ' 팔 지표 금지'); }); });
-    eq(C.usableCards(bat, false).length, 0, '승인 카드 없으면 일반 모드는 0장');
-    eq(C.usableCards(bat, true).length, bat.length, '검증 모드는 초안까지');
+    eq(bat.concat(pitch).filter(C.draftCard).length, bat.length + pitch.length, '아직 다 초안 — 화면에 「초안」이 붙는다');
+    ok(!C.draftCard({ evidence: { status: 'coach_approved' } }), '승인 카드는 초안 아님');
+    ok(C.draftCard({}) && C.draftCard(null), '근거 칸이 없으면 초안으로 본다');
+    ok(/초안/.test(C.DRAFT_NOTE), '초안 안내 문구');
   });
 
   test('evidence.json: id 겹침 없음 · 필수 칸 · 라벨 표 · https 주소', function () {
@@ -266,7 +268,7 @@
     var L = await import('/js/motion/coach-llm.js?v=2');
     var s = L.DEVICE_SAMPLE;
     ok(!/name|video_url|frames/.test(JSON.stringify(s.player)) && s.sessions.every(function (x) { return !x.name && !x.video.url; }), '이름 · 영상 없음');
-    var prep = C.prepareCoach({ snapshot: s, cards: C.usableCards(bat, true) });
+    var prep = C.prepareCoach({ snapshot: s, cards: bat });
     eq([prep.check.stop, prep.candidates.length], [null, 3], '멈추지 않고 후보 3장: ' + prep.candidates.map(function (c) { return c.card.id; }).join(', '));
     eq(Object.keys(L.GPU_TEXT).sort(), ['fallback', 'insecure', 'no_adapter', 'no_f16', 'no_webgpu', 'ok'], '기기 판정 이유 6가지');
     eq(L.LOAD_MARK, 'sl_motion_ai_load', '불러오기 표시 키');
@@ -525,5 +527,16 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     eq(C.mergePlans(list, plan('q', headTarget(0), { player_id: 'P-2', session_id: 'n1' })).length, 21, '다른 선수는 따로 센다');
     var relinked = C.mergePlans(list, plan('r', headTarget(0), { player_id: 'P-2', session_id: 'n25', session_at: at(25) }));
     eq(relinked.filter(function (p) { return p.session_id === 'n25'; }).map(function (p) { return [p.player_id, p.cards[0].card_id]; }), [['P-2', 'r']], '같은 기록을 묶은 뒤(익명 ID 가 바뀜) 다시 받으면 옛 처방을 지운다');
+  });
+  // 평범한 주소에서 카드가 0장이던 버그는 page-coach.js 에 있었고, 예전 테스트는 그걸 「맞는 동작」으로 못 박고 있었다.
+  //  화면을 띄우는 테스트는 없으니(하네스 페이지는 index.html) 글로 본다 — 되돌리면 이 테스트가 깨진다
+  test('page-coach.js: 승인 여부로 카드를 걸러내지 않고, 검증 모드 칸은 지금 주소로 가린다', async function () {
+    var src = await (await fetch('/js/motion/page-coach.js')).text();
+    ok(src.indexOf('coach_approved') < 0 && src.indexOf('usableCards') < 0, '승인 여부로 카드를 거르지 않는다');
+    ok(/cards = await cardsFor\(/.test(src), '카드는 받은 그대로 쓴다');
+    ok(/showVerify = \(saved\) => !!saved\.verify && verifyMode\(\)/.test(src), '검증 모드 칸은 저장값 + 지금 주소 둘 다 봐야 보인다');
+    ok(src.indexOf('if (saved.verify)') < 0, '저장값만 보고 검증 모드 칸을 열지 않는다');
+    var shown = src.match(/showVerify\(saved\)/g) || [];
+    eq(shown.length, 2, '지도자 확인 줄 · 검증 기록 칸 두 곳');
   });
 })();

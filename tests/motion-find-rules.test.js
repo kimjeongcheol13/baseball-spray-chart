@@ -50,6 +50,22 @@
     eq(r.cand.length, 0, '확실 근처의 빠른 팔은 후보로 또 나오지 않는다');
   });
 
+  test('보여 줄 시각: 투구 뒤 손목을 한 장면 잘못 짚어 훨씬 빨라 보여도 던진 때를 고른다', async function () {
+    var r = F.judge(clip(0, 6, function (t) { return Math.abs(t - 4.3) < 0.01 ? { 6: [0.6, 0.55] } : pitchAt(t); }), 1, same);
+    eq(r.sure.length, 1, '확실 1곳');
+    ok(r.sure[0].at > 2.9 && r.sure[0].at < 3.5, '던진 때(3.0~3.3) ' + r.sure[0].at);
+  });
+
+  test('보여 줄 시각: 스윙 뒤에 팔이 조금 더 빠르게 움직여도 앞의 스윙을 고른다', async function () {
+    var r = F.judge(clip(0, 7, function (t) {
+      if (t < 4.2) return swingAt(t);
+      var x = 0.45 - Math.min(t - 4.2, 0.3) * 1.7;   // 방망이를 거두는 팔: 스윙 7.5 보다 빠른 8.5
+      return { 5: [0.40 + x, 0.5], 6: [0.42 + x, 0.5] };
+    }), 1, same);
+    eq(r.sure.length, 1, '확실 1곳');
+    ok(r.sure[0].at > 2.9 && r.sure[0].at < 3.5, '스윙한 때(3.0~3.3) ' + r.sure[0].at);
+  });
+
   test('무릎을 안 들면 빠른 팔은 후보만 · 장면이 다르면(리플레이) 후보도 아님', async function () {
     var noLift = function (t) { return t >= 2 && t <= 2.5 ? null : pitchAt(t); };
     var r = F.judge(clip(0, 6, noLift), 1, same);

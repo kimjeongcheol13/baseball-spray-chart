@@ -29,6 +29,9 @@ export const FIND_RULES = {
   sure: { win: 1.5, seen: 0.5, size: 1.2, scene: 0.1 },
   // vis = 후보를 찾을 때만 쓰는 손목 문턱: 팔이 가장 빠를 때 흐려져 vis 0.5 아래로 떨어지고, 그 정도가 기기마다 다르다
   cand: { fast: 4, vis: 0.4, apart: 2, win: 1.0, size: 1.5, knee: 0.3, scene: 0.2 },
+  // 화면에 보여 줄 시각: 손목 빠르기(cap 까지만 센다)를 앞뒤 width 초로 고르게 펴서 가장 높은 때 · 묶음 앞뒤 pad 초까지 본다
+  //  early = 무릎 들기가 없는 순간은 묶음 처음에서 1초 늦을 때마다 빠르기를 이만큼 깎는다
+  time: { cap: 10, width: 0.25, pad: 0.3, early: 1.5 },
   // 손목 low~fast 로 아깝게 못 넘은 곳만 ±half 초를 step 간격으로 다시 읽는다
   near: { low: 3.5, half: 0.5, step: 0.04 },
   // 상자가 비었을 때 화면 전체에서 찾기
@@ -165,10 +168,10 @@ function* pairsOf(seen) {
   }
 }
 const wristSpeed = (a, b, w, L, A) => Math.hypot((b.p[w][0] - a.p[w][0]) * A, b.p[w][1] - a.p[w][1]) / (b.t - a.t) / L;
-// 두 손목 중 빠른 쪽(두 장면 모두 vis 이상 보인 손목만) · 없으면 0
+// 두 손목 중 빠른 쪽(두 장면 모두 vis 이상 보인 손목만) · 없으면 -Infinity(가만히 있는 0 과 다르다 — 어떤 문턱도 못 넘는다)
 function armSpeed({ a, b, L }, A, vis) {
   const wrists = [5, 6].filter((w) => Math.min(a.p[w][2], b.p[w][2]) >= vis);
-  return Math.max(0, ...wrists.map((w) => wristSpeed(a, b, w, L, A)));
+  return Math.max(...wrists.map((w) => wristSpeed(a, b, w, L, A)));
 }
 
 // ── 모양 규칙: 투구 · 스윙 ──────────────────────────────────────
@@ -266,23 +269,54 @@ function mergeWindows(wins) {
 }
 
 // ── 확실 · 후보 ────────────────────────────────────────────────
-// picked [{ t, p }] · sceneAt(t) = 상자를 그린 장면과 색이 같은 정도 → { sure, cand } 각각 [{ at(손 가장 빠른 때), start, kind }] (시각 순)
+// picked [{ t, p }] · sceneAt(t) = 상자를 그린 장면과 색이 같은 정도 → { sure, cand } 각각 [{ at(화면에 보여 줄 시각), start, kind }] (시각 순)
 //  · 확실: 모양 규칙 묶음 중 앞뒤 win 초 절반 넘게 선수가 보이고 · 몸이 평소보다 size 배 넘게 크지 않고 · 같은 장면
 //  · 후보: 확실에서 apart 초 밖인 손목 cand.fast 이상 순간들의 묶음 · 몸 크기가 평소 근처 · 무릎이 보임 · 같은 장면
 export function judge(picked, A, sceneAt) {
   const Ls = picked.filter((f) => f.p).map((f) => torso(f.p, A)).filter(Boolean);
   if (!Ls.length) return { sure: [], cand: [] };
   const med = median(Ls), tracks = tracksOf(picked, A);
+  const arms = speedHits(tracks, A, 0);   // 가만히 있는 팔도 넣는다(안 보인 손목만 빠진다)
+  const asMoment = (m, lateCost) => ({ at: showAt(m, arms, lateCost), start: m[0].t, kind: peakOf(m).kind });
   const shapes = momentsOf(shapeHits(tracks, A));
-  const sure = shapes.filter((m) => isSure(m, picked, med, sceneAt)).map(asMoment);
+  const sure = shapes.filter((m) => isSure(m, picked, med, sceneAt))
+    .map((m) => asMoment(m, peakOf(m).kind === 'P' ? 0 : R.time.early));
   // 확실 근처는 묶기 전에 순간마다 뺀다(묶음째 빼면 바로 다음 투구까지 같이 빠진다 — v8 140.7, 앞 투구와 3.6초)
   const far = (h) => !sure.some((s) => Math.abs(h.t - s.start) <= R.cand.apart);
   const cand = momentsOf(speedHits(tracks, A, R.cand.fast).filter(far))
-    .filter((m) => isCand(m, picked, A, med, sceneAt)).map(asMoment);
-  return { sure, cand };
+    .filter((m) => isCand(m, picked, A, med, sceneAt)).map((m) => asMoment(m, R.time.early));
+  return { sure: sure.filter(lastAt), cand: cand.filter(lastAt) };
 }
-// at 은 뒤 장면 시각: 두 장면의 가운데로 잡으면 누른 순간에 스윙 직전 자세가 나왔다(scan.js verifyMoment 와 같은 까닭)
-const asMoment = (m) => ({ at: peakOf(m).end, start: m[0].t, kind: peakOf(m).kind });
+// 긴 동작이 묶음 둘로 나뉘어 같은 시각을 가리키면 하나만, 시작이 그 순간에 가까운 뒤의 것을 남긴다(같은 버튼이 두 개 나오지 않게)
+const lastAt = (m, i, all) => m.at !== all[i + 1]?.at;
+
+// 화면에 보여 줄 시각: 팔이 한동안 빠른 때(릴리스 · 임팩트)
+//  · 가장 빠른 한 쌍으로 고르면 손목을 한 장면 잘못 짚은 곳이나 던진 뒤의 팔을 골랐다
+//    (정답 178곳 × 자세 네 벌: 0.5초 안 83% → 93%, 1초 넘게 어긋남 59 → 20곳, 2026-12-08)
+//  · 무릎을 들고 던진 투구는 묶음 어디서든 고르고, 나머지(스윙 · 후보)는 앞쪽을 먼저 본다(lateCost)
+//    — 스윙은 묶음의 맨 앞이고, 뒤는 방망이를 거두거나 달리는 팔이다
+//  · 두 장면의 가운데가 아니라 뒤 장면 시각: 가운데로 잡으면 누른 순간에 스윙 직전 자세가 나왔다(scan.js verifyMoment 와 같은 까닭)
+function showAt(m, arms, lateCost) {
+  const T = R.time, from = m[0].t - T.pad, to = m[m.length - 1].t + T.pad;
+  const near = arms.filter((h) => h.t >= from - 4 * T.width && h.t <= to + 4 * T.width);
+  let best = null;
+  for (const h of near) {
+    if (h.t < from || h.t > to) continue;
+    const speed = speedAround(near, h.end) - lateCost * (h.end - m[0].t);
+    if (!best || speed > best.speed) best = { at: h.end, speed };
+  }
+  return best.at;
+}
+// 시각 t 둘레의 손목 빠르기(가까울수록 무겁게 잰 평균) · 무게에 1 을 더해 장면 한둘만 있는 곳이 이기지 않게 한다
+function speedAround(arms, t) {
+  let sum = 0, weight = 1;
+  for (const h of arms) {
+    const w = Math.exp(-((h.t - t) ** 2) / (2 * R.time.width ** 2));
+    sum += w * Math.min(h.speed, R.time.cap);
+    weight += w;
+  }
+  return sum / weight;
+}
 
 function isSure(m, picked, med, sceneAt) {
   const b = peakOf(m), S = R.sure;

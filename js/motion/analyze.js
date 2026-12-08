@@ -15,6 +15,8 @@ import { timeAxis, asAxis } from './timeaxis.js?v=1';
 //  · 2: 뒤집힌 프레임 빼기(flipRuns, 2026-12-01)
 //    (2026-12-02 빠른 회전 중 · 처음 · 끝 · 긴 빈칸 너머 뒤집힘까지 넓힘 — 실제 영상 80개 계열에서 숫자가 하나도 안 바뀌어 판은 그대로 둠.
 //     올리면 영상 없이 숫자만 남은 기록이 모두 「예전 계산」이 되어 비교에서 빠진다)
+//  · 자동 릴리스를 고르는 규칙(laterPeak 2026-12-05 · pitchRelease 2026-12-08)을 고쳤을 때도 올리지 않았다 — 릴리스를 잘못 골랐던 투구만
+//    달라지는데, 올리면 타격까지 숫자만 남은 기록이 모두 비교에서 빠진다. 잘못 고른 예전 기록은 영상을 다시 분석해야 바뀐다
 export const ANALYSIS_V = 3;
 export const oldCalc = (entry) => (entry.calc || 1) < ANALYSIS_V;
 
@@ -39,11 +41,11 @@ const MIN_FOOT_SPAN = 0.2;     // 두 발목이 다리 길이의 이만큼도 �
 const HAND_GAP_S = 0.2;        // 손목을 이만큼(초) 이상 놓쳤다가
 const HAND_SETTLE_S = 0.15;    // 다시 잡은 뒤 이만큼은 위치가 흔들려 손 속도가 튄다
 const SETTLE_KEEP = 0.6;       // 그때 다른 곳에 이 비율 넘는 봉우리가 있으면 그쪽을 임팩트 · 릴리스로 고른다 (가정 — 실제 영상 1개로 정함)
-const RAISE_SHARE = 0.3;       // 투구: 손 속도의 이 비율 이상이 위쪽이면 릴리스가 아니라 팔을 올리는 중으로 본다 (투구 24개로 정한 가정)
-const RAISE_SURE = 0.7;        // 이만큼이면 뒤에 쓸 봉우리가 없어도 릴리스가 아니라고 본다(raising)
-const RAISE_KEEP = 0.5;        // 옮겨 갈 봉우리는 팔 올리는 봉우리의 이 비율 이상 빨라야 한다
-const RAISE_GAP_S = 0.5;       // 옮겨 갈 봉우리는 이 시간(초) 안에서만 찾는다
-export const RAISE_TO_RELEASE_S = 0.33;   // 팔을 올리는 봉우리 → 릴리스 (투구 5개에서 0.30~0.36초)
+const RAISE_SHARE = 0.3;       // 투구: 손 속도의 이 비율 이상이 위쪽이면 팔을 올리는 봉우리로 본다(릴리스 때 손은 앞 · 아래로 간다)
+const RAISE_SURE = 0.7;        // 이만큼 위쪽이면 뒤를 더 읽어 볼 만하다(raising)
+const RAISE_KEEP = 0.5;        // 팔 올리기 → 릴리스: 릴리스 봉우리는 이 비율 이상 빨라야 한다
+const RAISE_MIN_S = 0.12, RAISE_MAX_S = 0.5;   // 이 시간(초) 사이의 봉우리만 — 더 가까우면 같은 릴리스의 다음 순간(팔로스루)이다
+export const RAISE_TO_RELEASE_S = 0.33;        // 팔을 올리는 봉우리 → 릴리스 (투구 5개에서 0.30~0.36초)
 const TORSO = [LM.L_SHOULDER, LM.R_SHOULDER, LM.L_HIP, LM.R_HIP];
 
 // 같은 릴리스면 늘 같은 자리부터 다시 읽을 구간(영상 시각 초, 실제 시간 × slow)
@@ -261,15 +263,33 @@ export function laterPeak(h, main, axisOrFps, ok = () => true) {
   return cur;
 }
 
-// 투구 릴리스: 고른 봉우리에서 손이 올라가는 중(RAISE_SHARE)이면, 바로 뒤(RAISE_GAP_S 안) 내려오는 봉우리 중 가장 빠른 곳으로 옮긴다
-//  · 공을 놓을 때 손은 앞 · 아래로 간다. 그 0.3초쯤 앞에서 팔을 등 뒤에서 머리 쪽으로 올리는 봉우리가 더 빠르게 잡히는 영상이 있었다
+// 팔을 올리는 봉우리(main)면 바로 뒤 내려오는 봉우리 중 가장 빠른 곳으로 옮긴다. 아니거나 없으면 그대로
+//  · 공을 놓기 0.3초쯤 앞에서 팔을 머리 쪽으로 올릴 때가 릴리스보다 빠르게 잡히는 영상이 있었다
 //    (뒤에서 찍은 좌투수: 2.27초 손 9.1 위로 · 실제 릴리스 2.60초 근처 손 6.7 아래로, 헤드리스 Chrome 2026-12-08)
-//  · 뒤에 그런 봉우리가 없으면 그대로 둔다 — 손이 올라가며 놓는 투수(언더핸드)도 있다
 export function afterRaise(h, rise, main, axisOrFps, ok = () => true) {
   if (main < 0 || rise[main] < RAISE_SHARE) return main;
-  const to = asAxis(axisOrFps, h.length).after(main, RAISE_GAP_S);
-  const k = handPeaks(h).find((i) => i > main && i <= to && ok(i) && rise[i] <= 0 && h[i] >= RAISE_KEEP * h[main]);
+  const axis = asAxis(axisOrFps, h.length), from = axis.after(main, RAISE_MIN_S), to = axis.after(main, RAISE_MAX_S);
+  const k = handPeaks(h).find((i) => i >= from && i <= to && ok(i) && rise[i] <= 0 && h[i] >= RAISE_KEEP * h[main]);
   return k === undefined ? main : k;
+}
+
+// 공을 놓은 뒤 팔이 다시 올라오는 봉우리(main)면 바로 앞(RAISE_MAX_S 안) 올라가지 않는 봉우리 중 가장 빠른 곳으로 되돌린다. 아니거나 없으면 그대로
+//  · 같은 투수: 실제 릴리스 2.80초 손 7.6 아래로 · 3.17초 손 6.6 위로 → 3.17초를 골랐다(2026-12-08)
+export function beforeRaise(h, rise, main, axisOrFps, ok = () => true) {
+  if (main < 0 || rise[main] < RAISE_SHARE) return main;
+  const from = asAxis(axisOrFps, h.length).before(main, RAISE_MAX_S);
+  const k = handPeaks(h).find((i) => i >= from && i < main && ok(i) && rise[i] < RAISE_SHARE && h[i] >= RIVAL_RATIO * h[main]);
+  return k === undefined ? main : k;
+}
+
+// 투구 릴리스: 가장 빠른 곳(first)에서 시작해 팔 올리기 · 와인드업 봉우리를 지나 실제 릴리스로
+//  · 팔 올리기 뒤의 릴리스를 바로 찾았으면 더 뒤는 보지 않는다(팔로스루에서 팔을 당기는 봉우리가 있다)
+//  · 끝까지 올라가는 봉우리뿐이면 그대로 둔다 — 손이 올라가며 놓는 투수(언더핸드)도 있다
+function pitchRelease(h, rise, first, axis, ok) {
+  const direct = afterRaise(h, rise, first, axis, ok);
+  if (direct !== first) return direct;
+  const later = afterRaise(h, rise, laterPeak(h, first, axis, ok), axis, ok);
+  return beforeRaise(h, rise, later, axis, ok);
 }
 
 // 타깃 쪽으로 도는 방향(+1 | -1): 구간 동안 골반이 실제로 돈 쪽
@@ -453,7 +473,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const shaky = shakyHandMask(frames, mode, side, axis);
   const first = autoMain(handSpeed, valid, shaky, n), calm = (k) => valid[k] && !shaky[k];
   const rise = mode === 'pitch' ? handRiseSeries(frames, mode, side, sigma, axis, handSpeed) : null;
-  const auto = rise ? afterRaise(handSpeed, rise, laterPeak(handSpeed, first, axis, calm), axis, calm) : first;
+  const auto = rise ? pitchRelease(handSpeed, rise, first, axis, calm) : first;
   const main = eventIndex === null ? auto : Math.max(0, Math.min(n - 1, eventIndex));
   const win = { from: Math.max(0, main - axis.steps(WINDOW_BEFORE_S)), to: Math.min(n - 1, main + axis.steps(WINDOW_AFTER_S)) };
   const dir = rotationDirection(rot, win, main);
@@ -464,7 +484,9 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const events = {
     main, auto: eventIndex === null,
     plant: findPlant(frames, side, main, axis, aspect, sigma),
-    pelvisPeak: peakIn(pelvisVel, win), trunkPeak: peakIn(trunkVel, win), handPeak: argMax(handSpeed, win.from, win.to),
+    pelvisPeak: peakIn(pelvisVel, win), trunkPeak: peakIn(trunkVel, win),
+    // 투구 자동 릴리스는 손 봉우리 가운데서 골랐다 → 그대로 쓴다(창 안의 가장 빠른 곳을 다시 찾으면 버린 팔 올리기 봉우리가 잡힌다)
+    handPeak: rise && main === auto ? main : argMax(handSpeed, win.from, win.to),
   };
   const sepPeak = argMax(separation, win.from, main);
   const metrics = {
@@ -475,6 +497,6 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
     ...postureMetrics(frames, mode, side, events, win, aspect),
   };
   const otherHand = otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid);
-  const raising = Boolean(rise) && rise[main] >= RAISE_SURE;   // 투구: 릴리스로 고른 곳이 아직 팔을 올리는 중(손목을 놓쳐 진짜 릴리스를 못 봤다)
+  const raising = Boolean(rise) && rise[main] >= RAISE_SURE;   // 투구: 릴리스로 고른 곳에서 손이 크게 올라가는 중
   return { ok: true, raising, mode, hand, fps: axis.fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, events, metrics, quality: assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand) };
 }

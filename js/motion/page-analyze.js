@@ -76,18 +76,17 @@ async function readRange(opt, range, hz) {
 //  · 엔진은 앞 프레임을 이어 받으므로, 같은 영상 · 같은 릴리스라도 처음 구간이 다르면 숫자가 7~10% 달랐다
 //  · 릴리스가 칸 경계 가까이(AIM_TOL_S 안)면 이웃 두 칸을 다 읽고, 처음 구간과 상관없는 규칙으로 고른다:
 //    제 릴리스로 구간을 다시 정해도 그 구간인 칸 중 앞 칸 → 없으면 릴리스를 제대로 찾은 앞 칸 → 없으면 처음 읽은 것
-//  · 처음 읽은 것에서 팔을 올리는 순간만 보였으면(raising) 실제 릴리스가 있을 조금 뒤를 겨눈다.
-//    그대로 겨누면 다시 읽는 구간이 진짜 릴리스 앞에서 끝나 끝까지 못 찾았다(뒤에서 찍은 좌투수 2개, 2026-12-08)
 //  · 네모는 처음 읽기와 같은 규칙(pickAuto)이라 다시 읽는 구간만으로 정해진다
 async function settle(opt, first, hz) {
   const found = eventOf(first, opt), tol = AIM_TOL_S * opt.slow;
   if (!found) return first;
-  const aim = found.t + (found.raising ? RAISE_TO_RELEASE_S * opt.slow : 0);
   const at = (t) => fixedReadRange(t, { slow: opt.slow, duration: el.video.duration, maxLen: MAX_RANGE_S });
+  readLabel = '같은 숫자가 나오게 릴리스 · 임팩트 앞뒤를 다시 읽는 중…';
+  const aim = found.raising ? await aimPastRaise(opt, found.t, at, hz) : found.t;
+  if (aim === null) return null;
   const wins = [at(aim - tol), at(aim + tol)].filter((w, i, all) => i === 0 || !sameRange(w, all[0]));
   let fallback = null;
   for (const w of wins) {
-    readLabel = '같은 숫자가 나오게 릴리스 · 임팩트 앞뒤를 다시 읽는 중…';
     const read = sameRange(w, first.asked) ? first : await readRange(opt, w, hz);
     if (!read) return null;
     const again = eventOf(read, opt);
@@ -98,7 +97,16 @@ async function settle(opt, first, hz) {
   return fallback || first;
 }
 
-// 읽은 것의 릴리스 · 임팩트 → { t(영상 초), raising(analyze.js: 아직 팔을 올리는 중) } | null
+// 처음 읽은 것에서 팔을 크게 올리는 순간(t)이 릴리스로 잡혔을 때: 조금 뒤까지 한 번 읽어 진짜 릴리스를 찾는다 → 시각(영상 초) | null(중단)
+//  · t 앞뒤만 다시 읽으면 구간이 진짜 릴리스 앞에서 끝나 끝까지 못 찾았다(뒤에서 찍은 좌투수 2개, 2026-12-08). 뒤에 없으면 t 그대로
+async function aimPastRaise(opt, t, at, hz) {
+  const read = await readRange(opt, at(t + RAISE_TO_RELEASE_S * opt.slow), hz);
+  if (!read) return null;
+  const later = eventOf(read, opt);
+  return later && !later.raising && later.t > t ? later.t : t;
+}
+
+// 읽은 것의 릴리스 · 임팩트 → { t(영상 초), raising(analyze.js: 손이 크게 올라가는 중) } | null
 function eventOf({ read }, opt) {
   const c = read.clip, found = analyzeMotion(inputOf(c, opt, null));
   return found.ok ? { t: frameTime(c, found.events.main), raising: found.raising } : null;

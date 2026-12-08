@@ -306,6 +306,17 @@
     eq(A.afterRaise(h.map(function (v, i) { return i === 5 ? 4 : v; }), rise, 2, 10), 2, '절반보다 느린 봉우리로는 안 옮긴다');
     eq(A.afterRaise(h, rise, 2, 10, function (k) { return k !== 5; }), 2, '쓸 수 없는 칸은 건너뛴다');
     eq(A.afterRaise(h, rise, -1, 10), -1, '못 고른 경우 그대로');
+    var close = h.map(function (v, i) { return i === 8 ? 0 : v; });                               // 30fps 로 보면 다음 봉우리가 0.1초 뒤
+    eq(A.afterRaise(close, rise, 2, 30), 2, '0.1초 뒤 봉우리는 같은 릴리스의 팔로스루 — 안 옮긴다');
+  });
+
+  test('투구: 공을 놓은 뒤 팔이 다시 올라오는 봉우리를 골랐으면 바로 앞 봉우리로 되돌린다', async function () {
+    var h = [0, 0, 8, 0, 0, 0, 0, 7.5, 0, 0, 8, 0, 0], rise = h.map(function () { return 0; });    // 10fps: 0.2초 · 릴리스 0.7초 · 다시 올라옴 1.0초
+    rise[7] = -0.8; rise[10] = 0.6;
+    eq(A.beforeRaise(h, rise, 10, 10), 7, '0.5초 안의 봉우리(0.2초 것은 너무 멀다)');
+    eq(A.beforeRaise(h, rise, 7, 10), 7, '올라가는 중이 아니면 그대로');
+    eq(A.beforeRaise(h.map(function (v, i) { return i === 7 ? 6 : v; }), rise, 10, 10), 10, '0.8배보다 느린 봉우리로는 안 되돌린다');
+    eq(A.beforeRaise(h, rise, -1, 10), -1, '못 고른 경우 그대로');
   });
 
   // c 프레임을 가운데로 손목(16)이 d 만큼 아래에서 제자리로 올라온다(팔을 머리 쪽으로 올리는 것처럼)
@@ -322,6 +333,7 @@
     var r = A.analyzeMotion({ frames: f, mode: 'pitch', hand: 'R', fps: 120 }), h = r.series.handSpeed;
     ok(h[m] < 0.8 * h[up] && h[m] > 0.5 * h[up], '준비: 올라가는 봉우리가 laterPeak 로는 못 넘는 만큼 빠르다 — ' + [h[up], h[m]].join(' / '));
     near(r.events.main, m, 1, '릴리스');
+    eq(r.metrics.sequence.order, run({ fps: 120 }).metrics.sequence.order, '회전 순서의 손도 릴리스 봉우리(버린 봉우리가 아니다)');
     eq(r.raising, false, '릴리스를 찾았으면 raising 아님');
     var cut = A.analyzeMotion({ frames: f.slice(0, up + 12), mode: 'pitch', hand: 'R', fps: 120 });   // 릴리스 앞에서 끝난 구간
     eq(cut.ok && cut.raising, true, '올라가는 봉우리만 보였다');

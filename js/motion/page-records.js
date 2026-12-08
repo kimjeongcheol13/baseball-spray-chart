@@ -24,8 +24,8 @@ import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
 } from './page.js?v=17';
-import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=16';
-import { compute, clearResult } from './page-analyze.js?v=25';
+import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=17';
+import { compute, clearResult } from './page-analyze.js?v=26';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));

@@ -4,19 +4,20 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion, fixedReadRange } from './analyze.js?v=16';
 import { estimateSpread, spreadQuality } from './spread.js?v=13';
-import { loadLandmarker, estimateFps, samplePoses, findPeople } from './pose.js?v=21';
-import { autoRegion } from './autopick.js?v=1';
+import { loadLandmarker, estimateFps, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=22';
+import { autoRegion, lookTimes, pickMover, shotFromFar } from './autopick.js?v=2';
 import { FAIL_TEXT } from './metrics.js?v=9';
 import { dropStrays } from './track.js?v=3';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=17';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=16';
-import { renderResult, clearViews } from './page-results.js?v=21';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=17';
+import { renderResult, clearViews } from './page-results.js?v=22';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
-let picks = new Map();                       // 자동 선수 고르기 결과(같은 영상 · 구간 시작 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
+let seen = new Map();                        // 영상 시각마다 찾은 사람들(같은 시각 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
+let picks = new Map();                       // 투구: 장면이 바뀌어 줄인 구간 → 그 결과에 쓴 네모(keepPick)
 const REUSED_TEXT = ' · 같은 구간이라 아까 읽은 동작을 다시 썼어요';
 const FIXED_TEXT = ' · 같은 영상이면 같은 숫자가 나오게 릴리스 · 임팩트 앞뒤만 다시 읽었어요(구간도 그렇게 바꿨어요)';
 const AIM_TOL_S = 0.1;   // 다시 읽은 데서 찾은 릴리스 · 임팩트가 이보다 멀면 다른 순간으로 본다 (실제 시간 초) · 칸 경계 판단 폭
@@ -44,6 +45,7 @@ export async function analyze() {
     setBusy(false);
   }
   showRead(last);
+  keepPick(opt, last);
   const { reused, picked } = last, fixed = last !== first;
   const r = state.result;
   if (r && reused) setStatus(el.status.textContent + REUSED_TEXT);
@@ -58,8 +60,9 @@ export async function analyze() {
 //  · asked = 읽으라고 한 구간, range = 실제로 남긴 구간(화면이 바뀌었으면 가장 긴 장면으로 줄어든다)
 async function readRange(opt, range, hz) {
   const src = el.video.currentSrc || el.video.src;
-  if (src !== readsSrc) { reads = makeReadCache(); picks = new Map(); readsSrc = src; }
-  const picked = await pickAuto(opt, range, src);
+  if (src !== readsSrc) { reads = makeReadCache(); seen = new Map(); picks = new Map(); readsSrc = src; }
+  const picked = await pickAuto(opt, range, hz);
+  if (state.stopping) return null;   // 찾다 그만뒀으면 아까 읽은 것이 있어도 쓰지 않는다
   const keyOf = (r) => readKey({ src, start: r.start, end: r.end, region: state.region, model: opt.model, hz });
   let read = reads.get(keyOf(range));
   const reused = Boolean(read);
@@ -73,7 +76,7 @@ async function readRange(opt, range, hz) {
 //  · 엔진은 앞 프레임을 이어 받으므로, 같은 영상 · 같은 릴리스라도 처음 구간이 다르면 숫자가 7~10% 달랐다
 //  · 릴리스가 칸 경계 가까이(AIM_TOL_S 안)면 이웃 두 칸을 다 읽고, 처음 구간과 상관없는 규칙으로 고른다:
 //    제 릴리스로 구간을 다시 정해도 그 구간인 칸 중 앞 칸 → 없으면 릴리스를 제대로 찾은 앞 칸 → 없으면 처음 읽은 것
-//  · 네모는 처음 읽기와 같은 규칙(pickAuto: 구간 첫 프레임에서 가장 크게 찍힌 사람)이라 다시 읽는 구간만으로 정해진다
+//  · 네모는 처음 읽기와 같은 규칙(pickAuto)이라 다시 읽는 구간만으로 정해진다
 async function settle(opt, first, hz) {
   const aim = eventTime(first, opt), tol = AIM_TOL_S * opt.slow;
   if (aim === null) return first;
@@ -110,32 +113,79 @@ function showRead({ read, range, region, regionAuto }) {
   compute(null);
 }
 
-// 네모를 직접 고르지 않았으면(또는 앞서 자동으로 골랐으면) 구간 첫 프레임에서 가장 크게 찍힌 사람을 골라 네모로 둔다 → 골랐으면 true
-//  · 한 사람뿐이거나 못 고르면 네모 없이(화면 전체) 읽는다 — 지금까지와 같다. 사용자가 네모를 지웠으면 하지 않는다
+// 네모를 직접 고르지 않았으면(또는 앞서 자동으로 골랐으면) 구간에서 선수를 골라 네모로 둔다 → 골랐으면 true
+//  · 한 사람뿐이거나 못 고르면 네모 없이(화면 전체) 읽는다. 사용자가 네모를 지웠으면 하지 않는다
 //  · 자동 고르기가 실패해도 분석은 화면 전체로 이어 간다
-//  · 첫 프레임만 본다: 구간이 다른 장면(클로즈업 · 다시 보기)으로 시작하면 그 장면에서 고른다. 그럴 땐 「선수 고르기」로 직접 감싼다
-//    (다시 읽기 구간은 릴리스 2초 앞에서 시작하므로, 구간 시작을 옮겨 장면을 피하는 방법은 통하지 않는다)
-async function pickAuto(opt, range, src) {
-  const allowed = state.region ? Boolean(state.regionAuto) : state.regionAuto !== false;
-  if (!allowed) return false;
-  const key = [src, range.start, opt.model].join('|');
-  try {
-    if (!picks.has(key)) picks.set(key, await findAuto(opt, range.start));
-  } catch (e) {
-    console.warn('[motion] 자동 선수 고르기 실패 — 화면 전체로 읽는다', e);
-    picks.set(key, null);
-  }
-  const found = picks.get(key);
-  setRegion(found ? found.region : null, found ? true : null);   // 못 골랐다고 false(사용자가 지움)로 두면 다음 분석부터 안 고른다
-  return Boolean(found);
+//  · 구간만으로 정해진다 — 같은 구간을 다시 읽으면 같은 사람이다(장면이 바뀌어 줄인 구간은 줄이기 전에 고른 사람 — keepPick)
+async function pickAuto(opt, range, hz) {
+  if (!autoAllowed()) return false;
+  const key = pickKey(opt, range);
+  const region = opt.mode === 'pitch' && picks.has(key) ? picks.get(key) : await findRegion(opt, range, hz);
+  if (state.stopping) return false;   // 다 못 보고 고른 것은 쓰지 않는다
+  setRegion(region, region ? true : null);   // 못 골랐다고 false(사용자가 지움)로 두면 다음 분석부터 안 고른다
+  return Boolean(region);
 }
 
-// 영상 시각 t 의 사람들 중 가장 크게 찍힌 사람 → autopick.js autoRegion 결과 | null
-async function findAuto(opt, t) {
+const autoAllowed = () => (state.region ? Boolean(state.regionAuto) : state.regionAuto !== false);
+const pickKey = (opt, { start, end }) => [start, end, opt.model].join('|');
+
+// 투구: 장면이 바뀌어 구간을 줄였으면 다음에 누를 땐 줄인 구간에서 시작한다 → 화면에 올린 네모를 그대로 쓰게 기억한다(다시 고르면 네모 · 숫자가 바뀌었다)
+//  · 결과가 안 나왔으면 기억하지 않는다 — 다시 누를 때 새로 고르게
+function keepPick(opt, { read, range, region }) {
+  if (opt.mode === 'pitch' && state.result && read.sure && read.range && autoAllowed()) picks.set(pickKey(opt, range), region);
+}
+
+async function findRegion(opt, range, hz) {
+  try {
+    const found = opt.mode === 'pitch' ? await findMover(opt, range, hz) : await findLargest(opt, range.start);
+    return found && found.region;
+  } catch (e) {
+    console.warn('[motion] 자동 선수 고르기 실패 — 화면 전체로 읽는다', e);
+    return null;
+  }
+}
+
+const videoAspect = () => el.video.videoWidth / el.video.videoHeight;
+
+// 타격: 구간 첫 프레임에서 가장 크게 찍힌 사람. 구간이 다른 장면(클로즈업 · 다시 보기)으로 시작하면 그 장면에서 고른다 → 그럴 땐 「선수 고르기」로 직접 감싼다
+async function findLargest(opt, t) {
+  return autoRegion(await peopleAt(opt, t, SMALL_TILES), videoAspect());
+}
+
+// 투구: 구간을 여러 번 보고 크게 움직인 사람(autopick.js pickMover)
+//  · 큰 조각으로 못 골랐고 멀리서 찍은 영상이면 작은 조각으로도 보고 합쳐서 고른다(느려서 그때만)
+async function findMover(opt, range, hz) {
+  const aspect = videoAspect(), looks = await lookAround(opt, range, hz, BIG_TILES);
+  const found = pickMover(looks, aspect);
+  if (found || !shotFromFar(looks, aspect)) return found;
+  const closer = await lookAround(opt, range, hz, SMALL_TILES);
+  return pickMover(closer.map((people, i) => [...people, ...looks[i]]), aspect);
+}
+
+// 구간의 여러 시각에서 찾은 사람들. 중단하면 거기까지만(읽기도 바로 멈춘다)
+async function lookAround(opt, range, hz, tiles) {
+  const times = lookTimes(range), looks = [];
+  for (const t of times) {
+    if (state.stopping) break;
+    looks.push(await peopleAt(opt, inFrame(t, hz), tiles, ` ${looks.length + 1} / ${times.length}`));
+  }
+  return looks;
+}
+
+// 보는 시각이 프레임 경계면 옮길 때마다 앞뒤 프레임 중 어느 것이 나올지 달랐다(60fps 영상 1개, 2026-12-06) → 프레임 안쪽(시작에서 0.4 칸)으로 옮긴다
+//  · 0.5 · 0.25 가 아닌 까닭: 실제 촬영 속도가 hz 의 2 · 4배면 그 자리도 경계가 된다 · 59.94 · 29.97fps 는 hz 를 60 · 30 으로 봐서 영상 6~13초쯤에서는 다시 경계에 가까워진다
+const inFrame = (t, hz) => (Math.floor(t * hz + 1e-6) + 0.4) / hz;
+
+// 영상 시각 t 의 사람들. tiles = 화면을 나눌 조각들(pose.js findPeople) · step = 상태 글에 붙일 「 2 / 7」
+async function peopleAt(opt, t, tiles, step = '') {
+  const key = [t, opt.model, tiles.length].join('|');
+  if (seen.has(key)) return seen.get(key);
   setStatus(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
-  const landmarker = await loadLandmarker(opt.model), v = el.video;
-  setStatus('분석할 선수를 찾는 중…');
-  return autoRegion(await findPeople(v, landmarker, t), v.videoWidth / v.videoHeight);
+  const landmarker = await loadLandmarker(opt.model);
+  setStatus(`분석할 선수를 찾는 중…${step}`);
+  const people = await findPeople(el.video, landmarker, t, tiles);
+  seen.set(key, people);
+  return people;
 }
 
 // 읽은 것을 기억한다. 장면이 바뀌어 구간을 줄였으면 다음에 누를 땐 줄인 구간이 열쇠가 된다 → 그 구간으로 읽은 것과 같은 것(장면 바뀜 없음)도

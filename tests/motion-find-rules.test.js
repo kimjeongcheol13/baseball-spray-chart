@@ -127,6 +127,21 @@
     eq(ms.map(function (m) { return m.length; }), [3, 1, 1], '0·1·1.9 / 2.5(첫 장면에서 2초 넘음) / 5');
   });
 
+  test('같은 순간은 버튼 하나: 팔이 두 번 빠른 긴 투구', async function () {
+    // 2.0~2.5초 무릎 들기 · 손이 first 에 0.2초, throwAt 부터 던지는 동안 빠르다
+    var longPitch = function (first, throwAt, throwTo) {
+      var moved = function (t, from, to) { return Math.min(Math.max(t - from, 0), to - from) * 1.5; };
+      return clip(0, 8, function (t) {
+        var m = { 6: [0.3 + moved(t, first, first + 0.2) + moved(t, throwAt, throwTo), 0.55] };
+        if (t >= 2 && t <= 2.5) m[9] = [0.48, 0.62];
+        return m;
+      });
+    };
+    var times = function (frames) { var r = F.judge(frames, 1, same); return [r.sure, r.cand].map(function (l) { return l.map(function (m) { return m.at; }); }); };
+    eq(times(longPitch(2.1, 3.7, 4.2)), [[4], []], '확실 묶음 둘이 같은 4.0초를 가리키면 하나만');
+    eq(times(longPitch(2.5, 4.1, 4.6)), [[4.4], []], '확실이 가리킨 4.4초가 후보로 또 나오지 않는다');
+  });
+
   test('아슬아슬: 손목 3.5~6 은 ±0.5초 다시 읽기, 6 넘으면 안 읽음, 겹치면 하나로', async function () {
     var slow = function (t) { return t >= 3 && t <= 3.3 ? { 6: [0.55 + (t - 3) * 1.0, 0.55] } : t > 3.3 ? { 6: [0.85, 0.55] } : null; };
     var w = F.nearWindows(clip(0, 6, slow), 1);

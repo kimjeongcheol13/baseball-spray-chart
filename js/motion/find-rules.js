@@ -272,6 +272,7 @@ function mergeWindows(wins) {
 // picked [{ t, p }] · sceneAt(t) = 상자를 그린 장면과 색이 같은 정도 → { sure, cand } 각각 [{ at(화면에 보여 줄 시각), start, kind }] (시각 순)
 //  · 확실: 모양 규칙 묶음 중 앞뒤 win 초 절반 넘게 선수가 보이고 · 몸이 평소보다 size 배 넘게 크지 않고 · 같은 장면
 //  · 후보: 확실에서 apart 초 밖인 손목 cand.fast 이상 순간들의 묶음 · 몸 크기가 평소 근처 · 무릎이 보임 · 같은 장면
+//    고른 시각이 확실과 pad 초 안이면 같은 순간이라 뺀다(긴 투구에서 같은 시각이 확실 · 후보 두 버튼으로 나왔다)
 export function judge(picked, A, sceneAt) {
   const Ls = picked.filter((f) => f.p).map((f) => torso(f.p, A)).filter(Boolean);
   if (!Ls.length) return { sure: [], cand: [] };
@@ -285,8 +286,10 @@ export function judge(picked, A, sceneAt) {
   const far = (h) => !sure.some((s) => Math.abs(h.t - s.start) <= R.cand.apart);
   const cand = momentsOf(speedHits(tracks, A, R.cand.fast).filter(far))
     .filter((m) => isCand(m, picked, A, med, sceneAt)).map((m) => asMoment(m, R.time.early));
-  return { sure: sure.filter(lastAt), cand: cand.filter(lastAt) };
+  return { sure: toShow(sure), cand: toShow(cand).filter((c) => !sure.some((s) => Math.abs(c.at - s.at) <= R.time.pad)) };
 }
+// 보여 줄 목록: 겹친 것을 빼고 at 순으로(묶음이 시작한 순서와 at 순서가 다를 수 있다)
+const toShow = (moments) => moments.filter(lastAt).sort((a, b) => a.at - b.at);
 // 긴 동작이 묶음 둘로 나뉘어 같은 시각을 가리키면 하나만, 시작이 그 순간에 가까운 뒤의 것을 남긴다(같은 버튼이 두 개 나오지 않게)
 const lastAt = (m, i, all) => m.at !== all[i + 1]?.at;
 

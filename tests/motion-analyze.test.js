@@ -319,6 +319,32 @@
     eq(A.beforeRaise(h, rise, -1, 10), -1, '못 고른 경우 그대로');
   });
 
+  test('투구: 손이 크게 떨어지는 봉우리를 골랐으면 떨어지기 시작한 순간으로 되돌린다', async function () {
+    var rise = [0, 0.5, 0.2, -0.3, -0.8, -0.9, -0.9, 0];
+    eq(A.backToTop(rise, 5, 30), 3, '떨어지기 시작한 칸');
+    eq(A.backToTop(rise.map(function (v, i) { return i === 5 ? -0.5 : v; }), 5, 30), 5, '앞으로도 움직이는 봉우리(옆에서 찍음)는 그대로');
+    eq(A.backToTop([-1, -1, -1, -1, -1, -1, -1, -1, -1], 8, 20), 5, '0.15초까지만 되돌린다(20fps 3칸)');
+    eq(A.backToTop(rise, -1, 30), -1, '못 고른 경우 그대로');
+  });
+
+  test('투구: 공을 놓고 팔이 떨어질 때 손이 가장 빨라도 릴리스는 떨어지기 시작한 순간, 회전 순서의 손은 가장 빠른 순간', async function () {
+    var fps = 60, f = clip(fps);
+    f.forEach(function (one, i) {                                        // 뒤에서 찍은 투구처럼: 0.6초까지 머리 위로 천천히 올렸다가 0.15초 만에 곧게 떨어진다
+      var t = (i + 0.5) / fps, y = -1.1 + 1.1 * step(t, 0.675, 0.15) + 0.3 * (1 - Math.min(1, t / 0.6));
+      one.world[16] = Object.assign({}, one.world[16], { x: -0.3, y: y, z: 0.1 });
+    });
+    var r = A.analyzeMotion({ frames: f, mode: 'pitch', hand: 'R', fps: fps }), e = r.events;
+    near(e.handPeak / fps, 0.675, 0.02, '손이 가장 빠른 순간');
+    near(e.main / fps, 0.6, 0.03, '릴리스');
+  });
+
+  test('예전 계산: 투구는 판 4 부터, 타격은 숫자가 안 바뀌어 판 3 도 지금 계산이다', async function () {
+    var old = function (e) { return A.oldCalc(e); };
+    eq([old({ mode: 'pitch', calc: 3 }), old({ mode: 'pitch', calc: A.ANALYSIS_V })], [true, false], '투구 기록');
+    eq([old({ mode: 'bat', calc: 2 }), old({ mode: 'bat', calc: 3 }), old({ mode: 'bat' })], [true, false, true], '타격 기록');
+    eq([old({ motion_type: 'pitching', calc: 3 }), old({ motion_type: 'batting', calc: 3 })], [true, false], '남긴 처방');
+  });
+
   // c 프레임을 가운데로 손목(16)이 d 만큼 아래에서 제자리로 올라온다(팔을 머리 쪽으로 올리는 것처럼)
   var raiseWrist = function (f, c, d) {
     for (var i = 0; i < c + 16; i++) {

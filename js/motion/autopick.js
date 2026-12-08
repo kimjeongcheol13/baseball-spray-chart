@@ -86,6 +86,7 @@ const LINK_REACH = 1.2;                 // 다음에 봤을 때 가운데 · 발
 const LINK_SIZE = 2;                    // 몸통 길이가 이 배수 넘게 다르면 다른 사람
 const TOO_SMALL = 0.1;                   // 키가 화면 높이의 이보다 작으면(멀리 있는 사람) 고르지 않는다 — 관절이 뭉쳐 숫자를 못 믿는다
 const WELL_SEEN = 0.3;                   // 키가 이만하면 큰 조각으로도 잘 찾힌다
+const MERGED = 1.25;                     // 가운데 · 발이 같은데 키가 이 배수 넘게 크면 뒤에 선 사람과 합쳐 잡힌 뼈대로 본다
 const ANKLES = [27, 28], WRISTS = [15, 16], KNEES = [25, 26];
 
 // 구간에서 사람들을 볼 시각들(영상 초)
@@ -103,7 +104,7 @@ export function lookTimes({ start, end }) {
 export function pickMover(looks, aspect) {
   const seen = looks.map((people) => bodiesIn(people, aspect));
   if (!seen.some((bodies) => bodies.length > 1)) return null;   // 이은 수로 세면 안 된다: 혼자 던져도 크게 내딛거나 숙이면 둘로 끊긴다
-  const tracks = linkPeople(seen);
+  const tracks = linkPeople(seen.map(dropMerged));
   const score = (track) => sum(track.map((b) => b.height ** 2)) * poseChange(track, aspect);
   const best = tracks.reduce((a, b) => (score(b) > score(a) ? b : a), []);
   if (!score(best)) return null;
@@ -123,6 +124,16 @@ export function shotFromFar(looks, aspect) {
 function bodiesIn(people, aspect) {
   const bodies = people.map((lm) => { const b = bodyOf(lm, aspect); return b && { ...b, lm }; });
   return distinct(bodies.map((b, i) => i).filter((i) => bodies[i]), bodies).map((i) => bodies[i]);
+}
+
+// 두 사람이 합쳐 잡힌 뼈대를 뺀 나머지
+const dropMerged = (bodies) => bodies.filter((b) => !bodies.some((real) => mergedOver(b, real)));
+
+// big 이 real 과 그 뒤에 선 사람을 한 사람으로 잡은 것인가(발은 real · 머리는 뒷사람)
+//  · 중견수 쪽 화면에서 심판이 투수 바로 뒤에 겹쳐 서면 「심판 머리 + 투수 발」이 나오고, 키가 커서 그쪽을 골랐다(2026-12-09)
+function mergedOver(big, real) {
+  const reach = SAME_REACH * real.torso;
+  return big.height > MERGED * real.height && Math.abs(big.x - real.x) < reach && Math.abs(big.feet - real.feet) < reach;
 }
 
 // 때마다 본 사람들을 같은 사람끼리 잇는다 → [[몸, 몸, …], …]

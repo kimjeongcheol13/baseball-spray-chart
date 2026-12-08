@@ -1,20 +1,21 @@
 // 동작 분석 화면 — 결과 화면: 숫자 칸 · 한눈에 보기 · 참고 범위 · 3D 방향
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { framingOf, framingChecks } from './framing.js?v=4';
-import { separationStill, rivalEvents } from './spread.js?v=11';
+import { framingOf, framingChecks } from './framing.js?v=5';
+import { separationStill, rivalEvents } from './spread.js?v=13';
 import { createChart } from './chart.js?v=7';
 import { createSkeleton3D } from './skeleton3d.js?v=6';
-import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=8';
+import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=9';
 import { loadLog } from './store.js?v=4';
-import { oldCalc } from './analyze.js?v=14';
+import { oldCalc } from './analyze.js?v=16';
 import { readPlayers, samePerson } from './players.js?v=1';
 import { loopRange } from './view.js?v=3';
-import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=8';
-import { headline, talkRows } from './fieldtalk.js?v=2';
-import { pickRecords } from './report.js?v=10';
+import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=9';
+import { headline, talkRows } from './fieldtalk.js?v=3';
+import { pickRecords } from './report.js?v=12';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=14';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=13';
+import { clipRange, frameTime } from './timeaxis.js?v=1';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=16';
+import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=16';
 
 // ── 결과 화면 ───────────────────────────────────────────────
 // 그래프 · 3D 를 치운다(결과를 지울 때)
@@ -89,7 +90,7 @@ export function sequenceTile(seq) {
 // 믿기 어려운 부분(spread.js) → insight.js 가 쓰는 모양. 프레임 번호는 영상 시각(초)으로 바꾼다
 export function cautionOf(r) {
   const rivals = rivalEvents(r), c = state.clip;
-  return { rivals: rivals && c ? rivals.map((k) => c.start + k / c.hz) : null, still: separationStill(r) };
+  return { rivals: rivals && c ? rivals.map((k) => frameTime(c, k)) : null, still: separationStill(r) };
 }
 
 // 촬영 점검(framing.js): 선수 크기 · 화면 밖으로 나간 부위 · 지난 기록과 같은 자리였는지. 저장할 때 쓰려고 state.framing 에 둔다
@@ -147,7 +148,7 @@ export function startAudience() {
 // 지금 분석의 저장 기록(self) · 같은 선수의 지난 기록(prev) — 선수용 화면과 한 장 리포트가 같은 지난 기록을 쓴다(규칙은 report.js pickRecords)
 export function recordsOf(r, name) {
   const c = state.clip, links = readPlayers();
-  const cur = { mode: r.mode, hand: r.hand, metrics: summarize(r), range: { start: c.start, end: c.start + c.frames.length / c.hz } };
+  const cur = { mode: r.mode, hand: r.hand, metrics: summarize(r), range: clipRange(c) };
   return { ...pickRecords(loadLog(), cur, name, links), links };
 }
 

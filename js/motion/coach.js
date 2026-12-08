@@ -4,7 +4,7 @@
 //  · 판단 기준(어떤 숫자면 어떤 훈련)은 코드가 아니라 assets/motion/drills_*.json 카드에 있다. 여기서는 카드의 when 을 읽기만 한다
 //  · 단계마다 사람이 읽을 문장을 steps 에 남긴다(화면의 「과정 보기」)
 
-import { MIN_FPS, MIN_CHANGE } from './rules.js?v=2';
+import { MIN_FPS, MIN_CHANGE } from './rules.js?v=3';
 
 export const COACH_RULES = {
   minFps: MIN_FPS,     // 이보다 적으면 회전 속도 · 피크 간격은 쓰지 않는다(rules.js)
@@ -191,6 +191,28 @@ const RESULT_PRIORITY = ['worse', 'better', 'same', 'unknown'];
 const newestFirst = (a, b) => (a < b ? 1 : a > b ? -1 : 0);
 const shortTitle = (card) => card.title.split(' — ')[0];
 const metricOf = (session, key) => (session.metrics || []).find((m) => m.key === key) || null;
+
+// 계산 규칙이 바뀌기 전에 남긴 처방(plan.calc < ANALYSIS_V)을 그대로 써도 되는지 → true | false
+//  · 처방은 기준으로 삼은 숫자(targets[].value)를 그 기록에서 잰 값으로 적어 둔다. 그 값이 지금 그 기록의 값과
+//    모두 같으면, 규칙이 바뀌어도 이 처방이 보던 숫자는 바뀌지 않았다는 뜻이라 그대로 쓴다
+//  · 규칙을 올려도 프레임 간격이 고른 영상은 숫자가 그대로다(ANALYSIS_V 3). 처방을 전부 버리면 모든 사용자의
+//    「지난 훈련 확인」이 한 번 빈칸이 되므로, 숫자가 달라진 기록의 처방만 버린다
+//  · 숫자 하나라도 확인할 수 없으면(그 기록에서 못 쟀거나 사라졌으면) 쓰지 않는다 — 달라졌는지 알 수 없다
+//  · 숫자가 아예 없는 처방(카드를 다 바꾸기로 한 빈 처방)은 기준값이 없으니 그대로 쓴다
+export function planStillFits(plan, sessions) {
+  const s = (sessions || []).find((x) => x.session_id === plan.session_id);
+  if (!s) return false;
+  let total = 0, same = 0;
+  for (const c of plan.cards || []) {
+    for (const t of c.targets || []) {
+      if (!num(t.value)) continue;                 // 회전 순서처럼 글자인 기준값은 세지 않는다
+      total++;
+      const m = metricOf(s, t.key);
+      if (m && num(m.value) && m.value === t.value) same++;
+    }
+  }
+  return total === same;
+}
 
 // 같은 선수 · 같은 동작에서, 지금 기록보다 앞선 기록의 가장 최근 처방 | null
 //  · 같은 선수의 처방 = 처방을 받은 기록(session_id)이 sessionIds(이 선수의 저장 기록들) 안에 있는 것 — 이름을 묶거나 풀어 익명 ID 가 바뀌어도 그대로 찾는다
@@ -388,6 +410,7 @@ export function buildMessages(findings, candidates, feedback = null, verdict = n
     '반드시 아래 「후보 카드」 안에서만 1~2장을 고른다. 새 훈련을 지어내지 않는다.',
     'reason 은 왜 그 카드를 골랐는지 그 카드 numbers 의 name 과 change 로 잇는 짧은 한국어 한 문장(40자 안팎, 10자 이상 60자 이내).',
     'reason 에는 그 카드 numbers 의 name 만 쓰고, change 와 반대 방향(낮아짐 ↔ 높아짐)으로 쓰지 않는다. 숫자 이름을 지어내지 않는다.',
+    'reason 앞에 카드 제목을 되풀이하지 않는다 — 제목은 앱이 바로 위에 보여 준다.',
     'numbers_used 에는 그 카드 numbers 의 key 만 쓴다.',
     '부상 · 예방 · 치료 · 통증 같은 의학 표현, 「정확하다」 같은 단정, 프로 · 국가대표 같은 비교를 쓰지 않는다. 쉬운 말로, 「~해요」체로 쓴다.',
     '영어 낱말 · key 이름을 문장에 쓰지 않는다. 한자 · 일본어 글자 · 이모지를 쓰지 않는다. 한글과 숫자로만 쓰고, 문장은 짧게 끊고 「~요.」로 끝낸다.',
@@ -497,7 +520,7 @@ export function validatePick(out, candidates, usable, rules = COACH_RULES, banne
 export function rulePick(candidates, rules = COACH_RULES) {
   const top = candidates.slice(0, rules.maxPick);
   return {
-    picked: top.map((c) => ({ card_id: c.card.id, reason: reasonOf(c, c.card.why), numbers_used: candidateKeys(c) })),
+    picked: top.map((c) => ({ card_id: c.card.id, reason: reasonOf(c, c.card.why, rules), numbers_used: candidateKeys(c) })),
     summary: summaryOf(top, findingSummary(top)),
   };
 }
@@ -510,7 +533,21 @@ function findingSummary(top) {
 
 // 이어가는 카드의 이유와 전체 요약은 코드가 쓴다 — 규칙 결과는 rulePick, AI 결과는 runCoach 의 withCodeText 가 이 두 함수를 쓴다
 //  · written = AI 가 쓴 이유(또는 카드 설명) · 가장 크게 달라진 숫자 문장. 이어가는 카드가 없으면 그대로 쓴다
-const reasonOf = (c, written) => (c.plan ? PLAN_REASON[c.plan.decision] : written);
+// AI 가 이유 앞에 카드 제목을 되풀이할 때가 있다(2026-12-08 기기 점검: 「하체부터 돌리기 — 골반 회전이 지난 기록보다 …」)
+//  · 제목은 화면 바로 위에 있으니 앞머리만 뗀다. 긴 제목부터 보고(shortTitle 은 title 의 앞토막이다),
+//    구분 기호(4단계가 허용하는 — − - : , ·)가 뒤따를 때만 떼서 조사를 먹지 않게 하고,
+//    남는 글이 reasonMin 보다 짧으면 그대로 둔다 — 4단계를 통과한 글을 짧게 만들지 않게
+function dropTitleHead(card, text, rules = COACH_RULES) {
+  const t = String(text).trim();
+  for (const head of [card.title, shortTitle(card)]) {
+    if (!t.startsWith(head)) continue;
+    const rest = (t.slice(head.length).match(/^\s*[—−:,·-]\s*(.+)$/) || [])[1];
+    if (rest && [...rest.trim()].length >= rules.reasonMin) return rest.trim();
+  }
+  return t;
+}
+
+const reasonOf = (c, written, rules = COACH_RULES) => (c.plan ? PLAN_REASON[c.plan.decision] : dropTitleHead(c.card, written, rules));
 function summaryOf(top, written) {
   const kept = top.filter((c) => c.plan), added = top.filter((c) => !c.plan);
   if (!kept.length) return written;
@@ -555,7 +592,7 @@ export async function runCoach({ snapshot, cards, llm = null, plan = null, rules
   // AI 결과의 요약 · 이어가는 카드 이유를 코드 문장으로 쓴다(규칙 결과와 같은 문장 — rulePick). AI 가 요약을 내도 쓰지 않는다
   const withCodeText = (out) => {
     const top = out.picked.map((p) => byId.get(p.card_id));
-    return { summary: summaryOf(top, findingSummary(top)), picked: out.picked.map((p, i) => ({ ...p, reason: reasonOf(top[i], p.reason) })) };
+    return { summary: summaryOf(top, findingSummary(top)), picked: out.picked.map((p, i) => ({ ...p, reason: reasonOf(top[i], p.reason, rules) })) };
   };
   const hasPlan = candidates.some((c) => c.plan);
   const order = hasPlan ? '지난번 훈련에서 이어가는 카드를 먼저 넣고, 남는 칸은 차이가 큰 순서로' : '차이가 큰 순서로';

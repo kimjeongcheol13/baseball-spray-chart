@@ -2,9 +2,10 @@
 //  · page.js 만 부른다 — 여러 page-*.js 가 이 파일을 부른다
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=7';
-import { formatValue, sequenceText } from './metrics.js?v=8';
+import { formatValue, sequenceText } from './metrics.js?v=9';
 import { loopRange, nearestPose, pickRegion } from './view.js?v=3';
-import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=14';
+import { frameCell, frameTime, frameIndexAt } from './timeaxis.js?v=1';
+import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=16';
 
 // ── 재생 · 프레임 ───────────────────────────────────────────
 // 지금 영상 위치에 해당하는 프레임 번호. 분석 구간 밖이면 null
@@ -12,8 +13,8 @@ export function currentIndex() {
   const c = state.clip;
   if (!c) return null;
   if (!el.video.videoWidth) return state.still;   // 영상 없이 불러온 기록: 고른 프레임을 그대로 보여 준다
-  const i = Math.floor((el.video.currentTime - c.start) * c.hz);
-  return i >= 0 && i < c.frames.length ? i : null;
+  const t = el.video.currentTime;
+  return t >= frameCell(c, 0)[0] && t <= frameCell(c, c.frames.length - 1)[1] ? frameIndexAt(c, t) : null;
 }
 
 // 뽑아 둔 포즈를 바꾼다 — 영상 없이 볼 때 고른 프레임은 처음으로
@@ -34,12 +35,15 @@ export function clearStill() {
 export function seekToFrame(i) {
   const c = state.clip;
   if (c && !el.video.videoWidth) { state.still = i; tick(); return; }
-  if (c && i !== null) el.video.currentTime = c.start + (i + 0.5) / c.hz;
+  if (c && i !== null) el.video.currentTime = frameTime(c, i);
 }
 
 export function stepFrame(dir) {
-  const hz = state.clip ? state.clip.hz : 30;
   el.video.pause();
+  const c = state.clip, i = currentIndex();
+  // 클립 안이면 프레임 번호로 옮긴다 — 평균 간격을 더하면 간격이 넓은 자리에서 같은 프레임에 머문다
+  if (c && i !== null) { seekToFrame(Math.max(0, Math.min(c.frames.length - 1, i + dir))); return; }
+  const hz = c ? c.hz : 30;
   el.video.currentTime = Math.max(0, Math.min(el.video.duration, el.video.currentTime + dir / hz));
 }
 
@@ -194,7 +198,7 @@ export function toggleMotion() {
   if (!state.result || !c) return;
   if (state.loop && !v.paused) { v.pause(); return; }
   const r = loopRange(state.result, c.frames.length);
-  state.loop = { from: c.start + r.from / c.hz, to: c.start + (r.to + 1) / c.hz };
+  state.loop = { from: frameCell(c, r.from)[0], to: frameCell(c, r.to)[1] };
   v.currentTime = state.loop.from;
   v.playbackRate = Number(el.motionRate.value);
   el.rate.value = el.motionRate.value;

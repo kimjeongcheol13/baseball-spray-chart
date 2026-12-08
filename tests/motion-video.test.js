@@ -4,7 +4,7 @@
   var C, S;
 
   test('(준비) 영상 줄이기 · 기록 잇기 모듈을 불러온다 (서버 요청 없이)', async function () {
-    C = await import('/js/motion/cut.js?v=2'); S = await import('/js/motion/sync.js?v=6');
+    C = await import('/js/motion/cut.js?v=2'); S = await import('/js/motion/sync.js?v=7');
     ok(C.outputSize && C.enoughFrames && C.bitrateFor && C.cutRange && C.offsetFrom && C.shiftClip && C.shiftRange && S.videoPath && S.baseType, '모듈 로드');
   });
 

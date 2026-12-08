@@ -54,13 +54,16 @@ export function smooth(values, sigma) {
   });
 }
 
-// 중앙 차분 미분. dt = 표본 간격(초)
-export function derivative(values, dt) {
+// 중앙 차분 미분. step = 표본 간격(초) 하나이거나, a · b 표본 사이 실제 시간을 주는 함수(timeaxis.js span)
+//  · 간격이 고르지 않은 영상(겹친 프레임 · 가변 프레임률)에서는 함수를 준다 — 간격을 하나로 보면 속도가 통째로 틀어진다
+export function derivative(values, step) {
   const n = values.length;
   if (n < 2) return values.map(() => 0);
+  const span = typeof step === 'function' ? step : (a, b) => (b - a) * step;
   return values.map((_, i) => {
     const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
-    return (values[b] - values[a]) / ((b - a) * dt);
+    const sec = span(a, b);
+    return sec > 0 ? (values[b] - values[a]) / sec : 0;
   });
 }
 

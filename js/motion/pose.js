@@ -4,12 +4,12 @@
 //  · 기본은 full · VIDEO 모드. 실제 실내 타격장 스윙 42프레임에서 잰 값(2026-11-22): full 이 heavy 보다 관절을 더 잡았고(평균 28.8 대 22.0개)
 //    4배 빨랐다. VIDEO 모드의 손목은 IMAGE 모드의 한 프레임 전보다 같은 프레임에 더 가까워 지연이 없었고, 사람을 찾은 프레임도 많았다(29 대 18).
 //    검출 기준을 0.3 으로 낮추면 오히려 덜 찾았다(23프레임) — 기본값(0.5)을 둔다
-import { DEFAULT_FPS, fpsFromMediaTimes } from './signal.js?v=3';
+import { DEFAULT_FPS, fpsFromMediaTimes } from './signal.js?v=5';
 import { mapToFrame } from './view.js?v=3';
 import { wholeIn } from './autopick.js?v=2';
 import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=3';
-import { decodeAt } from './decode.js?v=1';
-import { doubledParity } from './doubles.js?v=1';
+import { decodeAt } from './decode.js?v=3';
+import { doubledParity, repeatMask } from './doubles.js?v=3';
 
 const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
 const MODEL_BASE = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker';
@@ -214,14 +214,15 @@ async function seekAndDetect(video, ctx, keys, handle) {
 
 // 영상을 차례대로 풀어 keys 의 칸을 읽는다(decode.js)
 //  → 중단했으면 true, 이 영상 · 브라우저에서 못 쓰면 null(옮겨 읽기로 읽는다)
+//  · 칸마다 실제로 쓰인 프레임의 시각을 handle 에 함께 넘긴다 — 같은 그림을 두 칸이 쓰면 값이 같다(page-analyze.js 가 그 칸을 뺀다)
 //  · 화면의 영상은 읽는 동안 가끔(SHOW_EVERY_MS)만 그 자리로 옮겨 둔다
 //    — 미리 보기 뼈대가 멈춘 그림 위에 그려지지 않게. 결과에는 쓰지 않는다
 const SHOW_EVERY_MS = 250;
 async function decodeAndDetect(video, ctx, keys, handle, blob) {
   const times = keys.map((k) => timeOf(ctx, k));
   let shown = 0;
-  const each = (k, frame) => {
-    handle(k, frame);
+  const each = (k, frame, shownAt) => {
+    handle(k, frame, shownAt);
     if (performance.now() - shown < SHOW_EVERY_MS) return;
     shown = performance.now();
     video.currentTime = times[k];
@@ -245,11 +246,13 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
   const readOnce = async (poses, how) => {
     const frames = new Array(total).fill(null), found = region ? new Array(total).fill(null) : null, pick = regionPicker(video, region), source = makeSource(video, region);
     const diffs = new Array(total).fill(null), changed = cutWatcher(diffs), cuts = [];
+    const shownAt = new Array(total).fill(null);   // 칸마다 실제로 쓰인 프레임의 시각(차례대로 풀어 읽을 때만)
     let done = 0;
     await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: poses });   // 후보 확인(probeWindows)이 IMAGE 로 바꿔 두었을 수 있다
     // 엔진에 넘기는 시각 간격은 언제나 한 칸(1 / hz). 실제로 화면에 나온 간격을 쓰면 기기 속도에 따라 값이 달라진다
     const step = Math.max(1, Math.round(1000 / hz));
-    const handle = (k, img) => {
+    const handle = (k, img, at) => {
+      if (typeof at === 'number') shownAt[k] = at;
       lastTimestamp += step;
       const image = source(img);
       if (changed(image, k)) {
@@ -278,8 +281,9 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
     // others = 사람은 찾았지만 감싼 선수가 아니라서 비운 프레임 수(같은 장면 안에서만 센다)
     const others = found ? found.filter((f, k) => f && inShot(k) && f.image.length && !filled[k].world).length : 0;
     const got = filled.filter((f) => f.world).length, length = total ? shot.to - shot.from + 1 : 0;
-    // doubled = 같은 그림이 두 장씩 든 영상이면 두 번째 장의 홀짝(doubles.js) · 아니면 null
-    return { frames: filled, missing: filled.length - got, stopped, late: ctx.late, others, cuts: cuts.length, shot, coverage: length ? got / length : 0, doubled: doubledParity(diffs) };
+    // repeat = 「앞 장과 같은 그림」인 칸의 목록(doubles.js) · 두 장씩 든 영상이 아니면 null
+    return { frames: filled, missing: filled.length - got, stopped, late: ctx.late, others, cuts: cuts.length, shot,
+      coverage: length ? got / length : 0, repeat: repeatMask(diffs), shownAt };
   };
 
   // 차례대로 풀어 읽기를 먼저 해 보고, 못 쓰거나 도중에 실패하면 옮겨 읽기로 처음부터 읽는다
@@ -332,7 +336,7 @@ export async function findPeople(video, landmarker, t, tiles) {
 
 // ── 같은 그림 두 장 확인(실험 측정 · page-experiments.js) ─────────────
 // 영상 시각 t 부터 1/fps 간격으로 몇 장을 풀어 같은 그림이 두 장씩 들었는지 본다 → true | false | null(차례대로 풀 수 없는 영상)
-//  · 분석할 때는 읽으면서 같은 값을 잰다(samplePoses 의 doubled). 분석하지 않고 실험 측정만 할 때 쓴다
+//  · 분석할 때는 읽으면서 같이 잰다(samplePoses 의 repeat · shownAt). 분석하지 않고 실험 측정만 할 때 쓴다
 const DOUBLE_PROBE = 30;
 export async function looksDoubled(blob, video, fps, t) {
   const diffs = new Array(DOUBLE_PROBE).fill(null), watch = cutWatcher(diffs);

@@ -2,14 +2,15 @@
 //  · 내용 = report.js, 그리기 = report-draw.js. 이 파일은 화면 상태에서 재료를 모으고 내려받기만 한다
 //  · 서버로는 아무것도 보내지 않는다
 import { track } from './usage.js?v=1';
+import { frameCell } from './timeaxis.js?v=1';
 import { drawOverlay } from './overlay.js?v=7';
 import { rootOf, namesOf } from './players.js?v=1';
 import { readGames, gameStats } from './gamelink.js?v=1';
-import { reportModel, reportFileName } from './report.js?v=10';
+import { reportModel, reportFileName } from './report.js?v=12';
 import { drawReport } from './report-draw.js?v=2';
-import { cautionOf, audience, recordsOf } from './page-results.js?v=18';
-import { seekToFrame } from './page-core.js?v=13';
-import { el, state, sideText } from './page.js?v=14';
+import { cautionOf, audience, recordsOf } from './page-results.js?v=21';
+import { seekToFrame } from './page-core.js?v=16';
+import { el, state, sideText } from './page.js?v=16';
 
 const SEEK_WAIT_MS = 2000;   // 동작 순간으로 옮긴 영상이 그 장면을 그릴 때까지 기다리는 최대 시간
 const STILL_H = 720;         // 영상이 없을 때(다른 기기에서 온 기록) 뼈대만 그리는 사진 높이
@@ -39,7 +40,10 @@ async function eventPhoto(r) {
     const wait = waitSeek(v);
     seekToFrame(i);
     await wait;
-    hasVideo = Math.abs(v.currentTime - (c.start + (i + 0.5) / c.hz)) < 0.5 / c.hz;
+    // 옮긴 자리가 그 프레임 칸 안인지(칸 길이는 영상마다 다를 수 있다)
+    //  · 왼쪽은 1ms 넉넉히 본다 — 브라우저가 currentTime 을 디코딩한 프레임의 시각으로 당기면 칸 시작보다 살짝 앞에 설 수 있다
+    const [from, to] = frameCell(c, i);
+    hasVideo = v.currentTime >= from - 1e-3 && v.currentTime < to;
   } else seekToFrame(i);
   const h = hasVideo ? v.videoHeight : STILL_H, w = hasVideo ? v.videoWidth : Math.round(STILL_H * c.aspect);
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h });

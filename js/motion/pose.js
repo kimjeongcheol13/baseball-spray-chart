@@ -6,7 +6,7 @@
 //    검출 기준을 0.3 으로 낮추면 오히려 덜 찾았다(23프레임) — 기본값(0.5)을 둔다
 import { DEFAULT_FPS, fpsFromMediaTimes } from './signal.js?v=5';
 import { mapToFrame } from './view.js?v=3';
-import { wholeIn } from './autopick.js?v=1';
+import { wholeIn } from './autopick.js?v=2';
 import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=3';
 import { decodeAt } from './decode.js?v=3';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
@@ -309,19 +309,22 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
 
 // ── 자동 선수 고르기(autopick.js) ─────────────────────────────────
 // 영상 시각 t 의 한 프레임에서 사람을 여럿 찾는다 → 조각마다 찾은 관절 목록들(화면 전체 비율 좌표 · 같은 사람이 여러 번 나올 수 있다)
-//  · 화면 전체만 보면 작게 찍힌 사람(중계 화면의 타자 · 포수)은 못 찾는다 → 화면을 3 × 3 조각으로도 나눠 키워서 찾는다
+//  · 화면 전체만 보면 작게 찍힌 사람(중계 화면의 타자 · 포수)은 못 찾는다 → 화면을 조각으로도 나눠 키워서 찾는다
 //    (Ryu 투구 영상: 화면 전체로는 투수 한 명 → 조각으로 뒤쪽 야수 · 심판까지, 2026-12-03)
+//  · 타격 = 3 × 3 조각(SMALL_TILES). 투구 = 2 × 2 조각(BIG_TILES · 멀리서 찍은 영상이면 작은 조각도): 중계 투수는 키가 화면의 0.4 쯤이라 작은 조각(0.4)에선 잘려 빠졌다
+//    개발용 투구 27개에서 투수를 고른 수: 작은 조각 24~25 · 큰 조각 27, 엔진을 부르는 수는 절반(20 → 10번). 2026-12-07
 //  · 조각에 걸친 사람은 뺀다(autopick.js wholeIn) — 크게 찍힌 사람은 화면 전체로 찾은 쪽이 있다
 //  · 조각마다 빈 화면을 먼저 넣어 앞의 추적을 끊는다 — 같은 프레임은 언제 찾아도 같은 사람들이 나오게
 const SCENE_POSES = 4;   // 중계 화면의 투수 · 타자 · 포수 · 심판
-const TILE = 0.4, TILE_AT = [0, 0.3, 0.6];   // 조각 한 변 · 조각이 놓이는 자리(화면 비율). 0.1 씩 겹친다
-const SCENE_TILES = [null, ...TILE_AT.flatMap((y) => TILE_AT.map((x) => ({ x, y, w: TILE, h: TILE })))];
-export async function findPeople(video, landmarker, t) {
+// 화면 전체(null) + size 크기 조각들. at = 조각이 놓이는 자리 · 모두 화면 비율 · 서로 겹친다
+const tilesOf = (size, at) => [null, ...at.flatMap((y) => at.map((x) => ({ x, y, w: size, h: size })))];
+export const SMALL_TILES = tilesOf(0.4, [0, 0.3, 0.6]), BIG_TILES = tilesOf(0.6, [0, 0.4]);
+export async function findPeople(video, landmarker, t, tiles) {
   await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: SCENE_POSES });
   video.pause();
   if (!(await seekTo(video, t))) await seekTo(video, t);
   const people = [];
-  for (const tile of SCENE_TILES) {
+  for (const tile of tiles) {
     lastTimestamp += 1;
     landmarker.detectForVideo(BLANK, lastTimestamp);
     lastTimestamp += 1;

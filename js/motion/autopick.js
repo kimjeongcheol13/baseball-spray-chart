@@ -1,10 +1,11 @@
-// 자동 선수 고르기 — 「선수 고르기」 네모를 안 그렸는데 한 화면에 여러 사람이 보이면, 가장 크게 찍힌 사람을 골라 네모를 정한다
+// 자동 선수 고르기 — 「선수 고르기」 네모를 안 그렸는데 한 화면에 여러 사람이 보이면, 선수를 골라 네모를 정한다
+//  · 타격: 구간 첫 프레임에서 가장 크게 찍힌 사람(autoRegion) · 투구: 구간을 여러 번 보고 크게 움직인 사람(pickMover)
 //  · 네모가 없으면 엔진이 프레임마다 가장 크게 잡히는 사람을 따로 골라, 여러 사람이 나오는 영상에서는 프레임마다 다른 사람이 섞였다
-//    → 구간 첫 프레임에서 고른 사람 둘레로 네모를 정해 끝까지 그 사람만 따라간다(pose.js samplePoses · track.js selectTrack)
+//    → 고른 사람 둘레로 네모를 정해 끝까지 그 사람만 따라간다(pose.js samplePoses · track.js selectTrack)
 //  · people = 한 프레임에서 찾은 사람들의 관절 목록(화면 전체 비율 0~1 · 같은 사람이 여러 번 있어도 된다 — pose.js findPeople). aspect = 화면 가로/세로
 //  · 한 사람뿐이면 고르지 않는다(-1) — 네모 없이 읽던 그대로
 //  · 역할(투수 · 타자)로 고르지 않는 까닭: 「포수 = 쪼그려 앉은 사람 → 그 옆이 타자, 무리 밖이 투수」 규칙을 실제 영상 10개로 재 보니
-//    다리를 든 · 내딛은 투수도 쪼그렸다고 잡혀 투수 모드에서 옆 구경꾼을 고른 영상이 있었다(2026-12-03). 그래서 크기만 본다
+//    다리를 든 · 내딛은 투수도 쪼그렸다고 잡혀 투수 모드에서 옆 구경꾼을 고른 영상이 있었다(2026-12-03). 그래서 역할은 안 본다
 import { pickRegion } from './view.js?v=3';
 
 const BODY_JOINTS = [0, 11, 12, 23, 24, 25, 26, 27, 28];   // 코 · 어깨 · 골반 · 무릎 · 발목 (track.js 와 같다)
@@ -72,3 +73,102 @@ export function autoRegion(people, aspect) {
   const region = i >= 0 ? regionAround(people[i], aspect) : null;
   return region ? { region, index: i } : null;
 }
+
+// ── 투구: 구간을 여러 번 보고 크게 움직인 사람 ─────────────────────
+//  · 한 순간의 크기로는 투수를 못 고른다: 중계에서 투수가 숙이거나 안 찾히면 타자가, 화면이 바뀌기 전이면 클로즈업이, 연습에서는 선 코치가 더 크다
+//  · 투수는 다리를 들고 내딛고 팔을 벌려 자세가 크게 바뀌고, 타자 · 포수 · 심판 · 코치는 거의 그대로다 → 크기와 자세 변화를 같이 본다
+//  · 값은 중계 · 불펜 · 연습 투구 27개로 정했다. 투수를 고른 수: 구간 시작의 가장 큰 사람 14 → 이 규칙 27(2026-12-07). 값을 정할 때 본 것들이라 새 영상에서는 이보다 낮다
+//  · 화면이 바뀐 것은 모른다: 앞 장면과 뒤 장면의 다른 두 사람이 같은 자리 · 같은 크기면 한 사람으로 이어 움직인 것처럼 볼 수 있다
+const LOOK_STEP = 0.5;                  // 보는 간격(영상 초). 0초부터 센 눈금이라, 겹치는 구간을 다시 읽을 때 이미 본 것을 또 쓴다
+const LOOKS_MIN = 5, LOOKS_MAX = 12;    // 구간이 길거나 짧으면 간격을 2배 · 절반으로 바꿔 이 사이로 본다
+const FRAME_FILL = 1.1;                 // 키가 화면보다 크면(얼굴 · 상반신 클로즈업에서 짐작한 몸) 뺀다
+const LINK_REACH = 1.2;                 // 다음에 봤을 때 가운데 · 발이 몸통 길이의 이 배수 안이면 같은 사람
+const LINK_SIZE = 2;                    // 몸통 길이가 이 배수 넘게 다르면 다른 사람
+const TOO_SMALL = 0.1;                   // 키가 화면 높이의 이보다 작으면(멀리 있는 사람) 고르지 않는다 — 관절이 뭉쳐 숫자를 못 믿는다
+const WELL_SEEN = 0.3;                   // 키가 이만하면 큰 조각으로도 잘 찾힌다
+const ANKLES = [27, 28], WRISTS = [15, 16], KNEES = [25, 26];
+
+// 구간에서 사람들을 볼 시각들(영상 초)
+export function lookTimes({ start, end }) {
+  const length = end - start, slack = 1e-6;
+  let step = LOOK_STEP;
+  while (length > LOOKS_MAX * step + slack) step *= 2;
+  while (length < LOOKS_MIN * step - slack && step > 0.01) step /= 2;
+  const times = [];
+  for (let n = Math.ceil(start / step - slack); n * step < end - slack; n++) times.push(n * step);
+  return times;
+}
+
+// looks = 시각마다 찾은 사람들 → 투수 둘레 네모 { region } | null(한 사람뿐이거나 움직인 사람을 못 찾음)
+export function pickMover(looks, aspect) {
+  const seen = looks.map((people) => bodiesIn(people, aspect));
+  if (!seen.some((bodies) => bodies.length > 1)) return null;   // 이은 수로 세면 안 된다: 혼자 던져도 크게 내딛거나 숙이면 둘로 끊긴다
+  const tracks = linkPeople(seen);
+  const score = (track) => sum(track.map((b) => b.height ** 2)) * poseChange(track, aspect);
+  const best = tracks.reduce((a, b) => (score(b) > score(a) ? b : a), []);
+  if (!score(best)) return null;
+  const usual = [...best].sort((a, b) => a.height - b.height)[Math.floor(best.length / 2)];   // 키가 가운데인 때 — 숙였거나 두 사람이 합쳐 잡힌 때를 피한다
+  if (usual.height < TOO_SMALL) return null;
+  const region = regionAround(usual.lm, aspect);
+  return region ? { region } : null;
+}
+
+// 본 것 중 절반에도 크게 찍힌 사람이 없었는가(멀리서 찍은 영상). 혼자 크게 찍힌 투수는 거의 늘 보인다
+export function shotFromFar(looks, aspect) {
+  const well = looks.filter((people) => bodiesIn(people, aspect).some((b) => b.height >= WELL_SEEN));
+  return well.length * 2 < looks.length;
+}
+
+// 한 번 본 사람들(같은 사람은 하나로 · 큰 사람부터)
+function bodiesIn(people, aspect) {
+  const bodies = people.map((lm) => { const b = bodyOf(lm, aspect); return b && { ...b, lm }; });
+  return distinct(bodies.map((b, i) => i).filter((i) => bodies[i]), bodies).map((i) => bodies[i]);
+}
+
+// 때마다 본 사람들을 같은 사람끼리 잇는다 → [[몸, 몸, …], …]
+function linkPeople(seen) {
+  const tracks = [];
+  for (const bodies of seen) {
+    const open = new Set(tracks);   // 한 번 볼 때 한 사람에 한 몸만 잇는다
+    for (const b of bodies) {
+      const track = nearest([...open], b);
+      if (track) { track.push(b); open.delete(track); } else tracks.push([b]);
+    }
+  }
+  return tracks.map((t) => t.filter((b) => b.height <= FRAME_FILL)).filter((t) => t.length);
+}
+
+// b 가 이어질 사람(마지막으로 본 자리가 가장 가까운) | null
+function nearest(tracks, b) {
+  let best = null, least = Infinity;
+  for (const track of tracks) {
+    const g = gap(track[track.length - 1], b);
+    if (g < least) { best = track; least = g; }
+  }
+  return best;
+}
+
+// 두 몸이 떨어진 정도(가운데 + 발). 같은 사람일 수 없으면 Infinity
+function gap(a, b) {
+  const big = Math.max(a.torso, b.torso), small = Math.min(a.torso, b.torso);
+  const dx = Math.abs(a.x - b.x), dy = Math.abs(a.feet - b.feet), reach = LINK_REACH * big;
+  return dx < reach && dy < reach && big < LINK_SIZE * small ? dx + dy : Infinity;
+}
+
+// 자세가 얼마나 바뀌었나: 발 벌림 · 손 벌림 · 무릎 높이(몸통 길이 단위)가 제 가운데 값에서 벗어난 평균
+function poseChange(track, aspect) {
+  const shapes = track.map((b) => shapeOf(b, aspect));
+  return avgOf([0, 1, 2].map((k) => offMiddle(shapes.map((s) => s[k]))));
+}
+
+// 왼쪽 · 오른쪽이 뒤바뀌어 잡혀도 같은 값이 나오는 것만 쓴다
+function shapeOf({ lm, torso }, aspect) {
+  const apart = ([i, j]) => Math.hypot((lm[i].x - lm[j].x) * aspect, lm[i].y - lm[j].y) / torso;
+  const low = Math.max(...ANKLES.map((i) => lm[i].y)), knee = Math.min(...KNEES.map((i) => lm[i].y));
+  return [apart(ANKLES), apart(WRISTS), (low - knee) / torso];
+}
+
+const sum = (xs) => xs.reduce((a, b) => a + b, 0);
+const avgOf = (xs) => (xs.length ? sum(xs) / xs.length : 0);
+const middle = (xs) => { const s = [...xs].sort((a, b) => a - b), n = s.length; return avg(s[(n - 1) >> 1], s[n >> 1]); };
+const offMiddle = (xs) => { const m = middle(xs); return avgOf(xs.map((x) => Math.abs(x - m))); };

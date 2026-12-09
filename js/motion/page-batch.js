@@ -27,12 +27,14 @@ export async function runBatch() {
   $('batchCard').inert = true;   // 도는 동안 표를 고치면 다음 줄을 저장할 때 덮어쓴다
   let failed = false, stopped = false;
   try {
-    const hz = await estimateFps(el.video), startedAt = performance.now();
+    const hz = await estimateFps(el.video);
+    let warm = null;   // 첫 줄이 끝난 때 — 첫 줄은 엔진 예열로 몇 배 걸려 남은 시간 셈에 넣지 않는다
     for (const m of moments) {
-      tellProgress(set.rows.length, moments.length, startedAt);
+      tellProgress(set.rows.length, moments.length, warm);
       const got = await measure(opt, m.range, hz);
       if (!got || state.url !== url) break;   // 멈췄거나, 그사이 다른 영상이 열렸다(저장한 기록 불러오기 · 화면 녹화 끝)
       set.rows.push(rowOf(m, got, leaveCands));
+      warm = warm ?? performance.now();
       if (got.result.ok) set.fps = got.result.fps;
       book.save();   // 한 줄마다 저장한다 — 폰이 도중에 창을 닫아도 거기까지 남는다
     }
@@ -72,9 +74,10 @@ function newSet(opt, { region, auto }) {
   return { id: Date.now(), at: new Date().toISOString(), name: '', ...opt, ...pick, fps: null, calc: ANALYSIS_V, video: { sig: state.file.sig, name: state.file.name }, rows: [] };
 }
 
-function tellProgress(done, total, startedAt) {
-  const left = done ? ((performance.now() - startedAt) / done) * (total - done) / 1000 : 0;
-  const time = !done ? '' : left < 90 ? ` · 약 ${Math.round(left)}초 남음` : ` · 약 ${Math.round(left / 60)}분 남음`;
+// 남은 시간 = 둘째 줄부터의 평균 × 남은 줄 수(둘째 줄이 끝나야 보인다)
+function tellProgress(done, total, warm) {
+  const left = done >= 2 ? ((performance.now() - warm) / (done - 1)) * (total - done) / 1000 : 0;
+  const time = done < 2 ? '' : left < 90 ? ` · 약 ${Math.round(left)}초 남음` : ` · 약 ${Math.round(left / 60)}분 남음`;
   $('batchProgress').textContent = `${total}곳 중 ${done + 1}번째를 분석하는 중${time}`;
 }
 

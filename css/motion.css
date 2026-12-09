@@ -390,3 +390,15 @@ div.mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2
 @media (max-width: 720px) {
   .mo-stuff .mo-input { font-size: 16px; }   /* 16px 밑이면 아이폰이 누를 때 확대한다 */
 }
+/* 릴리스 · 임팩트 확인 띠 (release-strip.js) */
+.mo-strip { margin: 4px 0 12px; }
+.mo-strip-bar { display: flex; align-items: center; gap: 6px; }
+.mo-strip-row { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; padding: 2px; }
+.mo-strip-cell { flex: 0 0 auto; display: grid; justify-items: center; gap: 2px; min-width: 44px; min-height: 44px; padding: 2px; border: 2px solid transparent; border-radius: 10px; background: var(--mo-raised); color: var(--mo-ink2); font: inherit; font-size: 12px; cursor: pointer; }
+.mo-strip-cell canvas { display: block; height: 120px; width: 90px; border-radius: 6px; background: #000; }
+.mo-strip-cell[aria-current="true"] { border-color: var(--mo-acc); color: var(--mo-ink); font-weight: 700; }
+.mo-strip-cell:focus-visible { outline: 2px solid var(--mo-acc); outline-offset: 2px; }
+.mo-strip-shadow { position: fixed; left: -10px; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+@media (max-width: 720px) {
+  .mo-strip-cell canvas { height: 88px; width: 66px; }
+}

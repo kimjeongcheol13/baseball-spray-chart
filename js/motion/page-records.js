@@ -25,7 +25,7 @@ import {
   fileRef, useVideo, dropVideo, setRange,
 } from './page.js?v=17';
 import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=17';
-import { compute, clearResult } from './page-analyze.js?v=27';
+import { compute, clearResult } from './page-analyze.js?v=28';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));

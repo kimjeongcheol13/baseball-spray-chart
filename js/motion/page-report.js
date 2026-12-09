@@ -8,7 +8,7 @@ import { rootOf, namesOf } from './players.js?v=1';
 import { readGames, gameStats } from './gamelink.js?v=1';
 import { reportModel, reportFileName } from './report.js?v=13';
 import { drawReport } from './report-draw.js?v=2';
-import { cautionOf, audience, recordsOf } from './page-results.js?v=23';
+import { cautionOf, audience, recordsOf } from './page-results.js?v=24';
 import { seekToFrame } from './page-core.js?v=17';
 import { el, state, sideText } from './page.js?v=17';
 

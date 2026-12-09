@@ -11,22 +11,23 @@ import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { canCapture } from './capture.js?v=1';
 import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=17';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=33';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=34';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
 } from './page-core.js?v=17';
-import { analyze, compute } from './page-analyze.js?v=27';
-import { setView3d, startAudience } from './page-results.js?v=23';
+import { analyze, compute } from './page-analyze.js?v=28';
+import { setView3d, startAudience } from './page-results.js?v=24';
+import { initStrip } from './release-strip.js?v=1';
 import { findMoments_ } from './page-find.js?v=25';
-import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, saveImage, refreshOldEntries } from './page-records.js?v=36';
+import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, saveImage, refreshOldEntries } from './page-records.js?v=37';
 import { exportJson } from './page-export.js?v=23';
-import { startCoach } from './page-coach.js?v=42';
+import { startCoach } from './page-coach.js?v=43';
 import { startMirrorStill } from './mirror-still.js?v=17';
 import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=11';
 import { startLogJump } from './log-jump.js?v=1';
-import { saveReport } from './page-report.js?v=17';
+import { saveReport } from './page-report.js?v=18';
 import { startExperiments } from './page-experiments.js?v=21';
 
 // ── 연결 ───────────────────────────────────────────────────
@@ -97,6 +98,7 @@ function bindResults() {
   el.goMain.addEventListener('click', () => seekToFrame(state.result.events.main));
   el.setMain.addEventListener('click', setMainHere);
   el.autoMain.addEventListener('click', () => compute(null));
+  initStrip(compute);   // 확인 띠에서 고른 프레임을 릴리스 · 임팩트로(compute 가 그 프레임으로 영상도 옮긴다)
   el.motion.addEventListener('click', toggleMotion);
   el.motionRate.addEventListener('change', () => { if (state.loop) { el.video.playbackRate = Number(el.motionRate.value); el.rate.value = el.motionRate.value; } });
   for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => setView3d(b.dataset.view));

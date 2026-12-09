@@ -2,17 +2,17 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange } from './analyze.js?v=16';
-import { estimateSpread, spreadQuality } from './spread.js?v=13';
-import { loadLandmarker, estimateFps, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=23';
-import { autoRegion, lookTimes, pickMover, shotFromFar } from './autopick.js?v=2';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=17';
+import { estimateSpread, spreadQuality } from './spread.js?v=14';
+import { loadLandmarker, estimateFps, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=24';
+import { autoRegion, lookTimes, pickMover, shotFromFar } from './autopick.js?v=3';
 import { FAIL_TEXT } from './metrics.js?v=10';
 import { dropStrays } from './track.js?v=3';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=18';
 import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=18';
-import { renderResult, clearViews } from './page-results.js?v=23';
+import { renderResult, clearViews } from './page-results.js?v=24';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
@@ -21,6 +21,8 @@ let picks = new Map();                       // 투구: 장면이 바뀌어 줄�
 const REUSED_TEXT = ' · 같은 구간이라 아까 읽은 동작을 다시 썼어요';
 const FIXED_TEXT = ' · 같은 영상이면 같은 숫자가 나오게 릴리스 · 임팩트 앞뒤만 다시 읽었어요(구간도 그렇게 바꿨어요)';
 const AIM_TOL_S = 0.1;   // 다시 읽은 데서 찾은 릴리스 · 임팩트가 이보다 멀면 다른 순간으로 본다 (실제 시간 초) · 칸 경계 판단 폭
+const LOST_MORE = 0.2;   // 장면에서 다시 고른 사람을 이만큼(프레임 비율) 더 자주 놓쳤으면 잘못 고른 것으로 본다(readShot)
+let press = 0;           // 「분석 시작」을 누른 횟수 — 읽은 것에 적어 두고, 앞서 눌렀을 때 읽은 것을 다시 썼는지 가린다
 let readLabel = '동작을 읽는 중…';   // 읽는 동안 상태 글(다시 읽을 때는 그렇다고 알린다)
 
 export const ENGINE_FAIL_TEXT = '분석 엔진을 불러오거나 실행하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
@@ -30,6 +32,7 @@ export async function analyze() {
   const opt = options();
   clearResult();
   setBusy(true);
+  press++;
   let got;
   try {
     setStatus('준비하는 중…');
@@ -45,7 +48,7 @@ export async function analyze() {
   const { first, last } = got;
   showRead(last);
   keepPick(opt, last);
-  const { reused, picked } = last, fixed = last !== first;
+  const { picked } = last, reused = last.read.press !== press, fixed = last !== first;
   const r = state.result;
   if (r && reused) setStatus(el.status.textContent + REUSED_TEXT);
   if (r && picked) setStatus(`${el.status.textContent} · ${AUTO_PICK_TEXT}`);
@@ -77,7 +80,7 @@ export async function measure(opt, range, hz) {
   return { result, spread, at: result.ok ? frameTime(clip, result.events.main) : null, other: onlyOthers(result, clip, region) };
 }
 
-// 구간을 읽는다(같은 구간 · 같은 네모면 아까 읽은 것을 다시 쓴다) → { read, asked, range, region, regionAuto, reused, picked }, 중단했으면 null
+// 구간을 읽는다(같은 구간 · 같은 네모면 아까 읽은 것을 다시 쓴다) → { read, asked, range, region, regionAuto, picked }, 중단했으면 null
 //  · asked = 읽으라고 한 구간, range = 실제로 남긴 구간(화면이 바뀌었으면 가장 긴 장면으로 줄어든다)
 async function readRange(opt, range, hz) {
   const src = el.video.currentSrc || el.video.src;
@@ -85,41 +88,82 @@ async function readRange(opt, range, hz) {
   const picked = await pickAuto(opt, range, hz);
   if (state.stopping) return null;   // 찾다 그만뒀으면 아까 읽은 것이 있어도 쓰지 않는다
   const keyOf = (r) => readKey({ src, start: r.start, end: r.end, region: state.region, model: opt.model, hz });
-  let read = reads.get(keyOf(range));
-  const reused = Boolean(read);
-  if (!read) read = await readPoses(opt, range, hz);
+  const read = reads.get(keyOf(range)) || await readPoses(opt, range, hz);
   if (!read) return null;
   if (read.sure) remember(keyOf, range, read);
-  return { read, asked: range, range: read.range || range, region: state.region, regionAuto: state.regionAuto, reused, picked };
+  const out = { read, asked: range, range: read.range || range, region: state.region, regionAuto: state.regionAuto, picked };
+  return picked && read.range && opt.mode === 'pitch' ? readShot(opt, out, hz) : out;
 }
+
+// 화면이 바뀌어 한 장면만 남긴 읽기(whole): 그 장면만 보고 투수를 다시 골라 읽는다 → readRange 와 같은 모양 | null(중단)
+//  · 바뀌기 전 장면(1루 수비)의 사람까지 섞어 골라, 남은 장면에서 투수 대신 타자를 읽었다(2026-12-09)
+//  · 그 장면에서 못 고르거나, 다시 고른 사람을 훨씬 자주 놓치면 whole 그대로(네모도 되돌린다)
+//    짧은 장면만 보면 잘못 고를 때도 있다: 놓친 프레임 2% → 46% 가 된 투구가 있었다. 제대로 고쳐진 투구는 7% 로 같았다(2026-12-09)
+async function readShot(opt, whole, hz) {
+  const picked = await pickAuto(opt, whole.range, hz);
+  if (state.stopping) return null;
+  const shot = picked ? await readRange(opt, whole.range, hz) : whole;
+  if (!shot) return null;
+  if (!picked || lostShare(shot) > lostShare(whole) + LOST_MORE) { setRegion(whole.region, whole.regionAuto); return whole; }
+  const clip = { ...shot.read.clip, cuts: whole.read.clip.cuts };   // 화면이 바뀌었다는 안내는 남긴다
+  return { ...shot, asked: whole.asked, read: { ...shot.read, clip, range: shot.range } };
+}
+
+// 선수를 놓친 프레임의 비율
+const lostShare = ({ read: { clip } }) => clip.missing / clip.frames.length;
 
 // 처음 읽은 것에서 릴리스 · 임팩트를 찾아, 그 앞뒤(analyze.js fixedReadRange)를 다시 읽는다 → 쓸 것 | null(중단)
 //  · 엔진은 앞 프레임을 이어 받으므로, 같은 영상 · 같은 릴리스라도 처음 구간이 다르면 숫자가 7~10% 달랐다
 //  · 릴리스가 칸 경계 가까이(AIM_TOL_S 안)면 이웃 두 칸을 다 읽고, 처음 구간과 상관없는 규칙으로 고른다:
 //    제 릴리스로 구간을 다시 정해도 그 구간인 칸 중 앞 칸 → 없으면 릴리스를 제대로 찾은 앞 칸 → 없으면 처음 읽은 것
+//  · 투구는 다시 읽은 두 칸이 서로 같은 다른 릴리스를 찾았으면 처음 것이 틀린 것이다(앞 장면 때문에 타자를 읽은 투구 등, 2026-12-09)
+//    → 그 릴리스 앞뒤로 한 번 더 읽는다(두 칸을 그대로 쓰면 구간이 틀린 릴리스에 맞춰져 있어, 다시 누르면 숫자가 달라진다)
 //  · 네모는 처음 읽기와 같은 규칙(pickAuto)이라 다시 읽는 구간만으로 정해진다
 async function settle(opt, first, hz) {
-  const aim = eventTime(first, opt), tol = AIM_TOL_S * opt.slow;
-  if (aim === null) return first;
+  const found = eventOf(first, opt);
+  if (!found) return first;
   const at = (t) => fixedReadRange(t, { slow: opt.slow, duration: el.video.duration, maxLen: MAX_RANGE_S });
-  const wins = [at(aim - tol), at(aim + tol)].filter((w, i, all) => i === 0 || !sameRange(w, all[0]));
-  let fallback = null;
-  for (const w of wins) {
-    readLabel = '같은 숫자가 나오게 릴리스 · 임팩트 앞뒤를 다시 읽는 중…';
-    const read = sameRange(w, first.asked) ? first : await readRange(opt, w, hz);
-    if (!read) return null;
-    const t = eventTime(read, opt);
-    if (t === null || Math.abs(t - aim) > tol) continue;
-    if (sameRange(at(t), w)) return read;
-    fallback = fallback || read;
-  }
-  return fallback || first;
+  readLabel = '같은 숫자가 나오게 릴리스 · 임팩트 앞뒤를 다시 읽는 중…';
+  const aim = found.raising ? await aimPastRaise(opt, found.t, at, hz) : found.t;
+  if (aim === null) return null;
+  let around = await readAround(opt, aim, first, at, hz);
+  if (around && around.agreed !== null && opt.mode === 'pitch') around = await readAround(opt, around.agreed, first, at, hz);
+  return around && (around.best || first);
 }
 
-// 읽은 것의 릴리스 · 임팩트 시각(영상 초) | null
-function eventTime({ read }, opt) {
+// aim 앞뒤의 칸(경계 가까이면 두 칸)을 읽는다 → { best, agreed } | null(중단)
+//  · best = aim 을 다시 찾은 읽기(settle 의 규칙으로 고른 것) | null · agreed = best 가 없고 두 칸이 서로 같은 다른 순간을 찾았으면 그 시각 | null
+async function readAround(opt, aim, first, at, hz) {
+  const tol = AIM_TOL_S * opt.slow;
+  const wins = [at(aim - tol), at(aim + tol)].filter((w, i, all) => i === 0 || !sameRange(w, all[0]));
+  const others = [];   // aim 과 다른 릴리스를 찾은 시각들(팔을 올리는 순간은 뺀다)
+  let best = null;
+  for (const w of wins) {
+    const read = sameRange(w, first.asked) ? first : await readRange(opt, w, hz);
+    if (!read) return null;
+    const again = eventOf(read, opt);
+    if (!again) continue;
+    if (Math.abs(again.t - aim) > tol) { if (!again.raising) others.push(again.t); continue; }
+    if (sameRange(at(again.t), w)) return { best: read, agreed: null };
+    best = best || read;
+  }
+  const agree = !best && others.length === 2 && Math.abs(others[0] - others[1]) <= tol;
+  return { best, agreed: agree ? others[0] : null };
+}
+
+// 처음 읽은 것에서 팔을 크게 올리는 순간(t)이 릴리스로 잡혔을 때: 조금 뒤까지 한 번 읽어 진짜 릴리스를 찾는다 → 시각(영상 초) | null(중단)
+//  · t 앞뒤만 다시 읽으면 구간이 진짜 릴리스 앞에서 끝나 끝까지 못 찾았다(뒤에서 찍은 좌투수 2개, 2026-12-08). 뒤에 없으면 t 그대로
+async function aimPastRaise(opt, t, at, hz) {
+  const read = await readRange(opt, at(t + RAISE_TO_RELEASE_S * opt.slow), hz);
+  if (!read) return null;
+  const later = eventOf(read, opt);
+  return later && !later.raising && later.t > t ? later.t : t;
+}
+
+// 읽은 것의 릴리스 · 임팩트 → { t(영상 초), raising(analyze.js: 손이 크게 올라가는 중) } | null
+function eventOf({ read }, opt) {
   const c = read.clip, found = analyzeMotion(inputOf(c, opt, null));
-  return found.ok ? frameTime(c, found.events.main) : null;
+  return found.ok ? { t: frameTime(c, found.events.main), raising: found.raising } : null;
 }
 
 function sameRange(a, b) {
@@ -137,7 +181,7 @@ function showRead({ read, range, region, regionAuto }) {
 // 네모를 직접 고르지 않았으면(또는 앞서 자동으로 골랐으면) 구간에서 선수를 골라 네모로 둔다 → 골랐으면 true
 //  · 한 사람뿐이거나 못 고르면 네모 없이(화면 전체) 읽는다. 사용자가 네모를 지웠으면 하지 않는다
 //  · 자동 고르기가 실패해도 분석은 화면 전체로 이어 간다
-//  · 구간만으로 정해진다 — 같은 구간을 다시 읽으면 같은 사람이다(장면이 바뀌어 줄인 구간은 줄이기 전에 고른 사람 — keepPick)
+//  · 구간만으로 정해진다 — 같은 구간을 다시 읽으면 같은 사람이다(장면이 바뀌어 줄인 구간은 결과에 쓴 네모 그대로 — keepPick)
 async function pickAuto(opt, range, hz) {
   if (!autoAllowed()) return false;
   const key = pickKey(opt, range);
@@ -215,7 +259,7 @@ function remember(keyOf, range, read) {
   if (read.range) reads.put(keyOf(read.range), { ...read, clip: { ...read.clip, cuts: 0 }, range: null });
 }
 
-// 엔진으로 구간의 포즈를 읽는다 → { clip(setClip 에 넣을 것), range(장면이 바뀌어 줄인 구간 · 아니면 null), sure }, 중단했으면 null
+// 엔진으로 구간의 포즈를 읽는다 → { clip(setClip 에 넣을 것), range(장면이 바뀌어 줄인 구간 · 아니면 null), sure, press }, 중단했으면 null
 //  · sure = 모든 칸을 제때 옮겨 읽었는지. 느린 기기에서 옮기기가 늦어 엉뚱한 그림을 읽었으면 기억하지 않는다(다시 누르면 새로 읽게)
 async function readPoses(opt, range, hz) {
   setStatus(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
@@ -239,7 +283,7 @@ async function readPoses(opt, range, hz) {
     missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped,
     others: sampled.others || 0, cuts: sampled.cuts || 0,
   };
-  return { clip, range: shotRange, sure: !sampled.late };
+  return { clip, range: shotRange, sure: !sampled.late, press };
 }
 
 // 고른 장면의 프레임 → { frames, times(칸마다의 시각 · 초), hz(실제 초당 장 수), repeats(뺀 칸 수) }
@@ -265,7 +309,7 @@ export function onProgress(done, total, frame) {
   draw();
 }
 
-// 읽은 포즈 → analyzeMotion 입력(compute · eventTime 이 같은 입력을 쓰게 한 곳에)
+// 읽은 포즈 → analyzeMotion 입력(compute · eventOf 가 같은 입력을 쓰게 한 곳에)
 function inputOf(c, opt, eventIndex) {
   // 슬로모션으로 찍은 영상은 실제 시간이 배속만큼 짧다 — fps 는 곱하고 시각은 나눈다
   const times = c.times ? c.times.map((t) => t / opt.slow) : null;

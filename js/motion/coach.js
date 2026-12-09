@@ -192,7 +192,7 @@ const newestFirst = (a, b) => (a < b ? 1 : a > b ? -1 : 0);
 const shortTitle = (card) => card.title.split(' — ')[0];
 const metricOf = (session, key) => (session.metrics || []).find((m) => m.key === key) || null;
 
-// 계산 규칙이 바뀌기 전에 남긴 처방(plan.calc < ANALYSIS_V)을 그대로 써도 되는지 → true | false
+// 계산 규칙이 바뀌기 전에 남긴 처방(analyze.js oldCalc)을 그대로 써도 되는지 → true | false
 //  · 처방은 기준으로 삼은 숫자(targets[].value)를 그 기록에서 잰 값으로 적어 둔다. 그 값이 지금 그 기록의 값과
 //    모두 같으면, 규칙이 바뀌어도 이 처방이 보던 숫자는 바뀌지 않았다는 뜻이라 그대로 쓴다
 //  · 규칙을 올려도 프레임 간격이 고른 영상은 숫자가 그대로다(ANALYSIS_V 3). 처방을 전부 버리면 모든 사용자의

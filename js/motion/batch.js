@@ -2,8 +2,8 @@
 //  · 화면: page-batch.js(한 영상의 표) · page-group.js(여러 선수 비교), 저장: setbook.js, 파일: xlsx.js
 import { PT_TYPES } from '../constants.js';   // 기록 앱과 같은 구종 이름
 import { metricList, summarize, sequenceOf, sequenceText, QUALITY_TEXT } from './metrics.js?v=10';
-import { roundSpread } from './spread.js?v=13';
-import { oldCalc } from './analyze.js?v=16';
+import { roundSpread } from './spread.js?v=14';
+import { oldCalc } from './analyze.js?v=17';
 
 export const TYPES = [...PT_TYPES, '투심', '싱커', '스플리터', '스위퍼', '너클커브', '너클볼'];
 export const NO_TYPE = '구종 안 적음';

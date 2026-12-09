@@ -197,8 +197,7 @@ div.mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2
 .mo-cand { display: inline-flex; gap: 6px; }
 .mo-cand .mo-pick:not([aria-pressed="true"]) { background: transparent; border-color: var(--mo-line2); }
 .mo-moments .mo-x { padding: 0; width: 44px; color: var(--mo-ink3); }
-/* 한꺼번에 분석(page-batch.js) · 여러 선수 비교(page-group.js): 찾은 순간이 있을 때만 버튼이 보인다 */
-#momentRow:has(+ .mo-moments:empty) #btnBatch { display: none; }
+/* 한꺼번에 분석(page-batch.js) · 여러 선수 비교(page-group.js) */
 .mo-batch-progress { margin: 10px 0 0; font-size: 15px; font-weight: 700; color: var(--mo-ink); }
 .mo-batch-progress:empty { display: none; }
 .mo-fields.mo-batch-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 14px; }

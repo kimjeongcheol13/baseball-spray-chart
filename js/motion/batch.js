@@ -17,8 +17,9 @@ export const failText = (r) => ROW_FAIL[r.fail] || '분석 못 함';
 // 찾은 순간 m(page-find.js foundMoments) + 잰 것 got(page-analyze.js measure) → 표의 줄
 //  · sure = 찾기가 확실(true) · 후보(false)로 나눴나. 나누지 않는 찾기(선수를 감싸지 않음)면 null
 //  · foundAt = 찾기가 알려 준 시각, at = 분석이 고른 릴리스 · 임팩트 시각. range = 잰 구간(다시 열면 같은 숫자가 나온다)
-export function rowOf(m, got) {
-  const row = { foundAt: m.at, at: got.at, range: m.range, sure: m.sure ?? null, type: '', skip: false };
+//  · leaveCands = 확실한 순간이 하나라도 있으면 후보는 처음부터 「빼기」(긴 중계 영상에서 후보 대부분이 다시 보기 화면이었다)
+export function rowOf(m, got, leaveCands = false) {
+  const row = { foundAt: m.at, at: got.at, range: m.range, sure: m.sure ?? null, type: '', skip: leaveCands && m.sure === false };
   if (!got.result.ok) return { ...row, fail: got.other ? 'other' : got.result.reason };
   return { ...row, fail: null, quality: got.result.quality.level, ...sequenceOf(got.result), metrics: summarize(got.result), spread: roundSpread(got.spread) };
 }
@@ -85,13 +86,18 @@ export function poolRows(sets, log, player) {
   const ownerOf = (o) => ({ name: player(o.name), mode: o.mode, hand: o.hand, fps: o.fps });
   const fromSets = sets.filter((s) => !oldCalc(s)).flatMap((s) => s.rows.filter((r) => !r.fail).map((r) => ({ ...r, ...ownerOf(s), sig: s.video && s.video.sig, slow: s.slow || 1 })));
   const fromLog = log.filter((e) => !oldCalc(e)).map((e) => ({ type: '', quality: e.quality, metrics: e.metrics, spread: e.spread, ...ownerOf(e) }));
-  const all = [...fromSets, ...fromLog].filter((r) => r.name).map((r) => ({ ...r, numbers: JSON.stringify(r.metrics) }));
-  return all.filter((r, i) => !all.slice(0, i).some((o) => sameBall(o, r))).filter(counts);
+  const kept = new Map();   // 선수 · 동작 · 손 → 남긴 줄들(같은 공은 그 안에서만 찾는다 — 표 50개면 줄이 천 개 넘는다)
+  for (const r of [...fromSets, ...fromLog].filter((x) => x.name)) {
+    const key = JSON.stringify([r.name, r.mode, r.hand]), row = { ...r, numbers: JSON.stringify(r.metrics) };
+    const own = kept.get(key) || [];
+    if (!own.some((o) => sameBall(o, row))) own.push(row);
+    kept.set(key, own);
+  }
+  return [...kept.values()].flat().filter(counts);
 }
 
-// 같은 공인가: 같은 선수이고, 숫자가 모두 같거나(표의 줄을 기록으로도 저장) 같은 영상의 같은 순간이다(네모 · 엔진을 바꿔 다시 분석하면 숫자는 다르다)
+// 같은 선수의 두 줄이 같은 공인가: 숫자가 모두 같거나(표의 줄을 기록으로도 저장) 같은 영상의 같은 순간이다(네모 · 엔진을 바꿔 다시 분석하면 숫자는 다르다)
 function sameBall(a, b) {
-  if (a.name !== b.name || a.mode !== b.mode || a.hand !== b.hand) return false;
   return a.numbers === b.numbers || (Boolean(a.sig) && a.sig === b.sig && Math.abs(a.at - b.at) < TWIN_S * a.slow);
 }
 
@@ -134,9 +140,10 @@ export function listCells(set) {
 }
 
 // 평균 줄들 [{ label, ...averageOf }] → 이름 · 쓴 개수 · 지표마다 평균과 편차
-export function averageCells(groups, mode, extra = []) {
+//  · first = 첫 칸 머리글(선수 비교는 이름, 표 하나의 평균은 구분)
+export function averageCells(groups, mode, extra = [], first = '이름') {
   const metrics = metricList(mode);
-  const header = ['이름', ...extra.map((x) => x.label), '쓴 개수', '신뢰도가 낮아 뺀 개수', '신뢰도', ...metrics.flatMap((m) => [`${head(m)} 평균`, `${m.label} 편차`])];
+  const header = [first, ...extra.map((x) => x.label), '쓴 개수', '신뢰도가 낮아 뺀 개수', '신뢰도', ...metrics.flatMap((m) => [`${head(m)} 평균`, `${m.label} 편차`])];
   return [header, ...groups.map((g) => [g.label, ...extra.map((x) => x.of(g)), g.n, g.low, g.weak ? '낮은 것뿐' : '보통 이상',
     ...metrics.flatMap((m) => [round1(g.cells[m.key].mean), round1(g.cells[m.key].sd)])])];
 }

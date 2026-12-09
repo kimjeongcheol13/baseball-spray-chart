@@ -28,6 +28,8 @@
     eq(B.rowOf(m, { at: null, other: true, result: { ok: false, reason: 'noPose' } }).fail, 'other', '다른 사람만');
     ok(B.ROW_FAIL.noPose && B.ROW_FAIL.short && B.ROW_FAIL.other && B.ROW_FAIL.twin, '이유 글자');
     eq(B.rowOf({ at: 3, range: m.range }, { at: null, other: false, result: { ok: false, reason: 'noPose' } }).sure, null, '확실 · 후보를 나누지 않은 찾기');
+    var miss = { at: null, other: false, result: { ok: false, reason: 'noPose' } };
+    eq([B.rowOf(m, miss, true).skip, B.rowOf(m, miss).skip, B.rowOf({ at: 3, range: m.range, sure: true }, miss, true).skip], [true, false, false], '확실이 있으면 후보만 처음부터 빼기');
   });
 
   test('같은 릴리스로 모인 두 순간은 가까운 쪽만 센다', async function () {
@@ -113,6 +115,7 @@
     var avg = B.averageCells([Object.assign({ label: '전체' }, B.averageOf([row(1), row(2), row(4)], 'pitch'))], 'pitch', [{ label: '초당 프레임', of: function () { return '60'; } }]);
     eq([avg[1].length, avg[1].slice(0, 3)], [avg[0].length, ['전체', '60', 3]], '평균');
     eq(avg[1][avg[0].indexOf('골반 회전 피크(°/s) 평균')], 2.3, '소수 첫째 자리');
+    eq([avg[0][0], B.averageCells([], 'pitch', [], '구분')[0][0]], ['이름', '구분'], '첫 칸 머리글');
   });
 
   test('엑셀 파일: XML 이 깨지지 않고 이름의 & < 도 그대로 들어간다', async function () {

@@ -18,7 +18,7 @@
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=2');
+    A = await import('/js/motion/autopick.js?v=3');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 
@@ -86,6 +86,14 @@
   test('투구: 선 코치 · 타자가 더 크게 찍혀도 크게 움직인 사람', async function () {
     eq(mover(STRIDES.map(function (k) { return [moving(0.8, 0.2, 0.55, 0), moving(0.4, 0.3, 0.45, k)]; })), 0.4, '코치 0.55 · 투수 0.45');
     eq(mover(STRIDES.map(function (k, i) { return i === 1 ? [moving(0.7, 0.4, 0.3, 0.1)] : [moving(0.7, 0.4, 0.3, 0.1), moving(0.35, 0.4, 0.38, k)]; })), 0.35, '투수를 한 번 못 찾아도');
+  });
+
+  test('투구: 뒤에 겹쳐 선 심판의 머리와 투수의 발이 합쳐 잡힌 큰 뼈대는 고르지 않는다', async function () {
+    var looks = STRIDES.map(function (k) { return [moving(0.4, 0.2, 0.55, 1.5 - k), moving(0.4, 0.4, 0.35, k), moving(0.8, 0.2, 0.2, 0)]; });   // 발 높이 0.75 는 같다
+    var region = A.pickMover(looks, ASPECT).region;
+    ok(Math.abs(region.h - 0.35 * 1.4) < 0.03, '네모 높이 = 투수 키 × 1.4 — 실제 ' + region.h);
+    var alone = A.pickMover(looks.map(function (people) { return people.slice(0, 2); }), ASPECT);
+    ok(alone && Math.abs(alone.region.h - 0.35 * 1.4) < 0.03, '합쳐 잡힌 것 말고 투수뿐이어도 투수를 고른다');
   });
 
   test('투구: 작게 찍힌 사람은 많이 움직여도 안 고르고, 화면보다 큰 클로즈업은 뺀다', async function () {

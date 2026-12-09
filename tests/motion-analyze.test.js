@@ -35,7 +35,7 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=16'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=5');
+    A = await import('/js/motion/analyze.js?v=17'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=5');
     M = await import('/js/motion/metrics.js?v=9'); ST = await import('/js/motion/store.js?v=4');
     TA = await import('/js/motion/timeaxis.js?v=1');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog && TA.timeAxis, '모듈 로드');
@@ -297,6 +297,89 @@
     near(A.analyzeMotion({ frames: f, mode: 'bat', hand: 'R', fps: 120 }).events.main, early, 1, '타격은 가장 빠른 곳 그대로');
   });
 
+  test('투구: 팔을 올리는 봉우리를 골랐으면 바로 뒤 내려오는 봉우리로 옮긴다', async function () {
+    var h = [0, 0, 9, 0, 0, 6, 0, 0, 7, 0, 0, 0, 0], rise = h.map(function () { return 0; });   // 10fps: 올리기 0.2초 · 0.5초 · 0.8초
+    rise[2] = 0.8; rise[5] = -0.6; rise[8] = -0.6;
+    eq(A.afterRaise(h, rise, 2, 10), 5, '0.5초 안의 내려오는 봉우리(0.8초 것은 너무 멀다)');
+    eq(A.afterRaise(h, rise, 5, 10), 5, '이미 내려오는 중이면 그대로');
+    eq(A.afterRaise(h, rise.map(function (v, i) { return i === 5 ? 0.2 : v; }), 2, 10), 2, '뒤 봉우리도 올라가는 중이면 그대로');
+    eq(A.afterRaise(h.map(function (v, i) { return i === 5 ? 4 : v; }), rise, 2, 10), 2, '절반보다 느린 봉우리로는 안 옮긴다');
+    eq(A.afterRaise(h, rise, 2, 10, function (k) { return k !== 5; }), 2, '쓸 수 없는 칸은 건너뛴다');
+    eq(A.afterRaise(h, rise, -1, 10), -1, '못 고른 경우 그대로');
+    var close = h.map(function (v, i) { return i === 8 ? 0 : v; });                               // 30fps 로 보면 다음 봉우리가 0.1초 뒤
+    eq(A.afterRaise(close, rise, 2, 30), 2, '0.1초 뒤 봉우리는 같은 릴리스의 팔로스루 — 안 옮긴다');
+  });
+
+  test('투구: 공을 놓은 뒤 팔이 다시 올라오는 봉우리를 골랐으면 바로 앞 봉우리로 되돌린다', async function () {
+    var h = [0, 0, 8, 0, 0, 0, 0, 7.5, 0, 0, 8, 0, 0], rise = h.map(function () { return 0; });    // 10fps: 0.2초 · 릴리스 0.7초 · 다시 올라옴 1.0초
+    rise[7] = -0.8; rise[10] = 0.6;
+    eq(A.beforeRaise(h, rise, 10, 10), 7, '0.5초 안의 봉우리(0.2초 것은 너무 멀다)');
+    eq(A.beforeRaise(h, rise, 7, 10), 7, '올라가는 중이 아니면 그대로');
+    eq(A.beforeRaise(h.map(function (v, i) { return i === 7 ? 6 : v; }), rise, 10, 10), 10, '0.8배보다 느린 봉우리로는 안 되돌린다');
+    eq(A.beforeRaise(h, rise, -1, 10), -1, '못 고른 경우 그대로');
+  });
+
+  test('투구: 손이 크게 떨어지는 봉우리를 골랐으면 떨어지기 시작한 순간으로 되돌린다', async function () {
+    var rise = [0, 0.5, 0.2, -0.3, -0.8, -0.9, -0.9, 0];
+    eq(A.backToTop(rise, 5, 30), 3, '떨어지기 시작한 칸');
+    eq(A.backToTop(rise.map(function (v, i) { return i === 5 ? -0.5 : v; }), 5, 30), 5, '앞으로도 움직이는 봉우리(옆에서 찍음)는 그대로');
+    eq(A.backToTop([-1, -1, -1, -1, -1, -1, -1, -1, -1], 8, 20), 5, '0.15초까지만 되돌린다(20fps 3칸)');
+    eq(A.backToTop(rise, -1, 30), -1, '못 고른 경우 그대로');
+  });
+
+  test('투구: 공을 놓고 팔이 떨어질 때 손이 가장 빨라도 릴리스는 떨어지기 시작한 순간, 회전 순서의 손은 가장 빠른 순간', async function () {
+    var fps = 60, f = clip(fps);
+    f.forEach(function (one, i) {                                        // 뒤에서 찍은 투구처럼: 0.6초까지 머리 위로 천천히 올렸다가 0.15초 만에 곧게 떨어진다
+      var t = (i + 0.5) / fps, y = -1.1 + 1.1 * step(t, 0.675, 0.15) + 0.3 * (1 - Math.min(1, t / 0.6));
+      one.world[16] = Object.assign({}, one.world[16], { x: -0.3, y: y, z: 0.1 });
+    });
+    var r = A.analyzeMotion({ frames: f, mode: 'pitch', hand: 'R', fps: fps }), e = r.events;
+    near(e.handPeak / fps, 0.675, 0.02, '손이 가장 빠른 순간');
+    near(e.main / fps, 0.6, 0.03, '릴리스');
+  });
+
+  test('예전 계산: 투구는 판 4 부터, 타격은 숫자가 안 바뀌어 판 3 도 지금 계산이다', async function () {
+    var old = function (e) { return A.oldCalc(e); };
+    eq([old({ mode: 'pitch', calc: 3 }), old({ mode: 'pitch', calc: A.ANALYSIS_V })], [true, false], '투구 기록');
+    eq([old({ mode: 'bat', calc: 2 }), old({ mode: 'bat', calc: 3 }), old({ mode: 'bat' })], [true, false, true], '타격 기록');
+    eq([old({ motion_type: 'pitching', calc: 3 }), old({ motion_type: 'batting', calc: 3 })], [true, false], '남긴 처방');
+  });
+
+  // c 프레임을 가운데로 손목(16)이 d 만큼 아래에서 제자리로 올라온다(팔을 머리 쪽으로 올리는 것처럼)
+  var raiseWrist = function (f, c, d) {
+    for (var i = 0; i < c + 16; i++) {
+      var low = d / (1 + Math.exp((i - c) / 2));
+      f[i].world[16] = Object.assign({}, f[i].world[16], { y: f[i].world[16].y + low });
+    }
+  };
+
+  test('투구: 릴리스 바로 앞에서 손이 더 빨리 올라가도 릴리스를 고르고, 올라가는 봉우리만 있으면 raising 으로 알린다', async function () {
+    var m = run({ fps: 120 }).events.main, up = m - 40, f = clip(120);            // 릴리스 0.33초 앞
+    raiseWrist(f, up, 2.2);
+    var r = A.analyzeMotion({ frames: f, mode: 'pitch', hand: 'R', fps: 120 }), h = r.series.handSpeed;
+    ok(h[m] < 0.8 * h[up] && h[m] > 0.5 * h[up], '준비: 올라가는 봉우리가 laterPeak 로는 못 넘는 만큼 빠르다 — ' + [h[up], h[m]].join(' / '));
+    near(r.events.main, m, 1, '릴리스');
+    eq(r.metrics.sequence.order, run({ fps: 120 }).metrics.sequence.order, '회전 순서의 손도 릴리스 봉우리(버린 봉우리가 아니다)');
+    eq(r.raising, false, '릴리스를 찾았으면 raising 아님');
+    var cut = A.analyzeMotion({ frames: f.slice(0, up + 12), mode: 'pitch', hand: 'R', fps: 120 });   // 릴리스 앞에서 끝난 구간
+    eq(cut.ok && cut.raising, true, '올라가는 봉우리만 보였다');
+    eq(A.analyzeMotion({ frames: f, mode: 'bat', hand: 'R', fps: 120 }).raising, false, '타격은 보지 않는다');
+  });
+
+  test('투구: 와인드업에서 두 손을 머리 위로 올렸다 내려도(올리기 → 내리기 → 1초 뒤 릴리스) 실제 릴리스를 고른다', async function () {
+    var fps = 60, releaseAt = 1.9;
+    var ease = function (t, mid, len) { var u = Math.max(0, Math.min(1, (t - mid) / len + 0.5)); return u * u * (3 - 2 * u); };
+    var f = Array.from({ length: 144 }, function (_, i) {
+      var t = (i + 0.5) / fps, one = pose(t - (releaseAt - 0.6), 'R', 1);          // pose 의 릴리스는 0.6초
+      var lift = 1.7 * (ease(t, 0.4, 0.13) - ease(t, 0.75, 0.22));                 // 0.4초에 올리고 0.75초에 내린다
+      one.world[16] = Object.assign({}, one.world[16], { y: one.world[16].y - lift });
+      return one;
+    });
+    var r = A.analyzeMotion({ frames: f, mode: 'pitch', hand: 'R', fps: fps }), h = r.series.handSpeed;
+    ok(A.handPeaks(h)[0] < 0.5 * fps, '준비: 손을 올리는 봉우리가 가장 빠르다');
+    near(r.events.main / fps, releaseAt, 0.05, '릴리스');
+  });
+
   test('임팩트 · 릴리스를 직접 정하면 그 프레임 기준으로 다시 잰다', async function () {
     var r = run({ fps: 120, eventIndex: 66 });
     eq([r.events.main, r.events.auto], [66, false], '직접 정한 프레임');
@@ -353,7 +436,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=13');
+    var SP = await import('/js/motion/spread.js?v=14');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -398,7 +481,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=13');
+    var SP = await import('/js/motion/spread.js?v=14');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다

@@ -10,13 +10,19 @@ import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S } from './rules.js?v=3';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
+//  · 4: 투구 릴리스를 손이 떨어지기 시작한 순간으로(backToTop, 2026-12-09) — 뒤에서 찍은 투구의 릴리스 순간 숫자
+//       (팔 각도 · 릴리스 높이 · 앞쪽 거리 · 무릎 · 몸통 기울기)와 회전 피크를 찾는 구간이 달라진다.
+//       타격은 그대로라 3 이면 예전 계산이 아니다(BAT_CALC_V)
 //  · 3: 프레임마다의 실제 시각으로 계산(timeaxis.js, 2026-12-07) — 같은 그림이 두 장씩 든 영상은 속도가 절반으로,
 //       그 밖의 영상도 실제 간격(59.94 등)을 써서 조금 달라진다
 //  · 2: 뒤집힌 프레임 빼기(flipRuns, 2026-12-01)
 //    (2026-12-02 빠른 회전 중 · 처음 · 끝 · 긴 빈칸 너머 뒤집힘까지 넓힘 — 실제 영상 80개 계열에서 숫자가 하나도 안 바뀌어 판은 그대로 둠.
 //     올리면 영상 없이 숫자만 남은 기록이 모두 「예전 계산」이 되어 비교에서 빠진다)
-export const ANALYSIS_V = 3;
-export const oldCalc = (entry) => (entry.calc || 1) < ANALYSIS_V;
+export const ANALYSIS_V = 4;
+const BAT_CALC_V = 3;           // 타격 숫자가 마지막으로 달라진 판
+// entry = 저장한 기록(mode) 또는 남긴 처방(motion_type)
+const isBat = (entry) => entry.mode === 'bat' || entry.motion_type === 'batting';
+export const oldCalc = (entry) => (entry.calc || 1) < (isBat(entry) ? BAT_CALC_V : ANALYSIS_V);
 
 const WINDOW_BEFORE_S = 0.5;    // 임팩트 · 릴리스 앞 이만큼에서 회전 피크를 찾는다
 const WINDOW_AFTER_S = 0.15;
@@ -39,6 +45,13 @@ const MIN_FOOT_SPAN = 0.2;     // 두 발목이 다리 길이의 이만큼도 �
 const HAND_GAP_S = 0.2;        // 손목을 이만큼(초) 이상 놓쳤다가
 const HAND_SETTLE_S = 0.15;    // 다시 잡은 뒤 이만큼은 위치가 흔들려 손 속도가 튄다
 const SETTLE_KEEP = 0.6;       // 그때 다른 곳에 이 비율 넘는 봉우리가 있으면 그쪽을 임팩트 · 릴리스로 고른다 (가정 — 실제 영상 1개로 정함)
+const RAISE_SHARE = 0.3;       // 투구: 손 속도의 이 비율 이상이 위쪽이면 팔을 올리는 봉우리로 본다(릴리스 때 손은 앞 · 아래로 간다)
+const RAISE_SURE = 0.7;        // 이만큼 위쪽이면 뒤를 더 읽어 볼 만하다(raising)
+const RAISE_KEEP = 0.5;        // 팔 올리기 → 릴리스: 릴리스 봉우리는 이 비율 이상 빨라야 한다
+const RAISE_MIN_S = 0.12, RAISE_MAX_S = 0.5;   // 이 시간(초) 사이의 봉우리만 — 더 가까우면 같은 릴리스의 다음 순간(팔로스루)이다
+const FALL_SHARE = 0.7;        // 투구: 손 속도의 이 비율 이상이 아래쪽이면 공을 놓고 팔이 떨어지는 봉우리로 본다
+const FALL_MAX_S = 0.15;       // 그때 이 시간(초)까지만 앞으로 되돌린다
+export const RAISE_TO_RELEASE_S = 0.33;        // 팔을 올리는 봉우리 → 릴리스 (투구 5개에서 0.30~0.36초)
 const TORSO = [LM.L_SHOULDER, LM.R_SHOULDER, LM.L_HIP, LM.R_HIP];
 
 // 같은 릴리스면 늘 같은 자리부터 다시 읽을 구간(영상 시각 초, 실제 시간 × slow)
@@ -185,6 +198,12 @@ function handSpeedSeries(frames, mode, side, sigma, axis) {
   return vx.map((_, i) => Math.hypot(vx[i], vy[i], vz[i]));
 }
 
+// 손 속도 가운데 위쪽으로 움직이는 몫(−1 = 똑바로 아래 ~ 1 = 똑바로 위). world 좌표의 y 는 아래로 갈수록 크다
+function handRiseSeries(frames, mode, side, sigma, axis, handSpeed) {
+  const y = smoothSeries(frames, (f) => { const p = handPoint(f, mode, side); return p ? p.y : null; }, sigma);
+  return derivative(y, axis.span).map((v, i) => (handSpeed[i] > 0 ? -v / handSpeed[i] : 0));
+}
+
 // 손목을 HAND_GAP_S 이상 놓친 칸(메운 값이라 속도가 지어낸 것) + 다시 잡은 직후(HAND_SETTLE_S) 칸 → true
 function shakyHandMask(frames, mode, side, axis) {
   const gap = axis.steps(HAND_GAP_S);
@@ -248,6 +267,46 @@ export function laterPeak(h, main, axisOrFps, ok = () => true) {
     k = fastestAfter(cur);
   }
   return cur;
+}
+
+// 팔을 올리는 봉우리(main)면 바로 뒤 내려오는 봉우리 중 가장 빠른 곳으로 옮긴다. 아니거나 없으면 그대로
+//  · 공을 놓기 0.3초쯤 앞에서 팔을 머리 쪽으로 올릴 때가 릴리스보다 빠르게 잡히는 영상이 있었다
+//    (뒤에서 찍은 좌투수: 2.27초 손 9.1 위로 · 실제 릴리스 2.60초 근처 손 6.7 아래로, 헤드리스 Chrome 2026-12-08)
+export function afterRaise(h, rise, main, axisOrFps, ok = () => true) {
+  if (main < 0 || rise[main] < RAISE_SHARE) return main;
+  const axis = asAxis(axisOrFps, h.length), from = axis.after(main, RAISE_MIN_S), to = axis.after(main, RAISE_MAX_S);
+  const k = handPeaks(h).find((i) => i >= from && i <= to && ok(i) && rise[i] <= 0 && h[i] >= RAISE_KEEP * h[main]);
+  return k === undefined ? main : k;
+}
+
+// 공을 놓은 뒤 팔이 다시 올라오는 봉우리(main)면 바로 앞(RAISE_MAX_S 안) 올라가지 않는 봉우리 중 가장 빠른 곳으로 되돌린다. 아니거나 없으면 그대로
+//  · 같은 투수: 실제 릴리스 2.80초 손 7.6 아래로 · 3.17초 손 6.6 위로 → 3.17초를 골랐다(2026-12-08)
+export function beforeRaise(h, rise, main, axisOrFps, ok = () => true) {
+  if (main < 0 || rise[main] < RAISE_SHARE) return main;
+  const from = asAxis(axisOrFps, h.length).before(main, RAISE_MAX_S);
+  const k = handPeaks(h).find((i) => i >= from && i < main && ok(i) && rise[i] < RAISE_SHARE && h[i] >= RIVAL_RATIO * h[main]);
+  return k === undefined ? main : k;
+}
+
+// 투구 릴리스: 가장 빠른 곳(first)에서 시작해 팔 올리기 · 와인드업 봉우리를 지나 실제 릴리스로
+//  · 팔 올리기 뒤의 릴리스(direct)를 찾았으면 그 바로 뒤(RAISE_MAX_S 안)의 빠른 봉우리는 팔로스루로 본다.
+//    그보다 뒤에 빠른 봉우리가 있으면 direct 는 와인드업(두 손을 머리 위로 올렸다 내림)이었다
+//  · 끝까지 올라가는 봉우리뿐이면 그대로 둔다 — 손이 올라가며 놓는 투수(언더핸드)도 있다
+function pitchRelease(h, rise, first, axis, ok) {
+  const direct = afterRaise(h, rise, first, axis, ok), later = laterPeak(h, first, axis, ok);
+  if (direct !== first && later <= axis.after(direct, RAISE_MAX_S)) return direct;
+  return beforeRaise(h, rise, afterRaise(h, rise, later, axis, ok), axis, ok);
+}
+
+// 손이 크게 떨어지는 봉우리(peak)면 떨어지기 시작한 순간(손이 가장 높은 때)으로 되돌린다. 아니면 그대로
+//  · 투수 뒤에서 찍으면 앞으로 뻗는 움직임은 작게 잡히고 공을 놓은 뒤 팔이 떨어질 때가 가장 빠르다 → 릴리스가 0.04~0.07초 늦게 잡혔다
+//  · 투구 읽기 137개: 실제 릴리스와 한 프레임(0.035초) 안인 것 30 → 83개 · 0.1초 안이던 것이 벗어난 것은 없다(2026-12-09)
+export function backToTop(rise, peak, axisOrFps) {
+  if (peak < 0 || rise[peak] > -FALL_SHARE) return peak;
+  const from = asAxis(axisOrFps, rise.length).before(peak, FALL_MAX_S);
+  let k = peak;
+  while (k > from && rise[k - 1] < 0) k--;
+  return k;
 }
 
 // 타깃 쪽으로 도는 방향(+1 | -1): 구간 동안 골반이 실제로 돈 쪽
@@ -430,7 +489,9 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
 
   const shaky = shakyHandMask(frames, mode, side, axis);
   const first = autoMain(handSpeed, valid, shaky, n), calm = (k) => valid[k] && !shaky[k];
-  const auto = mode === 'pitch' ? laterPeak(handSpeed, first, axis, calm) : first;
+  const rise = mode === 'pitch' ? handRiseSeries(frames, mode, side, sigma, axis, handSpeed) : null;
+  const handPeak = rise ? pitchRelease(handSpeed, rise, first, axis, calm) : first;
+  const auto = rise ? backToTop(rise, handPeak, axis) : first;
   const main = eventIndex === null ? auto : Math.max(0, Math.min(n - 1, eventIndex));
   const win = { from: Math.max(0, main - axis.steps(WINDOW_BEFORE_S)), to: Math.min(n - 1, main + axis.steps(WINDOW_AFTER_S)) };
   const dir = rotationDirection(rot, win, main);
@@ -441,7 +502,9 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const events = {
     main, auto: eventIndex === null,
     plant: findPlant(frames, side, main, axis, aspect, sigma),
-    pelvisPeak: peakIn(pelvisVel, win), trunkPeak: peakIn(trunkVel, win), handPeak: argMax(handSpeed, win.from, win.to),
+    pelvisPeak: peakIn(pelvisVel, win), trunkPeak: peakIn(trunkVel, win),
+    // 투구 자동 릴리스는 손 봉우리 가운데서 골랐다 → 그대로 쓴다(창 안의 가장 빠른 곳을 다시 찾으면 버린 팔 올리기 봉우리가 잡힌다)
+    handPeak: rise && main === auto ? handPeak : argMax(handSpeed, win.from, win.to),
   };
   const sepPeak = argMax(separation, win.from, main);
   const metrics = {
@@ -452,5 +515,6 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
     ...postureMetrics(frames, mode, side, events, win, aspect),
   };
   const otherHand = otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid);
-  return { ok: true, mode, hand, fps: axis.fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, events, metrics, quality: assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand) };
+  const raising = Boolean(rise) && rise[main] >= RAISE_SURE;   // 투구: 릴리스로 고른 곳에서 손이 크게 올라가는 중
+  return { ok: true, raising, mode, hand, fps: axis.fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, events, metrics, quality: assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand) };
 }

@@ -11,23 +11,23 @@ import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { canCapture } from './capture.js?v=1';
 import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=17';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=32';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=33';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
 } from './page-core.js?v=17';
-import { analyze, compute } from './page-analyze.js?v=26';
-import { setView3d, startAudience } from './page-results.js?v=22';
-import { findMoments_ } from './page-find.js?v=24';
-import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, saveImage, refreshOldEntries } from './page-records.js?v=35';
-import { exportJson } from './page-export.js?v=22';
-import { startCoach } from './page-coach.js?v=41';
+import { analyze, compute } from './page-analyze.js?v=27';
+import { setView3d, startAudience } from './page-results.js?v=23';
+import { findMoments_ } from './page-find.js?v=25';
+import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, saveImage, refreshOldEntries } from './page-records.js?v=36';
+import { exportJson } from './page-export.js?v=23';
+import { startCoach } from './page-coach.js?v=42';
 import { startMirrorStill } from './mirror-still.js?v=17';
 import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=11';
 import { startLogJump } from './log-jump.js?v=1';
-import { saveReport } from './page-report.js?v=16';
-import { startExperiments } from './page-experiments.js?v=20';
+import { saveReport } from './page-report.js?v=17';
+import { startExperiments } from './page-experiments.js?v=21';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다

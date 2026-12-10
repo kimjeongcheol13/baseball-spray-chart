@@ -7,7 +7,7 @@
 //  · 검증 모드에는 「이 기기에서 AI 점검」(영상 없이 가상 기록으로 AI 가 도는지 · 걸린 시간)도 보인다
 import { summarize } from './metrics.js?v=12';
 import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, draftCard, DRAFT_NOTE, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=19';
-import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=2';
+import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=3';
 import { makeAwake } from './awake.js?v=1';
 import { currentExport, UNSAVED_ID } from './page-export.js?v=28';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';

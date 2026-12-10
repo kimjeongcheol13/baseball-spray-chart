@@ -269,12 +269,14 @@
   });
 
   test('기기 점검 가상 기록: 이름 · 영상 없이 후보 카드 3장', async function () {
-    var L = await import('/js/motion/coach-llm.js?v=2');
+    var L = await import('/js/motion/coach-llm.js?v=3');
     var s = L.DEVICE_SAMPLE;
     ok(!/name|video_url|frames/.test(JSON.stringify(s.player)) && s.sessions.every(function (x) { return !x.name && !x.video.url; }), '이름 · 영상 없음');
     var prep = C.prepareCoach({ snapshot: s, cards: bat });
     eq([prep.check.stop, prep.candidates.length], [null, 3], '멈추지 않고 후보 3장: ' + prep.candidates.map(function (c) { return c.card.id; }).join(', '));
-    eq(Object.keys(L.GPU_TEXT).sort(), ['fallback', 'insecure', 'no_adapter', 'no_f16', 'no_webgpu', 'ok'], '기기 판정 이유 6가지');
+    eq(Object.keys(L.GPU_TEXT).sort(), ['fallback', 'insecure', 'no_adapter', 'no_f16', 'no_webgpu', 'ok', 'small_buffer'], '기기 판정 이유 7가지');
+    var gpu = function (bind, f16) { return { features: new Set(f16 === false ? [] : ['shader-f16']), limits: { maxStorageBufferBindingSize: bind } }; };
+    eq([gpu(128 * 2 ** 20), gpu(2 ** 30), gpu(2 ** 31), gpu(2 ** 30, false), null].map(L.adapterCode), ['small_buffer', 'ok', 'ok', 'no_f16', 'no_adapter'], '폰 GPU 한도 128MB 는 받기 전에 거른다');
     eq(L.LOAD_MARK, 'sl_motion_ai_load', '불러오기 표시 키');
   });
 

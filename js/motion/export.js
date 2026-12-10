@@ -2,7 +2,7 @@
 //  · 따로 만들 훈련 방향 에이전트(Python)가 읽는 파일이다. 필드 설명은 docs/MOTION_EXPORT.md
 //  · 넣는 것: 이미 계산해 둔 숫자 · 흔들림 폭(±) · 참고 범위 · 단계 시각 · 회전 순서. 넣지 않는 것: 영상 · 프레임 이미지 · 관절 좌표 · 선수 이름
 //  · key 는 한번 정하면 바꾸지 않는다(에이전트가 이 이름으로 읽는다). 새 지표는 key 를 새로 더한다
-import { metricList } from './metrics.js?v=10';
+import { metricList } from './metrics.js?v=11';
 import { REFERENCE, REFERENCE_SOURCES } from './reference.js?v=2';
 
 export const SCHEMA_VERSION = '1.0';
@@ -66,7 +66,9 @@ export function sessionOf(e, detail) {
   const r = detail && detail.result && detail.result.ok ? detail.result : null, fps = r ? r.fps : e.fps;
   const t = (i) => (num(i) && num(fps) ? round3(i / fps) : null);   // 분석 구간 첫 프레임부터 실제 시간(초)
   const ev = r ? r.events : {};
-  const phases = r ? [['foot_strike', ev.plant], [MAIN[e.mode] || 'main_event', ev.main], ['pelvis_peak', ev.pelvisPeak], ['trunk_peak', ev.trunkPeak], ['hand_peak', ev.handPeak]]
+  // 손으로 고른 순간이 착지보다 앞이면 그 착지(analyze.js plantFor 가 앱 릴리스 기준으로 찾은 것)는 내보내지 않는다 — 착지 → 릴리스 순서가 뒤집힌 순간표를 받는 쪽이 믿지 않게
+  const plant = ev.plantByAuto && ev.plant > ev.main ? null : ev.plant;
+  const phases = r ? [['foot_strike', plant], [MAIN[e.mode] || 'main_event', ev.main], ['pelvis_peak', ev.pelvisPeak], ['trunk_peak', ev.trunkPeak], ['hand_peak', ev.handPeak]]
     .map(([name, i]) => ({ name, time_s: t(i) })) : [];
   const metrics = metricList(e.mode).map((m) => {
     const d = DEF[m.key], ref = (REFERENCE[e.mode] || {})[m.key], v = e.metrics[m.key], u = e.spread && e.spread[m.key];

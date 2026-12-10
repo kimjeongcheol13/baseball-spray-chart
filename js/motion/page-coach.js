@@ -5,19 +5,19 @@
 //  · 결과는 sl_motion_coach, 처방(0단계가 다음에 확인할 카드 · 숫자)은 sl_motion_plan, 검증 기록은 sl_motion_verify(localStorage)에만 둔다.
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
 //  · 검증 모드에는 「이 기기에서 AI 점검」(영상 없이 가상 기록으로 AI 가 도는지 · 걸린 시간)도 보인다
-import { summarize } from './metrics.js?v=10';
-import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, draftCard, DRAFT_NOTE, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=16';
+import { summarize } from './metrics.js?v=11';
+import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, draftCard, DRAFT_NOTE, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=17';
 import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=2';
 import { makeAwake } from './awake.js?v=1';
-import { currentExport, UNSAVED_ID } from './page-export.js?v=24';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=27';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=37';
+import { renderTrend } from './page-records.js?v=40';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { renderGroups } from './page-group.js?v=1';
 import { loadLog } from './store.js?v=4';
-import { framingGap } from './framing.js?v=5';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=17';
-import { state, el, node } from './page.js?v=18';
+import { framingGap } from './framing.js?v=6';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=20';
+import { state, el, node } from './page.js?v=19';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;
 const TYPE = { bat: 'batting', pitch: 'pitching' };
@@ -48,7 +48,9 @@ function keepResult(sig, saved) {
 //  · 계산 규칙이 바뀌기 전에 남긴 처방은, 기준으로 삼은 숫자가 지금 기록의 숫자와 같을 때만 쓴다(coach.js planStillFits)
 function findPlan(cur, all) {
   const sessionIds = all.map((s) => s.session_id);
-  const plans = read(PLAN_KEY, []).filter((p) => !oldCalc(p) || planStillFits(p, all));
+  // 예전 계산 처방은 그 기록을 지금 계산으로 다시 쟀을 때만 쓴다 — 다시 계산 못 한 기록은 예전 숫자(분리각 180° 등)가 그대로라 처방과 늘 같아 보인다
+  const stale = new Set(loadLog().filter(oldCalc).map((e) => String(e.id)));
+  const plans = read(PLAN_KEY, []).filter((p) => !oldCalc(p) || (!stale.has(String(p.session_id)) && planStillFits(p, all)));
   return lastPlan(plans, { sessionIds, motionType: cur.motion_type, sessionId: cur.session_id, before: cur.recorded_at });
 }
 

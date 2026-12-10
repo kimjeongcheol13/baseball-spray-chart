@@ -1,15 +1,15 @@
 // 동작 분석 화면 — 영상 넣기: 파일 열기 · 끌어다 놓기 · 주소 열기 · 화면 녹화 (영상 · 구간 함수는 page.js)
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { openChecks } from './framing.js?v=5';
-import { estimateFps } from './pose.js?v=24';
+import { openChecks } from './framing.js?v=6';
+import { estimateFps } from './pose.js?v=25';
 import { track } from './usage.js?v=1';
 import { startCapture, settleDuration, clock, MAX_CAPTURE_S, MIN_CAPTURE_S } from './capture.js?v=1';
 import { parseLink } from './link.js?v=1';
-import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=18';
-import { fitCanvas, setRegion, clearClip } from './page-core.js?v=18';
-import { analyze, clearResult } from './page-analyze.js?v=28';
-import { findMoments_ } from './page-find.js?v=26';
-import { finishLoad, clearRestore } from './page-records.js?v=37';
+import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=19';
+import { fitCanvas, setRegion, clearClip } from './page-core.js?v=19';
+import { analyze, clearResult } from './page-analyze.js?v=31';
+import { findMoments_ } from './page-find.js?v=27';
+import { finishLoad, clearRestore } from './page-records.js?v=40';
 
 // ── 영상 열기 ─────────────────────────────────────────────
 // 새 영상을 골랐다 — 앞의 분석은 지운다
@@ -32,7 +32,7 @@ export async function checkOpen() {
   const probe = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: url });
   try {
     await new Promise((resolve, reject) => { probe.addEventListener('loadeddata', resolve, { once: true }); probe.addEventListener('error', reject, { once: true }); });
-    const fps = await estimateFps(probe);
+    const fps = await estimateFps(probe, state.file && state.file.blob);
     if (url === state.url) renderLines(el.openChecks, openChecks({ fps: fps * options().slow, width: v.videoWidth, height: v.videoHeight }));
   } catch (err) {
     console.warn('[motion] 촬영 상태를 재지 못함', err);

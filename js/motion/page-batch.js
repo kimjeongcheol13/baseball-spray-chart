@@ -2,17 +2,17 @@
 //  · 재기는 page-analyze.js measure(「분석 시작」과 같은 계산), 줄 · 평균은 batch.js, 저장은 setbook.js
 //  · 표는 다 재면 바로 이 기기에 저장된다 — 이름 · 구종을 고치면 그때그때 저장한다(저장 단추가 따로 없다)
 import { track } from './usage.js?v=1';
-import { estimateFps } from './pose.js?v=24';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=17';
-import { metricList, formatValue, sequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=10';
+import { estimateFps } from './pose.js?v=25';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=20';
+import { metricList, formatValue, sequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=11';
 import { loadSets, putSet, removeSet, updateSet, updateRow, MAX_SETS } from './setbook.js?v=1';
 import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, typesIn, listCells, averageCells } from './batch.js?v=1';
 import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
-import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=18';
-import { setRegion } from './page-core.js?v=18';
-import { analyze, measure, clearResult, ENGINE_FAIL_TEXT } from './page-analyze.js?v=28';
-import { foundMoments } from './page-find.js?v=26';
+import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=19';
+import { setRegion } from './page-core.js?v=19';
+import { analyze, measure, clearResult, ENGINE_FAIL_TEXT } from './page-analyze.js?v=31';
+import { foundMoments } from './page-find.js?v=27';
 import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=1';
 
 // ── 차례로 재기 ─────────────────────────────────────────────
@@ -27,7 +27,7 @@ export async function runBatch() {
   $('batchCard').inert = true;   // 도는 동안 표를 고치면 다음 줄을 저장할 때 덮어쓴다
   let failed = false, stopped = false;
   try {
-    const hz = await estimateFps(el.video);
+    const hz = await estimateFps(el.video, state.file && state.file.blob);
     let warm = null;   // 첫 줄이 끝난 때 — 첫 줄은 엔진 예열로 몇 배 걸려 남은 시간 셈에 넣지 않는다
     for (const m of moments) {
       tellProgress(set.rows.length, moments.length, warm);

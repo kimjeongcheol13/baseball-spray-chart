@@ -1,21 +1,22 @@
 // 동작 분석 화면 — 결과 화면: 숫자 칸 · 한눈에 보기 · 참고 범위 · 3D 방향
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { framingOf, framingChecks } from './framing.js?v=5';
-import { separationStill, rivalEvents } from './spread.js?v=14';
+import { framingOf, framingChecks } from './framing.js?v=6';
+import { separationStill, rivalEvents } from './spread.js?v=17';
 import { createChart } from './chart.js?v=7';
 import { createSkeleton3D } from './skeleton3d.js?v=6';
-import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=10';
+import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=11';
 import { loadLog } from './store.js?v=4';
-import { oldCalc } from './analyze.js?v=17';
+import { oldCalc } from './analyze.js?v=20';
 import { readPlayers, samePerson } from './players.js?v=1';
 import { loopRange } from './view.js?v=3';
-import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=9';
-import { headline, talkRows } from './fieldtalk.js?v=3';
-import { pickRecords } from './report.js?v=14';
+import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=10';
+import { headline, talkRows } from './fieldtalk.js?v=4';
+import { pickRecords } from './report.js?v=17';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
 import { clipRange, frameTime } from './timeaxis.js?v=1';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=18';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=18';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=19';
+import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=19';
+import { renderStrip } from './release-strip.js?v=3';
 
 // ── 결과 화면 ───────────────────────────────────────────────
 // 그래프 · 3D 를 치운다(결과를 지울 때)
@@ -47,6 +48,7 @@ export function renderResult() {
   mirror.setScope(state.clip.frames, loop.from, loop.to);
   sync3d();
   drawMirror();
+  renderStrip();
 }
 
 export function renderNotes(r) {

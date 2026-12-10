@@ -8,7 +8,7 @@ import { DEFAULT_FPS, fpsFromMediaTimes } from './signal.js?v=5';
 import { mapToFrame } from './view.js?v=3';
 import { wholeIn } from './autopick.js?v=3';
 import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=3';
-import { decodeAt } from './decode.js?v=5';
+import { decodeAt, fileFps } from './decode.js?v=6';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
 
 const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
@@ -71,10 +71,30 @@ function dropOnError(lm, drop) {
 //  · 바쁘면 작게만 나오므로 지금까지 잰 값 중 큰 쪽을 기억하고, 60(최대)이 아니면 다음에 또 잰다
 //  · 재는 중이면 그 결과를 함께 기다린다(같은 영상을 두 곳에서 동시에 재지 않게)
 const fpsOf = new Map();
-const FPS_CAP = 60;
+export const FPS_CAP = 60;
+
+// 슬로모션 원본은 이 빠르기로 읽는다 — 240 으로 읽은 정답을 솎으면 120 은 대부분 2~5%(deGrom 골반만 19%), 60 은 4~12% 낮았다(투구 5개, 2026-12-10).
+//  · 앱 전체 흐름으로 잰 평균 오차: 60fps 파일 골반 39% · 몸통 40% → 240fps 파일을 120 으로 읽으면 15% · 13%. 240 그대로는 폰에서 읽기 시간이 두 배라 120 까지만
+const READ_CAP = 120;
+const fileFpsOf = new WeakMap();
+
+// 읽을 초당 프레임: 파일(blob)에 60 보다 빠르다고 적혀 있으면 그 값(READ_CAP 까지), 아니면 재생으로 잰 값
+//  · 재생으로 재는 값은 기기가 바쁘면 작게 나온다(240fps 파일이 50 으로 잡혔다, 2026-12-10) → 파일 값을 먼저 본다
+export async function estimateFps(video, blob = null) {
+  const filed = await fastFileFps(blob);
+  return filed ? Math.min(READ_CAP, filed) : playedFps(video);
+}
+
+// 파일에 60 보다 빠르다고 적혀 있으면 그 값(반올림 · 상한 없음), 아니면 null — 실험 측정은 이 값 그대로 쓴다(프레임 간격이 범위를 정한다)
+export async function fastFileFps(blob) {
+  if (!blob) return null;
+  if (!fileFpsOf.has(blob)) fileFpsOf.set(blob, fileFps(blob).catch(() => null));
+  const filed = await fileFpsOf.get(blob);
+  return filed && filed > FPS_CAP * 1.1 ? Math.round(filed) : null;
+}
 
 // 영상 fps 를 추정한다(못 재면 30 — 이때는 기억하지 않고 다음에 다시 잰다)
-export function estimateFps(video) {
+function playedFps(video) {
   const key = video.currentSrc || video.src;
   const known = fpsOf.get(key);
   if (known instanceof Promise || known === FPS_CAP) return Promise.resolve(known);

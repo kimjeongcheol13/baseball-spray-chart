@@ -4,7 +4,7 @@
   var D;
 
   test('(준비) 풀기 모듈을 불러온다', async function () {
-    D = await import('/js/motion/decode.js?v=5');
+    D = await import('/js/motion/decode.js?v=6');
     ok(D.decodeAt && D.boxHeader && D.presentTimes && D.framesAt && D.decodeSpan && D.fragmentSamples, '모듈 로드');
   });
 
@@ -86,5 +86,11 @@
     eq(await D.decodeAt(new Blob([ftyp]), video, [0.1], each), false, 'moov 없음');
     eq(await D.decodeAt(null, video, [0.1], each), false, '파일 없음');
     eq(called, 0, 'each 안 부름');
+  });
+
+  test('파일에 적힌 초당 프레임: mp4 가 아니거나 위치표가 없으면 null(재생으로 잰 값을 쓴다)', async function () {
+    var webm = new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81])]);
+    eq(await D.fileFps(webm), null, 'webm');
+    eq(await D.fileFps(null), null, '파일 없음');
   });
 })();

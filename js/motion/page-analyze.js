@@ -2,17 +2,17 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=17';
-import { estimateSpread, spreadQuality } from './spread.js?v=14';
-import { loadLandmarker, estimateFps, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=24';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=20';
+import { estimateSpread, spreadQuality } from './spread.js?v=17';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=25';
 import { autoRegion, lookTimes, pickMover, shotFromFar } from './autopick.js?v=3';
-import { FAIL_TEXT } from './metrics.js?v=10';
+import { FAIL_TEXT } from './metrics.js?v=11';
 import { dropStrays } from './track.js?v=3';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=18';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=18';
-import { renderResult, clearViews } from './page-results.js?v=24';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=19';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=19';
+import { renderResult, clearViews } from './page-results.js?v=27';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
@@ -36,7 +36,7 @@ export async function analyze() {
   let got;
   try {
     setStatus('준비하는 중…');
-    got = await readSettled(opt, { ...state.range }, await estimateFps(el.video));
+    got = await readSettled(opt, { ...state.range }, await estimateFps(el.video, state.file && state.file.blob));
     if (!got) { setStatus('분석을 중단했어요.'); return; }
   } catch (e) {
     console.error('[motion] 분석 실패', e);
@@ -61,7 +61,9 @@ export async function analyze() {
 // 구간을 읽고 릴리스 · 임팩트 앞뒤를 다시 읽는다 → { first(처음 읽은 것), last(쓸 것) } | null(중단)
 async function readSettled(opt, range, hz) {
   try {
-    const first = await readRange(opt, range, hz);
+    // 처음 읽기는 릴리스 · 임팩트 자리만 찾는다 → 60 까지만. 슬로모션 빠르기(hz)는 다시 읽을 때만 쓴다
+    //  · 넓은 구간을 120 으로 읽으면 추적이 흔들려 틀린 릴리스를 골랐고, 다시 읽기가 그것을 못 고쳤다(Griffin 240fps, 2026-12-10)
+    const first = await readRange(opt, range, Math.min(hz, FPS_CAP));
     if (!first) return null;
     const last = await settle(opt, first, hz).catch((e) => { console.warn('[motion] 다시 읽기 실패 — 처음 읽은 것으로', e); return first; });
     return last && { first, last };
@@ -91,7 +93,7 @@ async function readRange(opt, range, hz) {
   const read = reads.get(keyOf(range)) || await readPoses(opt, range, hz);
   if (!read) return null;
   if (read.sure) remember(keyOf, range, read);
-  const out = { read, asked: range, range: read.range || range, region: state.region, regionAuto: state.regionAuto, picked };
+  const out = { read, asked: range, range: read.range || range, region: state.region, regionAuto: state.regionAuto, picked, hz };
   return picked && read.range && opt.mode === 'pitch' ? readShot(opt, out, hz) : out;
 }
 
@@ -139,7 +141,7 @@ async function readAround(opt, aim, first, at, hz) {
   const others = [];   // aim 과 다른 릴리스를 찾은 시각들(팔을 올리는 순간은 뺀다)
   let best = null;
   for (const w of wins) {
-    const read = sameRange(w, first.asked) ? first : await readRange(opt, w, hz);
+    const read = sameRange(w, first.asked) && first.hz === hz ? first : await readRange(opt, w, hz);
     if (!read) return null;
     const again = eventOf(read, opt);
     if (!again) continue;

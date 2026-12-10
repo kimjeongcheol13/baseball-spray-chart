@@ -15,7 +15,7 @@
   var same = function (n) { return n; };
 
   test('(준비) 모듈을 불러온다', async function () {
-    B = await import('/js/motion/batch.js?v=1');
+    B = await import('/js/motion/batch.js?v=2');
     S = await import('/js/motion/setbook.js?v=1');
     X = await import('/js/motion/xlsx.js?v=1');
     ok(B.rowOf && B.averageOf && B.groupRows && S.putSet && X.xlsxBlob, '모듈 로드');

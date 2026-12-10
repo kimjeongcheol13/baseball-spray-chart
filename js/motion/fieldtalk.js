@@ -3,7 +3,7 @@
 //  · 좋다 · 나쁘다 판정은 하지 않는다(insight.js 와 같은 까닭: 휴대폰 한 대로 잰 값의 정확도를 검증하지 못했다)
 //  · 순서 · 꼬임 · 빠르기는 전력분석용 풀이(insight.js)와 같은 경계값 · 같은 비교를 쓴다 — 두 화면이 같은 결과를 다르게 말하지 않게
 //  · 몸 모양을 말로 나누는 경계값은 여기에만 둔다. 말을 고르기 위한 가정값이다(평가 기준이 아니다)
-import { SEP_SMALL, SEP_LARGE, RATIO_SAME } from './insight.js?v=10';
+import { SEP_SMALL, SEP_LARGE, RATIO_SAME } from './insight.js?v=11';
 
 // 팔 각도(어깨 → 손목 선이 수평 위로 올라간 각) → 현장 이름. 위에서부터 처음 맞는 줄을 쓴다
 const ARM_SLOT = [[65, '오버핸드'], [35, '스리쿼터'], [0, '사이드암'], [-Infinity, '언더핸드']];

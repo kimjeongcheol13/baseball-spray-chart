@@ -2,14 +2,14 @@
 //  · 계산은 batch.js. page-records.js renderLog · page-batch.js 가 기록 · 표가 바뀔 때마다 renderGroups 를 부른다
 //  · drawTable 은 한 영상의 표(page-batch.js)도 같이 쓴다
 import { track } from './usage.js?v=1';
-import { metricList, formatValue } from './metrics.js?v=11';
-import { MIN_FPS } from './rules.js?v=4';
+import { metricList, formatValue } from './metrics.js?v=12';
+import { MIN_FPS } from './rules.js?v=5';
 import { loadLog } from './store.js?v=4';
 import { loadSets } from './setbook.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
-import { poolRows, groupRows, typesIn, averageCells, SD_MIN, NO_TYPE } from './batch.js?v=1';
+import { poolRows, groupRows, typesIn, averageCells, SD_MIN, NO_TYPE } from './batch.js?v=2';
 import { downloadXlsx } from './xlsx.js?v=1';
-import { ROLE_TEXT, sideText, $, node } from './page.js?v=19';
+import { ROLE_TEXT, sideText, $, node } from './page.js?v=20';
 
 // ── 표 그리기 ──────────────────────────────────────────────
 // cell = 글자 | 요소 | { text, sub(아래 작은 글자), dim(흐리게), span(가로로 합칠 칸 수) }

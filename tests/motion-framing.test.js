@@ -11,7 +11,7 @@
     p[15] = { x: cx + 0.05, y: cy - size * 0.5, visibility: 1 }; p[16] = { x: cx - 0.05, y: cy - size * 0.5, visibility: 1 }; return { image: p, world: p }; }
 
   test('(준비) 촬영 점검 모듈을 불러온다', async function () {
-    F = await import('/js/motion/framing.js?v=6');
+    F = await import('/js/motion/framing.js?v=7');
     ok(F.framingOf && F.framingChecks && F.openChecks && F.roundFraming, '모듈 로드');
   });
 

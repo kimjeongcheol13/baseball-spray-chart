@@ -11,23 +11,23 @@ import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { canCapture } from './capture.js?v=1';
 import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=17';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=34';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=35';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
 } from './page-core.js?v=17';
-import { analyze, compute } from './page-analyze.js?v=28';
-import { setView3d, startAudience } from './page-results.js?v=24';
+import { analyze, compute } from './page-analyze.js?v=29';
+import { setView3d, startAudience } from './page-results.js?v=25';
 import { initStrip } from './release-strip.js?v=1';
 import { findMoments_ } from './page-find.js?v=25';
-import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, saveImage, refreshOldEntries } from './page-records.js?v=37';
-import { exportJson } from './page-export.js?v=24';
-import { startCoach } from './page-coach.js?v=43';
+import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, saveImage, refreshOldEntries } from './page-records.js?v=38';
+import { exportJson } from './page-export.js?v=25';
+import { startCoach } from './page-coach.js?v=44';
 import { startMirrorStill } from './mirror-still.js?v=17';
 import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=11';
 import { startLogJump } from './log-jump.js?v=1';
-import { saveReport } from './page-report.js?v=18';
+import { saveReport } from './page-report.js?v=19';
 import { startExperiments } from './page-experiments.js?v=21';
 
 // ── 연결 ───────────────────────────────────────────────────

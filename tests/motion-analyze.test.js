@@ -360,7 +360,8 @@
     var mid = clean.series.separation.findIndex(function (v) { return Math.abs(v) < 90; });
     eq(CH.separationAt(clean, mid), Math.round(clean.series.separation[mid]), '잰 기록은 숫자 그대로');
     var oneOff = Object.assign({}, clean, { series: Object.assign({}, clean.series, { separation: clean.series.separation.map(function (v, k) { return k === mid ? 170 : v; }) }) });
-    eq([CH.separationAt(oneOff, mid), CH.separationAt(oneOff, mid + 1) !== null], [null, true], '찾는 구간 밖 한 프레임만 90° 넘으면 그 프레임만 「—」');
+    var other = clean.series.separation.findIndex(function (v, k) { return k !== mid && Math.abs(v) < 90; });
+    eq([CH.separationAt(oneOff, mid), CH.separationAt(oneOff, other)], [null, Math.round(clean.series.separation[other])], '잰 기록에서 한 프레임만 90° 넘으면 그 프레임만 「—」');
   });
 
   // c 프레임을 가운데로 손목(16)이 d 만큼 아래에서 제자리로 올라온다(팔을 머리 쪽으로 올리는 것처럼)

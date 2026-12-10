@@ -406,7 +406,7 @@ function candidateNumbers(c) {
 // AI 에게 보여 줄 이유 예시 — 후보 카드 앞에서 maxPick 장까지, 카드마다 그 카드의 첫 숫자 · 방향으로 만든다
 //  · 고정 예시(「골반 회전이 … 낮아져서」)는 1.5B 모델이 방향까지 베꼈다: 머리 이동 7% → 45% 에 4번 중 4번 「낮아져서」
 //  · 첫 후보 하나만 예시로 주면 다른 카드를 고르며 예시의 숫자를 갖다 썼다(가상 기록 4번 중 3번)
-//  · 후보를 모두 넣으면 3가지 경우 12번 모두 통과(2026-12-10 데스크톱 Chrome · Qwen2.5-1.5B)
+//  · 후보를 앞 maxPick 장까지 넣으면(가상 기록은 후보 3장 중 2장) 3가지 경우 12번 모두 통과(2026-12-10 데스크톱 Chrome · Qwen2.5-1.5B)
 const REASON_WORD = { lower_than_last: '지난 기록보다 낮아져서', higher_than_last: '지난 기록보다 높아져서', sequence_off: '어긋나서' };
 const FIXED_EXAMPLE = { card_id: 'bat_hip_turn', reason: '골반 회전이 지난 기록보다 낮아져서 이 연습을 추천해요.', numbers_used: ['pelvis_peak_velocity'] };
 function exampleOf(c) {

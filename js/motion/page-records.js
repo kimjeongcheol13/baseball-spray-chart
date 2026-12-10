@@ -2,8 +2,8 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { roundFraming } from './framing.js?v=5';
 import { track } from './usage.js?v=1';
-import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=17';
-import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=14';
+import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=18';
+import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=15';
 import { drawOverlay } from './overlay.js?v=7';
 import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=9';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';

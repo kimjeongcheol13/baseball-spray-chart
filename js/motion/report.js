@@ -5,9 +5,9 @@ import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaTe
 import { summaryLines, referenceLine, changeList } from './insight.js?v=9';
 import { headline, talkRows } from './fieldtalk.js?v=3';
 import { GAME_ROWS, gameWarnings } from './gamelink.js?v=1';
-import { savedMatch } from './export.js?v=10';
+import { savedMatch } from './export.js?v=12';
 import { samePerson } from './players.js?v=1';
-import { oldCalc } from './analyze.js?v=17';
+import { oldCalc } from './analyze.js?v=18';
 
 const ROLE = { bat: '타자', pitch: '투수' };
 const AUDIENCE = { player: '선수용', analyst: '전력분석용' };

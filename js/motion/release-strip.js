@@ -25,8 +25,19 @@ let bigFor = null;         // 크게 보기에 다 그린 프레임 — ◀ ▶ 
 // pick(i) = 그 프레임을 릴리스 · 임팩트로 정한다
 export function initStrip(pick) {
   onPick = pick;
+  watchStrip();
   $('btnStripPrev').addEventListener('click', () => move(-SHIFT));
   $('btnStripNext').addEventListener('click', () => move(SHIFT));
+}
+
+// 폰: 화면 아래 붙은 저장 줄(motion.css #results > .mo-card.mo-actions)이 띠 · 크게 보기를 가리지 않게,
+//  띠가 화면에 보이는 동안은 저장 줄을 제자리(결과 맨 아래)로 돌려보낸다. 컴퓨터에서는 저장 줄이 붙지 않아 아무 일도 없다
+function watchStrip() {
+  if (!window.IntersectionObserver) return;
+  const results = $('results');
+  // 화면 아래 140px(저장 줄 높이쯤)을 뺀 곳에 띠가 걸칠 때만 — 띠가 화면 위쪽에만 있어 가릴 일이 없으면 저장 줄은 그대로 붙어 있다
+  const opts = { rootMargin: '0px 0px -140px 0px' };
+  new IntersectionObserver(([e]) => results.classList.toggle('mo-strip-on', e.isIntersecting), opts).observe($('mainStrip'));
 }
 
 // 결과를 새로 그릴 때마다 부른다 — 영상이 없으면(영상 없이 불러온 기록) 띠를 숨긴다
@@ -44,11 +55,26 @@ export function renderStrip() {
 
 const hintText = (mode) => `가운데가 앱이 고른 ${eventName(mode)} 순간이에요. ${LOOK_FOR[mode]} 그림이 아니면 맞는 그림을 눌러 주세요.`;
 
-// 투구에서 손으로 고른 순간 앞 1초 안에 앞발 착지가 없으면 알린다 — 공은 앞발이 땅에 닿은 뒤에 놓는다(analyze.js findPlant 가 그 1초만 찾는다)
+// 손으로 고른 순간이 앞발 착지와 맞지 않으면 알린다 — 공을 놓는 것 · 배트에 맞는 것은 앞발이 땅에 닿은 뒤다
+//  · 착지가 고른 순간 뒤에 있으면(analyze.js plantFor 가 앱이 고른 순간 기준으로 찾은 착지) 몇 초 뒤인지
+//  · 투구에서 착지를 아예 못 찾으면(고른 순간 · 앱이 고른 순간 둘 다) 발이 가려졌을 수도 있다고
+//  · 타격은 착지를 못 찾아도 알리지 않는다 — 제자리에서 치는(노스텝) 타자는 원래 착지가 없다
+const AFTER_PLANT = { pitch: '공은 보통 앞발이 땅에 닿은 뒤에 놓아요', bat: '배트에 공이 맞는 건 보통 앞발이 땅에 닿은 뒤예요' };
+function plantWarnText(r) {
+  const ev = r.events;
+  if (ev.auto) return '';
+  if (ev.plant !== null && ev.plant > ev.main) {
+    const gap = (frameTime(state.clip, ev.plant) - frameTime(state.clip, ev.main)) / options().slow;
+    return `앞발이 고른 순간보다 ${gap.toFixed(3)}초 뒤에 땅에 닿아요. ${AFTER_PLANT[r.mode]} — 더 뒤 그림인지 확인해 주세요.`;
+  }
+  if (ev.plant === null && r.mode === 'pitch') return `앞발 착지를 찾지 못했어요(발이 가려졌을 수 있어요). ${AFTER_PLANT.pitch} — 착지 뒤 그림인지 확인해 주세요.`;
+  return '';
+}
+
 function showPlantWarn(r) {
-  const warn = $('mainStripWarn');
-  warn.hidden = !(r.mode === 'pitch' && !r.events.auto && r.events.plant === null);
-  warn.textContent = '고른 순간 앞 1초 안에서 앞발 착지를 찾지 못했어요(아직 안 디뎠거나 발이 가려졌을 수 있어요). 공은 보통 앞발이 땅에 닿은 뒤에 놓아요 — 더 뒤 그림이 아닌지 확인해 주세요.';
+  const warn = $('mainStripWarn'), text = plantWarnText(r);
+  warn.hidden = !text;
+  warn.textContent = text;
 }
 
 function move(by) {

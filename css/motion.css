@@ -411,4 +411,6 @@ div.mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2
   .mo-strip-row { order: -1; flex: 1 0 100%; }
   .mo-strip-bar > .mo-btn { flex: 1 1 0; }
   .mo-strip-big { margin-inline: auto; width: min(270px, 80vw); }
+  /* 띠가 화면에 보이는 동안은 저장 줄을 붙이지 않는다(release-strip.js watchStrip) — 띠 · 크게 보기를 가리지 않게 */
+  #results.mo-strip-on > .mo-card.mo-actions { position: static; box-shadow: none; }
 }

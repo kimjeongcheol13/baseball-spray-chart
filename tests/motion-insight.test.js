@@ -16,7 +16,7 @@
   }
 
   test('(준비) 풀이 · 참고 범위 · 끌어다 놓기 모듈을 불러온다', async function () {
-    I = await import('/js/motion/insight.js?v=9');
+    I = await import('/js/motion/insight.js?v=10');
     R = await import('/js/motion/reference.js?v=2');
     D = await import('/js/motion/drop.js?v=1');
     ok(I.summaryLines && I.readText && I.referenceLine && I.positionIn && R.REFERENCE && D.videoFrom && D.attachDrop, '모듈 로드');
@@ -69,7 +69,7 @@
   });
 
   test('숫자마다 읽는 법: 화면에 나오는 지표 모두에 한 줄이 있다', async function () {
-    var M = await import('/js/motion/metrics.js?v=9');
+    var M = await import('/js/motion/metrics.js?v=11');
     ['bat', 'pitch'].forEach(function (mode) {
       M.metricList(mode).forEach(function (m) { ok(I.readText(m.key).length > 10, mode + ' · ' + m.key + ' 설명 없음'); });
     });

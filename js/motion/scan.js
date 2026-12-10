@@ -4,7 +4,7 @@
 //  · 순수 계산(findMoments)과 영상 읽기(scanVideo)를 나눠, 계산은 테스트로 확인한다
 import { frameDiff, isCut } from './track.js?v=3';
 import { LM, visible } from './landmarks.js?v=1';
-import { decodeAt } from './decode.js?v=4';
+import { decodeAt } from './decode.js?v=6';
 
 const SCAN_W = 64, SCAN_H = 36;             // 견줄 화면 크기(픽셀)
 const SCAN_RATE = 4;                        // 재생 배속

@@ -2,7 +2,7 @@
 //  · 문장은 「무슨 일이 있었는지」만 말한다. 잘했다 · 못했다는 판정은 하지 않는다(카메라 한 대로 잰 값의 정확도를 검증하지 못했다)
 //  · 문장을 가르는 경계값(분리각 15° · 35°, 속도비 0.95 · 1.05, 변화 % (rules.js) · 3°)은 말을 고르기 위한 가정값이다. 평가 기준이 아니다
 import { REFERENCE } from './reference.js?v=2';
-import { MIN_CHANGE_PCT } from './rules.js?v=3';
+import { MIN_CHANGE_PCT, MIN_FPS } from './rules.js?v=4';
 
 // 선수용 현장 말(fieldtalk.js)도 이 값을 그대로 쓴다 — 두 화면이 같은 결과를 다르게 말하지 않게
 export const SEP_SMALL = 15, SEP_LARGE = 35;  // 분리각(반올림한 값): 이보다 작으면 「거의 한 덩어리」 · 크면 「크게 먼저」
@@ -13,7 +13,7 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 
 // 숫자마다 붙는 한 줄: 크면 · 작으면 무슨 뜻인지
 const READ = {
-  pelvisPeak: '클수록 하체가 빠르게 돈 거예요. 초당 30프레임 영상에서는 실제보다 낮게 나와요.',
+  pelvisPeak: `클수록 하체가 빠르게 돈 거예요. 초당 ${MIN_FPS}프레임보다 느린 영상에서는 재지 않아요.`,
   trunkPeak: '보통 골반보다 커요. 골반보다 작으면 하체 회전이 상체로 덜 넘어간 거예요.',
   maxSeparation: '클수록 골반이 먼저 열리고 어깨가 늦게 따라온 거예요. 작으면 몸이 한 덩어리로 돈 거예요.',
   stride: '클수록 보폭이 넓은 거예요. 내 기록끼리 비슷하게 나오는지 보는 값이에요.',

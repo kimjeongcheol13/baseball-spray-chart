@@ -222,6 +222,16 @@ async function fragmentsOf(blob, moofs, file, trackId) {
   return out;
 }
 
+// 파일에 적힌 초당 프레임(프레임 길이의 가운데 값) → 숫자 또는 null(못 읽음)
+//  · 재생하며 재면(pose.js) 화면이 그리는 만큼(60)까지만 보인다. 폰 슬로모션 원본(120 · 240fps)은 이것으로 안다
+export async function fileFps(blob) {
+  const opened = await openTrack(blob).catch(() => null);
+  if (!opened) return null;
+  const lengths = opened.samples.map((x) => x.duration).filter((d) => d > 0).sort((a, b) => a - b);
+  if (lengths.length < 10) return null;
+  return opened.track.timescale / lengths[lengths.length >> 1];
+}
+
 // 디코더 설정에 넣을 코덱 정보(avcC · hvcC …)
 function description(trak, DataStream, Endianness) {
   for (const entry of trak.mdia.minf.stbl.stsd.entries) {
@@ -262,12 +272,19 @@ async function prepare(blob, video) {
 }
 
 // 파일마다 준비는 한 번만(분석 · 다시 읽기마다 moof 를 다시 훑지 않게)
-//  · 잇달아 GIVE_UP_AFTER 번 실패한 파일은 다음부터 바로 옮겨 읽기로(실패 없이 끝나거나 사용자가 멈추면 다시 센다)
+//  · 준비가 실패하면(mp4box.js 를 못 받음 등) 다음 읽기에서 다시 해 본다
+//    — 한 번 못 받았다고 그 영상을 끝까지 옮겨 읽으면 찾기가 15초 → 50초, 7곳 분석은 100초 → 9분 넘게 걸렸다(33초 60fps, 2026-12-09)
+//  · 잇달아 GIVE_UP_AFTER 번 실패한 파일은 다음부터 바로 옮겨 읽기로(그 전에 풀기가 끝까지 되면 다시 센다).
+//    준비에서 포기한 파일은 영상을 다시 열 때까지 옮겨 읽는다 — 신호가 약하면 처음 4번은 10초씩 기다린다
 const prepared = new WeakMap();
 function prepareOnce(blob, video) {
   if (!blob) return Promise.resolve(skip('파일 없음'));
   if (!prepared.has(blob)) {
-    prepared.set(blob, prepare(blob, video).catch((e) => skip('준비 실패 ' + e.message)));
+    prepared.set(blob, prepare(blob, video).catch((e) => {
+      prepared.delete(blob);
+      countFail(blob);
+      return skip('준비 실패 ' + e.message);
+    }));
   }
   return prepared.get(blob);
 }

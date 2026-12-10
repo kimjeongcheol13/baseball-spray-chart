@@ -3,7 +3,7 @@ import { hasSession, connect, signedIn, fetchRows, uploadEntry, patchEntry, mark
 import { cutVideo, canCut, MIN_VIDEO_BYTES } from './cut.js?v=2';
 import { loadLog, mergeEntries, removeEntry, updateEntry } from './store.js?v=4';
 import { getClip, putClip, getVideo, putVideo } from './db.js?v=1';
-import { el, state } from './page.js?v=17';
+import { el, state } from './page.js?v=19';
 import { track } from './usage.js?v=1';
 
 // 기록 목록을 다시 그리고 정리하는 함수 — app.js 가 startSync 에 page-records.js 의 것을 넘긴다

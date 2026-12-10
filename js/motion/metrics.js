@@ -1,5 +1,5 @@
 // 동작 분석 — 지표 이름 · 단위 · 설명 (화면 · 저장 · 이미지가 같은 정의를 쓴다)
-import { MIN_FPS } from './rules.js?v=3';
+import { MIN_FPS } from './rules.js?v=4';
 const EVENT = { bat: '임팩트', pitch: '릴리스' };
 
 const ROTATION = [
@@ -55,6 +55,13 @@ export function summarize(result) {
   return out;
 }
 
+// 저장하는 회전 순서: 차례 + 골반 → 몸통 간격(ms). 간격이 0(같은 프레임)이면 목록 · 비교에서도 「골반 = 몸통」으로 보이게
+//  · gapMs 가 없는 예전 기록은 차례만으로 보인다
+export function sequenceOf(result) {
+  const { order, pelvisToTrunkMs: ms } = result.metrics.sequence;
+  return { order, gapMs: typeof ms === 'number' ? Math.round(ms) : null };
+}
+
 // 지난 기록 대비 문구(숫자 칸 · 한 장 리포트). 비교할 기록이나 값이 없으면 ''
 export function deltaText(prev, key, value) {
   const before = prev && prev.metrics[key];
@@ -77,7 +84,7 @@ export const NOTE_TEXT = {
   noRotation: '빠른 회전 동작을 찾지 못했어요. 스윙 · 투구가 들어간 구간인지 확인해 주세요. 이 경우 회전 순서는 의미가 없어요.',
   jumpy: '관절 위치가 순간적으로 튄 프레임이 있어 계산에서 뺐어요. 회전 속도는 참고만 해 주세요.',
   tooFast: '회전 속도가 사람 몸으로 나오기 어려울 만큼 크게 나왔어요. 인식이 흔들린 결과일 가능성이 커서 신뢰도를 「낮음」으로 뒀어요.',
-  lowFps: `초당 ${MIN_FPS}프레임보다 느린 영상이라 피크 값이 실제보다 낮게 나오고, 순서는 한 프레임 차이까지만 구분돼요.`,
+  lowFps: `초당 ${MIN_FPS}프레임보다 느린 영상이라 골반 · 몸통 회전 속도는 재지 않았어요(실제보다 20~45% 낮게 나와요). 순서는 한 프레임 차이까지만 구분돼요. 슬로모션(120 · 240fps)으로 찍으면 회전 속도까지 재요. 갤럭시 슬로모션 영상이면 위 「촬영 속도」에서 「8배 느림」을 고르세요(갤럭시는 240fps 로 찍어 30fps 로 느리게 저장해요).`,
   lowVisibility: '몸이 가려지거나 화면 밖으로 나간 프레임이 있어요. 전신이 계속 보이게 찍으면 더 정확해요.',
   otherHand: '던지는 손보다 반대 손이 더 빠르게 잡혔어요. 좌투 · 우투를 잘못 골랐거나, 투수 등 쪽(중견수 카메라)에서 찍혀 엔진이 왼쪽 · 오른쪽을 바꿔 잡은 거예요. 팔 · 무릎 숫자가 반대쪽 것일 수 있어 신뢰도를 「낮음」으로 뒀어요. 옆이나 앞에서 찍은 영상으로 분석해 주세요.',
   wobbly: '회전 속도의 흔들림 폭(±)이 값의 절반을 넘어요. 계산을 조금만 바꿔도 크게 달라지는 숫자라 신뢰도를 「낮음」으로 뒀어요. 투수 등 쪽(중견수 카메라)처럼 몸이 겹쳐 보이는 영상에서 자주 생겨요. 옆이나 앞에서 찍은 영상으로 분석해 주세요.',

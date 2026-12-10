@@ -222,6 +222,16 @@ async function fragmentsOf(blob, moofs, file, trackId) {
   return out;
 }
 
+// 파일에 적힌 초당 프레임(프레임 길이의 가운데 값) → 숫자 또는 null(못 읽음)
+//  · 재생하며 재면(pose.js) 화면이 그리는 만큼(60)까지만 보인다. 폰 슬로모션 원본(120 · 240fps)은 이것으로 안다
+export async function fileFps(blob) {
+  const opened = await openTrack(blob).catch(() => null);
+  if (!opened) return null;
+  const lengths = opened.samples.map((x) => x.duration).filter((d) => d > 0).sort((a, b) => a - b);
+  if (lengths.length < 10) return null;
+  return opened.track.timescale / lengths[lengths.length >> 1];
+}
+
 // 디코더 설정에 넣을 코덱 정보(avcC · hvcC …)
 function description(trak, DataStream, Endianness) {
   for (const entry of trak.mdia.minf.stbl.stsd.entries) {

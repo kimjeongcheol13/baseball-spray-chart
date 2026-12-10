@@ -3,15 +3,15 @@
 //  · 찍은 것은 이 화면에만 둔다(저장 · 전송 없음). 영상을 바꾸면 지운다
 //  · page.js 의 state 는 읽기만 한다(분석했으면 그때 잰 fps 를 쓴다). 화면의 영상은 넘기기 · 찍기 말고는 건드리지 않는다
 import { track } from './usage.js?v=1';
-import { estimateFps, looksDoubled } from './pose.js?v=23';
+import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=24';
 import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
   cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo,
 } from './experiments.js?v=3';
 import { setSlow } from './slow.js?v=1';
-import { $, el, state, node, options, setStatus } from './page.js?v=17';
-import { showStuff, startStuff } from './page-stuff.js?v=11';
+import { $, el, state, node, options, setStatus } from './page.js?v=18';
+import { showStuff, startStuff } from './page-stuff.js?v=12';
 
 // 잴 것 — steps: 찍을 차례(tap = 영상에서 공 · 끝점을 누른다, 아니면 지금 프레임 시각만 · place = 자리만 쓰고 시각은 안 쓴다
 //   · multi = 여러 번 찍어 목록으로 모은다 · ball = 누른 곳 둘레에서 공을 찾아 가운데로 맞춘다), inputs: 같이 적을 숫자 칸, ready: 계산해 볼 만큼 찍었나, fail: 그런데도 계산이 안 될 때 안내
@@ -121,13 +121,15 @@ async function measureFps(url) {
   }
 }
 
-// 분석했으면 그때 잰 값, 아니면 숨긴 영상으로 잰다(60 넘는 영상은 60 으로 나와서 직접 골라야 한다). 영상마다 한 번
+// 파일에 60 보다 빠르다고 적혀 있으면 그 값, 아니면 분석했을 때 잰 값 · 숨긴 영상으로 잰 값. 영상마다 한 번
+//  · 분석은 슬로모션을 120 까지만 읽는다(pose.js READ_CAP) → 분석한 값을 쓰면 240fps 파일이 120 으로 잡혀 범위가 두 배로 넓었다
 async function probeFps() {
   const url = state.url;
   if (!url || exp.probed === url) return;
   exp.probed = url;
   try {
-    const measured = state.clip ? { fps: state.clip.hz, doubled: Boolean(state.clip.doubled) } : await realFps(url);
+    const filed = await fastFileFps(state.file && state.file.blob);
+    const measured = filed ? { fps: filed, doubled: false } : state.clip ? { fps: state.clip.hz, doubled: Boolean(state.clip.doubled) } : await realFps(url);
     if (url === state.url && !exp.picked) setFps(measured.fps, measured.doubled);
   } catch (err) {
     console.warn('[motion] 실험 측정: 초당 프레임을 재지 못했어요', err);
@@ -143,7 +145,7 @@ async function realFps(url) {
   return { fps: doubled ? fps / 2 : fps, doubled };
 }
 
-const FPS_NOTE = '120 · 240fps 로 찍어 보통 빠르기로 재생되는 파일이면 여기서 직접 골라 주세요(자동으로는 60까지만 재요). '
+const FPS_NOTE = '120 · 240fps 로 찍어 보통 빠르기로 재생되는 파일이면 여기서 직접 골라 주세요(파일에 적힌 값을 못 읽으면 자동으로는 60까지만 재요). '
   + '느리게 재생되는 슬로모션 파일이면 여기는 그대로 두고 위 「촬영 속도」에서 배수만 골라요 — 둘 다 바꾸면 두 번 계산돼요.';
 
 const DOUBLED_NOTE = '같은 그림이 두 장씩 든 영상이라 실제로 그림이 바뀌는 간격(절반)으로 골랐어요. ';

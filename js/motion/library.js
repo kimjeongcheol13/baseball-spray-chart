@@ -1,6 +1,6 @@
 // 동작 분석 — 저장 · 불러오기 · 비교 계산 (순수 함수)
 //  · 분석을 다시 보려면 프레임마다 관절 33개 좌표가 필요하다. JSON 으로는 분석 하나에 0.5MB 를 넘어 숫자 배열(Float32Array)로 묶는다
-import { metricList } from './metrics.js?v=9';
+import { metricList } from './metrics.js?v=10';
 
 const JOINTS = 33, FIELDS = 4;   // 관절마다 x · y · z · visibility
 

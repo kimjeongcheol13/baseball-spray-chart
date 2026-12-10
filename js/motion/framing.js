@@ -3,7 +3,7 @@
 //  · 영상을 열 때: 초당 프레임 수 · 화질 / 분석한 뒤: 선수 크기 · 화면 밖으로 나간 부위 · 지난 기록과 같은 자리에서 찍었는지
 //  · 기준값은 지금까지의 시험에서 정한 것이다(아래 상수 주석). 카메라 흔들림은 아직 보지 않는다
 import { LM, visible } from './landmarks.js?v=1';
-import { MIN_FPS } from './rules.js?v=3';
+import { MIN_FPS } from './rules.js?v=4';
 
 export const FRAMING_RULES = {
   minFps: MIN_FPS,     // 초당 이보다 적으면 안내(rules.js)
@@ -48,7 +48,7 @@ export const roundFraming = (f) => (f ? { size: round3(f.size), cx: round3(f.cx)
 // 영상을 열 때 알 수 있는 것 → [{ tone, text }] · fps 는 슬로모션 배수를 곱한 실제 초당 프레임 수
 export function openChecks({ fps, width, height }, rules = FRAMING_RULES) {
   const out = [];
-  if (fps && fps < rules.minFps) out.push({ tone: 'warn', text: `초당 ${Math.round(fps)}프레임 영상이에요. 60프레임 이상(또는 슬로모션)으로 찍으면 회전 속도가 덜 낮게 나오고 흔들림 폭(±)도 줄어요.` });
+  if (fps && fps < rules.minFps) out.push({ tone: 'warn', text: `초당 ${Math.round(fps)}프레임 영상이라 골반 · 몸통 회전 속도는 재지 않아요. 슬로모션(120 · 240fps)으로 찍으면 회전 속도까지 재요. 갤럭시 슬로모션 영상이면 위 「촬영 속도」에서 「8배 느림」을 고르세요(갤럭시는 240fps 로 찍어 30fps 로 느리게 저장해요).` });
   if (width && height && Math.min(width, height) < rules.minSide) out.push({ tone: 'warn', text: `화질이 낮아요(${width}×${height}). 관절을 놓치기 쉬워요. 720p 이상으로 찍어 주세요.` });
   return out;
 }

@@ -2,8 +2,8 @@
 //  · 서버로는 아무것도 보내지 않는다. 체크칸 · 메모 줄은 종이에 손으로 쓰는 칸이다
 //  · 다 그리면 #cards[data-count] = 그린 카드 수 (tests/motion-cards.test.js 가 본다)
 import { loadEvidence } from './evidence.js?v=2';
-import { COACH_RULES } from './coach.js?v=16';
-import { MIN_CHANGE_PCT } from './rules.js?v=3';
+import { COACH_RULES } from './coach.js?v=17';
+import { MIN_CHANGE_PCT } from './rules.js?v=4';
 
 const FILES = [['batting', '타격'], ['pitching', '투구']];
 // when 조건 → 쉬운 말. 숫자는 coach.js · rules.js 기준을 그대로 읽는다(여기에 따로 적지 않는다)

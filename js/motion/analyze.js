@@ -356,6 +356,18 @@ function findPlant(frames, side, main, axis, aspect, sigma) {
   return null;
 }
 
+// 앞발 착지 → { at: 프레임 | null, byAuto: 앱이 고른 릴리스 기준으로 찾았으면 true }
+//  · 착지는 릴리스 · 임팩트와 따로 일어난다. 손으로 고른 순간 앞 1초에서 못 찾으면(고른 순간이 아직 내딛는 중 · 착지보다 앞 ·
+//    그 1초에 발목이 가려짐 · 착지보다 1초 넘게 뒤)
+//    앱이 고른 순간(auto) 기준으로 다시 찾는다 — 「착지 프레임 보기」가 꺼지지 않고, 착지가 고른 순간 뒤인지 화면에서 알릴 수 있다
+//  · 이렇게 찾은 착지는 고른 순간보다 뒤일 수 있다. 착지 → 임팩트 사이를 재는 값(타격 머리 이동)에는 쓰지 않는다
+function plantFor(frames, side, main, auto, axis, aspect, sigma) {
+  const own = findPlant(frames, side, main, axis, aspect, sigma);
+  if (own !== null || main === auto) return { at: own, byAuto: false };
+  const other = findPlant(frames, side, auto, axis, aspect, sigma);
+  return { at: other, byAuto: other !== null };
+}
+
 // 두 발목 사이 수평 거리의 최대(다리 길이 대비 %)
 function strideRatio(frames, side, from, to) {
   const leg = legLength(frames, 'world', side.lead);
@@ -418,7 +430,8 @@ function postureMetrics(frames, mode, side, ev, win, aspect) {
     out.releaseFront = spot.front;
     out.releaseHeight = spot.height;
   } else {
-    out.headMove = headMove(frames, side, ev.plant ?? win.from, ev.main, aspect);
+    // 머리 이동 = 착지 → 임팩트. 고른 순간 기준으로 찾은 착지만 쓴다(앱 릴리스 기준 착지는 임팩트 뒤일 수 있다 — plantFor)
+    out.headMove = headMove(frames, side, ev.plant !== null && !ev.plantByAuto ? ev.plant : win.from, ev.main, aspect);
     out.contactFront = spot.front;
     out.contactHeight = spot.height;
   }
@@ -499,9 +512,10 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const pelvisVel = rot.pelvisVel.map((v) => v * dir), trunkVel = rot.trunkVel.map((v) => v * dir);
   const separation = rot.pelvisYaw.map((p, i) => wrapDeg(p - rot.trunkYaw[i]) * dir);
 
+  const plant = plantFor(frames, side, main, auto, axis, aspect, sigma);
   const events = {
     main, auto: eventIndex === null,
-    plant: findPlant(frames, side, main, axis, aspect, sigma),
+    plant: plant.at, plantByAuto: plant.byAuto,
     pelvisPeak: peakIn(pelvisVel, win), trunkPeak: peakIn(trunkVel, win),
     // 투구 자동 릴리스는 손 봉우리 가운데서 골랐다 → 그대로 쓴다(창 안의 가장 빠른 곳을 다시 찾으면 버린 팔 올리기 봉우리가 잡힌다)
     handPeak: rise && main === auto ? handPeak : argMax(handSpeed, win.from, win.to),

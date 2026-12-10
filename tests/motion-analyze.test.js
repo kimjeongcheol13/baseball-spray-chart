@@ -35,7 +35,7 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=17'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=5');
+    A = await import('/js/motion/analyze.js?v=18'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=5');
     M = await import('/js/motion/metrics.js?v=9'); ST = await import('/js/motion/store.js?v=4');
     TA = await import('/js/motion/timeaxis.js?v=1');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog && TA.timeAxis, '모듈 로드');
@@ -386,6 +386,20 @@
     eq(r.metrics.sequence.order, ['pelvis', 'trunk', 'hand'], '순서');
     eq(run({ fps: 120, eventIndex: 9999 }).events.main, 119, '범위를 넘으면 마지막 프레임');
   });
+  test('직접 정한 순간이 앞발 착지보다 앞이면, 앱이 고른 릴리스 기준으로 착지를 찾는다(타격 머리 이동에는 안 씀)', async function () {
+    var own = run({ fps: 120, eventIndex: 66 });
+    eq(own.events.plantByAuto, false, '착지 뒤를 고르면 그 순간 기준 착지');
+    near(own.events.plant / 120, 0.40, 0.04, '그 착지 시점');
+    var early = run({ fps: 120, eventIndex: 40 });   // 0.33초 = 아직 내딛는 중
+    eq(early.events.plantByAuto, true, '앱 릴리스 기준으로 다시 찾음');
+    near(early.events.plant / 120, 0.40, 0.04, '같은 착지 시점');
+    ok(early.events.plant > early.events.main, '착지가 고른 순간 뒤');
+    ok(typeof early.metrics.elbowAtPlant === 'number', '착지 때 팔꿈치는 잰다');
+    var bat = run({ fps: 120, eventIndex: 40, mode: 'bat' });
+    eq(bat.events.plantByAuto, true, '타격도 착지 버튼용으로는 찾는다');
+    // 머리 이동은 예전처럼 구간 처음(0프레임) → 40프레임: 머리는 0.3초부터 움직여 아주 작다. 착지(48) 기준이면 4배쯤 크다
+    ok(bat.metrics.headMove < 0.5, '머리 이동은 착지 대신 구간 처음 기준 — ' + bat.metrics.headMove);
+  });
 
   test('지표 정의: 타격 9개 · 투구 10개, 저장용 요약은 반올림한 숫자만', async function () {
     eq([M.metricList('bat').length, M.metricList('pitch').length], [9, 10], '지표 수');
@@ -436,7 +450,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=14');
+    var SP = await import('/js/motion/spread.js?v=15');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -481,7 +495,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=14');
+    var SP = await import('/js/motion/spread.js?v=15');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다

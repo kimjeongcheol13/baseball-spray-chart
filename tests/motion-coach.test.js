@@ -26,7 +26,7 @@
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
     C = await import('/js/motion/coach.js?v=16');
-    X = await import('/js/motion/export.js?v=10');
+    X = await import('/js/motion/export.js?v=12');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
     pitch = (await (await fetch('/assets/motion/drills_pitching.json?v=3')).json()).cards;

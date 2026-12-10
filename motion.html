@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/motion.css?v=30">
+<link rel="stylesheet" href="css/motion.css?v=32">
 </head>
 <body>
 <header class="mo-top">
@@ -80,6 +80,7 @@
         <li>한 사람의 전신이 처음부터 끝까지 화면 안에 보이게 찍어요.</li>
         <li>폰은 손에 들지 말고 고정해요. 매번 같은 자리 · 같은 높이에서 찍어야 내 기록끼리 비교할 수 있어요.</li>
         <li>초당 60프레임 이상이나 슬로모션으로 찍으면 빠른 구간이 덜 뭉개져요.</li>
+        <li>투구는 투수 바로 뒤(포수와 일직선)보다 1루나 3루 쪽으로 조금 비켜서 찍어요. 공을 놓는 순간 투수와 포수가 겹치면 릴리스를 잘못 찾을 수 있어요.</li>
         <li>준비 자세부터 마무리까지 한 번의 동작만 들어가게 구간을 잡아요 (최대 12초). 구간이 짧을수록 빨리 끝나요.</li>
       </ul>
     </details>
@@ -202,6 +203,16 @@
         <div class="mo-tiles" id="tiles"></div>
         <p class="mo-hint mo-fold">± 는 같은 영상 안에서 계산 방법을 조금씩 바꿔 봤을 때 숫자가 흔들린 폭이에요. <span class="mo-fold-rest">지난 기록과의 차이가 이 폭보다 작으면 달라졌다고 보지 않아요. 선수가 가려지거나 화면이 흐리면 다시 분석했을 때 이보다 더 달라질 수 있어요.</span><label class="mo-fold-btn"><input type="checkbox"><span>자세히</span></label></p>
         <p class="mo-hint" id="refNote"></p>
+      </div>
+      <div class="mo-strip" id="mainStrip" hidden>
+        <p class="mo-hint" id="mainStripHint"></p>
+        <p class="mo-hint mo-strip-warn" id="mainStripWarn" hidden></p>
+        <figure class="mo-strip-big"><canvas id="mainStripBig" aria-label="지금 고른 순간 크게 보기"></canvas><figcaption id="mainStripBigCap"></figcaption></figure>
+        <div class="mo-strip-bar">
+          <button type="button" class="mo-btn" id="btnStripPrev" aria-label="앞 프레임 더 보기">◀</button>
+          <div class="mo-strip-row" id="mainStripRow"></div>
+          <button type="button" class="mo-btn" id="btnStripNext" aria-label="뒤 프레임 더 보기">▶</button>
+        </div>
       </div>
       <div class="mo-actions">
         <button type="button" class="mo-btn" id="btnGoPlant">착지 프레임 보기</button>
@@ -371,7 +382,7 @@
     </div>
   </form>
 </dialog>
-<script type="module" src="js/motion/app.js?v=83"></script>
+<script type="module" src="js/motion/app.js?v=84"></script>
 <script>
 /* 서비스 워커 — 이 페이지로 바로 들어온 기기도 인터넷이 끊겼을 때 열린다 (index.html 과 같은 sw.js) */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });

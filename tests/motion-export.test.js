@@ -11,7 +11,7 @@
   var store = function () { var m = {}; return { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); } }; };
 
   test('(준비) 내보내기 모듈을 불러온다', async function () {
-    X = await import('/js/motion/export.js?v=10');
+    X = await import('/js/motion/export.js?v=12');
     ok(X.buildExport && X.samePlayer && X.savedMatch && X.playerIdFor && X.exportFileName, '모듈 로드');
   });
 
@@ -29,6 +29,9 @@
     ok(JSON.stringify(out).indexOf('김타자') < 0, '선수 이름이 파일에 없다');
     var p = out.sessions[0], key = function (s, k) { return s.metrics.find(function (m) { return m.key === k; }); };
     eq(p.phases, [{ name: 'foot_strike', time_s: 0.5 }, { name: 'ball_release', time_s: 0.7 }, { name: 'pelvis_peak', time_s: 0.583 }, { name: 'trunk_peak', time_s: 0.633 }, { name: 'hand_peak', time_s: 0.7 }], '투구 단계 시각(실제 초)');
+    var late = Object.assign({}, detail.result, { events: Object.assign({}, detail.result.events, { plant: 90, plantByAuto: true }) });
+    var lateOut = X.buildExport({ entries: mine, details: { 2: Object.assign({}, detail, { result: late }) }, playerId: 'p0000abcd', version: '31', now: new Date('2026-11-28T03:04:00Z') });
+    eq(lateOut.sessions[0].phases[0], { name: 'foot_strike', time_s: null }, '고른 릴리스 뒤 착지(앱 릴리스 기준)는 내보내지 않는다');
     eq(p.video, { fps: 120, width: 1920, height: 1080, duration_s: 1.2, view: 'unknown' }, '영상 정보');
     eq(p.metrics.map(function (m) { return m.key; }), ['pelvis_peak_velocity', 'trunk_peak_velocity', 'max_hip_shoulder_separation', 'stride_length', 'lead_knee_angle', 'trunk_tilt', 'throwing_elbow_angle', 'arm_slot_angle', 'release_point_forward', 'release_point_height', 'pelvis_to_trunk_peak_gap'], '투구 key');
     eq(key(p, 'pelvis_peak_velocity'), { key: 'pelvis_peak_velocity', label: '골반 회전 피크', value: 650, unit: 'deg/s', uncertainty: null, phase: null, ref_range: [580, 766], ref_source: 'Dowling 외 2022 (Orthop J Sports Med) https://pmc.ncbi.nlm.nih.gov/articles/PMC9720809/' }, '투구 골반 · 참고 범위');

@@ -3,8 +3,8 @@
 //  · 규칙으로 못 고치는 투구가 남았다: 투수 바로 뒤에서 찍어 공을 놓는 순간 엔진이 투수 다리 + 포수 상체를 한 사람으로 잇거나,
 //    흐려진 팔을 놓쳐 팔을 젖힌 순간을 고른다(투구 42개 중 4개, 2026-12-09). 사람이 한 번 보고 누르면 확실히 고쳐진다
 //  · 그림은 따로 띄운 영상에서 뽑는다 — 보고 있는 영상 · 선 그림은 움직이지 않는다
-import { el, state, node, options } from './page.js?v=17';
-import { eventName } from './metrics.js?v=9';
+import { el, state, node, options } from './page.js?v=18';
+import { eventName } from './metrics.js?v=10';
 import { frameTime } from './timeaxis.js?v=1';
 import { cropBox } from './view.js?v=3';
 import { SIDE, stripIndexes, offsetText, secondsText } from './strip-frames.js?v=1';

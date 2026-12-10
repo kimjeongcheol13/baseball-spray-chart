@@ -10,6 +10,8 @@ import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S } from './rules.js?v=4';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
+//  · 5: 좌우를 바꿔 잡은 프레임(분리각 90° 넘음)이 찾는 구간에 있으면 최대 분리각을 비운다(MAX_SEPARATION, 2026-12-10) —
+//       투구 · 타격 모두 같은 계산이라 둘 다 올린다
 //  · 4: 투구 릴리스를 손이 떨어지기 시작한 순간으로(backToTop, 2026-12-09) — 뒤에서 찍은 투구의 릴리스 순간 숫자
 //       (팔 각도 · 릴리스 높이 · 앞쪽 거리 · 무릎 · 몸통 기울기)와 회전 피크를 찾는 구간이 달라진다.
 //       타격은 그대로라 3 이면 예전 계산이 아니다(BAT_CALC_V)
@@ -18,8 +20,8 @@ import { timeAxis, asAxis } from './timeaxis.js?v=1';
 //  · 2: 뒤집힌 프레임 빼기(flipRuns, 2026-12-01)
 //    (2026-12-02 빠른 회전 중 · 처음 · 끝 · 긴 빈칸 너머 뒤집힘까지 넓힘 — 실제 영상 80개 계열에서 숫자가 하나도 안 바뀌어 판은 그대로 둠.
 //     올리면 영상 없이 숫자만 남은 기록이 모두 「예전 계산」이 되어 비교에서 빠진다)
-export const ANALYSIS_V = 4;
-const BAT_CALC_V = 3;           // 타격 숫자가 마지막으로 달라진 판
+export const ANALYSIS_V = 5;
+const BAT_CALC_V = 5;           // 타격 숫자가 마지막으로 달라진 판
 // entry = 저장한 기록(mode) 또는 남긴 처방(motion_type)
 const isBat = (entry) => entry.mode === 'bat' || entry.motion_type === 'batting';
 export const oldCalc = (entry) => (entry.calc || 1) < (isBat(entry) ? BAT_CALC_V : ANALYSIS_V);
@@ -34,6 +36,12 @@ const PLANT_MIN_SPEED = 0.5;    // 앞발이 이보다 느리게만 움직였으
 const PLANT_STOP_RATIO = 0.2;   // 앞발 속도가 최대의 이 비율 아래로 떨어지면 착지
 const MIN_ROTATION = 150;       // 골반 · 몸통 피크가 둘 다 이보다 느리면(°/s) 스윙 · 투구가 없는 구간으로 본다
 const MAX_TURN = 2500;         // 골반선 · 어깨선이 이보다 빨리(°/s) 돈 것으로 나오면 인식 오류로 본다 (사람 몸의 한계를 넉넉히 넘는 값으로 잡은 가정 — 검증 필요)
+// 골반선과 어깨선이 이보다 크게(°) 벌어져 나오면 사람 몸으로는 안 되는 자세다(실제 최대 분리각은 투수 · 타자 모두 40~60° 안팎) —
+//  좌우 엉덩이나 좌우 어깨를 바꿔 잡은 것이다. 그런 프레임이 찾는 구간에 하나라도 있으면 최대 분리각은 잴 수 없음(null)으로 둔다 —
+//  평활 때문에 바뀐 프레임 옆 프레임도 51~85° 로 부풀어, 바뀐 프레임만 빼면 여전히 큰 값이 남았다
+//  (중계 투구 138번 읽기 중 25번에 그런 프레임이 있었고 그때 최대 분리각이 5~170°, 23번은 92° 넘음.
+//   바뀐 프레임만 빼 보면 51~85° 가 남았다 · 나머지 113번은 0~61°, 2026-12-10)
+const MAX_SEPARATION = 90;
 const TOO_FAST = 2000;         // 다듬은 뒤의 피크가 이보다 크면(°/s) 인식 오류일 가능성이 크다고 알린다 (가정 — 검증 필요)
 const MAX_JUMP_RUN = 5;        // 연달아 이만큼 튀면 오류가 아니라 실제로 그 자세라고 보고 받아들인다
 const FLIP_MAX_S = 0.5;        // 뒤집힌 구간은 이 길이(초)까지 찾아 뺀다
@@ -484,6 +492,11 @@ function assessQuality(valid, jump, win, fps, metrics, otherHand = false) {
   return { level, notes, windowValid, jumpRatio, validRatio: valid.filter(Boolean).length / valid.length };
 }
 
+// 구간 [from, to] 에 사람 몸으로 안 되는 분리각(좌우를 바꿔 잡은 프레임)이 있는지 → true | false
+function swappedIn(separation, from, to) {
+  return separation.slice(from, to + 1).some((v) => Math.abs(v) > MAX_SEPARATION);
+}
+
 // mode = 'bat' | 'pitch' · hand = 'R' | 'L' · aspect = 영상 가로/세로 · eventIndex = 임팩트 · 릴리스 프레임을 직접 정할 때
 //  · smoothScale: 평활 폭에 곱하는 배수(기본 1). 흔들림 폭을 잴 때(spread.js)만 바꾼다
 export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 1, eventIndex = null, smoothScale = 1 }) {
@@ -520,7 +533,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
     // 투구 자동 릴리스는 손 봉우리 가운데서 골랐다 → 그대로 쓴다(창 안의 가장 빠른 곳을 다시 찾으면 버린 팔 올리기 봉우리가 잡힌다)
     handPeak: rise && main === auto ? handPeak : argMax(handSpeed, win.from, win.to),
   };
-  const sepPeak = argMax(separation, win.from, main);
+  const sepPeak = swappedIn(separation, win.from, main) ? -1 : argMax(separation, win.from, main);
   const metrics = {
     pelvisPeak: events.pelvisPeak === null ? null : pelvisVel[events.pelvisPeak],
     trunkPeak: events.trunkPeak === null ? null : trunkVel[events.trunkPeak],

@@ -341,11 +341,20 @@
     near(e.main / fps, 0.6, 0.03, '릴리스');
   });
 
-  test('예전 계산: 투구는 판 4 부터, 타격은 숫자가 안 바뀌어 판 3 도 지금 계산이다', async function () {
+  test('예전 계산: 투구 · 타격 모두 판 5 부터(분리각 고침)', async function () {
     var old = function (e) { return A.oldCalc(e); };
-    eq([old({ mode: 'pitch', calc: 3 }), old({ mode: 'pitch', calc: A.ANALYSIS_V })], [true, false], '투구 기록');
-    eq([old({ mode: 'bat', calc: 2 }), old({ mode: 'bat', calc: 3 }), old({ mode: 'bat' })], [true, false, true], '타격 기록');
-    eq([old({ motion_type: 'pitching', calc: 3 }), old({ motion_type: 'batting', calc: 3 })], [true, false], '남긴 처방');
+    eq([old({ mode: 'pitch', calc: 4 }), old({ mode: 'pitch', calc: A.ANALYSIS_V })], [true, false], '투구 기록');
+    eq([old({ mode: 'bat', calc: 4 }), old({ mode: 'bat', calc: 5 }), old({ mode: 'bat' })], [true, false, true], '타격 기록');
+    eq([old({ motion_type: 'pitching', calc: 4 }), old({ motion_type: 'batting', calc: 4 }), old({ motion_type: 'batting', calc: 5 })], [true, true, false], '남긴 처방');
+  });
+  test('어깨 좌우를 오래 바꿔 잡아 분리각이 90° 를 넘는 프레임이 구간에 있으면 최대 분리각은 잴 수 없음(null)', async function () {
+    var clean = run({ fps: 120 });
+    ok(clean.metrics.maxSeparation >= 0 && clean.metrics.maxSeparation <= 90, '깨끗한 영상은 잰다 — ' + clean.metrics.maxSeparation);
+    var f = clip(120), i;
+    for (i = 40; i < 120; i++) { var t = f[i].world[11]; f[i].world[11] = f[i].world[12]; f[i].world[12] = t; }   // 양옆보다 길어 dropJumps 가 남긴다
+    var r = A.analyzeMotion({ frames: f, mode: 'pitch', hand: 'R', fps: 120 });
+    ok(r.ok, '분석은 한다');
+    eq(r.metrics.maxSeparation, null, '최대 분리각');
   });
 
   // c 프레임을 가운데로 손목(16)이 d 만큼 아래에서 제자리로 올라온다(팔을 머리 쪽으로 올리는 것처럼)
@@ -468,6 +477,8 @@
     eq(SP.estimateSpread(input, { ok: false }), { pelvisPeak: null, trunkPeak: null, maxSeparation: null }, '실패한 결과');
     eq(SP.roundSpread({ pelvisPeak: 12.4, trunkPeak: null, maxSeparation: 2.6 }), { pelvisPeak: 12, trunkPeak: null, maxSeparation: 3 }, '저장용 반올림');
     eq(SP.roundSpread(null), { pelvisPeak: null, trunkPeak: null, maxSeparation: null }, '폭이 없을 때');
+    eq([SP.spreadOf(40, [38, 45]), SP.spreadOf(40, [38, null]), SP.spreadOf(null, [38]), SP.spreadOf(40, [])], [5, 40, null, null],
+      '다시 잰 값 하나라도 못 쟀으면 폭 = 값 전체(비교에서 빠짐) · 기본값을 못 쟀으면 null');
   });
 
   test('평활 배수: 기본(1)은 예전과 같고, 배수를 바꾸면 피크가 달라진다', async function () {

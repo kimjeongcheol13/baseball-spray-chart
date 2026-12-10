@@ -5,7 +5,7 @@
 //     2) 피크가 난 프레임과 그 앞뒤 한 프레임을 하나씩 「못 찾음」으로 바꿔서(피크가 프레임 하나에 기대고 있는지)
 //    임팩트 · 릴리스 순간은 처음 계산한 자리로 고정한다. 흔들림 폭 = 처음 값에서 가장 멀어진 거리
 //  · 이 폭은 「같은 영상 안」의 흔들림이다. 엔진이 사람을 다르게 잡으면(가려짐 · 흐린 화면) 다시 분석했을 때 이보다 더 달라질 수 있다
-import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=18';
+import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=20';
 
 const SMOOTH_SCALES = [0.6, 1.6];
 // 분리각이 동작 내내 이만큼도 안 변하면(°) 몸의 꼬임이 아니라 골반선 · 어깨선이 처음부터 어긋나게 잡힌 값으로 본다
@@ -35,21 +35,27 @@ export function estimateSpread(input, base) {
   const fixed = { ...input, eventIndex: base.events.main, smoothScale: 1 }, runs = [];
   for (const smoothScale of SMOOTH_SCALES) runs.push(analyzeMotion({ ...fixed, smoothScale }));
   const peaks = new Set();
-  for (const at of [base.events.pelvisPeak, base.events.trunkPeak, separationPeak(base)]) {
+  // 분리각을 못 쟀으면(analyze.js MAX_SEPARATION) 그 자리를 빼 보는 계산은 할 필요가 없다
+  const sepAt = num(base.metrics.maxSeparation) ? separationPeak(base) : null;
+  for (const at of [base.events.pelvisPeak, base.events.trunkPeak, sepAt]) {
     if (at === null || at === undefined) continue;
     for (const d of DROP_AROUND) if (at + d >= 0 && at + d < input.frames.length) peaks.add(at + d);
   }
   for (const k of peaks) runs.push(analyzeMotion({ ...fixed, frames: without(input.frames, k) }));
-  for (const key of SPREAD_KEYS) {
-    const v0 = base.metrics[key];
-    if (!num(v0)) continue;
-    const gaps = runs.filter((r) => r.ok && num(r.metrics[key])).map((r) => Math.abs(r.metrics[key] - v0));
-    if (gaps.length) out[key] = Math.max(...gaps);
-  }
+  for (const key of SPREAD_KEYS) out[key] = spreadOf(base.metrics[key], runs.filter((r) => r.ok).map((r) => r.metrics[key]));
   // 분리각이 동작 내내 그대로면, 그 값은 처음부터 있던 어긋남과 구분되지 않는다 → 폭을 그 어긋남의 크기만큼으로 넓힌다
   const still = separationStill(base);
   if (still && num(base.metrics.maxSeparation)) out.maxSeparation = Math.max(out.maxSeparation || 0, still.offset);
   return out;
+}
+
+// 기본값 v0 와 조금씩 바꿔 다시 잰 값들 → 흔들림 폭 | null(v0 를 못 쟀음)
+//  · 다시 잰 값 중 하나라도 못 쟀으면(분리각: 좌우를 바꿔 잡은 프레임이 구간에 들어옴) 기본값도 그 옆이라 부풀었을 수 있다 →
+//    폭을 값 전체(|v0|)로 둬서 비교에 쓰지 않게 한다(coach.js 흔들림 폭이 값의 일정 비율을 넘으면 뺀다)
+export function spreadOf(v0, others) {
+  if (!num(v0)) return null;
+  if (others.some((v) => !num(v))) return Math.abs(v0);
+  return others.length ? Math.max(...others.map((v) => Math.abs(v - v0))) : null;
 }
 
 // 분리각이 동작 내내 거의 그대로였나 → { from, to(그 구간의 최소 · 최대 °), offset(평균 크기) } | null

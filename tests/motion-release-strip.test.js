@@ -20,4 +20,10 @@
     eq(S.offsetText(8, 10), '−2');
     eq(S.offsetText(13, 10), '+3');
   });
+
+  test('그림 밑 시간: 1000분의 1초 · 앞은 −, 뒤는 +', function () {
+    eq(S.secondsText(0), '0초');
+    eq(S.secondsText(-0.0667), '−0.067초');
+    eq(S.secondsText(0.1), '+0.100초');
+  });
 })();

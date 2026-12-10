@@ -3,14 +3,13 @@
 //  · 규칙으로 못 고치는 투구가 남았다: 투수 바로 뒤에서 찍어 공을 놓는 순간 엔진이 투수 다리 + 포수 상체를 한 사람으로 잇거나,
 //    흐려진 팔을 놓쳐 팔을 젖힌 순간을 고른다(투구 42개 중 4개, 2026-12-09). 사람이 한 번 보고 누르면 확실히 고쳐진다
 //  · 그림은 따로 띄운 영상에서 뽑는다 — 보고 있는 영상 · 선 그림은 움직이지 않는다
-import { el, state, node } from './page.js?v=17';
+import { el, state, node, options } from './page.js?v=17';
 import { eventName } from './metrics.js?v=9';
 import { frameTime } from './timeaxis.js?v=1';
 import { cropBox } from './view.js?v=3';
-import { SIDE, stripIndexes, offsetText } from './strip-frames.js?v=1';
+import { SIDE, stripIndexes, offsetText, secondsText } from './strip-frames.js?v=1';
 
 const SHIFT = 5;           // ◀ ▶ 한 번에 옮기는 프레임 수
-const THUMB_H = 160;       // 그림을 그리는 높이(px) — 화면 크기는 CSS 가 정한다
 const THUMB_RATIO = 3 / 4; // 그림 가로 / 세로 — 선 사람을 크게 담고 폰에서도 여러 장 들어가게
 const WAIT_MS = 3000;      // 영상 준비 · 옮기기를 이만큼까지 기다린다(못 하면 빈 그림)
 const LOOK_FOR = { pitch: '공이 손을 떠나는', bat: '배트에 공이 맞는' };
@@ -21,6 +20,7 @@ let drawing = 0;           // 그리기 차례 번호 — 새로 그리기 시�
 let onPick = () => {};
 let shadow = null;         // 그림을 뽑는 숨은 영상
 let shadowReady = null;    // 그 영상이 처음 열리기를 기다리는 약속(여러 번 그려도 같이 기다린다)
+let bigFor = null;         // 크게 보기에 다 그린 프레임 — ◀ ▶ 로 띠만 옮길 때는 다시 그리지 않는다
 
 // pick(i) = 그 프레임을 릴리스 · 임팩트로 정한다
 export function initStrip(pick) {
@@ -36,11 +36,20 @@ export function renderStrip() {
   box.hidden = !usable;
   if (!usable) { dropShadow(); return; }
   $('mainStripHint').textContent = hintText(r.mode);
+  showPlantWarn(r);
   center = r.events.main;
+  bigFor = null;   // 결과가 새로 나왔다 — 크게 보기를 지우고 다시 그린다
   draw();
 }
 
 const hintText = (mode) => `가운데가 앱이 고른 ${eventName(mode)} 순간이에요. ${LOOK_FOR[mode]} 그림이 아니면 맞는 그림을 눌러 주세요.`;
+
+// 투구에서 손으로 고른 순간 앞 1초 안에 앞발 착지가 없으면 알린다 — 공은 앞발이 땅에 닿은 뒤에 놓는다(analyze.js findPlant 가 그 1초만 찾는다)
+function showPlantWarn(r) {
+  const warn = $('mainStripWarn');
+  warn.hidden = !(r.mode === 'pitch' && !r.events.auto && r.events.plant === null);
+  warn.textContent = '고른 순간 앞 1초 안에서 앞발 착지를 찾지 못했어요(아직 안 디뎠거나 발이 가려졌을 수 있어요). 공은 보통 앞발이 땅에 닿은 뒤에 놓아요 — 더 뒤 그림이 아닌지 확인해 주세요.';
+}
 
 function move(by) {
   const last = state.clip.frames.length - 1;
@@ -51,15 +60,26 @@ function move(by) {
 function draw() {
   const r = state.result, c = state.clip, main = r.events.main, turn = ++drawing;
   const idx = stripIndexes(center, c.frames.length);
-  const cells = idx.map((i) => cell(i, main, r.mode));
+  const slow = options().slow;   // 슬로모션이면 영상 시간 ÷ 배속 = 실제 시간(compute 와 같은 칸을 읽는다)
+  const cells = idx.map((i) => cell(i, main, r.mode, (frameTime(c, i) - frameTime(c, main)) / slow));
   const row = $('mainStripRow');
   row.replaceChildren(...cells.map((x) => x.button));
   centerPicked(row);
   $('btnStripPrev').disabled = idx[0] === 0;
   $('btnStripNext').disabled = idx[idx.length - 1] === c.frames.length - 1;
-  // 띠의 모든 프레임에서 선수를 감싸는 같은 네모로 자른다(그림끼리 위치가 같아야 손 · 공 움직임이 보인다)
-  const box = cropBox(c.frames, idx[0], idx[idx.length - 1], THUMB_RATIO / (el.video.videoWidth / el.video.videoHeight));
-  fill(cells, c, box, turn);
+  // 띠의 모든 프레임 + 크게 보는 고른 순간에서 선수를 감싸는 같은 네모로 자른다(그림끼리 위치가 같아야 손 · 공 움직임이 보인다)
+  const from = Math.min(idx[0], main), to = Math.max(idx[idx.length - 1], main);
+  const box = cropBox(c.frames, from, to, THUMB_RATIO / (el.video.videoWidth / el.video.videoHeight));
+  fill([...bigJob(r, c), ...cells], c, box, turn);
+}
+
+// 크게 보기: 고른 순간이 바뀌었을 때만 지우고 다시 그린다(지우지 않으면 새 글자 밑에 예전 그림이 남는다) → fill 에 넣을 일 0 · 1개
+function bigJob(r, c) {
+  const main = r.events.main, big = $('mainStripBig');
+  if (bigFor === main) return [];
+  big.getContext('2d').clearRect(0, 0, big.width, big.height);
+  $('mainStripBigCap').textContent = `지금 ${eventName(r.mode)} · 영상 ${frameTime(c, main).toFixed(3)}초`;
+  return [{ i: main, canvas: big, done: () => { bigFor = main; } }];   // 다 그린 뒤에만 표시 — 중간에 끊기면 다음에 다시 그린다
 }
 
 // 폰처럼 좁아 다 안 보이면 고른 그림이 가운데 오게 옆으로 민다(scrollIntoView 는 페이지까지 움직여 쓰지 않는다)
@@ -68,12 +88,12 @@ function centerPicked(row) {
   row.scrollLeft = picked ? picked.offsetLeft - row.offsetLeft - (row.clientWidth - picked.offsetWidth) / 2 : 0;
 }
 
-function cell(i, main, mode) {
+function cell(i, main, mode, dt) {
   const button = node('button', 'mo-strip-cell'), canvas = node('canvas');
   button.type = 'button';
   if (i === main) button.setAttribute('aria-current', 'true');
   button.setAttribute('aria-label', i === main ? `지금 고른 ${eventName(mode)} 순간` : `${Math.abs(i - main)}프레임 ${i < main ? '앞' : '뒤'}을 ${eventName(mode)}로`);
-  button.append(canvas, node('span', '', offsetText(i, main)));
+  button.append(canvas, node('span', '', offsetText(i, main)), node('small', '', secondsText(dt)));
   button.addEventListener('click', () => { if (i !== main) onPick(i); });
   return { i, button, canvas };
 }
@@ -81,11 +101,13 @@ function cell(i, main, mode) {
 // 숨은 영상을 프레임마다 옮겨 가며 그림을 채운다(차례대로 — 한 영상은 한 번에 한 곳만 갈 수 있다)
 async function fill(cells, clip, box, turn) {
   const video = await shadowVideo();
-  for (const { i, canvas } of cells) {
+  for (const { i, canvas, done } of cells) {
     if (turn !== drawing || !video) return;
     const reached = await seekTo(video, frameTime(clip, i));
     if (turn !== drawing) return;
-    if (reached) paint(canvas, video, box);   // 못 옮겼으면 빈 그림 — 다른 프레임을 그 이름 밑에 그리면 오히려 틀리게 고른다
+    if (!reached) continue;   // 못 옮겼으면 빈 그림 — 다른 프레임을 그 이름 밑에 그리면 오히려 틀리게 고른다
+    paint(canvas, video, box);
+    if (done) done();
   }
 }
 
@@ -135,10 +157,11 @@ function waitFor(target, type) {
   });
 }
 
-// box(화면 비율 네모) 부분만 그린다
+// box(화면 비율 네모) 부분만 화면에 보이는 크기 × 기기 화소 배율로 그린다(폰에서 흐리지 않게)
 function paint(canvas, video, r) {
   const sx = r.x * video.videoWidth, sy = r.y * video.videoHeight, sw = r.w * video.videoWidth, sh = r.h * video.videoHeight;
-  canvas.height = THUMB_H;
-  canvas.width = Math.round(THUMB_H * THUMB_RATIO);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round((canvas.clientWidth || 90) * dpr);
+  canvas.height = Math.round((canvas.clientHeight || 120) * dpr);
   canvas.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
 }

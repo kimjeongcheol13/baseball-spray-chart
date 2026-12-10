@@ -12,3 +12,6 @@ export function stripIndexes(center, count) {
 
 // 고른 순간에서 몇 프레임 떨어졌나 → 그림 밑 글자
 export const offsetText = (i, main) => (i === main ? '고른 순간' : `${i < main ? '−' : '+'}${Math.abs(i - main)}`);
+
+// 고른 순간과의 실제 시간 차(초, 슬로모션은 배속으로 나눈 값) → 그림 밑 둘째 줄. 1000분의 1초까지 — 프레임 간격이 일정하지 않은 영상도 그 차이 그대로
+export const secondsText = (dt) => (Math.abs(dt) < 0.0005 ? '0초' : `${dt < 0 ? '−' : '+'}${Math.abs(dt).toFixed(3)}초`);

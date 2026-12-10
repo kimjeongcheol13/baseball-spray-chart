@@ -25,7 +25,7 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=17');
+    C = await import('/js/motion/coach.js?v=18');
     X = await import('/js/motion/export.js?v=14');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
@@ -120,7 +120,11 @@
     eq(cand[0].card.id, 'bat_head_still', '차이 큰 카드가 먼저(머리 7 → 10 = 43% > 골반 600 → 500 = 17%)');
     ok(cand.some(function (c) { return c.card.id === 'bat_head_still'; }) && cand.some(function (c) { return c.card.id === 'bat_trunk_turn'; }), '머리 · 몸통 카드 후보');
     var msgs = C.buildMessages(f, cand), sys = msgs[0].content, input = JSON.parse(msgs[1].content);
-    ok(/근거는 앱이 카드 아래에/.test(sys) && /지난 기록보다 낮아져서 이 연습을 추천해요/.test(sys) && !/참고 범위/.test(sys), 'AI 지시: 근거 말 금지 · 예시는 지난 기록');
+    ok(/근거는 앱이 카드 아래에/.test(sys) && !/참고 범위/.test(sys), 'AI 지시: 근거 말 금지');
+    ok(/"reason":"head_displacement가 지난 기록보다 높아져서 이 연습을 추천해요\."/.test(sys) && cand.slice(0, 2).every(function (c) { return sys.indexOf('"card_id":"' + c.card.id + '"') > 0; }) && sys.indexOf('"card_id":"' + cand[2].card.id + '"') < 0, '예시는 후보 카드마다 그 카드의 숫자 · 방향 — 고정 예시 「낮아져서」나 다른 카드의 숫자를 베끼지 않게');
+    var candKeys = {}; input.candidates.forEach(function (c) { c.numbers.forEach(function (n) { candKeys[n.key] = 1; }); });
+    ok(input.findings.length > 0 && input.findings.every(function (x) { return candKeys[x.key]; }), 'AI 에게는 후보 카드를 고르게 한 숫자만 보여 준다: ' + input.findings.map(function (x) { return x.key; }).join(','));
+    ok(/골반 회전이 지난 기록보다 낮아져서/.test(C.buildMessages([], [])[0].content), '후보가 없으면 고정 예시');
     ok(!/골랐어요/.test(sys), '예시를 「골랐어요」로 끝내지 않는다 — 1.5B 모델이 「곩니다」 같은 깨진 글자로 미끄러졌다');
     ok(/카드 제목을 되풀이하지 않는다/.test(sys), 'AI 지시: 이유 앞에 카드 제목을 되풀이하지 않는다');
     ok(/한자 · 일본어 글자/.test(sys) && /처음 받는 훈련 방향이다/.test(sys) && !/summary/.test(sys), 'AI 지시: 한자 · 일본어 금지 · 처음이면 지난번 훈련 금지 · 요약은 쓰지 않음');

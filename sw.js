@@ -1,7 +1,7 @@
 // SprayLab Service Worker v26
 // 전략: HTML = 네트워크 우선 + 캐시 저장(오프라인 폴백용)
 //        CSS/JS/이미지 = stale-while-revalidate (캐시 즉시 반환 + 백그라운드 갱신)
-const CACHE_NAME = 'spraylab-v257';
+const CACHE_NAME = 'spraylab-v258';
 
 // HTML 을 이만큼 기다려도 안 오면(신호가 아주 약할 때) 전에 열어 둔 같은 주소를 먼저 보여 준다 (받은 최신본은 그대로 캐시에 들어가 다음에 열 때 쓴다)
 const HTML_WAIT_MS = 3000;
@@ -96,7 +96,10 @@ self.addEventListener('fetch', function(e) {
                 statusText: res.statusText,
                 headers: {'Content-Type': 'text/html; charset=utf-8'}
               });
-              caches.open(CACHE_NAME).then(function(cache) { cache.put(req, newRes.clone()); });
+              // 복사본은 지금 만든다: then 안에서 만들면 그때는 respondWith 가 본문을 이미 읽어 clone() 이 오류 → 저장이 안 됐다.
+              //  그래서 캐시의 페이지가 설치 때 것에 머물러, 모션 JS 버전이 오르면 인터넷 없이 열 때 옛 app.js 를 찾다 빈 화면이 떴다(2026-12-10)
+              var copy = newRes.clone();
+              caches.open(CACHE_NAME).then(function(cache) { cache.put(req, copy); });
               return newRes;
             });
           }

@@ -403,8 +403,27 @@ function candidateNumbers(c) {
 //  · 쓸 수 있는 숫자 key 전체 목록은 주지 않는다 — 주면 AI 가 영어 key 를 멋대로 옮겨 없는 지표 이름(「땅바닥 이동량」)을 지어냈다(2026-12-06)
 //  · 요약은 AI 에게 쓰게 하지 않는다 — 앱이 가장 크게 달라진 숫자로 쓴다(AI 요약이 숫자와 반대 방향 · 없는 지난번 훈련을 말했다)
 //  · 예시 문장을 「~ 골랐어요.」로 끝내지 않는다 — 1.5B 모델이 「골」 옆 음절로 미끄러져 「곩니다」 같은 깨진 글자를 되풀이했다(2026-12-06 · 07 실측)
+// AI 에게 보여 줄 이유 예시 — 후보 카드 앞에서 maxPick 장까지, 카드마다 그 카드의 첫 숫자 · 방향으로 만든다
+//  · 고정 예시(「골반 회전이 … 낮아져서」)는 1.5B 모델이 방향까지 베꼈다: 머리 이동 7% → 45% 에 4번 중 4번 「낮아져서」
+//  · 첫 후보 하나만 예시로 주면 다른 카드를 고르며 예시의 숫자를 갖다 썼다(가상 기록 4번 중 3번)
+//  · 후보를 모두 넣으면 3가지 경우 12번 모두 통과(2026-12-10 데스크톱 Chrome · Qwen2.5-1.5B)
+const REASON_WORD = { lower_than_last: '지난 기록보다 낮아져서', higher_than_last: '지난 기록보다 높아져서', sequence_off: '어긋나서' };
+const FIXED_EXAMPLE = { card_id: 'bat_hip_turn', reason: '골반 회전이 지난 기록보다 낮아져서 이 연습을 추천해요.', numbers_used: ['pelvis_peak_velocity'] };
+function exampleOf(c) {
+  const key = candidateKeys(c)[0];
+  const from = key && (c.findings.find((f) => f.key === key) || (c.plan && c.plan.targets.find((t) => t.key === key)));
+  if (!from || !from.label || !REASON_WORD[from.is]) return null;
+  return { card_id: c.card.id, reason: `${from.label}${josa(from.label, '이', '가')} ${REASON_WORD[from.is]} 이 연습을 추천해요.`, numbers_used: [key] };
+}
+function examplePicks(candidates) {
+  const picks = candidates.slice(0, COACH_RULES.maxPick).map(exampleOf).filter(Boolean);
+  return picks.length ? picks : [FIXED_EXAMPLE];
+}
+
 export function buildMessages(findings, candidates, feedback = null, verdict = null) {
   const firstTime = !(verdict && verdict.plan);
+  // 후보 카드를 고르게 한 숫자만 보여 준다 — 다른 숫자(무릎 각도 등)를 주면 그 숫자로 이유를 쓰고 값까지 지어냈다(2026-12-10)
+  const keys = new Set(candidates.flatMap(candidateKeys));
   const system = [
     '너는 아마추어 야구 선수의 훈련 방향을 고르는 도우미다.',
     '반드시 아래 「후보 카드」 안에서만 1~2장을 고른다. 새 훈련을 지어내지 않는다.',
@@ -418,10 +437,10 @@ export function buildMessages(findings, candidates, feedback = null, verdict = n
     ...(firstTime ? ['이번이 처음 받는 훈련 방향이다. 지난번 훈련 · 이전 훈련을 말하지 않는다.'] : []),
     'must_include 카드(지난번 훈련을 이어가는 카드)는 꼭 넣고, must_not 카드는 넣지 않는다. 지난번과 견준 문장은 앱이 따로 쓰니 reason 에는 이번 숫자만 쓴다.',
     '출력은 JSON 하나만: {"picked":[{"card_id":"","reason":"","numbers_used":[""]}]}',
-    '예시(모양만 참고): {"picked":[{"card_id":"bat_hip_turn","reason":"골반 회전이 지난 기록보다 낮아져서 이 연습을 추천해요.","numbers_used":["pelvis_peak_velocity"]}]}',
+    `예시(모양만 참고): ${JSON.stringify({ picked: examplePicks(candidates) })}`,
   ].join('\n');
   const user = JSON.stringify({
-    findings: findings.map((f) => ({ key: f.key, text: findingText(f) })),
+    findings: findings.filter((f) => keys.has(f.key)).map((f) => ({ key: f.key, text: findingText(f) })),
     // 카드의 why(60자 넘는 설명)는 주지 않는다 — 주면 그대로 베껴 글자 수를 넘겼다
     candidates: candidates.map((c) => ({ card_id: c.card.id, title: c.card.title, numbers: candidateNumbers(c) })),
     last_plan: verdict ? verdict.cards.map((v) => ({ card_id: v.card_id, result: RESULT_LABEL[v.result], decision: DECISION_LABEL[v.decision] })) : [],

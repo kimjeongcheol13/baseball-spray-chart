@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<!-- 촬영 안내 한 장(A4 인쇄용) — 동작 분석을 찍을 때 쓰는 종이.
+     숫자(30fps 58/67 낮음 · 60fps 150/150 높음)는 2026-12-10 갤럭시 S22 실측값이다.
+     기준은 js/motion/analyze.js 의 assessQuality · MIN_FPS 를 따른다 — 그 값을 바꾸면 여기 표도 고친다.
+     글꼴 · 그림 모두 바깥 주소를 쓰지 않아 인터넷 없이 열린다. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SprayLab Motion 촬영 안내 — 60fps 한 장</title>
+<style>
+  :root { --ink: #111; --mid: #555; --line: #d8d8d8; --hi: #c2410c; --box: #f6f6f4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 10mm 10mm; color: var(--ink); background: #fff;
+         font-family: "Pretendard", "Malgun Gothic", "맑은 고딕", system-ui, sans-serif; font-size: 9.9pt; line-height: 1.4; }
+  h1 { font-size: 17.5pt; margin: 0 0 2mm; letter-spacing: -0.02em; }
+  .sub { color: var(--mid); margin: 0 0 3.5mm; font-size: 9.6pt; }
+  h2 { font-size: 11pt; margin: 0 0 2mm; letter-spacing: -0.01em; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+  .card { border: 1px solid var(--line); border-radius: 3mm; padding: 3.5mm 4mm; background: #fff; }
+  .card.fill { background: var(--box); }
+  ol, ul { margin: 0; padding-left: 5mm; }
+  li { margin: 0 0 1.4mm; }
+  .big { font-size: 12.6pt; font-weight: 700; color: var(--hi); }
+  table { border-collapse: collapse; width: 100%; font-size: 9.2pt; margin-top: 1.5mm; }
+  th, td { border-bottom: 1px solid var(--line); padding: 1.5mm 1mm; text-align: left; }
+  th { color: var(--mid); font-weight: 600; }
+  .ok { color: #166534; font-weight: 700; }
+  .no { color: #b91c1c; font-weight: 700; }
+  .note { color: var(--mid); font-size: 9.2pt; }
+  .row { display: flex; gap: 5mm; margin-top: 5mm; }
+  .row > * { flex: 1; }
+  .check { margin-top: 5mm; border-top: 2px solid var(--ink); padding-top: 3mm; }
+  .check li { list-style: none; margin-left: -5mm; }
+  .check li::before { content: "☐ "; color: var(--hi); font-weight: 700; }
+  footer { margin-top: 4mm; color: var(--mid); font-size: 8.2pt; border-top: 1px solid var(--line); padding-top: 2mm; }
+  @page { size: A4; margin: 0; }
+</style>
+</head>
+<body>
+
+<h1>동작 분석 촬영 안내 — 한 장</h1>
+<p class="sub">이대로 찍으면 앱이 「신뢰도 보통 · 높음」으로 보고 훈련 카드까지 갑니다. 2026-12-10 갤럭시 S22 실측 기준.</p>
+
+<div class="card fill" style="margin-bottom:5mm">
+  <span class="big">① 초당 60프레임 이상으로 찍기</span>
+  <span class="note"> — 카메라 → 설정(⚙) → 「동영상 크기」 → <b>FHD 60</b> (또는 슬로모션)</span>
+  <table>
+    <tr><th>찍은 속도</th><th>앱이 쓰는 지표</th><th>결과</th></tr>
+    <tr><td>초당 30프레임</td><td>회전 속도·분리각·순서 <b>전부 제외</b></td><td class="no">카드 안 나옴</td></tr>
+    <tr><td>초당 60프레임</td><td>회전 속도까지 다 씀</td><td class="ok">카드 나옴</td></tr>
+    <tr><td>슬로모션(120 이상)</td><td>+ 회전 <b>순서</b> 카드까지</td><td class="ok">가장 좋음</td></tr>
+  </table>
+  <p class="note" style="margin:2mm 0 0">슬로모션으로 찍었으면 앱에서 「촬영 속도」 배수(2× · 4×)만 골라 주세요. 프레임 수는 그대로 두세요 — 둘 다 바꾸면 두 번 계산됩니다.</p>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h2>② 어디서 · 어떻게</h2>
+    <ul>
+      <li><b>폰을 고정</b>합니다. 삼각대·가방·펜스에 기대 놓기 — 손으로 들면 흔들려서 「낮음」이 됩니다.</li>
+      <li><b>전신</b>이 처음부터 끝까지 화면 안에. 머리 위·발밑에 한 뼘씩 여유.</li>
+      <li>사람 키가 <b>화면 세로의 2/3</b> 정도 되게 거리를 잡습니다.</li>
+      <li><b>화면에 다른 사람이 들어오지 않게</b>. 피할 수 없으면 앱의 「선수 고르기」로 선수를 네모로 감싸 주세요.</li>
+      <li>역광을 피하고(해를 등지고) 배경은 단순하게.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>③ 각도 — 투수 · 타자</h2>
+    <ul>
+      <li><b>투수</b>: 던지는 팔 쪽 <b>옆에서</b>. 발 들기부터 공 놓을 때까지 전신이 들어오게.</li>
+      <li><b>투수 (무브먼트도 재려면)</b>: <b>포수 뒤</b>에서 투수·포수가 한 화면에, 투수판 양 끝이 보이게.</li>
+      <li><b>타자</b>: <b>옆에서</b>(투수-포수 선과 직각). 앞발 착지와 임팩트가 다 들어오게.</li>
+      <li>타자 정면(포수 뒤)은 보조로만 — 분석은 옆에서 찍은 것으로.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="row">
+  <div class="card">
+    <h2>④ 몇 개를 찍나</h2>
+    <ul>
+      <li>한 동작에 <b>3~5초</b>면 충분합니다(길게 찍을수록 분석이 오래 걸립니다).</li>
+      <li>선수 한 명당 <b>2개 이상</b>. 카드는 「지난 기록과 견줘서」 나오므로 1개만 있으면 「권할 훈련 없음」이 뜹니다.</li>
+      <li>앱에 저장할 때 <b>이름을 똑같이</b> 적습니다. 한 글자라도(띄어쓰기 포함) 다르면 다른 선수로 봅니다.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>⑤ 다음에 또 찍을 때</h2>
+    <ul>
+      <li><b>같은 자리 · 같은 높이 · 같은 방향</b>에서. 찍은 자리가 달라지면 앱이 「촬영 차이를 폼 변화로 잘못 읽는다」며 비교를 건너뜁니다.</li>
+      <li>삼각대 위치에 테이프를 붙여 두면 편합니다.</li>
+      <li>같은 설정(FHD 60)인지 매번 확인하세요 — 카메라를 껐다 켜면 30으로 돌아가는 경우가 있습니다.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="check">
+  <h2>찍고 나서 앱에서 확인할 것</h2>
+  <ul>
+    <li>분석이 끝나면 「<b>N 프레임 중 N 프레임에서 선수를 찾았어요</b>」 — 두 숫자가 <b>거의 같아야</b> 합니다.</li>
+    <li>결과 위 「<b>신뢰도</b>」가 <b>보통</b> 또는 <b>높음</b>. 「낮음」이면 폰 고정·전신·다른 사람부터 다시 봅니다.</li>
+    <li>「영상은 초당 ○○프레임이에요」 줄에 <b>60</b> 이상이 찍혔는지.</li>
+    <li>AI 코치가 「훈련 카드를 고르기 전에 멈췄어요」가 아니라 <b>카드</b>를 보여 주는지.</li>
+  </ul>
+</div>
+
+<footer>
+  왜 이렇게 찍나 — 같은 폰·같은 앱으로 잰 결과: 30프레임 영상은 선수를 67프레임 중 58프레임만 찾아 「신뢰도 낮음」 → 카드 전에 멈췄고,
+  60프레임 영상은 150프레임 중 150프레임을 찾아 「신뢰도 높음」으로 게이트를 통과했습니다. 폰 성능 문제가 아니라 영상 문제입니다.
+  · 훈련 카드는 지도자 확인 전 「초안」입니다 — 고칠지는 영상을 지도자와 함께 보고 정하세요.
+</footer>
+
+</body>
+</html>

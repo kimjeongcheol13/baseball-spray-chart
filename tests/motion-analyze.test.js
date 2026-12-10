@@ -35,8 +35,8 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=18'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=5');
-    M = await import('/js/motion/metrics.js?v=9'); ST = await import('/js/motion/store.js?v=4');
+    A = await import('/js/motion/analyze.js?v=20'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=5');
+    M = await import('/js/motion/metrics.js?v=10'); ST = await import('/js/motion/store.js?v=4');
     TA = await import('/js/motion/timeaxis.js?v=1');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog && TA.timeAxis, '모듈 로드');
   });
@@ -133,10 +133,13 @@
     ok(M.NOTE_TEXT.otherHand && M.NOTE_TEXT.wobbly, '안내 문장이 있다');
   });
 
-  test('30fps: 값은 낮게 나오지만(절반 이상) 순서는 유지 · 「느린 영상」 안내가 붙는다', async function () {
+  test('30fps: 회전 속도는 비우고(실제보다 낮게 나온다) 순서는 유지 · 「느린 영상」 안내가 붙는다', async function () {
     var r = run({ fps: 30 });
     ok(r.ok, '분석 실패');
-    ok(r.metrics.pelvisPeak > 337 && r.metrics.pelvisPeak < 675, '골반 피크 ' + r.metrics.pelvisPeak);
+    eq([r.metrics.pelvisPeak, r.metrics.trunkPeak], [null, null], '30fps 는 골반 · 몸통 회전 속도를 보여 주지 않는다');
+    var inner = r.series.pelvisVel[r.events.pelvisPeak];
+    ok(inner > 337 && inner < 675, '안에서 잰 골반 피크(낮게 나오지만 절반 이상) ' + inner);
+    ok(run({ fps: 50 }).metrics.pelvisPeak > 0, '50fps 부터는 보여 준다(rules.js MIN_FPS)');
     ok(r.events.pelvisPeak <= r.events.trunkPeak && r.events.trunkPeak <= r.events.handPeak, '순서');
     eq([r.quality.level, r.quality.notes], ['mid', ['lowFps']], '신뢰도');
     near(r.metrics.sequence.resolutionMs, 33.3, 0.1, '한 프레임 간격');
@@ -450,7 +453,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=15');
+    var SP = await import('/js/motion/spread.js?v=17');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -468,9 +471,10 @@
   });
 
   test('평활 배수: 기본(1)은 예전과 같고, 배수를 바꾸면 피크가 달라진다', async function () {
+    var spin = function (r) { return r.series.pelvisVel[r.events.pelvisPeak]; };   // 30fps 는 metrics 를 비우므로 시계열에서 읽는다
     var a = run({ fps: 30 }), b = run({ fps: 30, smoothScale: 1 }), c = run({ fps: 30, smoothScale: 1.6 });
-    eq(b.metrics.pelvisPeak, a.metrics.pelvisPeak, '기본값');
-    ok(c.metrics.pelvisPeak < a.metrics.pelvisPeak, '더 다듬으면 피크가 낮아진다(30fps 에서도 배수가 먹는다): ' + [c.metrics.pelvisPeak, a.metrics.pelvisPeak]);
+    eq(spin(b), spin(a), '기본값');
+    ok(spin(c) < spin(a), '더 다듬으면 피크가 낮아진다(30fps 에서도 배수가 먹는다): ' + [spin(c), spin(a)]);
   });
 
   test('빈 프레임 메우기: ±180° 근처의 빈 칸을 먼 길(340°)로 메우지 않는다 · 그 때문에 피크가 수천 °/s 로 튀지 않는다', async function () {
@@ -495,7 +499,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=15');
+    var SP = await import('/js/motion/spread.js?v=17');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다
@@ -543,7 +547,8 @@
   test('같은 그림 두 장: 겹친 칸을 빼고 실제 시각으로 재면 진짜 30fps 와 같다', function () {
     var f30 = clip(30), dbl = [], times = [], i;
     for (i = 0; i < f30.length; i++) { dbl.push(f30[i], f30[i]); times.push(i / 30, i / 30); }
-    var real = run({ fps: 30 }).metrics.pelvisPeak;                   // 진짜 30fps
+    var spin = function (r) { return r.series.pelvisVel[r.events.pelvisPeak]; };   // 30fps 는 metrics 를 비우므로 시계열에서 읽는다
+    var real = spin(run({ fps: 30 }));                                // 진짜 30fps
     // 겹친 칸을 그대로 두고 60 으로 읽으면 값이 흔들린다. 프레임 시각은 맞으므로 2배가 되는 것은 아니고,
     //   잡음 없는 이 가짜 골격에서는 10%대다 — 실제 중계 영상에서는 훨씬 크다(2026-12-07 pitch1: 겹침 포함 1646 · 빼면 540)
     var kept = A.analyzeMotion({ frames: dbl, mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }).metrics.pelvisPeak;
@@ -552,7 +557,7 @@
     // 겹친 칸을 빼고 남은 칸의 실제 시각을 주면, fps 를 60 으로 줘도 진짜 30fps 와 같다
     var odd = times.filter(function (_, k) { return k % 2 === 0; });
     var fixed = A.analyzeMotion({ frames: f30, mode: 'pitch', hand: 'R', fps: 60, times: odd, aspect: 1 });
-    near(fixed.metrics.pelvisPeak, real, 2, '실제 시각을 쓰면 진짜 30fps 와 같다');
+    near(spin(fixed), real, 2, '실제 시각을 쓰면 진짜 30fps 와 같다');
     near(fixed.fps, 30, 0.01, '화면 · 저장에 쓰는 대표 초당 프레임도 30');
   });
 })();

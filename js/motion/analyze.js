@@ -6,7 +6,7 @@
 import { LM, sides, visible } from './landmarks.js?v=1';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, elevationDeg } from './geometry.js?v=1';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=5';
-import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S } from './rules.js?v=3';
+import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S } from './rules.js?v=4';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
@@ -530,5 +530,9 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   };
   const otherHand = otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid);
   const raising = Boolean(rise) && rise[main] >= RAISE_SURE;   // 투구: 릴리스로 고른 곳에서 손이 크게 올라가는 중
-  return { ok: true, raising, mode, hand, fps: axis.fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, events, metrics, quality: assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand) };
+  const quality = assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand);   // 회전이 있었는지는 비우기 전 값으로 본다
+  return { ok: true, raising, mode, hand, fps: axis.fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, events, metrics: hideSlowSpin(metrics, axis.fps), quality };
 }
+
+// 초당 MIN_FPS 보다 느린 영상은 골반 · 몸통 회전 속도를 비운다(rules.js) — 가장 빠른 순간이 프레임 사이로 빠져 실제보다 20~45% 낮게 나왔다
+const hideSlowSpin = (m, fps) => (fps < MIN_FPS ? { ...m, pelvisPeak: null, trunkPeak: null } : m);

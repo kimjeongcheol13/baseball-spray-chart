@@ -3,7 +3,7 @@
 //  · 영상을 열 때: 초당 프레임 수 · 화질 / 분석한 뒤: 선수 크기 · 화면 밖으로 나간 부위 · 지난 기록과 같은 자리에서 찍었는지
 //  · 기준값은 지금까지의 시험에서 정한 것이다(아래 상수 주석). 카메라 흔들림은 아직 보지 않는다
 import { LM, visible } from './landmarks.js?v=1';
-import { MIN_FPS } from './rules.js?v=4';
+import { MIN_FPS } from './rules.js?v=5';
 
 export const FRAMING_RULES = {
   minFps: MIN_FPS,     // 초당 이보다 적으면 안내(rules.js)

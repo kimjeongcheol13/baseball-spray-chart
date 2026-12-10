@@ -6,11 +6,11 @@ import {
   scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround,
   PROBE_STEP_S, VERIFY_RULES,
 } from './scan.js?v=11';
-import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=19';
+import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=20';
 import {
   FIND_RULES, compact, pickInBox, nearWindows, spliceDense, emptyTimes, windowsOf, fillEmpty, judge, sceneOf, sceneTrack, unreadOf,
 } from './find-rules.js?v=1';
-import { regionScene } from './page-core.js?v=19';
+import { regionScene } from './page-core.js?v=20';
 
 // ── 스윙 · 투구 순간 찾기 (scan.js) ─────────────────────────────
 // 1) 숨긴 영상으로 빨리 훑어 움직임이 솟은 후보를 영상 길이만큼 뽑고 2) 후보마다 자세를 찾아 사람이 빠르게 움직였는지 확인해 통과한 것을 다 보여 준다

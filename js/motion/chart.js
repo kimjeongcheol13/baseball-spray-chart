@@ -2,6 +2,7 @@
 //  · 한 축(°/s)에 골반 · 몸통 두 선. 손 속도는 단위가 달라 선으로 그리지 않는다
 //  · 값은 색이 아니라 글자로도 읽힌다: 범례 · 피크 값 표시 · 가리키면 나오는 값 · 표로 보기
 import { COLOR } from './overlay.js?v=7';
+import { MAX_SEPARATION } from './rules.js?v=5';
 
 const NS = 'http://www.w3.org/2000/svg';
 const SERIES = [
@@ -37,6 +38,14 @@ function html(tag, cls, text) {
   if (text !== undefined) e.textContent = text;
   return e;
 }
+// 분리각 칸에 쓸 숫자 | null(「—」) — 앱이 잴 수 없음으로 본 기록, 또는 좌우를 바꿔 잡은 프레임(MAX_SEPARATION 넘음)은 숫자를 안 보인다
+//  · 전에는 최대 분리각을 비운 기록에서도 표 · 가리킨 값에 170° 같은 숫자가 그대로 나왔다(2026-12-10)
+export function separationAt(result, i) {
+  const v = result.series.separation[i];
+  return result.metrics.maxSeparation === null || !(Math.abs(v) <= MAX_SEPARATION) ? null : Math.round(v);
+}
+const sepText = (result, i, unit = '') => { const v = separationAt(result, i); return v === null ? '—' : v + unit; };
+
 const signed = (ms) => (ms > 0 ? '+' : '') + Math.round(ms);
 
 function scales(result, range, width) {
@@ -107,7 +116,7 @@ function buildTable(result, range, sc, eventLabel) {
   for (let i = range.from; i <= range.to; i += stride) {
     const tr = html('tr');
     tr.append(html('td', '', signed(sc.ms(i))), html('td', '', String(Math.round(result.series.pelvisVel[i]))),
-      html('td', '', String(Math.round(result.series.trunkVel[i]))), html('td', '', String(Math.round(result.series.separation[i]))));
+      html('td', '', String(Math.round(result.series.trunkVel[i]))), html('td', '', sepText(result, i)));
     body.append(tr);
   }
   const thead = html('thead'); thead.append(head); table.append(thead, body); details.append(table);
@@ -123,7 +132,7 @@ function fillTip(tip, result, sc, i) {
     tip.append(row);
   }
   const sep = html('div', 'mo-tip-row');
-  sep.append(html('span', '', '분리각'), html('b', '', `${Math.round(result.series.separation[i])}°`));
+  sep.append(html('span', '', '분리각'), html('b', '', sepText(result, i, '°')));
   tip.append(sep);
 }
 

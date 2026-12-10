@@ -11,8 +11,8 @@
   var byLabel = function (rows) { var o = {}; rows.forEach(function (r) { o[r.label] = r.text; }); return o; };
 
   test('(준비) 현장 말 모듈을 불러온다', async function () {
-    F = await import('/js/motion/fieldtalk.js?v=4');
-    R = await import('/js/motion/report.js?v=17');
+    F = await import('/js/motion/fieldtalk.js?v=5');
+    R = await import('/js/motion/report.js?v=18');
     ok(F.headline && F.talkRows, '모듈 로드');
   });
 
@@ -26,7 +26,7 @@
   });
 
   test('꼬임 · 빠르기: 전력분석용 풀이(insight.js)와 같은 경계 — 두 화면이 엇갈리지 않는다', async function () {
-    var I = await import('/js/motion/insight.js?v=10');
+    var I = await import('/js/motion/insight.js?v=11');
     var twist = function (sep) { return byLabel(F.talkRows(result('pitch', { maxSeparation: sep }), null))['꼬임']; };
     var line = function (sep) { return I.summaryLines(result('pitch', { maxSeparation: sep }), null).map(function (l) { return l.text; }).join(' '); };
     [[0.7, '거의 같이', '한 덩어리'], [14.6, '늦게 따라왔어요', '뒤따라'], [35, '늦게 따라왔어요', '뒤따라'], [35.6, '크게 먼저', '크게 먼저']].forEach(function (c) {

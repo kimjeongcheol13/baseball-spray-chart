@@ -6,7 +6,7 @@
 import { LM, sides, visible } from './landmarks.js?v=1';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, elevationDeg } from './geometry.js?v=1';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=5';
-import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S } from './rules.js?v=4';
+import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION } from './rules.js?v=5';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
@@ -37,12 +37,6 @@ const PLANT_MIN_SPEED = 0.5;    // 앞발이 이보다 느리게만 움직였으
 const PLANT_STOP_RATIO = 0.2;   // 앞발 속도가 최대의 이 비율 아래로 떨어지면 착지
 const MIN_ROTATION = 150;       // 골반 · 몸통 피크가 둘 다 이보다 느리면(°/s) 스윙 · 투구가 없는 구간으로 본다
 const MAX_TURN = 2500;         // 골반선 · 어깨선이 이보다 빨리(°/s) 돈 것으로 나오면 인식 오류로 본다 (사람 몸의 한계를 넉넉히 넘는 값으로 잡은 가정 — 검증 필요)
-// 골반선과 어깨선이 이보다 크게(°) 벌어져 나오면 사람 몸으로는 안 되는 자세다(실제 최대 분리각은 투수 · 타자 모두 40~60° 안팎) —
-//  좌우 엉덩이나 좌우 어깨를 바꿔 잡은 것이다. 그런 프레임이 찾는 구간에 하나라도 있으면 최대 분리각은 잴 수 없음(null)으로 둔다 —
-//  평활 때문에 바뀐 프레임 옆 프레임도 51~85° 로 부풀어, 바뀐 프레임만 빼면 여전히 큰 값이 남았다
-//  (중계 투구 138번 읽기 중 25번에 그런 프레임이 있었고 그때 최대 분리각이 5~170°, 23번은 92° 넘음.
-//   바뀐 프레임만 빼 보면 51~85° 가 남았다 · 나머지 113번은 0~61°, 2026-12-10)
-const MAX_SEPARATION = 90;
 const TOO_FAST = 2000;         // 다듬은 뒤의 피크가 이보다 크면(°/s) 인식 오류일 가능성이 크다고 알린다 (가정 — 검증 필요)
 const MAX_JUMP_RUN = 5;        // 연달아 이만큼 튀면 오류가 아니라 실제로 그 자세라고 보고 받아들인다
 const FLIP_MAX_S = 0.5;        // 뒤집힌 구간은 이 길이(초)까지 찾아 뺀다

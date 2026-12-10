@@ -1,9 +1,9 @@
 // 동작 분석 — 여러 투구 · 스윙을 표로 묶어 보는 계산 (순수 함수): 줄 만들기 · 평균과 편차 · 구종 · 선수끼리 묶기 · 엑셀 칸
 //  · 화면: page-batch.js(한 영상의 표) · page-group.js(여러 선수 비교), 저장: setbook.js, 파일: xlsx.js
 import { PT_TYPES } from '../constants.js';   // 기록 앱과 같은 구종 이름
-import { metricList, summarize, sequenceOf, sequenceText, QUALITY_TEXT } from './metrics.js?v=11';
-import { roundSpread } from './spread.js?v=17';
-import { oldCalc } from './analyze.js?v=20';
+import { metricList, summarize, sequenceOf, sequenceText, QUALITY_TEXT } from './metrics.js?v=12';
+import { roundSpread } from './spread.js?v=18';
+import { oldCalc } from './analyze.js?v=21';
 
 export const TYPES = [...PT_TYPES, '투심', '싱커', '스플리터', '스위퍼', '너클커브', '너클볼'];
 export const NO_TYPE = '구종 안 적음';

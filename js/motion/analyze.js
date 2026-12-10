@@ -10,6 +10,7 @@ import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S } from './rules.js?v=4';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
+//  · 6: 초당 50프레임보다 느린 영상은 골반 · 몸통 회전 속도를 비운다(hideSlowSpin, 2026-12-10) — 투구 · 타격 모두
 //  · 5: 좌우를 바꿔 잡은 프레임(분리각 90° 넘음)이 찾는 구간에 있으면 최대 분리각을 비운다(MAX_SEPARATION, 2026-12-10) —
 //       투구 · 타격 모두 같은 계산이라 둘 다 올린다
 //  · 4: 투구 릴리스를 손이 떨어지기 시작한 순간으로(backToTop, 2026-12-09) — 뒤에서 찍은 투구의 릴리스 순간 숫자
@@ -20,8 +21,8 @@ import { timeAxis, asAxis } from './timeaxis.js?v=1';
 //  · 2: 뒤집힌 프레임 빼기(flipRuns, 2026-12-01)
 //    (2026-12-02 빠른 회전 중 · 처음 · 끝 · 긴 빈칸 너머 뒤집힘까지 넓힘 — 실제 영상 80개 계열에서 숫자가 하나도 안 바뀌어 판은 그대로 둠.
 //     올리면 영상 없이 숫자만 남은 기록이 모두 「예전 계산」이 되어 비교에서 빠진다)
-export const ANALYSIS_V = 5;
-const BAT_CALC_V = 5;           // 타격 숫자가 마지막으로 달라진 판
+export const ANALYSIS_V = 6;
+const BAT_CALC_V = 6;           // 타격 숫자가 마지막으로 달라진 판
 // entry = 저장한 기록(mode) 또는 남긴 처방(motion_type)
 const isBat = (entry) => entry.mode === 'bat' || entry.motion_type === 'batting';
 export const oldCalc = (entry) => (entry.calc || 1) < (isBat(entry) ? BAT_CALC_V : ANALYSIS_V);

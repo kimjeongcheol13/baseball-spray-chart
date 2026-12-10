@@ -343,9 +343,9 @@
 
   test('예전 계산: 투구 · 타격 모두 판 5 부터(분리각 고침)', async function () {
     var old = function (e) { return A.oldCalc(e); };
-    eq([old({ mode: 'pitch', calc: 4 }), old({ mode: 'pitch', calc: A.ANALYSIS_V })], [true, false], '투구 기록');
-    eq([old({ mode: 'bat', calc: 4 }), old({ mode: 'bat', calc: 5 }), old({ mode: 'bat' })], [true, false, true], '타격 기록');
-    eq([old({ motion_type: 'pitching', calc: 4 }), old({ motion_type: 'batting', calc: 4 }), old({ motion_type: 'batting', calc: 5 })], [true, true, false], '남긴 처방');
+    eq([old({ mode: 'pitch', calc: 5 }), old({ mode: 'pitch', calc: A.ANALYSIS_V })], [true, false], '투구 기록');
+    eq([old({ mode: 'bat', calc: 5 }), old({ mode: 'bat', calc: 6 }), old({ mode: 'bat' })], [true, false, true], '타격 기록');
+    eq([old({ motion_type: 'pitching', calc: 5 }), old({ motion_type: 'batting', calc: 5 }), old({ motion_type: 'batting', calc: 6 })], [true, true, false], '남긴 처방');
   });
   test('어깨 좌우를 오래 바꿔 잡아 분리각이 90° 를 넘는 프레임이 구간에 있으면 최대 분리각은 잴 수 없음(null)', async function () {
     var clean = run({ fps: 120 });

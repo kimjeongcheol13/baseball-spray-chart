@@ -2,8 +2,8 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { roundFraming } from './framing.js?v=5';
 import { track } from './usage.js?v=1';
-import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=18';
-import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=15';
+import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=19';
+import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=16';
 import { drawOverlay } from './overlay.js?v=7';
 import { eventName, formatValue, sequenceText, summarize, QUALITY_TEXT } from './metrics.js?v=9';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
@@ -25,7 +25,7 @@ import {
   fileRef, useVideo, dropVideo, setRange,
 } from './page.js?v=17';
 import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=17';
-import { compute, clearResult } from './page-analyze.js?v=28';
+import { compute, clearResult } from './page-analyze.js?v=29';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));

@@ -5,13 +5,17 @@ const WEBLLM = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm';   // 
 // web-llm 0.2.88 prebuiltAppConfig 에 있는 모델(low_resource_required · GPU 메모리 약 1.6GB). 한국어 · JSON 출력이 된다
 //  · 내려받는 크기 = Hugging Face ndarray-cache.json 합계 869MB + 실행 파일 · 토크나이저 약 10MB (2026-11-28 확인)
 //  · 더 작은 Qwen2.5-0.5B(285MB)는 실제로 돌려 보니 한국어 요약이 말이 안 돼(「보통의 악당이야말로…」) 쓰지 않는다
-export const MODEL = { id: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC', mb: 880 };
+//  · bindMB = web-llm 이 GPU 에 요청하는 한 버퍼 묶음 크기(maxStorageBufferBindingSize 1024MB). 한도가 이보다 작으면 web-llm 이
+//    작은 값으로 낮춰 불러온다 — 2026-12-10 갤럭시 S22(한도 128MB)에서는 880MB 를 다 받은 뒤 GPU 장치 손실로 실패했다
+//    ponytail: 실제로 필요한 최소 크기는 1024MB 보다 작을 수 있다 — 128MB 와 1024MB 사이 기기가 나오면 그 기기에서 재 보고 낮출 것
+export const MODEL = { id: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC', mb: 880, bindMB: 1024 };
 
 let lib = null, engine = null;
 const load = async () => (lib ||= await import(WEBLLM));
 
 // 기기 판정 → { ok, code, text } — AI 를 못 돌리면 왜 못 돌리는지(「과정 보기」 · 기기 점검 · 검증 기록에 남긴다)
 //  · adapter 를 받아 보고, 소프트웨어 대체(fallback) adapter 와 16비트 셰이더(shader-f16)가 없는 GPU 는 뺀다(q4f16 모델이 돌지 않거나 너무 느리다)
+//  · 버퍼 한도(maxStorageBufferBindingSize)가 MODEL.bindMB 보다 작은 GPU 도 뺀다 — 받기 전에 걸러 880MB 를 헛받지 않게
 //  · WebGPU 는 https(또는 localhost)에서만 열린다
 export const GPU_TEXT = {
   insecure: 'https 주소가 아니에요',
@@ -19,16 +23,22 @@ export const GPU_TEXT = {
   no_adapter: 'GPU 를 찾지 못했어요',
   fallback: '소프트웨어 GPU 라 AI 를 돌리기엔 너무 느려요',
   no_f16: 'GPU 가 16비트 연산(shader-f16)을 지원하지 않아요',
+  small_buffer: 'GPU 가 한 번에 다룰 수 있는 메모리가 작아요(폰 GPU 에서 흔해요)',
   ok: 'AI 를 돌릴 수 있어요',
 };
 async function gpuCode() {
   if (!globalThis.isSecureContext) return 'insecure';
   if (!navigator.gpu) return 'no_webgpu';
   let a = null;
-  try { a = await navigator.gpu.requestAdapter(); } catch (e) { a = null; }
+  try { a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); } catch (e) { a = null; }   // web-llm 이 모델을 돌릴 때 고르는 GPU 와 같게
+  return adapterCode(a);
+}
+// adapter 한 개 판정 — 받아 둔 adapter(또는 시험용 가짜)를 넣는다
+export function adapterCode(a) {
   if (!a) return 'no_adapter';
   if (a.isFallbackAdapter || (a.info && a.info.isFallbackAdapter)) return 'fallback';
-  return a.features.has('shader-f16') ? 'ok' : 'no_f16';
+  if (!a.features.has('shader-f16')) return 'no_f16';
+  return a.limits.maxStorageBufferBindingSize >= MODEL.bindMB * 2 ** 20 ? 'ok' : 'small_buffer';
 }
 export async function gpuStatus() {
   const code = await gpuCode();

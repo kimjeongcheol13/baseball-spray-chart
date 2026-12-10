@@ -11,7 +11,7 @@
   var store = function () { var m = {}; return { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); } }; };
 
   test('(준비) 내보내기 모듈을 불러온다', async function () {
-    X = await import('/js/motion/export.js?v=13');
+    X = await import('/js/motion/export.js?v=14');
     ok(X.buildExport && X.samePlayer && X.savedMatch && X.playerIdFor && X.exportFileName, '모듈 로드');
   });
 

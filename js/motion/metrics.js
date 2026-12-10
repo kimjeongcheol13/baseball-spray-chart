@@ -55,6 +55,13 @@ export function summarize(result) {
   return out;
 }
 
+// 저장하는 회전 순서: 차례 + 골반 → 몸통 간격(ms). 간격이 0(같은 프레임)이면 목록 · 비교에서도 「골반 = 몸통」으로 보이게
+//  · gapMs 가 없는 예전 기록은 차례만으로 보인다
+export function sequenceOf(result) {
+  const { order, pelvisToTrunkMs: ms } = result.metrics.sequence;
+  return { order, gapMs: typeof ms === 'number' ? Math.round(ms) : null };
+}
+
 // 지난 기록 대비 문구(숫자 칸 · 한 장 리포트). 비교할 기록이나 값이 없으면 ''
 export function deltaText(prev, key, value) {
   const before = prev && prev.metrics[key];

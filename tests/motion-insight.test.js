@@ -69,7 +69,7 @@
   });
 
   test('숫자마다 읽는 법: 화면에 나오는 지표 모두에 한 줄이 있다', async function () {
-    var M = await import('/js/motion/metrics.js?v=10');
+    var M = await import('/js/motion/metrics.js?v=11');
     ['bat', 'pitch'].forEach(function (mode) {
       M.metricList(mode).forEach(function (m) { ok(I.readText(m.key).length > 10, mode + ' · ' + m.key + ' 설명 없음'); });
     });

@@ -26,7 +26,7 @@
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
     C = await import('/js/motion/coach.js?v=17');
-    X = await import('/js/motion/export.js?v=13');
+    X = await import('/js/motion/export.js?v=14');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
     pitch = (await (await fetch('/assets/motion/drills_pitching.json?v=3')).json()).cards;
@@ -167,7 +167,7 @@
   });
 
   test('4단계 정상 문장 오탐 0: 카드 글 · 지표 이름표 · 코드 문장 · 카드 why 를 이유로 써도 통과', async function () {
-    var M = await import('/js/motion/metrics.js?v=10'), wide = Object.assign({}, C.COACH_RULES, { reasonMax: 300 });
+    var M = await import('/js/motion/metrics.js?v=11'), wide = Object.assign({}, C.COACH_RULES, { reasonMax: 300 });
     var texts = [];
     // 근거 요약(evidence.summary)은 넣지 않는다 — AI 가 쓰지도, AI 에게 주지도 않는 근거 파일 글이고 통계 표기(r=0.29 · m/s)가 있다
     bat.concat(pitch).forEach(function (c) { texts.push(c.title, c.why, c.caution); texts.push.apply(texts, c.how); });

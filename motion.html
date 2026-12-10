@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/motion.css?v=32">
+<link rel="stylesheet" href="css/motion.css?v=33">
 </head>
 <body>
 <header class="mo-top">
@@ -110,6 +110,7 @@
     <div class="mo-range" id="momentRow">
       <span id="momentText">긴 영상이면 스윙 · 투구 순간을 찾아 구간을 잡아 드려요.</span>
       <button type="button" class="mo-btn" id="btnFind">스윙 · 투구 찾기</button>
+      <button type="button" class="mo-btn primary" id="btnBatch" hidden>한꺼번에 분석</button>
     </div>
     <div class="mo-moments" id="momentList" role="group" aria-label="찾은 스윙 · 투구 순간"></div>
     <ul class="mo-insights mo-checks" id="openChecks" aria-label="촬영 상태"></ul>
@@ -128,6 +129,7 @@
       <button type="button" class="mo-btn" id="btnStop" hidden>중단</button>
       <progress id="progress" max="1" value="0" hidden></progress>
     </div>
+    <p class="mo-batch-progress" id="batchProgress" role="status" aria-live="polite"></p>
     <p class="mo-status" id="status" role="status" aria-live="polite"></p>
     <label class="mo-btn mo-file" id="attachWrap" hidden>
       <input type="file" id="fileAttach" accept="video/*">
@@ -176,6 +178,25 @@
       </div>
       <button type="button" class="mo-btn" id="expClear">처음부터 다시</button>
     </details>
+  </section>
+
+  <section class="mo-card" id="batchCard" hidden>
+    <div class="mo-head">
+      <h2>한꺼번에 분석한 표</h2>
+      <span class="mo-beta">베타</span>
+    </div>
+    <div class="mo-fields mo-batch-fields">
+      <label class="mo-field">표 고르기<select id="batchPick"></select></label>
+      <label class="mo-field">선수 이름<input type="text" class="mo-input" id="batchName" maxlength="20" placeholder="적어야 다른 선수와 견줘요" autocomplete="off"></label>
+    </div>
+    <div class="mo-grid" id="batchTable" tabindex="0" role="region" aria-label="한꺼번에 분석한 표"></div>
+    <p class="mo-hint" id="batchNote"></p>
+    <p class="mo-hint" id="batchKeep"></p>
+    <div class="mo-actions">
+      <button type="button" class="mo-btn primary" id="batchXlsx">엑셀로 저장</button>
+      <button type="button" class="mo-btn" id="batchDelete">이 표 지우기</button>
+    </div>
+    <p class="mo-status" id="batchMsg" role="status" aria-live="polite"></p>
   </section>
 
   <section id="results" hidden>
@@ -351,6 +372,25 @@
     </div>
   </section>
 
+  <section class="mo-card" id="groupCard" hidden>
+    <div class="mo-head">
+      <h2>여러 선수 비교</h2>
+      <span class="mo-beta">베타</span>
+    </div>
+    <p class="mo-hint">「한꺼번에 분석한 표」와 「저장한 기록」을 선수마다 평균으로 묶어 견줘요. 선수 이름을 적은 것만 들어가요.</p>
+    <div class="mo-fields mo-batch-fields">
+      <label class="mo-field">동작<select id="groupMode"></select></label>
+      <label class="mo-field">구종<select id="groupType"></select></label>
+    </div>
+    <div class="mo-actions" id="groupNames" role="group" aria-label="견줄 선수"></div>
+    <div class="mo-grid" id="groupTable" tabindex="0" role="region" aria-label="여러 선수 비교 표"></div>
+    <p class="mo-hint" id="groupNote"></p>
+    <div class="mo-actions">
+      <button type="button" class="mo-btn primary" id="groupXlsx">엑셀로 저장</button>
+      <span class="mo-status" id="groupMsg" role="status" aria-live="polite"></span>
+    </div>
+  </section>
+
   <section class="mo-card" id="aiCheck" hidden>
     <h2>AI 점검 (검증용)</h2>
     <p class="mo-hint">영상 없이, 앱에 넣어 둔 가상 타격 기록으로 이 기기에서 AI 훈련 코치가 도는지와 걸린 시간을 봐요. 결과는 저장하지 않아요.</p>
@@ -382,7 +422,7 @@
     </div>
   </form>
 </dialog>
-<script type="module" src="js/motion/app.js?v=86"></script>
+<script type="module" src="js/motion/app.js?v=87"></script>
 <script>
 /* 서비스 워커 — 이 페이지로 바로 들어온 기기도 인터넷이 끊겼을 때 열린다 (index.html 과 같은 sw.js) */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });

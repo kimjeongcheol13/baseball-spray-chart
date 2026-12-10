@@ -23,7 +23,7 @@
   };
   // page.js 의 state 를 부르는 파일들
   var FILES = ['page.js', 'app.js', 'mirror-still.js', 'page-analyze.js', 'page-coach.js', 'page-core.js', 'page-export.js',
-    'page-find.js', 'page-input.js', 'page-records.js', 'page-results.js', 'page-sync.js', 'page-report.js', 'page-experiments.js'];
+    'page-find.js', 'page-input.js', 'page-records.js', 'page-results.js', 'page-sync.js', 'page-report.js', 'page-experiments.js', 'page-batch.js', 'page-group.js'];
 
   var FIELD = 'state\\.([A-Za-z0-9_]+)';
   var TAIL = '(?:\\.[A-Za-z0-9_]+|\\[[^\\]]*\\])*';   // 속 칸 · 대괄호를 몇 단계든

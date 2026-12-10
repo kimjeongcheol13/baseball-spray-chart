@@ -3,14 +3,14 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion } from './analyze.js?v=20';
 import { roundSpread } from './spread.js?v=17';
-import { summarize } from './metrics.js?v=10';
+import { summarize } from './metrics.js?v=11';
 import { loadLog } from './store.js?v=4';
-import { unpackFrames } from './library.js?v=9';
+import { unpackFrames } from './library.js?v=10';
 import { getClip } from './db.js?v=1';
-import { samePlayer, savedMatch, playerIdFor, buildExport, exportFileName } from './export.js?v=13';
+import { samePlayer, savedMatch, playerIdFor, buildExport, exportFileName } from './export.js?v=14';
 import { readPlayers, rootOf, namesOf } from './players.js?v=1';
 import { clipRange } from './timeaxis.js?v=1';
-import { el, state } from './page.js?v=18';
+import { el, state } from './page.js?v=19';
 
 // 저장한 기록의 단계 시각용: 이 기기에 남은 관절 좌표로 다시 분석 → detail | null
 async function savedDetail(e) {

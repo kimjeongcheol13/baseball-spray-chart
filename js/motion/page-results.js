@@ -4,19 +4,19 @@ import { framingOf, framingChecks } from './framing.js?v=6';
 import { separationStill, rivalEvents } from './spread.js?v=17';
 import { createChart } from './chart.js?v=7';
 import { createSkeleton3D } from './skeleton3d.js?v=6';
-import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=10';
+import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=11';
 import { loadLog } from './store.js?v=4';
 import { oldCalc } from './analyze.js?v=20';
 import { readPlayers, samePerson } from './players.js?v=1';
 import { loopRange } from './view.js?v=3';
 import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=10';
 import { headline, talkRows } from './fieldtalk.js?v=4';
-import { pickRecords } from './report.js?v=16';
+import { pickRecords } from './report.js?v=17';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
 import { clipRange, frameTime } from './timeaxis.js?v=1';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=18';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=18';
-import { renderStrip } from './release-strip.js?v=2';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=19';
+import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=19';
+import { renderStrip } from './release-strip.js?v=3';
 
 // ── 결과 화면 ───────────────────────────────────────────────
 // 그래프 · 3D 를 치운다(결과를 지울 때)

@@ -1,6 +1,6 @@
 // 동작 분석 — AI 훈련 코치 엔진 (순수 함수 · 화면 · 저장소 · 모델을 모른다. AI 는 llm(messages) → 글자 로 넘겨받는다)
 //  · 입력 = 스냅숏(export.js buildExport 와 같은 모양: { player, sessions }) — 마지막 session 이 지금 기록, 앞은 같은 선수 · 같은 동작의 지난 기록
-//  · 4단계: 1) 측정 점검  2) 비교 분석 → 후보 카드  3) AI 가 후보 안에서 1~2장 고르기  4) 검사(틀리면 3단계로 최대 2번) → 실패 · 90초 초과면 규칙 결과
+//  · 4단계: 1) 측정 점검  2) 비교 분석 → 후보 카드  3) AI 가 후보 안에서 1~2장 고르기  4) 검사(틀리면 3단계로 최대 2번) → 실패 · 한도(COACH_RULES.timeoutMs) 초과면 규칙 결과
 //  · 판단 기준(어떤 숫자면 어떤 훈련)은 코드가 아니라 assets/motion/drills_*.json 카드에 있다. 여기서는 카드의 when 을 읽기만 한다
 //  · 단계마다 사람이 읽을 문장을 steps 에 남긴다(화면의 「과정 보기」)
 
@@ -11,7 +11,9 @@ export const COACH_RULES = {
   maxRelSpread: 0.25,  // 흔들림 폭(±)이 값의 이 비율을 넘으면 그 지표는 쓰지 않는다 (가정값 — 현장 검증 때 조정)
   minUsable: 3,        // 쓸 수 있는 지표가 이보다 적으면 멈추고 다시 찍기 안내
   minChange: MIN_CHANGE, // 지난 기록과 이 비율 이상 달라야 변화로 본다(rules.js)
-  maxPick: 2, maxRetries: 2, timeoutMs: 90000, reasonMin: 10, reasonMax: 60,
+  // timeoutMs: AI 답을 기다리는 한도 — 90초는 따뜻해진 폰에서 아슬아슬했다(2026-12-11 갤럭시 S22:
+  //   식었을 때 45~52초 · 배터리 40.7℃ · 칩 46.9℃ 로 오르자 75~90초). 화면 문구도 이 값에서 가져온다
+  maxPick: 2, maxRetries: 2, timeoutMs: 120000, reasonMin: 10, reasonMax: 60,
   seqMinFps: 120,      // 회전 순서는 이보다 적으면 보지 않는다 — 타격 순서 간격이 8~12ms(120fps 의 한 프레임 남짓 · docs/EVIDENCE.md punchihewa2020)
   seqMinFrames: 2,     // 뒤 부위가 이 프레임 수 이상 먼저 가장 빨라졌을 때만 「어긋남」 — 장비끼리도 같은 순간을 2프레임까지 다르게 잡았다(fleisig2021)
   maxSameRuns: 1,      // 0단계: 처방 카드가 「그대로」면 이 횟수까지 「한 주 더」, 그다음 「그대로」는 바꾸기
@@ -22,6 +24,8 @@ export const SEQUENCE_KEY = 'rotation_sequence';
 export const RETAKE = '폰을 고정하고, 선수 전신이 처음부터 끝까지 보이게, 초당 60프레임 이상(또는 슬로모션)으로 다시 찍어 주세요.';
 const PHASE_TEXT = { foot_strike: '앞발 착지', contact: '임팩트', ball_release: '릴리스', pelvis_peak: '골반 피크', trunk_peak: '몸통 피크', hand_peak: '손 피크' };
 const UNIT_TEXT = { 'deg/s': '°/s', deg: '°', pct_leg_length: '%', ms: 'ms' };
+// 프롬프트에 쓰는 방향 낱말 — 화면 낱말(IS_TEXT)보다 짧게 쓴다(글자 수 한도) · 「지난 기록보다」는 예시 문장이 보여 준다
+const CHANGE_WORD = { lower_than_last: '낮아짐', higher_than_last: '높아짐', sequence_off: '회전 순서 어긋남' };
 const IS_TEXT = { lower_than_last: '지난 기록보다 낮아짐', higher_than_last: '지난 기록보다 높아짐', sequence_off: '회전 순서가 어긋남' };
 // 4단계에서 막는 표현: 부상 예방 · 치료 · 의학 조언, 「정확하다」 같은 단정, 프로 · 국가대표 같은 과장,
 //  연구 · 논문 · 효과 · 구속 같은 근거 주장(근거는 AI 가 아니라 카드 데이터에서만 보여 준다 — AI 가 없는 논문을 지어내지 못하게)
@@ -394,7 +398,7 @@ export function prepareCoach({ snapshot, cards, plan = null, rules = COACH_RULES
 function candidateNumbers(c) {
   return candidateKeys(c).map((key) => {
     const from = c.findings.find((f) => f.key === key) || c.plan.targets.find((t) => t.key === key);
-    return { key, name: from.label, change: IS_TEXT[from.is] };
+    return { key, name: from.label, change: CHANGE_WORD[from.is] };
   });
 }
 
@@ -415,46 +419,67 @@ function exampleOf(c) {
   if (!from || !from.label || !REASON_WORD[from.is]) return null;
   return { card_id: c.card.id, reason: `${from.label}${josa(from.label, '이', '가')} ${REASON_WORD[from.is]} 이 연습을 추천해요.`, numbers_used: [key] };
 }
-function examplePicks(candidates) {
-  const picks = candidates.slice(0, COACH_RULES.maxPick).map(exampleOf).filter(Boolean);
+function examplePicks(candidates, count = COACH_RULES.maxPick) {
+  const picks = candidates.slice(0, count).map(exampleOf).filter(Boolean);
   return picks.length ? picks : [FIXED_EXAMPLE];
 }
 
-export function buildMessages(findings, candidates, feedback = null, verdict = null) {
-  const firstTime = !(verdict && verdict.plan);
-  // 후보 카드를 고르게 한 숫자만 보여 준다 — 다른 숫자(무릎 각도 등)를 주면 그 숫자로 이유를 쓰고 값까지 지어냈다(2026-12-10)
-  const keys = new Set(candidates.flatMap(candidateKeys));
-  const system = [
-    '너는 아마추어 야구 선수의 훈련 방향을 고르는 도우미다.',
-    '반드시 아래 「후보 카드」 안에서만 1~2장을 고른다. 새 훈련을 지어내지 않는다.',
-    'reason 은 왜 그 카드를 골랐는지 그 카드 numbers 의 name 과 change 로 잇는 짧은 한국어 한 문장(40자 안팎, 10자 이상 60자 이내).',
-    'reason 에는 그 카드 numbers 의 name 만 쓰고, change 와 반대 방향(낮아짐 ↔ 높아짐)으로 쓰지 않는다. 숫자 이름을 지어내지 않는다.',
-    'reason 앞에 카드 제목을 되풀이하지 않는다 — 제목은 앱이 바로 위에 보여 준다.',
-    'numbers_used 에는 그 카드 numbers 의 key 만 쓴다.',
-    '부상 · 예방 · 치료 · 통증 같은 의학 표현, 「정확하다」 같은 단정, 프로 · 국가대표 같은 비교를 쓰지 않는다. 쉬운 말로, 「~해요」체로 쓴다.',
-    '영어 낱말 · key 이름을 문장에 쓰지 않는다. 한자 · 일본어 글자 · 이모지를 쓰지 않는다. 한글과 숫자로만 쓰고, 문장은 짧게 끊고 「~요.」로 끝낸다.',
-    '연구 · 논문 · 출처 · 효과 · 구속 · 타구 속도 · 배트 속도 같은 말을 쓰지 않는다. 근거는 앱이 카드 아래에 따로 보여 준다.',
-    ...(firstTime ? ['이번이 처음 받는 훈련 방향이다. 지난번 훈련 · 이전 훈련을 말하지 않는다.'] : []),
-    'must_include 카드(지난번 훈련을 이어가는 카드)는 꼭 넣고, must_not 카드는 넣지 않는다. 지난번과 견준 문장은 앱이 따로 쓰니 reason 에는 이번 숫자만 쓴다.',
-    '출력은 JSON 하나만: {"picked":[{"card_id":"","reason":"","numbers_used":[""]}]}',
-    `예시(모양만 참고): ${JSON.stringify({ picked: examplePicks(candidates) })}`,
+// 프롬프트 글자 수 한도 — 폰 GPU 실측(2026-12-11 갤럭시 S22 · Adreno 7xx · web-llm 0.2.79):
+//  490자 통과(20.9초) · 980자 통과(54.8초) · 1,470자에서 GPU 장치 손실(NDArray has already been disposed).
+//  프리필(프롬프트 읽기)이 길면 폰 GPU 가 죽는다 — prefill_chunk_size 를 줄여도 모델 파일에 박혀 있어 듣지 않는다.
+//  그래서 지시 · 입력을 모두 합쳐 이 한도 아래로 짓는다(테스트가 지킨다 — 넘으면 실패한다)
+export const PROMPT_MAX = 1000;
+export const promptChars = (messages) => messages.reduce((n, m) => n + m.content.length, 0);
+
+// AI 에게 줄 지시 — 한 줄 한 규칙. 줄마다 실측으로 얻은 것이라 뜻은 그대로 두고 글자만 줄였다(2026-12-11 · PROMPT_MAX)
+//  · must 줄은 넣을 카드 · 뺄 카드가 있을 때만 — 없는 칸을 설명하면 글자만 먹는다
+// 장수는 글로만 막는다 — web-llm 0.2.79 의 문법 엔진은 출력 모양의 maxItems 를 강제하지 않아
+// 후보를 통째로 고르는 일이 있었다(2026-12-11 폰 ④ 투구). 범위("1~2장")보다 그 자리의 숫자가 잘 통한다.
+function systemPrompt(candidates, firstTime, examples, hasMust, rules) {
+  const most = Math.min(rules.maxPick, candidates.length);
+  return [
+    `야구 훈련 카드 도우미. 후보 ${candidates.length}장 중 ${most}장만 고른다 — 더 고르면 버려진다. 지어내지 않는다.`,
+    'reason = 그 카드 numbers 의 name 과 change 로 쓴 한국어 한 문장(10~60자, 「~요.」로 끝). 방향을 뒤집거나, 없는 이름을 쓰거나, 카드 제목을 되풀이하지 않는다.',
+    'numbers_used = 그 카드 numbers 의 key.',
+    '의학 표현(부상 · 치료 · 통증) · 단정 · 프로 비교 · 연구 · 논문 · 근거 · 구속 · 영어 낱말 · 한자 · 일본어 글자 · 이모지를 쓰지 않는다.',
+    ...(firstTime ? ['처음 받는 훈련 방향이다 — 지난번 훈련을 말하지 않는다.'] : []),
+    ...(hasMust ? ['must_include 는 꼭 넣고 must_not 는 넣지 않는다.'] : []),
+    'JSON 하나만: {"picked":[{"card_id":"","reason":"","numbers_used":[""]}]}',
+    `예시(모양만): ${JSON.stringify({ picked: examplePicks(candidates, examples) })}`,
   ].join('\n');
+}
+
+// AI 에게 보여 줄 후보 — 앞 maxPick + 1 장까지만(AI 는 1~2장만 고르고 후보는 차이가 큰 순서라, 뒤쪽 카드는 글자만 먹는다).
+//  · 꼭 넣을 카드(이어가는 훈련)는 빼지 않는다
+//  · 자른 목록을 프롬프트 · 출력 모양 · 4단계가 함께 쓴다 — 보여 주지 않은 카드를 고를 수 있게 두면 그 카드의 숫자를 지어내 되돌려진다
+export const promptCandidates = (candidates, rules = COACH_RULES) => candidates.filter((c, i) => c.plan || i < rules.maxPick + 1);
+
+export function buildMessages(findings, candidates, feedback = null, verdict = null, rules = COACH_RULES) {
+  const firstTime = !(verdict && verdict.plan);
+  const must_not = verdict ? changedCards(verdict).map((v) => v.card_id) : [];
+  const must_include = candidates.filter((c) => c.plan).map((c) => c.card.id);
   const user = JSON.stringify({
-    findings: findings.filter((f) => keys.has(f.key)).map((f) => ({ key: f.key, text: findingText(f) })),
-    // 카드의 why(60자 넘는 설명)는 주지 않는다 — 주면 그대로 베껴 글자 수를 넘겼다
-    candidates: candidates.map((c) => ({ card_id: c.card.id, title: c.card.title, numbers: candidateNumbers(c) })),
-    last_plan: verdict ? verdict.cards.map((v) => ({ card_id: v.card_id, result: RESULT_LABEL[v.result], decision: DECISION_LABEL[v.decision] })) : [],
-    must_include: candidates.filter((c) => c.plan).map((c) => c.card.id),
-    must_not: verdict ? changedCards(verdict).map((v) => v.card_id) : [],
+    // 카드를 고르게 한 숫자만 준다 — 다른 숫자(무릎 각도 등)를 주면 그 숫자로 이유를 쓰고 값까지 지어냈다(2026-12-10)
+    //  · 카드 제목 · findings 글 · last_plan 은 주지 않는다: 폰 글자 한도에 맞춰 뺐고, 뺀 채로 4단계를 통과했다(2026-12-11)
+    //    이어가는 카드의 이유는 AI 가 아니라 앱이 쓰므로(PLAN_REASON) last_plan 은 must_include · must_not 로 충분하다
+    cards: candidates.map((c) => ({ id: c.card.id, numbers: candidateNumbers(c) })),
+    ...(must_include.length ? { must_include } : {}),
+    ...(must_not.length ? { must_not } : {}),
   });
-  const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
-  if (feedback) messages.push({ role: 'user', content: `앞의 답을 고쳐 다시 JSON 으로만 답해 주세요. 문제: ${feedback}` });
-  return messages;
+  const tail = feedback ? [{ role: 'user', content: `앞의 답을 고쳐 다시 JSON 으로만 답해 주세요. 문제: ${feedback}` }] : [];
+  const hasMust = !!(must_include.length || must_not.length);
+  // 예시는 후보 maxPick 장까지 주는 게 가장 잘 통했지만(2026-12-10) 글자를 가장 많이 먹는다 —
+  // 한도를 넘으면 예시를 한 장으로 줄인다(그래도 넘으면 그대로 간다: 4단계가 받아서 고쳐 묻는다)
+  const ladder = [...new Set([rules.maxPick, 1])];
+  for (const examples of ladder) {
+    const messages = [{ role: 'system', content: systemPrompt(candidates, firstTime, examples, hasMust, rules) }, { role: 'user', content: user }, ...tail];
+    if (promptChars(messages) <= PROMPT_MAX || examples === ladder[ladder.length - 1]) return messages;
+  }
 }
 
 // AI 출력 모양(web-llm 이 이 모양으로만 내게 강제한다) — card_id 는 후보로, numbers_used 는 후보 카드의 근거 숫자로 좁힌다
 //  · reason 에는 글자 수(minLength · maxLength)를 걸지 않는다 — 걸면 출력 틀을 만드는 데만 252초가 걸렸다(빼면 1.2초, 2026-12-07 데스크톱 Chrome 실측).
-//    폰에서는 그 사이에 90초가 지나 AI 답을 아예 못 쓴다. 글자 수는 4단계가 보고(reasonMin · reasonMax) 틀리면 다시 묻는다
+//    폰에서는 그 사이에 기다리는 한도가 지나 AI 답을 아예 못 쓴다. 글자 수는 4단계가 보고(reasonMin · reasonMax) 틀리면 다시 묻는다
 //  · 글자 종류도 걸지 않는다 — web-llm 0.2.88 의 문법 엔진(xgrammar 0.1.27)은 pattern 의 한글 묶음([가-힣])을 잘못 읽어 바른 문장도 막는다(2026-12-07 확인)
 //  · card_id 는 후보만(바꾸기 카드는 후보에 없다). 이어가는 카드 수보다 적게 고를 수 없다
 //  · 후보 카드에 근거 숫자가 하나도 없으면(이어가는 카드의 숫자를 이번에 다 못 잼) 쓸 수 있는 숫자로 — 그 카드의 숫자는 앱이 바꿔 쓴다
@@ -599,6 +624,8 @@ export async function runCoach({ snapshot, cards, llm = null, plan = null, rules
   if (!candidates.length) return done({ status: 'none', findings, summary: prev ? '지금 숫자로는 따로 권할 훈련이 없어요. 같은 조건으로 꾸준히 찍어 지난 기록과 견줘 보세요.'
     : '지난 기록이 있어야 견줘서 골라 드려요. 같은 자리 · 같은 조건으로 한 번 더 찍어 주세요.' });
 
+  // AI 에게 보여 줄 후보(프롬프트 글자 한도). 출력 모양 · 4단계도 이 목록으로 — 규칙 결과(rulePick)는 후보 전체를 그대로 쓴다
+  const shown = promptCandidates(candidates, rules);
   const byId = new Map(candidates.map((c) => [c.card.id, c]));
   // 이어가는 카드의 근거 숫자는 AI 가 고른 것 말고 그 카드의 숫자(이번 finding + 이번에 잰 처방 숫자)로 — AI 는 출력 모양 때문에
   //  숫자를 하나는 꼭 내야 해서, 처방 숫자를 다 못 잰(판단 보류) 카드에 상관없는 숫자를 붙일 수 있다
@@ -628,14 +655,14 @@ export async function runCoach({ snapshot, cards, llm = null, plan = null, rules
     if (left <= 0) break;
     let text;
     try {
-      const messages = buildMessages(findings, candidates, feedback, verdict);
-      text = await Promise.race([llm(messages, outputSchema(candidates, check.usable)), timeout(left).then(() => { throw new Error('timeout'); })]);
+      const messages = buildMessages(findings, shown, feedback, verdict, rules);
+      text = await Promise.race([llm(messages, outputSchema(shown, check.usable)), timeout(left).then(() => { throw new Error('timeout'); })]);
     } catch (e) {
       lines3.push(e.message === 'timeout' ? `${Math.round(rules.timeoutMs / 1000)}초 안에 AI 답이 오지 않았어요.` : `AI 실행이 멈췄어요(${e.message}).`);
       break;
     }
-    const out = parseJson(text), errs = validatePick(out, candidates, check.usable, rules, banned, ctx);
-    lines3.push(`${attempt ? `다시 ${attempt}번째: ` : ''}AI 가 후보 ${candidates.length}장 중 ${out && Array.isArray(out.picked) ? out.picked.map((p) => p && p.card_id).join(', ') : '(읽을 수 없는 답)'} 을 골랐어요.`);
+    const out = parseJson(text), errs = validatePick(out, shown, check.usable, rules, banned, ctx);
+    lines3.push(`${attempt ? `다시 ${attempt}번째: ` : ''}AI 가 후보 ${shown.length}장 중 ${out && Array.isArray(out.picked) ? out.picked.map((p) => p && p.card_id).join(', ') : '(읽을 수 없는 답)'} 을 골랐어요.`);
     if (!errs.length) {
       const pastCheck = firstTime ? ', 없는 지난번 훈련 언급' : '';
       const planCheck = verdict.plan ? ', 지난번 훈련(이어갈 카드 · 바꿀 카드)' : '';

@@ -1,6 +1,6 @@
 // 동작 분석 — AI 훈련 코치 (js/motion/coach.js 순수 함수 · assets/motion/drills_*.json · evidence.json · evidence.js)
 //  · 카드 · 근거 목록 짝 맞춤 · 1단계 측정 점검(회전 순서 120fps · 피크 시각) · 2단계 비교(참고 범위로는 고르지 않음 · 2프레임 기준) · 후보 카드
-//  · 4단계 검사(글자 수 · 금지 표현 · 후보 밖 카드) · 규칙 결과 · AI 되돌림 → 규칙으로 바꾸기 · 90초 초과 · 근거 화면
+//  · 4단계 검사(글자 수 · 금지 표현 · 후보 밖 카드) · 규칙 결과 · AI 되돌림 → 규칙으로 바꾸기 · 기다리는 한도 초과 · 근거 화면
 (function () {
   var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
   var C, X, E, bat, pitch, ev;
@@ -25,7 +25,7 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=19');
+    C = await import('/js/motion/coach.js?v=22');
     X = await import('/js/motion/export.js?v=15');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
@@ -119,22 +119,52 @@
     var cand = C.candidatesFor(f, bat);
     eq(cand[0].card.id, 'bat_head_still', '차이 큰 카드가 먼저(머리 7 → 10 = 43% > 골반 600 → 500 = 17%)');
     ok(cand.some(function (c) { return c.card.id === 'bat_head_still'; }) && cand.some(function (c) { return c.card.id === 'bat_trunk_turn'; }), '머리 · 몸통 카드 후보');
-    var msgs = C.buildMessages(f, cand), sys = msgs[0].content, input = JSON.parse(msgs[1].content);
-    ok(/근거는 앱이 카드 아래에/.test(sys) && !/참고 범위/.test(sys), 'AI 지시: 근거 말 금지');
+    var shown = C.promptCandidates(cand);  // runCoach 가 보내는 그대로 — 자르지 않은 목록을 주면 글자 수가 실제보다 커진다
+    var msgs = C.buildMessages(f, shown), sys = msgs[0].content, input = JSON.parse(msgs[1].content);
+    ok(/연구 · 논문 · 근거[^\n]*쓰지 않는다/.test(sys) && !/참고 범위/.test(sys), 'AI 지시: 근거 · 연구 · 논문 말 금지(금지 줄 그대로)');
     ok(/"reason":"head_displacement가 지난 기록보다 높아져서 이 연습을 추천해요\."/.test(sys) && cand.slice(0, 2).every(function (c) { return sys.indexOf('"card_id":"' + c.card.id + '"') > 0; }) && sys.indexOf('"card_id":"' + cand[2].card.id + '"') < 0, '예시는 후보 카드마다 그 카드의 숫자 · 방향 — 고정 예시 「낮아져서」나 다른 카드의 숫자를 베끼지 않게');
-    var candKeys = {}; input.candidates.forEach(function (c) { c.numbers.forEach(function (n) { candKeys[n.key] = 1; }); });
-    ok(input.findings.length > 0 && input.findings.every(function (x) { return candKeys[x.key]; }), 'AI 에게는 후보 카드를 고르게 한 숫자만 보여 준다: ' + input.findings.map(function (x) { return x.key; }).join(','));
+    var candKeys = {}; input.cards.forEach(function (c) { c.numbers.forEach(function (n) { candKeys[n.key] = 1; }); });
+    eq(Object.keys(input), ['cards'], 'AI 입력은 카드 · 숫자뿐 — 제목 · findings 글 · last_plan 은 글자 한도에 맞춰 뺐다(2026-12-11)');
+    var byCard = {}; cand.forEach(function (c) { byCard[c.card.id] = c.findings.map(function (x) { return x.key; }).sort(); });
+    eq(input.cards.map(function (c) { return [c.id, c.numbers.map(function (n) { return n.key; }).sort()]; }), input.cards.map(function (c) { return [c.id, byCard[c.id]]; }),
+      'AI 에게는 카드마다 그 카드를 고르게 한 숫자만 보여 준다(다른 카드 · 다른 지표 섞이면 실패)');
+    ok(!input.cards.some(function (c) { return c.id === 'bat_hip_turn' && c.numbers.some(function (n) { return n.key === 'head_displacement'; }); }), '골반 카드에 머리 숫자가 끼지 않는다');
+    ok(C.promptChars(msgs) <= C.PROMPT_MAX, '프롬프트가 글자 한도 안(폰 GPU 실측: 980자 통과 · 1470자 죽음) — ' + C.promptChars(msgs) + '자 / ' + C.PROMPT_MAX);
+    ok(sys.indexOf('후보 ' + shown.length + '장 중 ' + Math.min(C.COACH_RULES.maxPick, shown.length) + '장만') > 0,
+      '장수 규칙은 그 자리의 숫자로 — 0.2.79 문법 엔진은 maxItems 를 강제하지 않아 글로 막는다(2026-12-11 폰 ④)');
+    var five = [{ card: { id: 'a' } }, { card: { id: 'b' } }, { card: { id: 'c' } }, { card: { id: 'd' } }, { card: { id: 'e' }, plan: { decision: 'keep' } }];
+    eq(C.promptCandidates(five).map(function (c) { return c.card.id; }), ['a', 'b', 'c', 'e'], '후보 5장 → 앞 maxPick + 1 장 + 꼭 넣을 카드만 AI 에게(뒤쪽은 글자만 먹는다)');
+    eq(C.promptCandidates(five, Object.assign({}, C.COACH_RULES, { maxPick: 1 })).map(function (c) { return c.card.id; }), ['a', 'b', 'e'], 'maxPick 을 바꾸면 그대로 따른다');
     ok(/골반 회전이 지난 기록보다 낮아져서/.test(C.buildMessages([], [])[0].content), '후보가 없으면 고정 예시');
     ok(!/골랐어요/.test(sys), '예시를 「골랐어요」로 끝내지 않는다 — 1.5B 모델이 「곩니다」 같은 깨진 글자로 미끄러졌다');
     ok(/카드 제목을 되풀이하지 않는다/.test(sys), 'AI 지시: 이유 앞에 카드 제목을 되풀이하지 않는다');
     ok(/한자 · 일본어 글자/.test(sys) && /처음 받는 훈련 방향이다/.test(sys) && !/summary/.test(sys), 'AI 지시: 한자 · 일본어 금지 · 처음이면 지난번 훈련 금지 · 요약은 쓰지 않음');
     ok(!('usable_keys' in input), 'AI 입력에 쓸 수 있는 숫자 전체 목록이 없다');
-    var head = input.candidates.filter(function (c) { return c.card_id === 'bat_head_still'; })[0];
-    eq(head.numbers, [{ key: 'head_displacement', name: 'head_displacement', change: '지난 기록보다 높아짐' }], '후보 카드마다 근거 숫자의 이름표 · 방향 낱말');
+    var head = input.cards.filter(function (c) { return c.id === 'bat_head_still'; })[0];
+    eq(head.numbers, [{ key: 'head_displacement', name: 'head_displacement', change: '높아짐' }], '후보 카드마다 근거 숫자의 이름표 · 방향 낱말(화면 낱말보다 짧게)');
     var schema = C.outputSchema(cand, use);
     eq(schema.required, ['picked'], '출력 모양에 요약 없음');
     eq(schema.properties.picked.items.properties.numbers_used.items.enum.slice().sort(), ['head_displacement', 'pelvis_peak_velocity', 'trunk_peak_velocity'], 'numbers_used 는 후보 카드의 근거 숫자만');
     eq(Object.keys(schema.properties.picked.items.properties.reason), ['type'], '이유에 글자 수 한도를 걸지 않는다(출력 틀 만드는 데만 252초 → 1.2초, 글자 수는 4단계가 본다)');
+  });
+
+  // 보여 주지 않은 카드를 출력 모양이 허용하면, AI 가 그 카드를 골라 숫자를 지어내고 4단계가 되돌린다(폰에서는 되돌림 한 번에 수십 초)
+  test('후보가 4장이면 AI 에게 보여 준 카드 · 출력 모양 · 4단계가 같은 3장을 쓴다', async function () {
+    var prev = session({ session_id: 's0', recorded_at: '2026-11-10T01:00:00.000Z',
+      metrics: [metric('pelvis_peak_velocity', 600), metric('trunk_peak_velocity', 1000),
+        metric('max_hip_shoulder_separation', 40, { unit: 'deg', uncertainty: 3 }), metric('head_displacement', 7, { unit: 'pct_leg_length', uncertainty: 1 })] });
+    var snap = { sessions: [prev, session()] }, seen = [];
+    var llm = async function (messages, schema) {
+      seen.push({ cards: JSON.parse(messages[1].content).cards.map(function (c) { return c.id; }), enum: schema.properties.picked.items.properties.card_id.enum });
+      return '{"picked":[{"card_id":"' + seen[0].cards[0] + '","reason":"머리가 지난 기록보다 더 움직여서 이 연습을 해 봐요.","numbers_used":["head_displacement"]}]}';
+    };
+    var r = await C.runCoach({ snapshot: snap, cards: bat, llm: llm });
+    var all = C.prepareCoach({ snapshot: snap, cards: bat }).candidates;
+    eq(all.length, 4, '후보 4장인 입력: ' + all.map(function (c) { return c.card.id; }).join(', '));
+    eq(seen.length, 1, 'AI 를 한 번만 부른다(되돌림 없음)');
+    eq(seen[0].enum.slice().sort(), seen[0].cards.slice().sort(), '출력 모양이 허용하는 카드 = AI 에게 보여 준 카드');
+    eq(seen[0].cards.length, 3, '보여 준 카드 3장');
+    eq(r.source, 'ai', '보여 준 카드로 고르면 AI 결과');
   });
 
   test('4단계 검사: 후보 밖 카드 · 숫자 · 글자 수 · 금지 표현(근거 주장 포함)을 잡는다', function () {
@@ -269,18 +299,18 @@
   });
 
   test('기기 점검 가상 기록: 이름 · 영상 없이 후보 카드 3장', async function () {
-    var L = await import('/js/motion/coach-llm.js?v=3');
+    var L = await import('/js/motion/coach-llm.js?v=4');
     var s = L.DEVICE_SAMPLE;
     ok(!/name|video_url|frames/.test(JSON.stringify(s.player)) && s.sessions.every(function (x) { return !x.name && !x.video.url; }), '이름 · 영상 없음');
     var prep = C.prepareCoach({ snapshot: s, cards: bat });
     eq([prep.check.stop, prep.candidates.length], [null, 3], '멈추지 않고 후보 3장: ' + prep.candidates.map(function (c) { return c.card.id; }).join(', '));
-    eq(Object.keys(L.GPU_TEXT).sort(), ['fallback', 'insecure', 'no_adapter', 'no_f16', 'no_webgpu', 'ok', 'small_buffer'], '기기 판정 이유 7가지');
+    eq(Object.keys(L.GPU_TEXT).sort(), ['fallback', 'insecure', 'no_adapter', 'no_f16', 'no_webgpu', 'ok'], '기기 판정 이유 6가지');
     var gpu = function (bind, f16) { return { features: new Set(f16 === false ? [] : ['shader-f16']), limits: { maxStorageBufferBindingSize: bind } }; };
-    eq([gpu(128 * 2 ** 20), gpu(2 ** 30), gpu(2 ** 31), gpu(2 ** 30, false), null].map(L.adapterCode), ['small_buffer', 'ok', 'ok', 'no_f16', 'no_adapter'], '폰 GPU 한도 128MB 는 받기 전에 거른다');
+    eq([gpu(128 * 2 ** 20), gpu(2 ** 30), gpu(2 ** 30, false), null].map(L.adapterCode), ['ok', 'ok', 'no_f16', 'no_adapter'], '버퍼 한도로는 거르지 않는다 — 한도 128MB(WebGPU 최소값) 갤럭시 S22 가 실제로 돌았다(2026-12-11)');
     eq(L.LOAD_MARK, 'sl_motion_ai_load', '불러오기 표시 키');
   });
 
-  test('규칙 결과 · AI 되돌림 2번 뒤 규칙 · 90초 초과 · 다시 찍기 · 지난 기록 없음', async function () {
+  test('규칙 결과 · AI 되돌림 2번 뒤 규칙 · 한도 초과 · 다시 찍기 · 지난 기록 없음', async function () {
     var snap = { player: { id: 'P-1' }, sessions: [prevSession(), session()] };
     var r = await C.runCoach({ snapshot: snap, cards: bat });
     eq([r.status, r.source, r.picked[0].card.id], ['ok', 'rules', 'bat_hip_turn'], 'AI 없이(골반 600 → 500)');
@@ -301,7 +331,7 @@
 
     var never = function () { return new Promise(function () {}); };
     r = await C.runCoach({ snapshot: snap, cards: bat, llm: never, timeout: function () { return Promise.resolve(); } });
-    ok(r.source === 'rules' && r.steps.find(function (s) { return s.n === 3; }).lines.some(function (l) { return /90초/.test(l); }), '90초 → 규칙');
+    ok(r.source === 'rules' && r.steps.find(function (s) { return s.n === 3; }).lines.some(function (l) { return l.indexOf(Math.round(C.COACH_RULES.timeoutMs / 1000) + '초 안에') === 0; }), '한도 초과 → 규칙(한도는 COACH_RULES.timeoutMs 하나로)');
 
     r = await C.runCoach({ snapshot: { player: { id: 'P-1' }, sessions: [session({ quality: 'low' })] }, cards: bat, llm: aiGood });
     ok(r.status === 'retake' && /다시 찍어/.test(r.summary) && !r.picked.length, '다시 찍기 안내');
@@ -459,7 +489,8 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     var mixed = '지난번 「머리 움직임 확인하기」 훈련을 이어서 해요. 「' + hipShort + '」 훈련도 더해요.';
     eq([r.picked[0].reason, r.picked[1].reason, r.summary], ['지난번 훈련 뒤 숫자가 그대로라 한 주 더 해요.', hip.why, mixed], '규칙 결과: 이어가는 카드의 이유 · 요약은 코드 문장, 새 카드는 카드 설명');
     var input = JSON.parse(msgs[0][1].content);
-    eq([input.must_include, input.must_not, input.last_plan], [['bat_head_still'], [], [{ card_id: 'bat_head_still', result: '그대로', decision: '한 주 더' }]], 'AI 입력');
+    eq([input.must_include, input.must_not, 'last_plan' in input], [['bat_head_still'], undefined, false], 'AI 입력: 꼭 넣을 카드만, 뺄 카드가 없으면 그 칸도 없다');
+    ok(/must_include 는 꼭 넣고/.test(msgs[0][0].content) && C.promptChars(msgs[0]) <= C.PROMPT_MAX, '꼭 넣을 카드가 있으면 그 지시를 넣고, 그래도 글자 한도 안 — ' + C.promptChars(msgs[0]) + '자');
     ok(!/처방/.test(msgs[0][0].content + msgs[0][1].content), 'AI 입력에 「처방」 낱말 없음(금지 표현이라 AI 가 따라 쓰면 되돌려진다)');
 
     var both = async function () {

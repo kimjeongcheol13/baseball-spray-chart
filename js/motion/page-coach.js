@@ -6,8 +6,8 @@
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
 //  · 검증 모드에는 「이 기기에서 AI 점검」(영상 없이 가상 기록으로 AI 가 도는지 · 걸린 시간)도 보인다
 import { summarize } from './metrics.js?v=12';
-import { runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, draftCard, DRAFT_NOTE, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=19';
-import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=3';
+import { COACH_RULES, runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, draftCard, DRAFT_NOTE, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=22';
+import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=4';
 import { makeAwake } from './awake.js?v=1';
 import { currentExport, UNSAVED_ID } from './page-export.js?v=28';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
@@ -102,6 +102,7 @@ function askConsent() {
 const awake = makeAwake();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') awake.resume(); });
 const secs = (s) => `${s.toFixed(1)}초`;
+const WAIT_S = Math.round(COACH_RULES.timeoutMs / 1000);   // 화면에 적는 기다리는 한도 — 숫자는 coach.js 한 곳에서만 고친다
 async function prepareAi(view = { bar, msg }) {
   const gpu = await gpuStatus(), device = { gpu: gpu.code, gpu_text: gpu.text, model: null, load_s: null };
   if (!gpu.ok) return { llm: null, device, note: `이 기기 · 브라우저에서는 AI 를 돌릴 수 없어 AI 없이 받았어요 — ${gpu.text}.` };
@@ -122,7 +123,7 @@ async function prepareAi(view = { bar, msg }) {
   return engine ? { llm: ask, device } : { llm: null, device, note: 'AI 를 불러오지 못해(메모리 부족 등) AI 없이 받았어요.' };
 }
 
-// AI 답 시간(초)을 시도마다 times 에 남기는 llm — 시작할 때 null 을 넣고 답이 오면 채운다(90초 안에 안 오면 null 로 남는다)
+// AI 답 시간(초)을 시도마다 times 에 남기는 llm — 시작할 때 null 을 넣고 답이 오면 채운다(한도 안에 안 오면 null 로 남는다)
 const timedAsk = (times) => async (messages, schema) => {
   const i = times.push(null) - 1, t0 = performance.now();
   try { return await ask(messages, schema); } finally { times[i] = (performance.now() - t0) / 1000; }
@@ -180,7 +181,7 @@ export async function runCoachNow() {
     const needAi = prepareCoach({ snapshot, cards, plan }).candidates.length > 0;
     let ai = { llm: null, note: null, device: null };
     if (needAi) { ai = await prepareAi(); if (!ai) { msg.textContent = ''; btn.disabled = false; return; } }
-    msg.textContent = ai.llm ? 'AI 가 훈련 카드를 고르는 중…(최대 90초)' : '훈련 카드를 고르는 중…';
+    msg.textContent = ai.llm ? `AI 가 훈련 카드를 고르는 중…(최대 ${WAIT_S}초)` : '훈련 카드를 고르는 중…';
     const times = [];
     const res = await runCoach({ snapshot, cards, llm: ai.llm && timedAsk(times), plan });
     const s3 = res.steps.find((s) => s.n === 3);
@@ -394,12 +395,12 @@ async function runDeviceCheck() {
       return;
     }
     show(`AI 파일: ${MODEL_TEXT[ai.device.model]} · 준비 ${secs(ai.device.load_s)}`);
-    view.msg.textContent = 'AI 가 가상 기록으로 훈련 카드를 고르는 중…(최대 90초)';
+    view.msg.textContent = `AI 가 가상 기록으로 훈련 카드를 고르는 중…(최대 ${WAIT_S}초)`;
     const times = [], cards = await cardsFor('bat');
     const res = await runCoach({ snapshot: DEVICE_SAMPLE, cards, llm: timedAsk(times) });
     const back = res.steps.find((s) => s.n === 4).lines.filter((l) => l.startsWith('되돌림'));
     show(`AI 답: ${answerText(times)} (시도 ${times.length}번)`);
-    for (const l of res.steps.find((s) => s.n === 3).lines) if (!l.includes('을 골랐어요')) show(l);   // 90초 넘음 · AI 실행 멈춤
+    for (const l of res.steps.find((s) => s.n === 3).lines) if (!l.includes('을 골랐어요')) show(l);   // 한도 넘음 · AI 실행 멈춤
     show(`되돌림 ${back.length}번${back.length ? ` — ${back.join(' / ')}` : ''}`);
     show(`최종 출처: ${res.source === 'ai' ? 'AI' : '규칙(AI 결과를 쓰지 못함)'}`);
     for (const p of res.picked) show(`고른 카드: 「${p.card.title}」 — ${p.reason}`);

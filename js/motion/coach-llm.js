@@ -1,21 +1,25 @@
 // 동작 분석 — AI 훈련 코치: 기기 안에서 도는 작은 언어 모델(web-llm · WebGPU)
 //  · 네트워크는 모델 파일 내려받기(Hugging Face · GitHub · jsDelivr 공개 CDN)에만 쓴다. 질문 · 숫자 · 답은 기기 밖으로 나가지 않는다
 //  · WebGPU 가 없거나 불러오다 실패하면 null 을 돌려주고, 화면은 「AI 없이」(규칙 결과)로 간다
-const WEBLLM = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm';   // coach-worker.js 와 같은 판을 쓴다
-// web-llm 0.2.88 prebuiltAppConfig 에 있는 모델(low_resource_required · GPU 메모리 약 1.6GB). 한국어 · JSON 출력이 된다
+// web-llm 은 0.2.79 로 고정한다(coach-worker.js 와 같은 판 — 테스트가 두 파일이 같은지 본다)
+//  · 0.2.88 은 폰(Adreno 7xx)에서 짧은 프롬프트에도 크롬 GPU 프로세스를 죽인다 — logcat 「Reinitialized the GPU process after a crash」.
+//    모델 크기 문제가 아니다: 195MB SmolLM2-360M 도 같이 죽었고, 맨 WebGPU 연산 · shader-f16 은 멀쩡했다.
+//    0.2.79 로 내리면 같은 폰에서 돈다(2026-12-10~11 갤럭시 S22 실측 · adb + CDP)
+const WEBLLM = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.79/+esm';
+// 고정한 판(위 WEBLLM)의 prebuiltAppConfig 에 있는 모델 — 판을 바꾸면 그 판 목록에 이 id 가 있는지 먼저 본다. 0.2.79 에는 있다(2026-12-11 배포본 확인)(low_resource_required · GPU 메모리 약 1.6GB). 한국어 · JSON 출력이 된다
 //  · 내려받는 크기 = Hugging Face ndarray-cache.json 합계 869MB + 실행 파일 · 토크나이저 약 10MB (2026-11-28 확인)
 //  · 더 작은 Qwen2.5-0.5B(285MB)는 실제로 돌려 보니 한국어 요약이 말이 안 돼(「보통의 악당이야말로…」) 쓰지 않는다
-//  · bindMB = web-llm 이 GPU 에 요청하는 한 버퍼 묶음 크기(maxStorageBufferBindingSize 1024MB). 한도가 이보다 작으면 web-llm 이
-//    작은 값으로 낮춰 불러온다 — 2026-12-10 갤럭시 S22(한도 128MB)에서는 880MB 를 다 받은 뒤 GPU 장치 손실로 실패했다
-//    ponytail: 실제로 필요한 최소 크기는 1024MB 보다 작을 수 있다 — 128MB 와 1024MB 사이 기기가 나오면 그 기기에서 재 보고 낮출 것
-export const MODEL = { id: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC', mb: 880, bindMB: 1024 };
+//  · 버퍼 한도(maxStorageBufferBindingSize)로 기기를 미리 거르지 않는다 — web-llm 은 1024MB 를 요청하지만 한도가 작으면 그 값으로 낮춰 불러오고,
+//    한도가 WebGPU 최소값(128MB)인 갤럭시 S22 에서 0.2.79 + 짧은 프롬프트로 실제로 돌았다(2026-12-11: 답 17.8초 · 4단계 되돌림 0).
+//    128MB 는 규격이 보장하는 최소값이라 그 밑을 보는 검사는 어느 브라우저에서도 걸리지 않는다. 실제로 본 실패(프리필 중 GPU 장치 손실)는
+//    기기 판정으로 미리 알 수 없다 — 프롬프트를 PROMPT_MAX 아래로 짓고, 실패하면 규칙 결과로 간다
+export const MODEL = { id: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC', mb: 880 };
 
 let lib = null, engine = null;
 const load = async () => (lib ||= await import(WEBLLM));
 
 // 기기 판정 → { ok, code, text } — AI 를 못 돌리면 왜 못 돌리는지(「과정 보기」 · 기기 점검 · 검증 기록에 남긴다)
 //  · adapter 를 받아 보고, 소프트웨어 대체(fallback) adapter 와 16비트 셰이더(shader-f16)가 없는 GPU 는 뺀다(q4f16 모델이 돌지 않거나 너무 느리다)
-//  · 버퍼 한도(maxStorageBufferBindingSize)가 MODEL.bindMB 보다 작은 GPU 도 뺀다 — 받기 전에 걸러 880MB 를 헛받지 않게
 //  · WebGPU 는 https(또는 localhost)에서만 열린다
 export const GPU_TEXT = {
   insecure: 'https 주소가 아니에요',
@@ -23,7 +27,6 @@ export const GPU_TEXT = {
   no_adapter: 'GPU 를 찾지 못했어요',
   fallback: '소프트웨어 GPU 라 AI 를 돌리기엔 너무 느려요',
   no_f16: 'GPU 가 16비트 연산(shader-f16)을 지원하지 않아요',
-  small_buffer: 'GPU 가 한 번에 다룰 수 있는 메모리가 작아요(폰 GPU 에서 흔해요)',
   ok: 'AI 를 돌릴 수 있어요',
 };
 async function gpuCode() {
@@ -38,7 +41,7 @@ export function adapterCode(a) {
   if (!a) return 'no_adapter';
   if (a.isFallbackAdapter || (a.info && a.info.isFallbackAdapter)) return 'fallback';
   if (!a.features.has('shader-f16')) return 'no_f16';
-  return a.limits.maxStorageBufferBindingSize >= MODEL.bindMB * 2 ** 20 ? 'ok' : 'small_buffer';
+  return 'ok';
 }
 export async function gpuStatus() {
   const code = await gpuCode();
@@ -71,7 +74,7 @@ async function startLoad(onProgress) {
   mark(true);
   try {
     const w = await load();
-    engine = await w.CreateWebWorkerMLCEngine(new Worker(new URL('./coach-worker.js?v=1', import.meta.url), { type: 'module' }), MODEL.id,
+    engine = await w.CreateWebWorkerMLCEngine(new Worker(new URL('./coach-worker.js?v=2', import.meta.url), { type: 'module' }), MODEL.id,
       { initProgressCallback: (p) => onProgress(p.progress, p.text) });
     return engine;
   } catch (e) {

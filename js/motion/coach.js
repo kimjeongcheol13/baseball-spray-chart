@@ -431,9 +431,12 @@ export const promptChars = (messages) => messages.reduce((n, m) => n + m.content
 
 // AI 에게 줄 지시 — 한 줄 한 규칙. 줄마다 실측으로 얻은 것이라 뜻은 그대로 두고 글자만 줄였다(2026-12-11 · PROMPT_MAX)
 //  · must 줄은 넣을 카드 · 뺄 카드가 있을 때만 — 없는 칸을 설명하면 글자만 먹는다
-function systemPrompt(candidates, firstTime, examples, hasMust) {
+// 장수는 글로만 막는다 — web-llm 0.2.79 의 문법 엔진은 출력 모양의 maxItems 를 강제하지 않아
+// 후보를 통째로 고르는 일이 있었다(2026-12-11 폰 ④ 투구). 범위("1~2장")보다 그 자리의 숫자가 잘 통한다.
+function systemPrompt(candidates, firstTime, examples, hasMust, rules) {
+  const most = Math.min(rules.maxPick, candidates.length);
   return [
-    '야구 훈련 카드를 고르는 도우미다. 후보에서만 1~2장 고른다 — 새 훈련을 지어내지 않는다.',
+    `야구 훈련 카드 도우미. 후보 ${candidates.length}장 중 ${most}장만 고른다 — 더 고르면 버려진다. 지어내지 않는다.`,
     'reason = 그 카드 numbers 의 name 과 change 로 쓴 한국어 한 문장(10~60자, 「~요.」로 끝). 방향을 뒤집거나, 없는 이름을 쓰거나, 카드 제목을 되풀이하지 않는다.',
     'numbers_used = 그 카드 numbers 의 key.',
     '의학 표현(부상 · 치료 · 통증) · 단정 · 프로 비교 · 연구 · 논문 · 근거 · 구속 · 영어 낱말 · 한자 · 일본어 글자 · 이모지를 쓰지 않는다.',
@@ -467,7 +470,7 @@ export function buildMessages(findings, candidates, feedback = null, verdict = n
   // 한도를 넘으면 예시를 한 장으로 줄인다(그래도 넘으면 그대로 간다: 4단계가 받아서 고쳐 묻는다)
   const ladder = [...new Set([rules.maxPick, 1])];
   for (const examples of ladder) {
-    const messages = [{ role: 'system', content: systemPrompt(candidates, firstTime, examples, hasMust) }, { role: 'user', content: user }, ...tail];
+    const messages = [{ role: 'system', content: systemPrompt(candidates, firstTime, examples, hasMust, rules) }, { role: 'user', content: user }, ...tail];
     if (promptChars(messages) <= PROMPT_MAX || examples === ladder[ladder.length - 1]) return messages;
   }
 }

@@ -25,7 +25,7 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=20');
+    C = await import('/js/motion/coach.js?v=21');
     X = await import('/js/motion/export.js?v=15');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
@@ -119,7 +119,8 @@
     var cand = C.candidatesFor(f, bat);
     eq(cand[0].card.id, 'bat_head_still', '차이 큰 카드가 먼저(머리 7 → 10 = 43% > 골반 600 → 500 = 17%)');
     ok(cand.some(function (c) { return c.card.id === 'bat_head_still'; }) && cand.some(function (c) { return c.card.id === 'bat_trunk_turn'; }), '머리 · 몸통 카드 후보');
-    var msgs = C.buildMessages(f, cand), sys = msgs[0].content, input = JSON.parse(msgs[1].content);
+    var shown = C.promptCandidates(cand);  // runCoach 가 보내는 그대로 — 자르지 않은 목록을 주면 글자 수가 실제보다 커진다
+    var msgs = C.buildMessages(f, shown), sys = msgs[0].content, input = JSON.parse(msgs[1].content);
     ok(/연구 · 논문 · 근거[^\n]*쓰지 않는다/.test(sys) && !/참고 범위/.test(sys), 'AI 지시: 근거 · 연구 · 논문 말 금지(금지 줄 그대로)');
     ok(/"reason":"head_displacement가 지난 기록보다 높아져서 이 연습을 추천해요\."/.test(sys) && cand.slice(0, 2).every(function (c) { return sys.indexOf('"card_id":"' + c.card.id + '"') > 0; }) && sys.indexOf('"card_id":"' + cand[2].card.id + '"') < 0, '예시는 후보 카드마다 그 카드의 숫자 · 방향 — 고정 예시 「낮아져서」나 다른 카드의 숫자를 베끼지 않게');
     var candKeys = {}; input.cards.forEach(function (c) { c.numbers.forEach(function (n) { candKeys[n.key] = 1; }); });
@@ -129,6 +130,8 @@
       'AI 에게는 카드마다 그 카드를 고르게 한 숫자만 보여 준다(다른 카드 · 다른 지표 섞이면 실패)');
     ok(!input.cards.some(function (c) { return c.id === 'bat_hip_turn' && c.numbers.some(function (n) { return n.key === 'head_displacement'; }); }), '골반 카드에 머리 숫자가 끼지 않는다');
     ok(C.promptChars(msgs) <= C.PROMPT_MAX, '프롬프트가 글자 한도 안(폰 GPU 실측: 980자 통과 · 1470자 죽음) — ' + C.promptChars(msgs) + '자 / ' + C.PROMPT_MAX);
+    ok(sys.indexOf('후보 ' + shown.length + '장 중 ' + Math.min(C.COACH_RULES.maxPick, shown.length) + '장만') > 0,
+      '장수 규칙은 그 자리의 숫자로 — 0.2.79 문법 엔진은 maxItems 를 강제하지 않아 글로 막는다(2026-12-11 폰 ④)');
     var five = [{ card: { id: 'a' } }, { card: { id: 'b' } }, { card: { id: 'c' } }, { card: { id: 'd' } }, { card: { id: 'e' }, plan: { decision: 'keep' } }];
     eq(C.promptCandidates(five).map(function (c) { return c.card.id; }), ['a', 'b', 'c', 'e'], '후보 5장 → 앞 maxPick + 1 장 + 꼭 넣을 카드만 AI 에게(뒤쪽은 글자만 먹는다)');
     eq(C.promptCandidates(five, Object.assign({}, C.COACH_RULES, { maxPick: 1 })).map(function (c) { return c.card.id; }), ['a', 'b', 'e'], 'maxPick 을 바꾸면 그대로 따른다');

@@ -1,6 +1,6 @@
 // 동작 분석 — AI 훈련 코치 (js/motion/coach.js 순수 함수 · assets/motion/drills_*.json · evidence.json · evidence.js)
 //  · 카드 · 근거 목록 짝 맞춤 · 1단계 측정 점검(회전 순서 120fps · 피크 시각) · 2단계 비교(참고 범위로는 고르지 않음 · 2프레임 기준) · 후보 카드
-//  · 4단계 검사(글자 수 · 금지 표현 · 후보 밖 카드) · 규칙 결과 · AI 되돌림 → 규칙으로 바꾸기 · 90초 초과 · 근거 화면
+//  · 4단계 검사(글자 수 · 금지 표현 · 후보 밖 카드) · 규칙 결과 · AI 되돌림 → 규칙으로 바꾸기 · 기다리는 한도 초과 · 근거 화면
 (function () {
   var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
   var C, X, E, bat, pitch, ev;
@@ -25,7 +25,7 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=21');
+    C = await import('/js/motion/coach.js?v=22');
     X = await import('/js/motion/export.js?v=15');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
@@ -310,7 +310,7 @@
     eq(L.LOAD_MARK, 'sl_motion_ai_load', '불러오기 표시 키');
   });
 
-  test('규칙 결과 · AI 되돌림 2번 뒤 규칙 · 90초 초과 · 다시 찍기 · 지난 기록 없음', async function () {
+  test('규칙 결과 · AI 되돌림 2번 뒤 규칙 · 한도 초과 · 다시 찍기 · 지난 기록 없음', async function () {
     var snap = { player: { id: 'P-1' }, sessions: [prevSession(), session()] };
     var r = await C.runCoach({ snapshot: snap, cards: bat });
     eq([r.status, r.source, r.picked[0].card.id], ['ok', 'rules', 'bat_hip_turn'], 'AI 없이(골반 600 → 500)');
@@ -331,7 +331,7 @@
 
     var never = function () { return new Promise(function () {}); };
     r = await C.runCoach({ snapshot: snap, cards: bat, llm: never, timeout: function () { return Promise.resolve(); } });
-    ok(r.source === 'rules' && r.steps.find(function (s) { return s.n === 3; }).lines.some(function (l) { return /90초/.test(l); }), '90초 → 규칙');
+    ok(r.source === 'rules' && r.steps.find(function (s) { return s.n === 3; }).lines.some(function (l) { return l.indexOf(Math.round(C.COACH_RULES.timeoutMs / 1000) + '초 안에') === 0; }), '한도 초과 → 규칙(한도는 COACH_RULES.timeoutMs 하나로)');
 
     r = await C.runCoach({ snapshot: { player: { id: 'P-1' }, sessions: [session({ quality: 'low' })] }, cards: bat, llm: aiGood });
     ok(r.status === 'retake' && /다시 찍어/.test(r.summary) && !r.picked.length, '다시 찍기 안내');

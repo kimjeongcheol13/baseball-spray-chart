@@ -115,6 +115,13 @@
     eq([a, b], ['0.2.79', '0.2.79'], '0.2.79 로 고정 — 0.2.88 은 폰(Adreno)에서 크롬 GPU 프로세스를 죽였다(2026-12-10 실측)');
   });
 
+  // 기다리는 한도는 coach.js 한 곳(COACH_RULES.timeoutMs)에만 있어야 한다 — 화면에 숫자를 박아 두면 바꿀 때 어긋난다
+  test('화면의 「최대 ○초」는 coach.js 의 한도에서 가져온다', async function () {
+    var t = await (await fetch('/js/motion/page-coach.js')).text();
+    ok(!/최대 \d+초/.test(t), '숫자를 박아 두지 않는다');
+    ok(/최대 \$\{WAIT_S\}초/.test(t) && /WAIT_S = Math\.round\(COACH_RULES\.timeoutMs/.test(t), 'COACH_RULES.timeoutMs 에서 가져온다');
+  });
+
   test('같은 폴더 모듈은 언제나 ?v= 를 붙이고, 같은 모듈은 어디서나 같은 ?v= 로 부른다', async function () {
     var g = await loadGraph(), bad = [];
     for (var name in g.versions) {

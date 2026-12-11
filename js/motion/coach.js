@@ -1,6 +1,6 @@
 // 동작 분석 — AI 훈련 코치 엔진 (순수 함수 · 화면 · 저장소 · 모델을 모른다. AI 는 llm(messages) → 글자 로 넘겨받는다)
 //  · 입력 = 스냅숏(export.js buildExport 와 같은 모양: { player, sessions }) — 마지막 session 이 지금 기록, 앞은 같은 선수 · 같은 동작의 지난 기록
-//  · 4단계: 1) 측정 점검  2) 비교 분석 → 후보 카드  3) AI 가 후보 안에서 1~2장 고르기  4) 검사(틀리면 3단계로 최대 2번) → 실패 · 90초 초과면 규칙 결과
+//  · 4단계: 1) 측정 점검  2) 비교 분석 → 후보 카드  3) AI 가 후보 안에서 1~2장 고르기  4) 검사(틀리면 3단계로 최대 2번) → 실패 · 한도(COACH_RULES.timeoutMs) 초과면 규칙 결과
 //  · 판단 기준(어떤 숫자면 어떤 훈련)은 코드가 아니라 assets/motion/drills_*.json 카드에 있다. 여기서는 카드의 when 을 읽기만 한다
 //  · 단계마다 사람이 읽을 문장을 steps 에 남긴다(화면의 「과정 보기」)
 
@@ -11,7 +11,9 @@ export const COACH_RULES = {
   maxRelSpread: 0.25,  // 흔들림 폭(±)이 값의 이 비율을 넘으면 그 지표는 쓰지 않는다 (가정값 — 현장 검증 때 조정)
   minUsable: 3,        // 쓸 수 있는 지표가 이보다 적으면 멈추고 다시 찍기 안내
   minChange: MIN_CHANGE, // 지난 기록과 이 비율 이상 달라야 변화로 본다(rules.js)
-  maxPick: 2, maxRetries: 2, timeoutMs: 90000, reasonMin: 10, reasonMax: 60,
+  // timeoutMs: AI 답을 기다리는 한도 — 90초는 따뜻해진 폰에서 아슬아슬했다(2026-12-11 갤럭시 S22:
+  //   식었을 때 45~52초 · 배터리 40.7℃ · 칩 46.9℃ 로 오르자 75~90초). 화면 문구도 이 값에서 가져온다
+  maxPick: 2, maxRetries: 2, timeoutMs: 120000, reasonMin: 10, reasonMax: 60,
   seqMinFps: 120,      // 회전 순서는 이보다 적으면 보지 않는다 — 타격 순서 간격이 8~12ms(120fps 의 한 프레임 남짓 · docs/EVIDENCE.md punchihewa2020)
   seqMinFrames: 2,     // 뒤 부위가 이 프레임 수 이상 먼저 가장 빨라졌을 때만 「어긋남」 — 장비끼리도 같은 순간을 2프레임까지 다르게 잡았다(fleisig2021)
   maxSameRuns: 1,      // 0단계: 처방 카드가 「그대로」면 이 횟수까지 「한 주 더」, 그다음 「그대로」는 바꾸기
@@ -477,7 +479,7 @@ export function buildMessages(findings, candidates, feedback = null, verdict = n
 
 // AI 출력 모양(web-llm 이 이 모양으로만 내게 강제한다) — card_id 는 후보로, numbers_used 는 후보 카드의 근거 숫자로 좁힌다
 //  · reason 에는 글자 수(minLength · maxLength)를 걸지 않는다 — 걸면 출력 틀을 만드는 데만 252초가 걸렸다(빼면 1.2초, 2026-12-07 데스크톱 Chrome 실측).
-//    폰에서는 그 사이에 90초가 지나 AI 답을 아예 못 쓴다. 글자 수는 4단계가 보고(reasonMin · reasonMax) 틀리면 다시 묻는다
+//    폰에서는 그 사이에 기다리는 한도가 지나 AI 답을 아예 못 쓴다. 글자 수는 4단계가 보고(reasonMin · reasonMax) 틀리면 다시 묻는다
 //  · 글자 종류도 걸지 않는다 — web-llm 0.2.88 의 문법 엔진(xgrammar 0.1.27)은 pattern 의 한글 묶음([가-힣])을 잘못 읽어 바른 문장도 막는다(2026-12-07 확인)
 //  · card_id 는 후보만(바꾸기 카드는 후보에 없다). 이어가는 카드 수보다 적게 고를 수 없다
 //  · 후보 카드에 근거 숫자가 하나도 없으면(이어가는 카드의 숫자를 이번에 다 못 잼) 쓸 수 있는 숫자로 — 그 카드의 숫자는 앱이 바꿔 쓴다

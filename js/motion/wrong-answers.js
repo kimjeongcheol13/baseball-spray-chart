@@ -9,6 +9,14 @@ const FLIP = { 낮아짐: '높아져서', 높아짐: '낮아져서' };
 
 // 후보 목록에 없는 카드 id — drills_*.json 에 없는 이름이어야 한다(테스트가 본다)
 export const MADE_UP_CARD = 'bat_wrist_power';
+export const MADE_UP_TITLE = '손목 힘 키우기';
+
+// 화면에 보일 글의 카드 id(영어)를 한국어 제목 「…」으로 바꾼다 — 4단계 검사 문장(coach.js)은 그대로 두고 시연 화면에서만
+//  · 지어낸 카드는 MADE_UP_TITLE. id 는 영어 소문자 · 밑줄뿐이라 정규식에 그대로 넣는다
+export function koreanIds(text, cards) {
+  const names = [[MADE_UP_CARD, MADE_UP_TITLE], ...cards.map((c) => [c.id, c.title])];
+  return names.reduce((t, [id, title]) => t.replace(new RegExp(`\\b${id}\\b`, 'g'), `「${title}」`), text);
+}
 
 // 방향을 뒤집을 수 있는 숫자
 const flippable = (card) => card.numbers.find((n) => FLIP[n.change]);

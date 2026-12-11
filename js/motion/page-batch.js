@@ -2,18 +2,18 @@
 //  · 재기는 page-analyze.js measure(「분석 시작」과 같은 계산), 줄 · 평균은 batch.js, 저장은 setbook.js
 //  · 표는 다 재면 바로 이 기기에 저장된다 — 이름 · 구종을 고치면 그때그때 저장한다(저장 단추가 따로 없다)
 import { track } from './usage.js?v=1';
-import { estimateFps } from './pose.js?v=25';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=21';
+import { estimateFps } from './pose.js?v=26';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=22';
 import { metricList, formatValue, sequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=12';
 import { loadSets, putSet, removeSet, updateSet, updateRow, MAX_SETS } from './setbook.js?v=1';
-import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, typesIn, listCells, averageCells } from './batch.js?v=2';
+import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, typesIn, listCells, averageCells } from './batch.js?v=3';
 import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
 import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=20';
 import { setRegion } from './page-core.js?v=20';
-import { analyze, measure, clearResult, ENGINE_FAIL_TEXT } from './page-analyze.js?v=32';
-import { foundMoments } from './page-find.js?v=28';
-import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=2';
+import { analyze, measure, clearResult, ENGINE_FAIL_TEXT } from './page-analyze.js?v=33';
+import { foundMoments } from './page-find.js?v=29';
+import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=3';
 
 // ── 차례로 재기 ─────────────────────────────────────────────
 export async function runBatch() {

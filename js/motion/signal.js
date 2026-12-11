@@ -95,7 +95,11 @@ export function fpsFromMediaTimes(times) {
   const need = Math.max(2, Math.ceil(gaps.length * MIN_SHARE));
   const near = gaps.map((g) => gaps.filter((h) => h >= g && h < g * NEAR_SHORTEST)).find((c) => c.length >= need);
   if (!near) return null;
-  const fps = 1 / near[Math.floor(near.length / 2)];
+  return snapFps(1 / near[Math.floor(near.length / 2)]);
+}
+
+// 잰 fps → 흔한 값(60 이상은 60). 재생으로 잰 값 · 파일에 적힌 값(pose.js estimateFps) 모두 이 규칙으로 맞춘다
+export function snapFps(fps) {
   if (fps >= 60) return 60;
   return COMMON_FPS.reduce((best, f) => (Math.abs(f - fps) < Math.abs(best - fps) ? f : best), DEFAULT_FPS);
 }

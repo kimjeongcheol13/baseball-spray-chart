@@ -5,7 +5,7 @@
 //     2) 피크가 난 프레임과 그 앞뒤 한 프레임을 하나씩 「못 찾음」으로 바꿔서(피크가 프레임 하나에 기대고 있는지)
 //    임팩트 · 릴리스 순간은 처음 계산한 자리로 고정한다. 흔들림 폭 = 처음 값에서 가장 멀어진 거리
 //  · 이 폭은 「같은 영상 안」의 흔들림이다. 엔진이 사람을 다르게 잡으면(가려짐 · 흐린 화면) 다시 분석했을 때 이보다 더 달라질 수 있다
-import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=21';
+import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=22';
 
 const SMOOTH_SCALES = [0.6, 1.6];
 // 분리각이 동작 내내 이만큼도 안 변하면(°) 몸의 꼬임이 아니라 골반선 · 어깨선이 처음부터 어긋나게 잡힌 값으로 본다
@@ -17,8 +17,14 @@ export const SPREAD_KEYS = ['pelvisPeak', 'trunkPeak', 'maxSeparation'];
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const EMPTY = { world: null, image: null };
 
-// k 번째 프레임만 「못 찾음」으로 바꾼 프레임 목록
-const without = (frames, k) => frames.map((f, i) => (i === k ? EMPTY : f));
+// k 번째 프레임만 앞뒤 프레임의 가운데 값으로 바꾼 프레임 목록(앞뒤 중 하나라도 없으면 「못 찾음」)
+//  · 비우면 안 된다: 빈칸 너머 두 칸 사이에 실제로 빨리 돈 골반(60fps 두 칸 약 60°)을 analyze.js 가 「좌우 뒤집힘」으로 보고 지워
+//    피크가 1615 → 663°/s 로 떨어졌고, 엔진(폰 · 컴퓨터 GPU · CPU)에 따라 이 경계를 넘나들어 같은 투구의 신뢰도가 높음 · 낮음으로 뒤집혔다.
+//    가운데 값으로 바꾸면 같은 6곳의 컴퓨터 GPU · CPU 판정이 3곳 → 5곳 같아졌고, 엉터리 숫자 두 곳은 그대로 「낮음」이었다(2026-12-12)
+const midPoint = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, z: (p.z + q.z) / 2, visibility: Math.min(p.visibility ?? 1, q.visibility ?? 1) });
+const midList = (a, b) => (a && b ? a.map((p, j) => midPoint(p, b[j])) : null);
+const midFrame = (p, q) => (p && q && p.world && q.world ? { world: midList(p.world, q.world), image: midList(p.image, q.image) } : EMPTY);
+const without = (frames, k) => frames.map((f, i) => (i === k ? midFrame(frames[k - 1], frames[k + 1]) : f));
 
 // 분리각이 가장 컸던 프레임(analyze.js 와 같은 구간: 창 시작 ~ 임팩트 · 릴리스)
 function separationPeak(result) {

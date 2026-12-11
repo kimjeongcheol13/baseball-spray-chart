@@ -5,7 +5,7 @@
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
 import { LM, sides, visible } from './landmarks.js?v=1';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, elevationDeg } from './geometry.js?v=1';
-import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=5';
+import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
 import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION } from './rules.js?v=5';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 

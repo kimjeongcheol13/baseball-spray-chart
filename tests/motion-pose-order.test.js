@@ -35,7 +35,7 @@
   }
 
   test('(준비) 포즈 모듈을 불러온다', async function () {
-    P = await import('/js/motion/pose.js?v=25');
+    P = await import('/js/motion/pose.js?v=26');
     ok(P.samplePoses, '모듈 로드');
   });
 
@@ -124,5 +124,16 @@
     eq(await P.estimateFps(clip('blob:fps-d')), 60, '다시 재서 60');
     steps = [2];
     eq(await P.estimateFps(clip('blob:fps-d')), 60, '60 이 된 뒤엔 그대로');
+  });
+
+  // 파일에 적힌 fps 는 재생으로 재지 않고 바로 쓴다(폰이 바쁠 때 60fps 를 30 으로 재던 것, 2026-12-12) · 파일을 못 읽으면 재생으로 잰다
+  test('fps: 파일에 적힌 값은 흔한 값으로 맞추고, 슬로모션은 120 까지 · 파일을 못 읽으면 재생으로 잰다', async function () {
+    eq([59.94, 60, 29.97, 30, 25, 66, 120, 240].map(P.readFps), [60, 60, 30, 30, 25, 60, 120, 120], '파일 값 → 읽을 빠르기');
+    var plays = 0, t = 0;
+    var video = { src: 'blob:fps-e', currentSrc: 'blob:fps-e', pause: function () {}, play: function () { plays++; return Promise.resolve(); },
+      requestVideoFrameCallback: function (cb) { setTimeout(function () { t += 1 / 30; cb(0, { mediaTime: t }); }, 1); } };
+    var webm = new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 0x42, 0xf7, 0x81, 0x01, 0x42, 0xf2, 0x81])]);
+    eq(await P.estimateFps(video, webm), 30, 'webm 은 재생으로 잰 값');
+    eq(plays, 1, '재생해서 쟀다');
   });
 })();

@@ -35,7 +35,7 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=21'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=5');
+    A = await import('/js/motion/analyze.js?v=22'); G = await import('/js/motion/geometry.js?v=1'); S = await import('/js/motion/signal.js?v=6');
     M = await import('/js/motion/metrics.js?v=12'); ST = await import('/js/motion/store.js?v=4');
     TA = await import('/js/motion/timeaxis.js?v=1');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog && TA.timeAxis, '모듈 로드');
@@ -469,7 +469,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=18');
+    var SP = await import('/js/motion/spread.js?v=19');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -488,6 +488,22 @@
       '다시 잰 값 하나라도 못 쟀으면 폭 = 값 전체(비교에서 빠짐) · 기본값을 못 쟀으면 null');
   });
 
+  // 실제 투구(2026-12-12)의 골반선(°): 빨리 돌며 한 번 뒤집혔고, 피크 바로 뒤로 골반이 안 보인다.
+  //  피크 프레임을 비워 다시 재면 빈칸 너머 두 칸(-54 → 30°)이 「뒤집힘」으로 걸려 실제 회전까지 지워졌다 → 가운데 값으로 바꿔 잰다
+  test('흔들림 폭(±): 피크 프레임을 빼 볼 때 빠른 실제 회전을 뒤집힘으로 지우지 않는다', async function () {
+    var SP = await import('/js/motion/spread.js?v=19');
+    var turn = [-63, -101, -99, -146, -54, 6, 30, 37, 43, 42, 46], at = 27;
+    var frames = clip(60).map(function (f, i) {
+      var gone = i >= at + turn.length, th = rad(i < at ? -62 : gone ? 46 : turn[i - at]), w = f.world.slice();
+      w[23] = { x: 0.15 * Math.cos(th), y: 0, z: 0.15 * Math.sin(th), visibility: gone ? 0 : 1 };
+      w[24] = { x: -0.15 * Math.cos(th), y: 0, z: -0.15 * Math.sin(th), visibility: gone ? 0 : 1 };
+      return { world: w, image: f.image };
+    });
+    var input = { frames: frames, mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
+    ok(base.ok && base.metrics.pelvisPeak > 1500, '골반 피크: ' + base.metrics.pelvisPeak);
+    ok(sp.pelvisPeak < base.metrics.pelvisPeak * 0.5, '폭이 값의 절반 미만(흔들림 낮음 아님): ' + sp.pelvisPeak + ' / ' + base.metrics.pelvisPeak);
+  });
+
   test('평활 배수: 기본(1)은 예전과 같고, 배수를 바꾸면 피크가 달라진다', async function () {
     var spin = function (r) { return r.series.pelvisVel[r.events.pelvisPeak]; };   // 30fps 는 metrics 를 비우므로 시계열에서 읽는다
     var a = run({ fps: 30 }), b = run({ fps: 30, smoothScale: 1 }), c = run({ fps: 30, smoothScale: 1.6 });
@@ -496,7 +512,7 @@
   });
 
   test('빈 프레임 메우기: ±180° 근처의 빈 칸을 먼 길(340°)로 메우지 않는다 · 그 때문에 피크가 수천 °/s 로 튀지 않는다', async function () {
-    var SG = await import('/js/motion/signal.js?v=5');
+    var SG = await import('/js/motion/signal.js?v=6');
     eq(SG.unwrapGaps([170, null, -170, null, null, 175]), [170, null, 190, null, null, 175], '값이 있는 칸끼리 짧은 쪽으로 잇는다');
     eq(SG.fillGaps(SG.unwrapGaps([170, null, -170])), [170, 180, 190], '메우면 180 을 지난다(0 을 지나지 않는다)');
     eq(SG.unwrapGaps([null, 10, null]), [null, 10, null], '앞뒤 빈 칸');
@@ -517,7 +533,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=18');
+    var SP = await import('/js/motion/spread.js?v=19');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다

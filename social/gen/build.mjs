@@ -2,6 +2,7 @@
 //   node social/gen/build.mjs            → 전부
 //   node social/gen/build.mjs c1 r2      → 고른 것만 (manifest 는 항상 전체로 다시 씀)
 //   --fast                               → 릴스는 표지만 (영상 생략, 확인용)
+//   --no-tts                             → 음성 없이 (edge-tts 를 못 쓸 때) — 장면 길이는 items.js 의 durs 나 글 길이로
 //   items.js 의 ext: true 릴스는 밖에서 만든 영상 — 찍지 않고 social/pool/ 의 파일을 그대로 manifest 에 싣는다
 // 필요: Chrome, ffmpeg (PATH). 음성이 있는 릴스(says)는 edge-tts 7.3.1+ — 다른 것이 PATH 앞에 있으면 EDGE_TTS=<edge-tts 경로>
 import { spawn, spawnSync } from 'node:child_process';
@@ -12,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expand } from './schedule.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), POOL = join(HERE, '..', 'pool'), PAGE = pathToFileURL(join(HERE, 'page.html')).href;
-const args = process.argv.slice(2), FAST = args.includes('--fast'), ONLY = args.filter(a => !a.startsWith('--'));
+const args = process.argv.slice(2), FAST = args.includes('--fast'), NOTTS = args.includes('--no-tts'), ONLY = args.filter(a => !a.startsWith('--'));
 const CHROME = process.env.CHROME || ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(existsSync);
 const PORT = 9353, FPS = 30, TTS = process.env.EDGE_TTS || 'edge-tts', VOICE = 'ko-KR-InJoonNeural';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -85,7 +86,7 @@ try {
     }
     if (m.format === 'reel') {
       // 음성이 있으면 장면 길이 = 음성 길이 + 쉼 (첫 화면 2.6초 이상, 마지막 화면은 끝까지 보이게 +1.6초)
-      const vdir = m.says && !FAST && (!ONLY.length || ONLY.includes(m.id)) ? mkdtempSync(join(tmpdir(), 'slv-')) : null;
+      const vdir = m.says && !FAST && !NOTTS && (!ONLY.length || ONLY.includes(m.id)) ? mkdtempSync(join(tmpdir(), 'slv-')) : null;
       const voice = vdir ? speak(vdir, m.says, m.voice) : null;
       const durs = voice && voice.map((v, i) => +(i === 0 ? Math.max(2.6, v.d + .7) : i === voice.length - 1 ? v.d + 1.9 : Math.max(2.2, v.d + .55)).toFixed(2));
       await open(c, `?id=${m.id}${durs ? '&d=' + durs.join(',') : ''}`, 1080, 1920);

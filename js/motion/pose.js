@@ -78,9 +78,9 @@ export const FPS_CAP = 60;
 const READ_CAP = 120;
 const fileFpsOf = new WeakMap();
 
-// 읽을 초당 프레임: 파일(blob)에 60 보다 빠르다고 적혀 있으면 그 값(READ_CAP 까지), 아니면 재생으로 잰 값
+// 읽을 초당 프레임: 파일(blob)에 적힌 값(readFps), 파일을 못 읽으면 재생으로 잰 값
 //  · 재생으로 재는 값은 기기가 바쁘면 작게 나온다(240fps 파일이 50 으로 잡혔다, 2026-12-10) → 파일 값을 먼저 본다
-//  · 파일에 적힌 fps 를 먼저 쓴다(60 이하도). 재생으로 재면 폰이 바쁠 때(엔진을 받는 중) 60fps 영상을 30 으로 재서
+//  · 60 이하도 파일 값을 쓴다. 재생으로 재면 폰이 바쁠 때(엔진을 받는 중) 60fps 영상을 30 으로 재서
 //    회전 속도가 통째로 비었다(갤럭시 S22 · 투구 영상 6곳 모두, 2026-12-12). 파일을 못 읽으면(webm 등) 재생으로 잰다
 export async function estimateFps(video, blob = null) {
   const filed = await fileFpsOnce(blob);

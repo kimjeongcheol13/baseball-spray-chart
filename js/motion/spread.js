@@ -2,10 +2,12 @@
 //  · 같은 영상이라도 계산 방법을 조금만 바꾸면 피크 값이 달라진다. 그 폭을 함께 보여 줘야 「지난번보다 빨라졌다」 같은 말을 믿을 수 있다
 //  · 바꿔 보는 것 두 가지
 //     1) 평활 폭을 0.6배 · 1.6배로(다듬기를 덜 · 더 했을 때)
-//     2) 피크가 난 프레임과 그 앞뒤 한 프레임을 하나씩 「못 찾음」으로 바꿔서(피크가 프레임 하나에 기대고 있는지)
+//     2) 피크가 난 프레임과 그 앞뒤 한 프레임을 하나씩 가까운 깨끗한 프레임 사이 값으로 바꿔서(피크가 프레임 하나에 기대고 있는지, between)
+//        튐으로 뺀 프레임은 처음 계산 그대로 고정한다 — 튐 판정이 기기마다 갈리는 흔들림은 이 폭에 들어가지 않는다
 //    임팩트 · 릴리스 순간은 처음 계산한 자리로 고정한다. 흔들림 폭 = 처음 값에서 가장 멀어진 거리
 //  · 이 폭은 「같은 영상 안」의 흔들림이다. 엔진이 사람을 다르게 잡으면(가려짐 · 흐린 화면) 다시 분석했을 때 이보다 더 달라질 수 있다
 import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=22';
+import { LM, visible } from './landmarks.js?v=1';
 
 const SMOOTH_SCALES = [0.6, 1.6];
 // 분리각이 동작 내내 이만큼도 안 변하면(°) 몸의 꼬임이 아니라 골반선 · 어깨선이 처음부터 어긋나게 잡힌 값으로 본다
@@ -17,14 +19,29 @@ export const SPREAD_KEYS = ['pelvisPeak', 'trunkPeak', 'maxSeparation'];
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const EMPTY = { world: null, image: null };
 
-// k 번째 프레임만 앞뒤 프레임의 가운데 값으로 바꾼 프레임 목록(앞뒤 중 하나라도 없으면 「못 찾음」)
+// k 번째 프레임만 가장 가까운 깨끗한 앞 · 뒤 프레임 사이의 직선 값으로 바꾼 프레임 목록(어느 쪽도 없으면 「못 찾음」)
+//  · 깨끗한 프레임 = 골반 · 어깨가 보이고 처음 계산이 튐으로 빼지 않은 프레임(bad[i] 가 아님)
 //  · 비우면 안 된다: 빈칸 너머 두 칸 사이에 실제로 빨리 돈 골반(60fps 두 칸 약 60°)을 analyze.js 가 「좌우 뒤집힘」으로 보고 지워
-//    피크가 1615 → 663°/s 로 떨어졌고, 엔진(폰 · 컴퓨터 GPU · CPU)에 따라 이 경계를 넘나들어 같은 투구의 신뢰도가 높음 · 낮음으로 뒤집혔다.
-//    가운데 값으로 바꾸면 같은 6곳의 컴퓨터 GPU · CPU 판정이 3곳 → 5곳 같아졌고, 엉터리 숫자 두 곳은 그대로 「낮음」이었다(2026-12-12)
-const midPoint = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, z: (p.z + q.z) / 2, visibility: Math.min(p.visibility ?? 1, q.visibility ?? 1) });
-const midList = (a, b) => (a && b ? a.map((p, j) => midPoint(p, b[j])) : null);
-const midFrame = (p, q) => (p && q && p.world && q.world ? { world: midList(p.world, q.world), image: midList(p.image, q.image) } : EMPTY);
-const without = (frames, k) => frames.map((f, i) => (i === k ? midFrame(frames[k - 1], frames[k + 1]) : f));
+//    피크가 1615 → 663°/s 로 떨어졌고, 엔진(폰 · 컴퓨터 GPU · CPU)에 따라 이 경계를 넘나들어 같은 투구의 신뢰도가 높음 · 낮음으로 뒤집혔다
+//  · 바로 옆 두 프레임의 가운데 값도 안 된다: 옆 두 칸이 모두 튄 프레임이면 엉뚱한 값이 들어가 실제 회전이 지워졌다(1613 → 342°/s).
+//    가장 가까운 깨끗한 프레임으로 바꾸자 같은 6곳의 폰 · 컴퓨터 GPU · CPU 판정이 엉터리 숫자 두 곳 말고 모두 같아졌다(2026-12-12)
+const TORSO = [LM.L_HIP, LM.R_HIP, LM.L_SHOULDER, LM.R_SHOULDER];
+const along = (a, b, w) => a + (b - a) * w;
+const lerp = (p, q, w) => ({
+  x: along(p.x, q.x, w), y: along(p.y, q.y, w), z: along(p.z, q.z, w),
+  visibility: Math.min(p.visibility ?? 1, q.visibility ?? 1),
+});
+const lerpList = (a, b, w) => (a && b ? a.map((p, j) => lerp(p, b[j], w)) : null);
+function between(frames, k, bad) {
+  const clean = (i) => Boolean(frames[i]) && visible(frames[i].world, ...TORSO) && !bad[i];
+  let p = k - 1, q = k + 1;
+  while (p >= 0 && !clean(p)) p--;
+  while (q < frames.length && !clean(q)) q++;
+  if (p < 0 || q >= frames.length) return EMPTY;
+  const w = (k - p) / (q - p);
+  return { world: lerpList(frames[p].world, frames[q].world, w), image: lerpList(frames[p].image, frames[q].image, w) };
+}
+const without = (frames, k, bad) => frames.map((f, i) => (i === k ? between(frames, k, bad) : f));
 
 // 분리각이 가장 컸던 프레임(analyze.js 와 같은 구간: 창 시작 ~ 임팩트 · 릴리스)
 function separationPeak(result) {
@@ -47,7 +64,11 @@ export function estimateSpread(input, base) {
     if (at === null || at === undefined) continue;
     for (const d of DROP_AROUND) if (at + d >= 0 && at + d < input.frames.length) peaks.add(at + d);
   }
-  for (const k of peaks) runs.push(analyzeMotion({ ...fixed, frames: without(input.frames, k) }));
+  //  · 프레임을 바꿔 다시 잴 때는 처음 계산이 튐으로 뺀 프레임을 먼저 빼고 잰다: 한 프레임만 바꿔도 튐 규칙(analyze.js dropJumps)이
+  //    「빠른 실제 회전」과 「한 칸 튐」 중 다른 쪽을 골라 실제 회전 4프레임을 지웠고(1595 → 813°/s), 같은 투구가 폰에서만 「낮음」이 됐다.
+  //    폰 1595 · 컴퓨터 1613°/s 로 숫자는 맞았다(갤럭시 S22 · 투구 영상 6곳, 2026-12-12)
+  const bad = base.jumps.pelvis.map((j, i) => j || base.jumps.trunk[i]);
+  for (const k of peaks) runs.push(analyzeMotion({ ...fixed, frames: without(input.frames, k, bad), jumps: base.jumps }));
   for (const key of SPREAD_KEYS) out[key] = spreadOf(base.metrics[key], runs.filter((r) => r.ok).map((r) => r.metrics[key]));
   // 분리각이 동작 내내 그대로면, 그 값은 처음부터 있던 어긋남과 구분되지 않는다 → 폭을 그 어긋남의 크기만큼으로 넓힌다
   const still = separationStill(base);

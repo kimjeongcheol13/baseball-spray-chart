@@ -504,6 +504,25 @@
     ok(sp.pelvisPeak < base.metrics.pelvisPeak * 0.5, '폭이 값의 절반 미만(흔들림 낮음 아님): ' + sp.pelvisPeak + ' / ' + base.metrics.pelvisPeak);
   });
 
+  // 다른 실제 투구(2026-12-12): 빠르게 도는 사이 앞 · 뒤 칸(-133 · 5°)이 튀어 처음 계산이 뺐다.
+  //  그 사이 프레임을 바로 옆 두 칸의 가운데 값으로 바꾸면 튄 값끼리의 가운데(-64°)가 들어가 실제 회전이 지워졌다 → 가까운 깨끗한 프레임 사이 값으로
+  test('흔들림 폭(±): 바꿔 볼 프레임의 양옆이 모두 튄 프레임이면 그 너머 깨끗한 프레임으로 채운다', async function () {
+    var SP = await import('/js/motion/spread.js?v=19');
+    var turn = [-89, -87, -133, -47, 5, 30, 32, 42, 42, 46], at = 26;
+    var frames = clip(60).map(function (f, i) {
+      var gone = i >= at + turn.length, th = rad(i < at ? -62 : gone ? 46 : turn[i - at]), w = f.world.slice();
+      w[23] = { x: 0.15 * Math.cos(th), y: 0, z: 0.15 * Math.sin(th), visibility: gone ? 0 : 1 };
+      w[24] = { x: -0.15 * Math.cos(th), y: 0, z: -0.15 * Math.sin(th), visibility: gone ? 0 : 1 };
+      return { world: w, image: f.image };
+    });
+    var input = { frames: frames, mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
+    eq([base.jumps.pelvis[at + 2], base.jumps.pelvis[at + 4]], [true, true], '튄 두 칸(-133 · 5°)은 처음 계산이 뺐다');
+    ok(base.metrics.pelvisPeak > 1500, '골반 피크: ' + base.metrics.pelvisPeak);
+    ok(sp.pelvisPeak < base.metrics.pelvisPeak * 0.5, '폭이 값의 절반 미만: ' + sp.pelvisPeak + ' / ' + base.metrics.pelvisPeak);
+    var again = A.analyzeMotion(Object.assign({}, input, { eventIndex: base.events.main, jumps: base.jumps }));
+    eq(again.metrics.pelvisPeak, base.metrics.pelvisPeak, '처음 계산의 jumps 를 그대로 주면 숫자가 같다');
+  });
+
   test('평활 배수: 기본(1)은 예전과 같고, 배수를 바꾸면 피크가 달라진다', async function () {
     var spin = function (r) { return r.series.pelvisVel[r.events.pelvisPeak]; };   // 30fps 는 metrics 를 비우므로 시계열에서 읽는다
     var a = run({ fps: 30 }), b = run({ fps: 30, smoothScale: 1 }), c = run({ fps: 30, smoothScale: 1.6 });

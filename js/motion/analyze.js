@@ -174,15 +174,19 @@ export function dropJumps(values, axisOrFps) {
   return { values: out, jump };
 }
 
-// 골반선 · 어깨선의 수평 방향(도)과 각속도(도/초). jump = 튀어서 뺀 프레임
-function rotationSeries(frames, sigma, axis) {
-  const yaw = (a, b) => dropJumps(frames.map((f) => (visible(f.world, a, b) ? yawDeg(f.world[a], f.world[b]) : null)), axis);
+// 골반선 · 어깨선의 수평 방향(도)과 각속도(도/초). jump = 튀어서 뺀 프레임 · jumps = 선마다 뺀 프레임
+//  · keep = 앞선 계산의 jumps: 주면 튐을 다시 가리지 않고 그 프레임들만 뺀다 — 프레임을 바꾸지 않았으면 앞선 계산과 같은 값이 나온다
+function rotationSeries(frames, sigma, axis, keep = null) {
+  const raw = (a, b) => frames.map((f) => (visible(f.world, a, b) ? yawDeg(f.world[a], f.world[b]) : null));
+  const yaw = (a, b, mask) => (mask ? keepOut(raw(a, b), mask) : dropJumps(raw(a, b), axis));
   const tidy = (values) => { const filled = fillGaps(unwrapGaps(values)); return filled && smooth(filled, sigma); };
-  const pelvis = yaw(LM.L_HIP, LM.R_HIP), trunk = yaw(LM.L_SHOULDER, LM.R_SHOULDER);
+  const pelvis = yaw(LM.L_HIP, LM.R_HIP, keep && keep.pelvis), trunk = yaw(LM.L_SHOULDER, LM.R_SHOULDER, keep && keep.trunk);
   const pelvisYaw = tidy(pelvis.values), trunkYaw = tidy(trunk.values);
   if (!pelvisYaw || !trunkYaw) return null;
-  return { pelvisYaw, trunkYaw, pelvisVel: derivative(pelvisYaw, axis.span), trunkVel: derivative(trunkYaw, axis.span), jump: pelvis.jump.map((j, i) => j || trunk.jump[i]) };
+  return { pelvisYaw, trunkYaw, pelvisVel: derivative(pelvisYaw, axis.span), trunkVel: derivative(trunkYaw, axis.span),
+    jump: pelvis.jump.map((j, i) => j || trunk.jump[i]), jumps: { pelvis: pelvis.jump, trunk: trunk.jump } };
 }
+const keepOut = (values, mask) => ({ values: values.map((v, i) => (mask[i] ? null : v)), jump: mask });
 
 // 손 속도(m/초, 골반 기준) — 투구는 던지는 손목, 타격은 두 손목의 가운데
 // 손 속도를 잴 점: 투구는 던지는 손목, 타격은 두 손목 가운데(하나만 보이면 그것). 안 보이면 null
@@ -493,8 +497,8 @@ function swappedIn(separation, from, to) {
 }
 
 // mode = 'bat' | 'pitch' · hand = 'R' | 'L' · aspect = 영상 가로/세로 · eventIndex = 임팩트 · 릴리스 프레임을 직접 정할 때
-//  · smoothScale: 평활 폭에 곱하는 배수(기본 1). 흔들림 폭을 잴 때(spread.js)만 바꾼다
-export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 1, eventIndex = null, smoothScale = 1 }) {
+//  · smoothScale: 평활 폭에 곱하는 배수(기본 1) · jumps: 앞선 계산 결과의 jumps(튀어서 뺀 프레임). 둘 다 흔들림 폭을 잴 때(spread.js)만 준다
+export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 1, eventIndex = null, smoothScale = 1, jumps = null }) {
   const n = frames.length, side = sides(hand);
   if (n < MIN_FRAMES) return fail('short');
   const valid = frames.map((f) => visible(f.world, ...TORSO));
@@ -504,7 +508,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   // ponytail: 평활 폭은 표본 수 단위다(대표 초당 프레임 기준) — 간격이 크게 들쭉날쭉한 영상에서는 폭이 조금씩 달라진다.
   //   잡음을 거르는 폭이라 속도 · 시간 계산에는 영향이 없다. 문제되면 시간 단위 커널로 바꿀 것
   const sigma = Math.max(1, SMOOTH_S * axis.fps) * smoothScale;
-  const rot = rotationSeries(frames, sigma, axis);
+  const rot = rotationSeries(frames, sigma, axis, jumps);
   const handSpeed = handSpeedSeries(frames, mode, side, sigma, axis);
   if (!rot || !handSpeed) return fail('noPose');
 
@@ -539,7 +543,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const otherHand = otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid);
   const raising = Boolean(rise) && rise[main] >= RAISE_SURE;   // 투구: 릴리스로 고른 곳에서 손이 크게 올라가는 중
   const quality = assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand);   // 회전이 있었는지는 비우기 전 값으로 본다
-  return { ok: true, raising, mode, hand, fps: axis.fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, events, metrics: hideSlowSpin(metrics, axis.fps), quality };
+  return { ok: true, raising, mode, hand, fps: axis.fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, jumps: rot.jumps, events, metrics: hideSlowSpin(metrics, axis.fps), quality };
 }
 
 // 초당 MIN_FPS 보다 느린 영상은 골반 · 몸통 회전 속도를 비운다(rules.js) — 가장 빠른 순간이 프레임 사이로 빠져 실제보다 20~45% 낮게 나왔다

@@ -62,8 +62,9 @@ function speedText(m) {
 // 팔 각도를 못 쟀을 때(analyze.js armSlot 이 null) — 틀린 이름을 대지 않고 왜 못 쟀는지 말한다
 function armText(angle, fps) {
   if (num(angle)) return pick(ARM_SLOT, angle);
-  if (num(fps) && fps < MIN_FPS) return '이 영상으로는 잴 수 없어요. 초당 60프레임 이상으로 찍어 주세요.';
-  return '공 놓는 순간 팔이 흐리게 잡혀 잴 수 없었어요.';
+  // 느린 영상은 「이번 영상」 줄이 이미 60프레임으로 찍어 달라고 해서 여기선 까닭만 말한다
+  if (num(fps) && fps < MIN_FPS) return `이 영상(초당 ${MIN_FPS}프레임 미만)으로는 잴 수 없어요.`;
+  return '공 놓는 순간 팔 모양을 믿을 만큼 잡지 못했어요.';
 }
 
 // 몸 모양 줄(투수 · 타자 따로) → [{ label, tone, text }]

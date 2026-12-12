@@ -47,7 +47,7 @@ const FLIP_GAP = 3;            // 프레임 번호 차이가 이보다 크면(�
 const FLIP_FAR_DEG = 90;       // 긴 빈칸 너머는 실제로 돈 것과 구별이 어려워 이만큼(°) 넘게 바뀐 것만 뒤집힘 후보로 본다(뒤집힘은 보통 180° 가까이)
                                //  · 84° 바뀐 것까지 잡으면 deGrom 골반에서 맞는 쪽을 지웠다(빈칸 9프레임, 2026-12-02)
 // 팔 각도(armSlot) — 투구 57개(정답 릴리스 시각이 있는 중계 · 불펜 영상)에서 같은 투수끼리 값이 모이는지로 고름(2026-12-13):
-//  60fps 12개(모두 한 투수)는 한 프레임이면 -4~73° 로 흩어졌고, 0.05초 가운데 값 + 흩어짐 30° 이하면 8개가 값을 내 7개가 14~59° ·
+//  60fps 12개(모두 한 투수)는 한 프레임이면 -4~73° 로 흩어졌고, 0.05초(+반 프레임) 가운데 값 + 흩어짐 30° 이하면 7개가 값을 내 6개가 34~59° ·
 //  1개는 앱이 릴리스를 2프레임 일찍 짚어 -28°(릴리스 찾기 한계). 30fps 45개는 어떤 방법이든 같은 투수 안에서 ±40° 넘게 흩어졌다
 const ARM_WINDOW_S = 0.05;     // 공 놓기 전 이 시간 안의 프레임으로 잰다 — 0.1초면 팔이 아직 어깨 아래에서 올라오는 프레임이 절반 넘게 섞였다
 const ARM_MIN_FRAMES = 3;      // 쓸 만한 프레임이 이보다 적으면 비운다
@@ -457,7 +457,8 @@ function armSlot(frames, side, from, main, axis) {
   const ahead = throwHeading(frames, side, from, main, leg);
   if (!ahead) return null;
   const vals = [];
-  for (let i = main; i >= 0 && axis.span(i, main) <= ARM_WINDOW_S; i--) {
+  // 반 프레임 여유 — 없으면 60fps 는 4프레임, 59.94fps · 실제 시각 영상은 소수점 반올림에 따라 3프레임이 된다
+  for (let i = main; i >= 0 && axis.span(i, main) <= ARM_WINDOW_S + 0.5 / axis.fps; i--) {
     const v = slotAt(frames[i], side, ahead);
     if (v !== null && v >= ARM_RANGE[0] && v <= ARM_RANGE[1]) vals.push(v);
   }

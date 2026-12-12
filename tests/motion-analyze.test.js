@@ -98,7 +98,7 @@
     near(r.metrics.stride, 0.7 / 0.9 * 100, 6, '스트라이드(다리 길이 대비 %)');
     near(r.metrics.trunkTilt, 0, 1, '몸통 기울기');
     ok(r.metrics.leadKnee > 150 && r.metrics.leadKnee <= 180, '앞무릎 ' + r.metrics.leadKnee);
-    // 포수 쪽에서 보면 40° 로 고정된 팔이 앞으로만 휘두르는 골격(던지는 쪽 = x) → 0.1초 가운데 값 ≈ 40°
+    // 포수 쪽에서 보면 40° 로 고정된 팔이 앞으로만 휘두르는 골격(던지는 쪽 = x) → 0.05초 가운데 값 ≈ 40°
     var slot40 = clip(120), s40, sh;
     slot40.forEach(function (f, i) { sh = f.world[12]; s40 = rad(40); f.world[16] = { x: 0.6 * Math.cos(rad(180 * step((i + 0.5) / 120, P.hand.mid, P.hand.len))), y: sh.y - 0.5 * Math.sin(s40), z: sh.z - 0.5 * Math.cos(s40), visibility: 1 }; });
     near(A.analyzeMotion({ frames: slot40, mode: 'pitch', hand: 'R', fps: 120, aspect: 1 }).metrics.armAngle, 40, 1, '릴리스 팔 각도(포수 시점)');
@@ -109,6 +109,12 @@
     near(armOf(function (i) { return i % 3 ? 40 : -40; }), 40, 1, '셋 중 하나만 튀면 가운데 값 40°');
     eq(armOf(function (i) { return -60 + (i * 47) % 130; }), null, '프레임마다 제각각이면 잴 수 없음');
     eq(armOf(function () { return 85; }), null, '사람 팔로 안 나오는 각(75° 넘음)은 인식 오류로 빼서 잴 수 없음');
+    // 59.94fps 도 60fps 처럼 0.05초 안 4프레임을 쓴다 — 그중 한 프레임(릴리스)이 튀어도 남은 3개로 잰다
+    [60, 59.94].forEach(function (fps) {
+      var fr = clip(fps), rel = A.analyzeMotion({ frames: fr, mode: 'pitch', hand: 'R', fps: fps, aspect: 1 }).events.main;
+      fr.forEach(function (f, i) { var w = f.world, a = rad(i === rel ? 85 : 40); w[16] = { x: 0.6 * Math.cos(rad(180 * step((i + 0.5) / fps, P.hand.mid, P.hand.len))), y: w[12].y - 0.5 * Math.sin(a), z: w[12].z - 0.5 * Math.cos(a), visibility: 1 }; });
+      near(A.analyzeMotion({ frames: fr, mode: 'pitch', hand: 'R', fps: fps, aspect: 1 }).metrics.armAngle, 40, 1, fps + 'fps 한 프레임이 튀어도');
+    });
     ok(typeof r.metrics.elbowAtPlant === 'number', '착지 팔꿈치');
     eq('headMove' in r.metrics, false, '투구에는 머리 이동이 없다');
     ok(typeof run({ fps: 120, mode: 'bat' }).metrics.headMove === 'number', '타격에는 머리 이동이 있다');

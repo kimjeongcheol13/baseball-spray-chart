@@ -25,7 +25,7 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=22');
+    C = await import('/js/motion/coach.js?v=23');
     X = await import('/js/motion/export.js?v=16');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
@@ -415,6 +415,7 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     var slow = session({ video: { fps: 30, view: null } });
     c = C.judgePlan(plan('bat_hip_turn', pelvisTarget(450)), slow, C.checkMeasurements(slow).usable, [], bat).cards[0];
     ok(c.decision === 'hold' && /카드는 그대로 둬요\. 이 숫자가 잡히게 다시 찍어 주세요\.$/.test(c.text), '잴 수 없음 → 판단 보류 + 짧은 다시 찍기 안내: ' + c.text);
+    ok(c.text.split('잴 수 없').length === 2, '「잴 수 없」을 한 번만 말한다: ' + c.text);
     eq(C.judgePlan(plan('no_such_card', pelvisTarget(450)), cur, use, [], bat).cards, [], '지금 쓸 수 없는 카드는 건너뛴다');
   });
 

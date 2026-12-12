@@ -278,7 +278,9 @@ function targetText(t) {
 function verdictText(card, targets, result, decision, sameCount) {
   const repeated = decision === 'change' && result === 'same';
   const then = repeated ? `${sameCount + 1}번 연속 그대로라 ${DECISION_TEXT.change}` : DECISION_TEXT[decision];
-  return `지난번 훈련 「${shortTitle(card)}」: ${targets.map(targetText).join(' · ')}, ${RESULT_TEXT[result]} → ${then}`;
+  // 잴 수 없음이면 숫자마다 이미 「이번에 잴 수 없음」이라 판정 말을 또 붙이지 않는다
+  const said = result === 'unknown' && targets.length ? '' : `, ${RESULT_TEXT[result]}`;
+  return `지난번 훈련 「${shortTitle(card)}」: ${targets.map(targetText).join(' · ')}${said} → ${then}`;
 }
 
 // 지난번 훈련 → { plan, cards: [{ card_id, card, targets, result, decision, same_count, text }], lines(「과정 보기」 0단계) }

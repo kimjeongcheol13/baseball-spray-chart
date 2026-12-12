@@ -11,8 +11,8 @@
   var byLabel = function (rows) { var o = {}; rows.forEach(function (r) { o[r.label] = r.text; }); return o; };
 
   test('(준비) 현장 말 모듈을 불러온다', async function () {
-    F = await import('/js/motion/fieldtalk.js?v=5');
-    R = await import('/js/motion/report.js?v=19');
+    F = await import('/js/motion/fieldtalk.js?v=6');
+    R = await import('/js/motion/report.js?v=20');
     ok(F.headline && F.talkRows, '모듈 로드');
   });
 

@@ -4,12 +4,13 @@
 //  · times = 프레임마다의 실제 시각(초). 주면 간격이 고르지 않아도 맞게 잰다(timeaxis.js) — 없으면 fps 로 고른 간격
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
 import { LM, sides, visible } from './landmarks.js?v=1';
-import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, elevationDeg } from './geometry.js?v=1';
+import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
 import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION } from './rules.js?v=5';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
+//  · 7: 팔 각도를 포수 쪽에서 본 각으로(armSlot, 2026-12-13) — 앞으로 뻗은 거리를 빼고 옆 · 위로만 잰다. 투구만 달라진다
 //  · 6: 초당 50프레임보다 느린 영상은 골반 · 몸통 회전 속도를 비운다(hideSlowSpin, 2026-12-10) — 투구 · 타격 모두
 //  · 5: 좌우를 바꿔 잡은 프레임(분리각 90° 넘음)이 찾는 구간에 있으면 최대 분리각을 비운다(MAX_SEPARATION, 2026-12-10) —
 //       투구 · 타격 모두 같은 계산이라 둘 다 올린다
@@ -21,7 +22,7 @@ import { timeAxis, asAxis } from './timeaxis.js?v=1';
 //  · 2: 뒤집힌 프레임 빼기(flipRuns, 2026-12-01)
 //    (2026-12-02 빠른 회전 중 · 처음 · 끝 · 긴 빈칸 너머 뒤집힘까지 넓힘 — 실제 영상 80개 계열에서 숫자가 하나도 안 바뀌어 판은 그대로 둠.
 //     올리면 영상 없이 숫자만 남은 기록이 모두 「예전 계산」이 되어 비교에서 빠진다)
-export const ANALYSIS_V = 6;
+export const ANALYSIS_V = 7;
 const BAT_CALC_V = 6;           // 타격 숫자가 마지막으로 달라진 판
 // entry = 저장한 기록(mode) 또는 남긴 처방(motion_type)
 const isBat = (entry) => entry.mode === 'bat' || entry.motion_type === 'batting';
@@ -418,6 +419,17 @@ function handFront(w, foot, hand, rearAnkle, leg) {
   return (((hand.x - foot.x) * fx + (hand.z - foot.z) * fz) / span / leg) * 100;
 }
 
+// 릴리스 순간 팔 각도(포수 쪽에서 본 각, geometry.js slotDeg) · 던지는 쪽 = 뒤 발목 → 앞 발목 수평 방향(handFront 와 같다)
+//  · 두 발목이 안 보이거나 두 발이 붙어 방향을 못 정하면 null
+function armSlot(frames, side, main) {
+  const { lead, rear } = side, leg = legLength(frames, 'world', lead);
+  const w = poseNear(frames, main, 'world', [rear.shoulder, rear.wrist, lead.ankle, rear.ankle]);
+  if (!w || !leg) return null;
+  const ahead = { x: w[lead.ankle].x - w[rear.ankle].x, z: w[lead.ankle].z - w[rear.ankle].z };
+  if (Math.hypot(ahead.x, ahead.z) < MIN_FOOT_SPAN * leg) return null;
+  return slotDeg(w[rear.shoulder], w[rear.wrist], ahead);
+}
+
 function postureMetrics(frames, mode, side, ev, win, aspect) {
   const { lead, rear } = side;
   const at = (i, idx) => (i === null ? null : poseNear(frames, i, 'world', idx));
@@ -431,9 +443,8 @@ function postureMetrics(frames, mode, side, ev, win, aspect) {
   const spot = handSpot(frames, mode, side, ev.main);
   if (mode === 'pitch') {
     const arm = at(ev.plant, [rear.shoulder, rear.elbow, rear.wrist]);
-    const slot = at(ev.main, [rear.shoulder, rear.wrist]);
     out.elbowAtPlant = arm ? jointAngle(arm[rear.shoulder], arm[rear.elbow], arm[rear.wrist]) : null;
-    out.armAngle = slot ? elevationDeg(slot[rear.shoulder], slot[rear.wrist]) : null;
+    out.armAngle = armSlot(frames, side, ev.main);
     out.releaseFront = spot.front;
     out.releaseHeight = spot.height;
   } else {

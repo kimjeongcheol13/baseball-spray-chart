@@ -38,3 +38,13 @@ export function elevationDeg(from, to) {
   const v = sub(to, from);
   return Math.atan2(-v.y, Math.hypot(v.x, v.z)) * DEG;
 }
+
+// 포수 쪽에서 본 팔 각도(도): from → to 선에서 ahead(던지는 쪽 수평 방향) 성분을 빼고 옆 · 위로만 잰다.
+//  수평 0 · 머리 위 90 · 아래로 음수. MLB Statcast 「arm angle」과 같은 정의(어깨 → 공, 포수 시점)
+//  · 앞으로 뻗은 거리까지 넣으면(elevationDeg) 위에서 던져도 각이 눕는다 — 오버핸드가 사이드암으로 나온 까닭
+export function slotDeg(from, to, ahead) {
+  const v = sub(to, from), a = Math.hypot(ahead.x, ahead.z || 0);
+  if (!a) return null;
+  const ax = ahead.x / a, az = (ahead.z || 0) / a, along = v.x * ax + v.z * az;
+  return Math.atan2(-v.y, Math.hypot(v.x - along * ax, v.z - along * az)) * DEG;
+}

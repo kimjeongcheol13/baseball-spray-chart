@@ -5,7 +5,7 @@
   var entry = function (o) { return Object.assign({ id: Math.random(), at: '2026-11-01T00:00:00Z', name: '김타자', mode: 'bat', hand: 'R', quality: 'mid', metrics: { pelvisPeak: 500, trunkPeak: 700, maxSeparation: 20 } }, o); };
 
   test('(준비) 추이 모듈을 불러온다', async function () {
-    R = await import('/js/motion/trend.js?v=3');
+    R = await import('/js/motion/trend.js?v=4');
     ok(R.trendGroups && R.trendPoints && R.trendSummary && R.drawTrend && R.TREND_METRICS.length === 3, '모듈 로드');
   });
 

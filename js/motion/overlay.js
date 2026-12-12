@@ -1,6 +1,6 @@
 // 동작 분석 — 영상 위에 그리는 뼈대 · 관절 각도 · 요약 패널 (화면 표시와 이미지 저장이 같은 함수를 쓴다)
 import { LM, MIN_VISIBILITY, sides, visible } from './landmarks.js?v=1';
-import { jointAngle } from './geometry.js?v=1';
+import { jointAngle } from './geometry.js?v=3';
 
 export const COLOR = {
   pelvis: '#4b8cf5', trunk: '#ef5a5a', lead: '#2dd4a0', rear: '#f59e0b',

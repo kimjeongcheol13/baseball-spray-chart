@@ -22,7 +22,7 @@ const BY_MODE = {
     { key: 'leadKnee', label: '릴리스 앞무릎', unit: '°', help: '릴리스 때 앞다리가 펴진 정도 (180° = 완전히 폄)' },
     { key: 'trunkTilt', label: '릴리스 몸통 기울기', unit: '°', help: '골반 → 어깨 선이 수직에서 기운 각' },
     { key: 'elbowAtPlant', label: '착지 팔꿈치', unit: '°', help: '앞발이 닿는 순간 던지는 팔 팔꿈치 각' },
-    { key: 'armAngle', label: '릴리스 팔 높이', unit: '°', help: '어깨 → 손목 선이 수평 위로 올라간 각' },
+    { key: 'armAngle', label: '릴리스 팔 높이', unit: '°', help: '포수 쪽에서 본 어깨 → 손목 선의 각(수평 0° · 머리 위 90°)' },
     { key: 'releaseFront', label: '릴리스 앞 거리', unit: '%', help: '공을 놓을 때 손목이 앞발보다 타자 쪽으로 나간 거리(익스텐션 추정) · 다리 길이 대비 (뒤면 −)' },
     { key: 'releaseHeight', label: '릴리스 높이', unit: '%', help: '공을 놓을 때 손목이 앞 발목보다 높은 정도 · 다리 길이 대비' },
   ],

@@ -576,4 +576,19 @@ test('지난 기록을 못 찾은 이유 — 이름 칸 빔 · 첫 기록을 열
     var shown = src.match(/showVerify\(saved\)/g) || [];
     eq(shown.length, 2, '지도자 확인 줄 · 검증 기록 칸 두 곳');
   });
+  test('「AI 가 틀리면?」 시연: 틀린 답 세 개를 4단계가 모두 되돌리고 규칙으로 바꾼다', async function () {
+    var L = await import('/js/motion/coach-llm.js?v=4');
+    var W = await import('/js/motion/wrong-answers.js?v=2');
+    var all = bat.concat(pitch).map(function (c) { return c.id; });
+    ok(all.indexOf(W.MADE_UP_CARD) < 0, '지어낸 카드 id 는 카드 파일에 없다');
+    var log = [], r = await C.runCoach({ snapshot: L.DEVICE_SAMPLE, cards: bat, llm: W.scriptedLlm(W.WRONG_ANSWERS, log) });
+    var back = stepOf(r, 4).lines.filter(function (l) { return l.indexOf('되돌림') === 0; });
+    eq([log.length, back.length, r.source], [3, 3, 'rules'], '세 번 묻고 세 번 되돌린 뒤 규칙');
+    ok(/방향이 숫자와 반대/.test(back[0]), '1번 방향: ' + back[0]);
+    ok(/쓰면 안 되는 표현/.test(back[1]), '2번 금지 표현: ' + back[1]);
+    ok(/후보에 없는 카드/.test(back[2]), '3번 없는 카드: ' + back[2]);
+    ok(r.picked.every(function (p) { return all.indexOf(p.card.id) >= 0; }), '화면에 나간 카드는 진짜 카드');
+    var shown = back.map(function (l) { return W.koreanIds(l, bat); }).join(' / ');
+    ok(!/[a-z]+_[a-z]+/.test(shown) && shown.indexOf('「' + W.MADE_UP_TITLE + '」') > 0, '화면 글에 영어 카드 id 가 없다: ' + shown);
+  });
 })();

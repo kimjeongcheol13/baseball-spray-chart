@@ -402,6 +402,12 @@
     </div>
     <progress class="mo-coach-progress" id="aiCheckProgress" max="1" value="0" hidden></progress>
     <ul class="mo-aicheck-out" id="aiCheckOut"></ul>
+    <h3>AI 가 틀리면?</h3>
+    <p class="mo-hint">AI 대신 일부러 틀린 답 세 개(숫자를 거꾸로 읽음 · 과장·의학 표현 · 없는 카드)를 넣어, 앱의 검사가 잡아내는지 봐요. 검사는 실제 「훈련 방향 받기」와 같은 코드예요. AI 파일이 없어도 바로 돌고, 결과는 저장하지 않아요.</p>
+    <div class="mo-actions">
+      <button type="button" class="mo-btn" id="btnWrongDemo">틀린 답 넣어 보기</button>
+    </div>
+    <ul class="mo-aicheck-out" id="wrongDemoOut"></ul>
   </section>
 
   <footer class="mo-foot">
@@ -422,7 +428,7 @@
     </div>
   </form>
 </dialog>
-<script type="module" src="js/motion/app.js?v=94"></script>
+<script type="module" src="js/motion/app.js?v=97"></script>
 <script>
 /* 서비스 워커 — 이 페이지로 바로 들어온 기기도 인터넷이 끊겼을 때 열린다 (index.html 과 같은 sw.js) */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });

@@ -8,10 +8,11 @@
 import { summarize } from './metrics.js?v=12';
 import { COACH_RULES, runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, draftCard, DRAFT_NOTE, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=22';
 import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=4';
+import { WRONG_ANSWERS, scriptedLlm, koreanIds } from './wrong-answers.js?v=2';
 import { makeAwake } from './awake.js?v=1';
 import { currentExport, UNSAVED_ID } from './page-export.js?v=29';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=42';
+import { renderTrend } from './page-records.js?v=43';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { renderGroups } from './page-group.js?v=3';
 import { loadLog } from './store.js?v=4';
@@ -421,11 +422,42 @@ function copyCheck() {
   navigator.clipboard.writeText(checkText).then(() => { m.textContent = '점검 결과를 복사했어요.'; }, () => { m.textContent = '복사하지 못했어요. 글을 길게 눌러 복사해 주세요.'; });
 }
 
+// ── 「AI 가 틀리면?」(검증 모드): 가상 기록에 일부러 틀린 답 세 개를 넣어 4단계 검사가 잡아내는지 보여 준다
+//  · runCoach · validatePick 은 실제 「훈련 방향 받기」와 같은 코드다. 바꾼 건 AI 자리뿐(wrong-answers.js)
+//  · AI 파일 · GPU 없이 바로 돈다(대회장 · 오프라인 시연용). 결과는 어디에도 저장하지 않는다
+function caughtText(line, cards) {
+  if (!line) return '→ 잡지 못하고 통과했어요';
+  return `→ 앱이 잡아냄: ${koreanIds(line.replace(/^되돌림 \d+: /, ''), cards)}`;
+}
+async function runWrongDemo() {
+  const go = $('btnWrongDemo'), list = $('wrongDemoOut');
+  const show = (t) => list.append(node('li', '', t));
+  go.disabled = true; list.replaceChildren();
+  try {
+    const log = [], cards = await cardsFor('bat');
+    const cardName = (id) => `${cards.some((c) => c.id === id) ? '카드' : '없는 카드'} ${koreanIds(id, cards)}`;
+    const res = await runCoach({ snapshot: DEVICE_SAMPLE, cards, llm: scriptedLlm(WRONG_ANSWERS, log) });
+    const back = res.steps.find((s) => s.n === 4).lines.filter((l) => l.startsWith('되돌림'));
+    log.forEach((a, i) => {
+      show(`${i + 1}번째 답 — ${a.label}: ${cardName(a.pick.card_id)} · 「${a.pick.reason}」`);
+      show(caughtText(back[i], cards));
+    });
+    show(`최종 출처: ${res.source === 'ai' ? 'AI' : '규칙 — 틀린 답을 모두 버리고 규칙으로 골랐어요'}`);
+    for (const p of res.picked) show(`화면에 나간 카드: 「${p.card.title}」`);
+  } catch (e) {
+    console.warn('[motion] 틀린 답 시연이 멈췄어요', e);
+    show(`시연이 멈췄어요(${e.message}).`);
+  } finally {
+    go.disabled = false;
+  }
+}
+
 function startDeviceCheck() {
   $('aiCheck').hidden = false;
   if (loadCrashed()) { const w = $('aiCheckWarn'); w.textContent = '지난번에 AI 파일을 불러오다 페이지가 닫혔어요(메모리가 모자랐을 수 있어요).'; w.hidden = false; }
   $('btnAiCheck').addEventListener('click', runDeviceCheck);
   $('btnAiCheckCopy').addEventListener('click', copyCheck);
+  $('btnWrongDemo').addEventListener('click', runWrongDemo);
 }
 
 export function startCoach() {

@@ -5,6 +5,7 @@ import { track } from './usage.js?v=1';
 import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=22';
 import { estimateSpread, spreadQuality } from './spread.js?v=19';
 import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=26';
+import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
 import { autoRegion, lookTimes, pickMover, shotFromFar } from './autopick.js?v=3';
 import { FAIL_TEXT } from './metrics.js?v=12';
 import { dropStrays } from './track.js?v=3';
@@ -267,7 +268,6 @@ async function readPoses(opt, range, hz) {
   setStatus(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
   const landmarker = await loadLandmarker(opt.model);
   setStatus('동작을 읽는 중…');
-  state.readStart = performance.now();
   const sampled = await samplePoses(el.video, landmarker, {
     start: range.start, end: range.end, hz, region: state.region, blob: state.file && state.file.blob, onProgress,
     onRetry: () => setStatus('네모 안의 다른 사람이 잡혔어요. 감싼 선수를 다시 찾는 중…'),
@@ -303,11 +303,13 @@ function shotFrames(sampled, shot, hz, base) {
 
 // 남은 프레임들의 대표 초당 장 수(화면 재생 · 저장에 쓴다). 한 장뿐이면 읽을 때 쓰던 값
 
+// 남은 시간: 읽기마다 WARM_FRAMES 장째에 시계를 맞춘다(eta.js — 다시 읽기 · 시작 부풀림)
 export function onProgress(done, total, frame) {
   setLiveFrame(frame);
   el.progress.value = done / total;
-  const left = Math.round(((performance.now() - state.readStart) / done) * (total - done) / 1000);
-  setStatus(`${readLabel} ${done} / ${total} 프레임${done >= 5 ? ` · 약 ${left}초 남음` : ''}`);
+  if (done === WARM_FRAMES) state.readStart = performance.now();
+  const left = secondsLeft(done, total, state.readStart, performance.now());
+  setStatus(`${readLabel} ${done} / ${total} 프레임${left === null ? '' : ` · 약 ${left}초 남음`}`);
   draw();
 }
 

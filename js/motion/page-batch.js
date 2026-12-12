@@ -11,7 +11,7 @@ import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
 import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=20';
 import { setRegion } from './page-core.js?v=20';
-import { analyze, measure, clearResult, ENGINE_FAIL_TEXT } from './page-analyze.js?v=33';
+import { analyze, measure, clearResult, ENGINE_FAIL_TEXT } from './page-analyze.js?v=34';
 import { foundMoments } from './page-find.js?v=29';
 import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=3';
 

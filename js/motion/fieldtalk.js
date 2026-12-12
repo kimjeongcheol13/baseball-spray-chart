@@ -4,10 +4,12 @@
 //  · 순서 · 꼬임 · 빠르기는 전력분석용 풀이(insight.js)와 같은 경계값 · 같은 비교를 쓴다 — 두 화면이 같은 결과를 다르게 말하지 않게
 //  · 몸 모양을 말로 나누는 경계값은 여기에만 둔다. 말을 고르기 위한 가정값이다(평가 기준이 아니다)
 import { SEP_SMALL, SEP_LARGE, RATIO_SAME } from './insight.js?v=11';
+import { MIN_FPS } from './rules.js?v=5';
 
 // 팔 각도(포수 쪽에서 본 어깨 → 손목 선의 각, analyze.js armSlot) → 현장 이름. 위에서부터 처음 맞는 줄을 쓴다
-//  · MLB Statcast arm angle 과 같은 잣대: 리그 평균 약 45°, 65° 면 리그에서 가장 높은 축. 경계는 그 잣대로 잡은 가정값
-const ARM_SLOT = [[55, '오버핸드'], [25, '스리쿼터'], [0, '사이드암'], [-Infinity, '언더핸드']];
+//  · MLB Statcast arm angle 과 같은 잣대: 리그 평균 약 45° · 「가장 위에서 던지는」 축이 55~65° · -13 · -22° 도 사이드암으로 부르고
+//    가장 낮은 언더핸드가 약 -61°. 경계는 그 잣대로 잡은 가정값
+const ARM_SLOT = [[55, '오버핸드'], [25, '스리쿼터'], [-30, '사이드암'], [-Infinity, '언더핸드']];
 // 앞다리 펴진 정도(180° = 완전히 폄)
 const KNEE = [[165, '거의 펴고 버텼어요'], [145, '조금 굽힌 채 버텼어요'], [-Infinity, '많이 굽힌 채였어요']];
 // 상체 기울기(수직에서 기운 각)
@@ -57,14 +59,23 @@ function speedText(m) {
   return { tone: 'info', text: '상체와 하체가 비슷한 빠르기로 돌았어요.' };
 }
 
+// 팔 각도를 못 쟀을 때(analyze.js armSlot 이 null) — 틀린 이름을 대지 않고 왜 못 쟀는지 말한다
+function armText(angle, fps) {
+  if (num(angle)) return pick(ARM_SLOT, angle);
+  // 느린 영상은 「이번 영상」 줄이 이미 60프레임으로 찍어 달라고 해서 여기선 까닭만 말한다
+  if (num(fps) && fps < MIN_FPS) return `이 영상(초당 ${MIN_FPS}프레임 미만)으로는 잴 수 없어요.`;
+  return '공 놓는 순간 팔 모양을 믿을 만큼 잡지 못했어요.';
+}
+
 // 몸 모양 줄(투수 · 타자 따로) → [{ label, tone, text }]
-function shapeRows(mode, m) {
+function shapeRows(r, m) {
+  const mode = r.mode;
   const rows = [];
   if (num(m.stride)) rows.push(['보폭', `다리 길이의 ${(m.stride / 100).toFixed(1)}배만큼 내디뎠어요.`]);
   if (num(m.leadKnee)) rows.push(['앞다리', pick(KNEE, m.leadKnee) + '.']);
   if (num(m.trunkTilt)) rows.push(['상체', pick(TILT, m.trunkTilt) + '.']);
   if (mode === 'pitch') {
-    if (num(m.armAngle)) rows.push(['팔 각도', pick(ARM_SLOT, m.armAngle)]);
+    rows.push(['팔 각도', armText(m.armAngle, r.fps)]);
     if (num(m.releaseFront)) rows.push(['공 놓는 곳', frontText(m.releaseFront, '놓았어요.')]);
   } else {
     if (num(m.headMove)) rows.push(['머리', pick(HEAD, m.headMove) + '.']);
@@ -116,7 +127,7 @@ export function talkRows(r, change, caution = {}) {
   return [
     { label: '꼬임', ...twistText(m.maxSeparation, caution.still) },
     { label: '힘 전달', ...speedText(m) },
-    ...shapeRows(r.mode, m),
+    ...shapeRows(r, m),
     compareRow(change),
     videoRow(r, caution),
   ];

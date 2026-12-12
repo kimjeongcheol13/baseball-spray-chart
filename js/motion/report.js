@@ -3,11 +3,11 @@
 //  · 투수판 · 타자판은 따로 짜지 않는다 — 지표 목록(metricList) · 참고 범위 · 경기 기록 칸이 mode 를 따라 바뀐다
 import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT } from './metrics.js?v=13';
 import { summaryLines, referenceLine, changeList } from './insight.js?v=11';
-import { headline, talkRows } from './fieldtalk.js?v=6';
+import { headline, talkRows } from './fieldtalk.js?v=7';
 import { GAME_ROWS, gameWarnings } from './gamelink.js?v=1';
 import { savedMatch } from './export.js?v=16';
 import { samePerson } from './players.js?v=1';
-import { oldCalc } from './analyze.js?v=23';
+import { oldCalc } from './analyze.js?v=24';
 
 const ROLE = { bat: '타자', pitch: '투수' };
 const AUDIENCE = { player: '선수용', analyst: '전력분석용' };

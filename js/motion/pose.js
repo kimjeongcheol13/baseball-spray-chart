@@ -4,7 +4,7 @@
 //  · 기본은 full · VIDEO 모드. 실제 실내 타격장 스윙 42프레임에서 잰 값(2026-11-22): full 이 heavy 보다 관절을 더 잡았고(평균 28.8 대 22.0개)
 //    4배 빨랐다. VIDEO 모드의 손목은 IMAGE 모드의 한 프레임 전보다 같은 프레임에 더 가까워 지연이 없었고, 사람을 찾은 프레임도 많았다(29 대 18).
 //    검출 기준을 0.3 으로 낮추면 오히려 덜 찾았다(23프레임) — 기본값(0.5)을 둔다
-import { DEFAULT_FPS, fpsFromMediaTimes } from './signal.js?v=5';
+import { DEFAULT_FPS, fpsFromMediaTimes, snapFps } from './signal.js?v=6';
 import { mapToFrame } from './view.js?v=3';
 import { wholeIn } from './autopick.js?v=3';
 import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=3';
@@ -78,18 +78,25 @@ export const FPS_CAP = 60;
 const READ_CAP = 120;
 const fileFpsOf = new WeakMap();
 
-// 읽을 초당 프레임: 파일(blob)에 60 보다 빠르다고 적혀 있으면 그 값(READ_CAP 까지), 아니면 재생으로 잰 값
+// 읽을 초당 프레임: 파일(blob)에 적힌 값(readFps), 파일을 못 읽으면 재생으로 잰 값
 //  · 재생으로 재는 값은 기기가 바쁘면 작게 나온다(240fps 파일이 50 으로 잡혔다, 2026-12-10) → 파일 값을 먼저 본다
+//  · 60 이하도 파일 값을 쓴다. 재생으로 재면 폰이 바쁠 때(엔진을 받는 중) 60fps 영상을 30 으로 재서
+//    회전 속도가 통째로 비었다(갤럭시 S22 · 투구 영상 6곳 모두, 2026-12-12). 파일을 못 읽으면(webm 등) 재생으로 잰다
 export async function estimateFps(video, blob = null) {
-  const filed = await fastFileFps(blob);
-  return filed ? Math.min(READ_CAP, filed) : playedFps(video);
+  const filed = await fileFpsOnce(blob);
+  return filed ? readFps(filed) : playedFps(video);
 }
+// 파일에 적힌 fps → 읽을 빠르기: 슬로모션(60 의 1.1배 초과)은 반올림해 READ_CAP 까지, 그 밖은 흔한 값(59.94 → 60 · 29.97 → 30)
+export const readFps = (filed) => (filed > FPS_CAP * 1.1 ? Math.min(READ_CAP, Math.round(filed)) : snapFps(filed));
+const fileFpsOnce = (blob) => {
+  if (!blob) return Promise.resolve(null);
+  if (!fileFpsOf.has(blob)) fileFpsOf.set(blob, fileFps(blob).catch(() => null));
+  return fileFpsOf.get(blob);
+};
 
 // 파일에 60 보다 빠르다고 적혀 있으면 그 값(반올림 · 상한 없음), 아니면 null — 실험 측정은 이 값 그대로 쓴다(프레임 간격이 범위를 정한다)
 export async function fastFileFps(blob) {
-  if (!blob) return null;
-  if (!fileFpsOf.has(blob)) fileFpsOf.set(blob, fileFps(blob).catch(() => null));
-  const filed = await fileFpsOf.get(blob);
+  const filed = await fileFpsOnce(blob);
   return filed && filed > FPS_CAP * 1.1 ? Math.round(filed) : null;
 }
 

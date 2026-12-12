@@ -2,8 +2,8 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { roundFraming } from './framing.js?v=7';
 import { track } from './usage.js?v=1';
-import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=21';
-import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=18';
+import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=22';
+import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=19';
 import { drawOverlay } from './overlay.js?v=7';
 import { eventName, formatValue, sequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=12';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
@@ -19,14 +19,14 @@ import { createDuel } from './duel.js?v=8';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=3';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=2';
 import { renderGames } from './page-games.js?v=14';
-import { renderGroups } from './page-group.js?v=2';
+import { renderGroups } from './page-group.js?v=3';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
 } from './page.js?v=20';
 import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=20';
-import { compute, clearResult } from './page-analyze.js?v=33';
+import { compute, clearResult } from './page-analyze.js?v=34';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));

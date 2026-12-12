@@ -12,7 +12,7 @@
 
   test('(준비) 현장 말 모듈을 불러온다', async function () {
     F = await import('/js/motion/fieldtalk.js?v=5');
-    R = await import('/js/motion/report.js?v=18');
+    R = await import('/js/motion/report.js?v=19');
     ok(F.headline && F.talkRows, '모듈 로드');
   });
 

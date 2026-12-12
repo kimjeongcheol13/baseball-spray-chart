@@ -11,8 +11,8 @@
   var byLabel = function (rows) { var o = {}; rows.forEach(function (r) { o[r.label] = r.text; }); return o; };
 
   test('(준비) 현장 말 모듈을 불러온다', async function () {
-    F = await import('/js/motion/fieldtalk.js?v=6');
-    R = await import('/js/motion/report.js?v=20');
+    F = await import('/js/motion/fieldtalk.js?v=7');
+    R = await import('/js/motion/report.js?v=21');
     ok(F.headline && F.talkRows, '모듈 로드');
   });
 
@@ -41,7 +41,9 @@
     eq(rows.map(function (r) { return r.label; }), ['꼬임', '힘 전달', '보폭', '앞다리', '상체', '팔 각도', '공 놓는 곳', '지난번과', '이번 영상'], '줄 순서');
     eq([t['팔 각도'], t['앞다리'], t['공 놓는 곳'], t['보폭']], ['스리쿼터', '조금 굽힌 채 버텼어요.', '앞발보다 앞에서 놓았어요.', '다리 길이의 0.8배만큼 내디뎠어요.'], '몸 모양');
     ok(rows.every(function (r) { return !/°|ms|±|%/.test(r.text); }), '단위 · ± 가 없다');
-    eq([70, 50, 10, -5].map(function (a) { return byLabel(F.talkRows(result('pitch', { armAngle: a }), null))['팔 각도']; }), ['오버핸드', '스리쿼터', '사이드암', '언더핸드'], '팔 각도 이름');
+    eq([70, 50, -10, -45].map(function (a) { return byLabel(F.talkRows(result('pitch', { armAngle: a }), null))['팔 각도']; }), ['오버핸드', '스리쿼터', '사이드암', '언더핸드'], '팔 각도 이름 (-13 · -22° 투수도 사이드암)');
+    var arm = function (fps) { var r = result('pitch', { armAngle: null }); r.fps = fps; return byLabel(F.talkRows(r, null))['팔 각도']; };
+    eq([arm(30), arm(120)], ['이 영상으로는 잴 수 없어요. 초당 60프레임 이상으로 찍어 주세요.', '공 놓는 순간 팔이 흐리게 잡혀 잴 수 없었어요.'], '못 재면 이름을 대지 않고 까닭을 말한다');
   });
 
   test('타자 줄: 머리 · 맞히는 포인트(앞 · 근처 · 뒤)', async function () {

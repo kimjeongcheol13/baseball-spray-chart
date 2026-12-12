@@ -10,6 +10,7 @@ import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION } from './rules.js?v=
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
+//  · 8: 팔 각도 = 공 놓기 전 0.05초의 가운데 값 · 서로 맞지 않거나 50fps 미만이면 비움(armSlot, 2026-12-13). 투구만 달라진다
 //  · 7: 팔 각도를 포수 쪽에서 본 각으로(armSlot, 2026-12-13) — 앞으로 뻗은 거리를 빼고 옆 · 위로만 잰다. 투구만 달라진다
 //  · 6: 초당 50프레임보다 느린 영상은 골반 · 몸통 회전 속도를 비운다(hideSlowSpin, 2026-12-10) — 투구 · 타격 모두
 //  · 5: 좌우를 바꿔 잡은 프레임(분리각 90° 넘음)이 찾는 구간에 있으면 최대 분리각을 비운다(MAX_SEPARATION, 2026-12-10) —
@@ -22,7 +23,7 @@ import { timeAxis, asAxis } from './timeaxis.js?v=1';
 //  · 2: 뒤집힌 프레임 빼기(flipRuns, 2026-12-01)
 //    (2026-12-02 빠른 회전 중 · 처음 · 끝 · 긴 빈칸 너머 뒤집힘까지 넓힘 — 실제 영상 80개 계열에서 숫자가 하나도 안 바뀌어 판은 그대로 둠.
 //     올리면 영상 없이 숫자만 남은 기록이 모두 「예전 계산」이 되어 비교에서 빠진다)
-export const ANALYSIS_V = 7;
+export const ANALYSIS_V = 8;
 const BAT_CALC_V = 6;           // 타격 숫자가 마지막으로 달라진 판
 // entry = 저장한 기록(mode) 또는 남긴 처방(motion_type)
 const isBat = (entry) => entry.mode === 'bat' || entry.motion_type === 'batting';
@@ -45,6 +46,13 @@ const FLIP_MIN_DEG = 45;       // 빈칸을 건넌 튐은 이만큼(°) 넘게 �
 const FLIP_GAP = 3;            // 프레임 번호 차이가 이보다 크면(빈 프레임 3개 이상) 긴 빈칸으로 본다
 const FLIP_FAR_DEG = 90;       // 긴 빈칸 너머는 실제로 돈 것과 구별이 어려워 이만큼(°) 넘게 바뀐 것만 뒤집힘 후보로 본다(뒤집힘은 보통 180° 가까이)
                                //  · 84° 바뀐 것까지 잡으면 deGrom 골반에서 맞는 쪽을 지웠다(빈칸 9프레임, 2026-12-02)
+// 팔 각도(armSlot) — 투구 57개(정답 릴리스 시각이 있는 중계 · 불펜 영상)에서 같은 투수끼리 값이 모이는지로 고름(2026-12-13):
+//  60fps 12개(모두 한 투수)는 한 프레임이면 -4~73° 로 흩어졌고, 0.05초 가운데 값 + 흩어짐 30° 이하면 8개가 값을 내 7개가 14~59° ·
+//  1개는 앱이 릴리스를 2프레임 일찍 짚어 -28°(릴리스 찾기 한계). 30fps 45개는 어떤 방법이든 같은 투수 안에서 ±40° 넘게 흩어졌다
+const ARM_WINDOW_S = 0.05;     // 공 놓기 전 이 시간 안의 프레임으로 잰다 — 0.1초면 팔이 아직 어깨 아래에서 올라오는 프레임이 절반 넘게 섞였다
+const ARM_MIN_FRAMES = 3;      // 쓸 만한 프레임이 이보다 적으면 비운다
+const ARM_MAX_SPREAD = 30;     // 가운데 값에서 벗어난 정도(중앙 편차 × 2, °)가 이보다 크면 비운다
+const ARM_RANGE = [-65, 75];   // MLB Statcast 실제 범위: 가장 낮은 언더핸드 약 -61° · 가장 높은 오버핸드 60° 안팎
 const MIN_FOOT_SPAN = 0.2;     // 두 발목이 다리 길이의 이만큼도 안 벌어졌으면 「앞쪽」 방향을 정할 수 없다고 본다
 const HAND_GAP_S = 0.2;        // 손목을 이만큼(초) 이상 놓쳤다가
 const HAND_SETTLE_S = 0.15;    // 다시 잡은 뒤 이만큼은 위치가 흔들려 손 속도가 튄다
@@ -419,18 +427,46 @@ function handFront(w, foot, hand, rearAnkle, leg) {
   return (((hand.x - foot.x) * fx + (hand.z - foot.z) * fz) / span / leg) * 100;
 }
 
-// 릴리스 순간 팔 각도(포수 쪽에서 본 각, geometry.js slotDeg) · 던지는 쪽 = 뒤 발목 → 앞 발목 수평 방향(handFront 와 같다)
-//  · 두 발목이 안 보이거나 두 발이 붙어 방향을 못 정하면 null
-function armSlot(frames, side, main) {
-  const { lead, rear } = side, leg = legLength(frames, 'world', lead);
-  const w = poseNear(frames, main, 'world', [rear.shoulder, rear.wrist, lead.ankle, rear.ankle]);
-  if (!w || !leg) return null;
-  const ahead = { x: w[lead.ankle].x - w[rear.ankle].x, z: w[lead.ankle].z - w[rear.ankle].z };
-  if (Math.hypot(ahead.x, ahead.z) < MIN_FOOT_SPAN * leg) return null;
-  return slotDeg(w[rear.shoulder], w[rear.wrist], ahead);
+// 던지는 쪽(수평 방향) = 두 발이 가장 넓게 벌어진 프레임의 뒤 발목 → 앞 발목 (from ~ main 사이, strideRatio 와 같은 잣대)
+//  · 공 놓는 순간의 발목으로 정하지 않는다 — 뒤에서 찍으면 던지는 쪽이 깊이(z)라 그 순간 두 발 사이가 실제의 1/10 까지 줄어 잡혔다
+//  · 가장 넓게 벌어져도 다리 길이의 MIN_FOOT_SPAN 이 안 되면 null
+function throwHeading(frames, side, from, main, leg) {
+  let best = null;
+  for (let i = Math.max(0, from); i <= main; i++) {
+    const w = frames[i].world;
+    if (!visible(w, side.lead.ankle, side.rear.ankle)) continue;
+    const h = { x: w[side.lead.ankle].x - w[side.rear.ankle].x, z: w[side.lead.ankle].z - w[side.rear.ankle].z };
+    if (!best || Math.hypot(h.x, h.z) > Math.hypot(best.x, best.z)) best = h;
+  }
+  return best && Math.hypot(best.x, best.z) >= MIN_FOOT_SPAN * leg ? best : null;
 }
 
-function postureMetrics(frames, mode, side, ev, win, aspect) {
+// 한 프레임의 팔 각도(포수 쪽에서 본 각, geometry.js slotDeg) · 어깨 · 손목이 안 보이면 null
+function slotAt(f, side, ahead) {
+  const w = f && f.world;
+  return visible(w, side.rear.shoulder, side.rear.wrist) ? slotDeg(w[side.rear.shoulder], w[side.rear.wrist], ahead) : null;
+}
+
+// 릴리스 팔 각도 = 공 놓기 전 ARM_WINDOW_S 안 프레임들의 가운데 값. 못 믿으면 null(「잴 수 없음」)
+//  · 던지는 팔은 공 놓는 순간 번져 잡혀, 바로 옆 프레임끼리도 각이 50~100° 뒤집힌다 — 한 프레임으로는 못 잰다
+//  · 사람 팔로 나올 수 없는 각(ARM_RANGE 밖)은 인식 오류로 빼고, 남은 값이 ARM_MIN_FRAMES 개 미만이거나 서로 ARM_MAX_SPREAD 넘게 흩어지면 비운다
+//  · 50fps 미만 영상은 비운다 — 공 놓는 순간을 한 프레임만 잘못 짚어도 30~60° 바뀌었다(회전 속도와 같은 MIN_FPS)
+function armSlot(frames, side, from, main, axis) {
+  const leg = legLength(frames, 'world', side.lead);
+  if (!leg || axis.fps < MIN_FPS) return null;
+  const ahead = throwHeading(frames, side, from, main, leg);
+  if (!ahead) return null;
+  const vals = [];
+  for (let i = main; i >= 0 && axis.span(i, main) <= ARM_WINDOW_S; i--) {
+    const v = slotAt(frames[i], side, ahead);
+    if (v !== null && v >= ARM_RANGE[0] && v <= ARM_RANGE[1]) vals.push(v);
+  }
+  if (vals.length < ARM_MIN_FRAMES) return null;
+  const mid = median(vals), spread = 2 * median(vals.map((v) => Math.abs(v - mid)));
+  return spread <= ARM_MAX_SPREAD ? mid : null;
+}
+
+function postureMetrics(frames, mode, side, ev, win, aspect, axis) {
   const { lead, rear } = side;
   const at = (i, idx) => (i === null ? null : poseNear(frames, i, 'world', idx));
   const knee = at(ev.main, [lead.hip, lead.knee, lead.ankle]);
@@ -444,7 +480,7 @@ function postureMetrics(frames, mode, side, ev, win, aspect) {
   if (mode === 'pitch') {
     const arm = at(ev.plant, [rear.shoulder, rear.elbow, rear.wrist]);
     out.elbowAtPlant = arm ? jointAngle(arm[rear.shoulder], arm[rear.elbow], arm[rear.wrist]) : null;
-    out.armAngle = armSlot(frames, side, ev.main);
+    out.armAngle = armSlot(frames, side, win.from, ev.main, axis);
     out.releaseFront = spot.front;
     out.releaseHeight = spot.height;
   } else {
@@ -549,7 +585,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
     trunkPeak: events.trunkPeak === null ? null : trunkVel[events.trunkPeak],
     maxSeparation: sepPeak >= 0 ? Math.max(0, separation[sepPeak]) : null,
     sequence: sequenceOf(events, axis),
-    ...postureMetrics(frames, mode, side, events, win, aspect),
+    ...postureMetrics(frames, mode, side, events, win, aspect, axis),
   };
   const otherHand = otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid);
   const raising = Boolean(rise) && rise[main] >= RAISE_SURE;   // 투구: 릴리스로 고른 곳에서 손이 크게 올라가는 중

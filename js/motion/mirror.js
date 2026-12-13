@@ -1,6 +1,6 @@
 // 동작 분석 — 「영상 + 선」 화면: 영상에서 선수 주변만 잘라 크게 그리고 같은 프레임의 선 · 관절 점 · 각도 표를 겹친다
 //  · 동작 다시 보기와 두 기록 나란히 보기가 같은 그리기를 쓴다
-import { drawOverlay, drawLabels, jointLabels, bodySpan } from './overlay.js?v=9';
+import { drawOverlay, drawLabels, jointLabels, bodySpan } from './overlay.js?v=10';
 import { cropBox } from './view.js?v=3';
 
 const LAYER_MAX_SIDE = 960;   // 선만 그려 두는 보조 캔버스의 긴 변

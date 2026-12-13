@@ -1,8 +1,8 @@
 // 동작 분석 화면 — 여러 파일이 같이 쓰는 것: 화면 요소(el) · 상태(state) · 상태 줄 · 바쁨 표시 · 영상 · 구간 · 글자 상수
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { COLOR } from './overlay.js?v=9';
-import { createMirror } from './mirror.js?v=4';
-import { videoSig, copyNow } from './library.js?v=13';
+import { COLOR } from './overlay.js?v=10';
+import { createMirror } from './mirror.js?v=5';
+import { videoSig, copyNow } from './library.js?v=14';
 import { slowOf } from './scan.js?v=11';
 import { makeAwake } from './awake.js?v=1';
 // page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)
@@ -90,6 +90,7 @@ export const state = {
   result: null,        // analyzeMotion 결과
   spread: null,        // 흔들림 폭(±)
   readStart: 0,
+  handPicked: false,   // 사용자가 우 · 좌를 직접 골랐거나 기록을 불러왔다 → 이 영상에서는 자동으로 바꾸지 않는다(page-analyze.js otherHand · 새 영상이면 다시 false)
   // page.js — 바쁨 표시
   busy: false, stopping: false,
   liveFrame: null,     // 분석 도중 방금 읽은 프레임
@@ -102,6 +103,7 @@ export const state = {
   attaching: null,     // 「영상 다시 고르기」로 붙인 영상을 저장할 기록 id
   compare: [],         // 비교할 기록 id 들
   duel: null, duelToken: 0,
+  trendMetric: null,   // 사용자가 「내 기록 추이」에서 고른 숫자 — 그 숫자가 없는 선수를 보다 돌아와도 다시 그 숫자로(page-records.js)
 };
 
 export function node(tag, cls, text) {

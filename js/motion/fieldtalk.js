@@ -3,9 +3,9 @@
 //  · 좋다 · 나쁘다 판정은 하지 않는다(insight.js 와 같은 까닭: 휴대폰 한 대로 잰 값의 정확도를 검증하지 못했다)
 //  · 순서 · 꼬임 · 빠르기는 전력분석용 풀이(insight.js)와 같은 경계값 · 같은 비교를 쓴다 — 두 화면이 같은 결과를 다르게 말하지 않게
 //  · 몸 모양을 말로 나누는 경계값은 여기에만 둔다. 말을 고르기 위한 가정값이다(평가 기준이 아니다)
-import { SEP_SMALL, SEP_LARGE, RATIO_SAME, depthText } from './insight.js?v=12';
-import { orderDoubt } from './metrics.js?v=14';
-import { MIN_FPS } from './rules.js?v=6';
+import { SEP_SMALL, SEP_LARGE, RATIO_SAME, depthText } from './insight.js?v=13';
+import { orderDoubt } from './metrics.js?v=15';
+import { MIN_FPS, SEQ_MIN_FPS } from './rules.js?v=7';
 
 // 팔 각도(포수 쪽에서 본 어깨 → 손목 선의 각, analyze.js armSlot) → 현장 이름. 위에서부터 처음 맞는 줄을 쓴다
 //  · MLB Statcast arm angle 과 같은 잣대: 리그 평균 약 45° · 「가장 위에서 던지는」 축이 55~65° · -13 · -22° 도 사이드암으로 부르고
@@ -33,7 +33,7 @@ function frontText(v, verb) {
 // 힘 전달 순서 — insight.js sequenceLine 과 같은 갈래
 function orderText(seq, mode) {
   const ms = seq ? seq.pelvisToTrunkMs : null, hand = handWord(mode), doubt = orderDoubt(seq);
-  if (doubt === 'slow') return { tone: 'info', text: `이 영상(초당 ${MIN_FPS}프레임 미만)으로는 하체와 상체 중 누가 먼저인지 가리기 어려워요.` };
+  if (doubt === 'slow') return { tone: 'info', text: `이 영상(초당 ${SEQ_MIN_FPS}프레임 미만)으로는 하체와 상체 중 누가 먼저인지 가리기 어려워요.` };
   if (doubt) return { tone: 'info', text: '이 영상으로는 하체와 상체 중 누가 먼저인지 가리기 어려워요.' };
   if (ms < 0) return { tone: 'warn', text: '상체가 하체보다 먼저 돌았어요.' };
   if (seq.proximalToDistal === false) return { tone: 'info', text: `하체 → 상체까지는 순서대로, ${hand}이 조금 일찍 나왔어요.` };

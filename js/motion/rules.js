@@ -13,6 +13,23 @@ export const MIN_FPS = 50;
 //    「상체가 먼저 돌았어요」라고 말하던 것을 막는다(2026-12-13)
 export const SEQ_MIN_FRAMES = 2;
 
+// 초당 이보다 적은 영상은 골반 · 몸통 중 누가 먼저 가장 빨라졌는지 말하지 않는다 — 결과 화면 · 목록 · 코치가 모두 이 값을 쓴다(metrics.js orderDoubt · coach.js)
+//  · 타격 순서 간격이 8~12ms 라 120fps 의 한 프레임 남짓이다(docs/EVIDENCE.md punchihewa2020)
+//  · 60fps 투구 중계 · 불펜 영상에서는 엔진이 몸 방향을 한 번에 바꿔 잡아 골반 · 몸통이 같은 프레임에 함께 튀었다(2026-12-13) —
+//    그 영상들의 순서는 돈 차례가 아니라 인식이 튄 차례였다. 예전에는 결과 화면만 50fps 를 써서 코치(120)와 말이 달랐다
+export const SEQ_MIN_FPS = 120;
+// 실제 프레임 간격으로 잰 fps 는 120 에 조금 못 미친다(NTSC 119.88 · 가변 프레임 119.x) → 이 비율까지는 120 으로 본다
+export const SEQ_FPS_SLACK = 0.98;
+export const seqFpsOk = (fps) => fps >= SEQ_MIN_FPS * SEQ_FPS_SLACK;
+
+// 골반 · 몸통 회전 속도가 이보다 크면(°/s) 사람 몸으로 나오기 어려운 값 → 두 회전 속도를 비운다(analyze.js) · 그래프도 그리지 않는다(chart.js)
+//  · 논문 평균: 투구 골반 596±88 · 몸통 959±120(orishimo2023), 타격 골반 632~678 · 몸통 857~973(escamilla2009 · punchihewa2020)
+//    → 골반 1000 은 투구 평균 + 표준편차 4배 넘게, 몸통 1600 은 투구 + 5배 · 타격(973±248) + 2.5배 넘게
+//  · 60fps 투구 영상 22개(중계 · 불펜, 2026-12-13) 중 21개가 골반 1,046~1,995°/s 로 나왔다. 골반 · 몸통이 같은 프레임에서 함께 튀고,
+//    몸 방향 추정이 3~4프레임 만에 80° 넘게 돌았다 — 실제 회전이 아니라 엔진이 몸 방향을 바꿔 잡은 순간이다
+//  · 타격 60fps 기록(514 · 893°/s)은 이 안이다
+export const SPIN_MAX = { pelvis: 1000, trunk: 1600 };
+
 // 지난 기록과 이 비율(5%) 이상 달라야 「달라졌다」고 본다(흔들림 폭 합보다도 커야 한다)
 export const MIN_CHANGE = 0.05;
 export const MIN_CHANGE_PCT = Math.round(MIN_CHANGE * 100);

@@ -25,8 +25,8 @@
   var headTarget = function (value) { return { key: 'head_displacement', is: 'higher_than_last', value: value, uncertainty: 1 }; };
 
   test('(준비) 코치 모듈 · 카드 파일 · 근거 목록을 불러온다', async function () {
-    C = await import('/js/motion/coach.js?v=24');
-    X = await import('/js/motion/export.js?v=17');
+    C = await import('/js/motion/coach.js?v=25');
+    X = await import('/js/motion/export.js?v=18');
     E = await import('/js/motion/evidence.js?v=2');
     bat = (await (await fetch('/assets/motion/drills_batting.json?v=3')).json()).cards;
     pitch = (await (await fetch('/assets/motion/drills_pitching.json?v=3')).json()).cards;
@@ -56,6 +56,11 @@
     ok(!C.draftCard({ evidence: { status: 'coach_approved' } }), '승인 카드는 초안 아님');
     ok(C.draftCard({}) && C.draftCard(null), '근거 칸이 없으면 초안으로 본다');
     ok(/초안/.test(C.DRAFT_NOTE), '초안 안내 문구');
+  });
+
+  test('회전 순서 기준은 결과 화면과 같다(rules.js SEQ_MIN_FPS)', async function () {
+    var RU = await import('/js/motion/rules.js?v=7');
+    eq([C.COACH_RULES.seqMinFps, RU.SEQ_MIN_FPS], [120, 120], '코치 · 화면 모두 120');
   });
 
   test('evidence.json: id 겹침 없음 · 필수 칸 · 라벨 표 · https 주소', function () {
@@ -201,7 +206,7 @@
   });
 
   test('4단계 정상 문장 오탐 0: 카드 글 · 지표 이름표 · 코드 문장 · 카드 why 를 이유로 써도 통과', async function () {
-    var M = await import('/js/motion/metrics.js?v=14'), wide = Object.assign({}, C.COACH_RULES, { reasonMax: 300 });
+    var M = await import('/js/motion/metrics.js?v=15'), wide = Object.assign({}, C.COACH_RULES, { reasonMax: 300 });
     var texts = [];
     // 근거 요약(evidence.summary)은 넣지 않는다 — AI 가 쓰지도, AI 에게 주지도 않는 근거 파일 글이고 통계 표기(r=0.29 · m/s)가 있다
     bat.concat(pitch).forEach(function (c) { texts.push(c.title, c.why, c.caution); texts.push.apply(texts, c.how); });
@@ -338,7 +343,7 @@
 
     calls = 0;
     r = await C.runCoach({ snapshot: { player: { id: 'P-1' }, sessions: [session()] }, cards: bat, llm: aiGood });
-    ok(r.status === 'none' && /지난 기록이 있어야/.test(r.summary) && !r.findings.length && calls === 0, '참고 범위 밖 값만 · 지난 기록 없음 → none: ' + r.summary);
+    ok(r.status === 'none' && /첫 기록이라 오늘 숫자를 기준으로/.test(r.summary) && /연구실 평균과는/.test(r.summary) && !r.findings.length && calls === 0, '참고 범위 밖 값만 · 지난 기록 없음 → none: ' + r.summary);
     eq(stepOf(r, 2).lines.slice(0, 2), ['지난 기록이 없어 회전 순서만 봤어요.', '지난 기록과 흔들림 폭(±)보다 크게, 5% 넘게 달라진 숫자가 없어요.'], '2단계 문장');
     r = await C.runCoach({ snapshot: { player: { id: 'P-1' }, sessions: [prevSession({ metrics: [metric('pelvis_peak_velocity', 505)] }), session()] }, cards: bat });
     ok(r.status === 'none' && /권할 훈련이 없어요/.test(r.summary), '지난 기록 있고 차이 없음 → 기존 문장');

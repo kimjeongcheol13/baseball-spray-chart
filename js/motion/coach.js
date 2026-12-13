@@ -4,7 +4,7 @@
 //  · 판단 기준(어떤 숫자면 어떤 훈련)은 코드가 아니라 assets/motion/drills_*.json 카드에 있다. 여기서는 카드의 when 을 읽기만 한다
 //  · 단계마다 사람이 읽을 문장을 steps 에 남긴다(화면의 「과정 보기」)
 
-import { MIN_FPS, MIN_CHANGE, SEQ_MIN_FRAMES } from './rules.js?v=6';
+import { MIN_FPS, MIN_CHANGE, SEQ_MIN_FRAMES, SEQ_MIN_FPS, SEQ_FPS_SLACK } from './rules.js?v=7';
 
 export const COACH_RULES = {
   minFps: MIN_FPS,     // 이보다 적으면 회전 속도 · 피크 간격은 쓰지 않는다(rules.js)
@@ -14,7 +14,7 @@ export const COACH_RULES = {
   // timeoutMs: AI 답을 기다리는 한도 — 90초는 따뜻해진 폰에서 아슬아슬했다(2026-12-11 갤럭시 S22:
   //   식었을 때 45~52초 · 배터리 40.7℃ · 칩 46.9℃ 로 오르자 75~90초). 화면 문구도 이 값에서 가져온다
   maxPick: 2, maxRetries: 2, timeoutMs: 120000, reasonMin: 10, reasonMax: 60,
-  seqMinFps: 120,      // 회전 순서는 이보다 적으면 보지 않는다 — 타격 순서 간격이 8~12ms(120fps 의 한 프레임 남짓 · docs/EVIDENCE.md punchihewa2020)
+  seqMinFps: SEQ_MIN_FPS,   // 회전 순서는 이보다 적으면 보지 않는다 — 결과 화면과 같은 값(rules.js)
   seqMinFrames: SEQ_MIN_FRAMES,   // 뒤 부위가 이 프레임 수 이상 먼저 가장 빨라졌을 때만 「어긋남」(rules.js — 결과 화면 순서 풀이와 같은 값)
   maxSameRuns: 1,      // 0단계: 처방 카드가 「그대로」면 이 횟수까지 「한 주 더」, 그다음 「그대로」는 바꾸기
   planKeep: 20,        // 처방 기록(sl_motion_plan)은 선수당 · 동작당 최근 이 개수만 둔다
@@ -112,7 +112,7 @@ function sequenceWhy(session, fps, missing, rules) {
   const allPeaks = Array.isArray(order) && order.length === 3 && !PEAK_PHASES.some((n) => missing.has(n));
   if (!allPeaks) return '골반 · 몸통 · 손 중 가장 빠른 순간을 못 찾은 부위가 있어요';
   if (!num(fps)) return '초당 프레임 수를 몰라 순서를 가리지 않아요';
-  if (fps < rules.seqMinFps) return `초당 ${Math.round(fps)}프레임이라 순서를 가리기 어려워요(${rules.seqMinFps}프레임 이상 필요)`;
+  if (fps < rules.seqMinFps * SEQ_FPS_SLACK) return `초당 ${Math.round(fps)}프레임이라 순서를 가리기 어려워요(${rules.seqMinFps}프레임 이상 필요)`;
   if (!peakTimes(session)) return '골반 · 몸통 · 손이 가장 빨라진 시각이 없어 순서를 가리지 않아요';
   return null;
 }
@@ -606,6 +606,9 @@ const parseJson = (text) => { try { return JSON.parse(String(text).trim().replac
 // 전체 실행 → { status: 'ok' | 'retake' | 'none', source: 'ai' | 'rules' | null, picked: [{ card, reason, numbers_used }], summary, findings, check, steps }
 //  · llm = async (messages, schema) → 글자 | null(AI 없이). timeout = (ms) → 그만큼 뒤에 끝나는 Promise (시험에서 바꿔 끼운다)
 //  · plan = 0단계에서 확인할 지난번 훈련(lastPlan) | null. 결과의 plan_check = 0단계 판정(judgePlan)
+// 첫 기록: 훈련은 이 선수의 지난 기록과 견줘서만 고른다 — 연구실 평균과 견주지 않는다
+//  · 휴대폰 영상으로 잰 숫자는 연구실 장비와 재는 방법이 달라, 60fps 투구 회전 속도가 논문 평균의 2~3배로 나오기도 했다(rules.js SPIN_MAX)
+const FIRST_RECORD = '첫 기록이라 오늘 숫자를 기준으로 저장해 둬요. 연구실 평균과는 재는 방법이 달라 견주지 않아요. 같은 자리 · 같은 조건으로 다음에 한 번 더 찍으면, 달라진 숫자를 보고 훈련을 골라 드려요.';
 export async function runCoach({ snapshot, cards, llm = null, plan = null, rules = COACH_RULES, timeout = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const { cur, prev, check, findings, verdict, candidates } = prepareCoach({ snapshot, cards, plan, rules });
   const changed = changedCards(verdict), banned = changed.map((v) => v.card_id);
@@ -624,7 +627,7 @@ export async function runCoach({ snapshot, cards, llm = null, plan = null, rules
     ...(changed.length ? [`지난번 훈련에서 바꾸기로 한 카드는 뺐어요: ${changed.map((v) => `「${v.card.title}」`).join(' · ')}.`] : []),
   ]);
   if (!candidates.length) return done({ status: 'none', findings, summary: prev ? '지금 숫자로는 따로 권할 훈련이 없어요. 같은 조건으로 꾸준히 찍어 지난 기록과 견줘 보세요.'
-    : '지난 기록이 있어야 견줘서 골라 드려요. 같은 자리 · 같은 조건으로 한 번 더 찍어 주세요.' });
+    : FIRST_RECORD });
 
   // AI 에게 보여 줄 후보(프롬프트 글자 한도). 출력 모양 · 4단계도 이 목록으로 — 규칙 결과(rulePick)는 후보 전체를 그대로 쓴다
   const shown = promptCandidates(candidates, rules);

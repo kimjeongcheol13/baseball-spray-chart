@@ -245,9 +245,12 @@ export function hudSideFor(frames) {
   return n && sum / n > 0.55 ? 'left' : 'right';
 }
 
+// 요약 패널 글자가 화면에서 이 크기(CSS px, 항목 이름 기준)보다 작아지지 않게 키운다 — 폰(390px)에서 1280px 영상을 그리면 5px 로 줄었다(2026-12-13)
+const HUD_MIN_CSS_PX = 11;
 // ctx 에 w × h 크기로 그린다. frame 이 없으면 뼈대 없이 패널만, hud 가 없으면 뼈대만, missing 이면 「사람을 못 찾음」 안내, labels 가 false 면 관절 각도 표 없이 선과 점만
 //  · zoom: 이 그림을 나중에 몇 배로 키워 보여 주는지(세부를 그릴지 정하는 데만 쓴다)
-export function drawOverlay(ctx, w, h, { frame = null, hand = 'R', hud = null, mark = false, missing = false, labels = true, zoom = 1 } = {}) {
+//  · pxPerCss: 화면에서 CSS 1px 에 그림 몇 px 이 들어가는지(그림 폭 ÷ 보이는 폭). 주면 요약 패널 글자를 HUD_MIN_CSS_PX 보다 작지 않게 그린다
+export function drawOverlay(ctx, w, h, { frame = null, hand = 'R', hud = null, mark = false, missing = false, labels = true, zoom = 1, pxPerCss = 0 } = {}) {
   const u = Math.max(1, Math.min(w, h) / 360);
   ctx.clearRect(0, 0, w, h);
   if (frame && frame.image) {
@@ -255,6 +258,6 @@ export function drawOverlay(ctx, w, h, { frame = null, hand = 'R', hud = null, m
     if (labels) drawLabels(ctx, w, h, jointLabels(frame, hand), u, bodySpan(frame.image));
   }
   if (missing) drawMissing(ctx, w, h, u);
-  if (hud) drawHud(ctx, w, hud, u);
+  if (hud) drawHud(ctx, w, hud, Math.max(u, (HUD_MIN_CSS_PX / 10) * pxPerCss));   // 항목 이름 글자 = 10u
   if (mark) drawMark(ctx, w, h, u);
 }

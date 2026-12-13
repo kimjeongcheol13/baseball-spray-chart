@@ -3,17 +3,17 @@
 //  · 표는 다 재면 바로 이 기기에 저장된다 — 이름 · 구종을 고치면 그때그때 저장한다(저장 단추가 따로 없다)
 import { track } from './usage.js?v=1';
 import { estimateFps } from './pose.js?v=26';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=25';
-import { metricList, formatValue, entrySequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=14';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=26';
+import { metricList, formatValue, entrySequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=15';
 import { loadSets, putSet, removeSet, updateSet, updateRow, MAX_SETS } from './setbook.js?v=1';
-import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, typesIn, listCells, averageCells } from './batch.js?v=6';
+import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, typesIn, listCells, averageCells } from './batch.js?v=7';
 import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
-import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=23';
-import { setRegion } from './page-core.js?v=23';
-import { analyze, measure, clearResult, ENGINE_FAIL_TEXT } from './page-analyze.js?v=38';
-import { foundMoments } from './page-find.js?v=32';
-import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=7';
+import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=24';
+import { setRegion } from './page-core.js?v=24';
+import { analyze, measure, clearResult, markHandPicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=39';
+import { foundMoments } from './page-find.js?v=33';
+import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=8';
 
 // ── 차례로 재기 ─────────────────────────────────────────────
 export async function runBatch() {
@@ -211,6 +211,7 @@ function showRow(set, r) {
   $('batchMsg').textContent = '';
   const f = el.setup.elements;
   f.mode.value = set.mode; f.hand.value = set.hand; f.model.value = set.model; setSlow(f.slow, set.slow);
+  markHandPicked();   // 표와 같은 손으로 잰다(자동으로 바꾸면 표 숫자와 달라진다)
   el.player.value = set.name;
   setRegion(set.region, set.auto);
   setRange(r.range);

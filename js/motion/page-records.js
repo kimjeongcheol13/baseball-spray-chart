@@ -1,32 +1,32 @@
 // 동작 분석 화면 — 저장 · 불러오기 · 기록 목록 · 비교 · 나란히 보기 · 내 기록 추이 · 이미지 저장
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { roundFraming } from './framing.js?v=7';
+import { roundFraming } from './framing.js?v=8';
 import { track } from './usage.js?v=1';
-import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=24';
-import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=21';
-import { drawOverlay } from './overlay.js?v=8';
-import { eventName, formatValue, sequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=13';
+import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=25';
+import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=22';
+import { drawOverlay } from './overlay.js?v=9';
+import { eventName, formatValue, entryLine, entrySequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=14';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=25';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=27';
 import { shiftRange } from './cut.js?v=2';
 import { clipRange, meanRate } from './timeaxis.js?v=1';
 import { dropSame, repeatBySamePose } from './doubles.js?v=3';
 import { setSlow } from './slow.js?v=1';
-import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=12';
+import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=13';
 import { slowOf } from './scan.js?v=11';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
-import { createDuel } from './duel.js?v=9';
-import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend } from './trend.js?v=4';
-import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=3';
-import { renderGames } from './page-games.js?v=15';
-import { renderGroups } from './page-group.js?v=5';
+import { createDuel } from './duel.js?v=10';
+import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend, filledMetric } from './trend.js?v=6';
+import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=5';
+import { renderGames } from './page-games.js?v=17';
+import { renderGroups } from './page-group.js?v=7';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=21';
-import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=21';
-import { compute, clearResult } from './page-analyze.js?v=36';
+} from './page.js?v=23';
+import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=23';
+import { compute, clearResult } from './page-analyze.js?v=38';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -200,9 +200,9 @@ export function toggleCompare(id, on) {
 }
 
 export function logItem(e) {
-  const li = node('li'), main = node('div', 'mo-log-main'), acts = node('div', 'mo-log-acts'), m = e.metrics;
+  const li = node('li'), main = node('div', 'mo-log-main'), acts = node('div', 'mo-log-acts');
   main.append(node('b', '', titleOf(e)),
-    node('span', '', `골반 ${formatValue(m.pelvisPeak)}°/s · 몸통 ${formatValue(m.trunkPeak)}°/s · 분리각 ${formatValue(m.maxSeparation)}° · ${sequenceText(e.order, e.gapMs)}`),
+    node('span', '', entryLine(e)),
     node('span', '', e.hasData ? (e.video ? `다시 보기 가능 · 영상 포함(${MB(e.video.size)}MB)` : e.cloudVideo ? '다시 보기 가능 · 영상은 불러올 때 받아요' : '다시 보기 가능 · 영상 없음') : '숫자만 저장됨'));
   const pick = node('label', 'mo-check'), box = node('input');
   box.type = 'checkbox'; box.checked = state.compare.includes(e.id);
@@ -234,7 +234,7 @@ export function renderCompare(list) {
     tr.append(th, compareCell(formatValue(row.a)), compareCell(formatValue(row.b)), compareCell(row.diff === null ? '–' : `${row.diff > 0 ? '+' : ''}${Math.round(row.diff)}`));
     body.append(tr);
   }
-  const extra = [['회전 순서', sequenceText(a.order, a.gapMs), sequenceText(b.order, b.gapMs)], ['신뢰도', QUALITY_TEXT[a.quality] || '–', QUALITY_TEXT[b.quality] || '–']];
+  const extra = [['회전 순서', entrySequenceText(a), entrySequenceText(b)], ['신뢰도', QUALITY_TEXT[a.quality] || '–', QUALITY_TEXT[b.quality] || '–']];
   for (const [label, va, vb] of extra) { const tr = node('tr'), th = node('th', '', label); th.scope = 'row'; tr.append(th, compareCell(va), compareCell(vb), compareCell('')); body.append(tr); }
   const thead = node('thead'); thead.append(head); table.append(thead, body);
   const old = [a, b].some(oldCalc) ? ' 계산 방식이 바뀌기 전 숫자인 기록이 있어, 차이를 그대로 믿기 어려워요.' : '';
@@ -297,7 +297,8 @@ async function recalcPatch(e) {
   const input = recalcInput(e, clip), r = analyzeMotion(input);
   if (!r.ok) return null;
   const raw = estimateSpread(input, r), spread = roundSpread(raw);
-  return { calc: ANALYSIS_V, quality: spreadQuality(r, raw).level, ...sequenceOf(r), metrics: summarize(r), spread };
+  // fps 도 고친다 — 겹친 칸을 빼면 실제 초당 장 수가 달라지고(60 → 30), 목록 · 비교 표의 순서 판정이 이 값을 쓴다(metrics.js entrySequenceText)
+  return { calc: ANALYSIS_V, fps: round2(r.fps), quality: spreadQuality(r, raw).level, ...sequenceOf(r), metrics: summarize(r), spread };
 }
 
 // 페이지를 열 때: 예전 규칙으로 계산한 기록을 다시 계산해 고쳐 두고, 로그인했으면 서버에도 고친다
@@ -390,17 +391,25 @@ export function renderTrend(list) {
   el.trendBox.hidden = !groups.length;
   el.trendEmpty.hidden = !list.length || groups.length > 0;
   if (!groups.length) return;
-  const keepGroup = groups.some((g) => g.key === el.trendGroup.value) ? el.trendGroup.value : groups[0].key, keepMetric = el.trendMetric.value || TREND_METRICS[0].key;
+  // 처음엔 그릴 숫자가 있는 묶음부터(기록이 많은 차례)
+  const drawable = groups.find((g) => filledMetric(list, g.key, null, playerName())) || groups[0];
+  const keepGroup = groups.some((g) => g.key === el.trendGroup.value) ? el.trendGroup.value : drawable.key;
+  const keepMetric = el.trendMetric.value || TREND_METRICS[0].key;
   el.trendGroup.replaceChildren(...groups.map((g) => { const o = node('option', '', groupLabel(g)); o.value = g.key; return o; }));
   el.trendMetric.replaceChildren(...TREND_METRICS.map((m) => { const o = node('option', '', m.name); o.value = m.key; return o; }));
   el.trendGroup.value = keepGroup; el.trendMetric.value = keepMetric;
   drawTrendNow(list);
 }
 
+// 고른 지표가 이 묶음에 없으면(30fps 기록의 회전 속도 등) 값이 있는 지표로 바꿔 그린다 — 빈 그래프를 기본으로 보이지 않게
 export function drawTrendNow(list = loadLog()) {
-  const metric = TREND_METRICS.find((m) => m.key === el.trendMetric.value) || TREND_METRICS[0], points = trendPoints(list, el.trendGroup.value, metric.key, playerName(), oldCalc);
+  const metric = filledMetric(list, el.trendGroup.value, el.trendMetric.value, playerName());
+  if (!metric) { el.trendChart.replaceChildren(); el.trendText.textContent = '이 선수 기록에는 추이로 그릴 숫자가 없어요.'; drawSpotNow(list); return; }
+  const asked = el.trendMetric.value, points = trendPoints(list, el.trendGroup.value, metric.key, playerName(), oldCalc);
+  el.trendMetric.value = metric.key;
   el.trendChart.replaceChildren(drawTrend(points, metric, el.trendChart.clientWidth));
-  el.trendText.textContent = points.length ? trendSummary(points, metric.unit) : '이 지표가 기록된 것이 없어요.';
+  const moved = asked && asked !== metric.key ? `골라 둔 숫자는 이 선수 기록에 없어 「${metric.name}」 숫자를 보여 드려요. ` : '';
+  el.trendText.textContent = moved + trendSummary(points, metric.unit);
   drawSpotNow(list);
 }
 

@@ -5,8 +5,8 @@
   var entry = function (o) { return Object.assign({ id: Math.random(), at: '2026-11-01T00:00:00Z', name: '김타자', mode: 'bat', hand: 'R', quality: 'mid', metrics: { pelvisPeak: 500, trunkPeak: 700, maxSeparation: 20 } }, o); };
 
   test('(준비) 추이 모듈을 불러온다', async function () {
-    R = await import('/js/motion/trend.js?v=4');
-    ok(R.trendGroups && R.trendPoints && R.trendSummary && R.drawTrend && R.TREND_METRICS.length === 3, '모듈 로드');
+    R = await import('/js/motion/trend.js?v=6');
+    ok(R.trendGroups && R.trendPoints && R.trendSummary && R.drawTrend && R.TREND_METRICS.length === 6, '모듈 로드');
   });
 
   test('묶기: 같은 선수 · 종류 · 좌우끼리, 2개 이상인 묶음만, 많은 순', async function () {
@@ -56,5 +56,13 @@
     ok(r.lo <= 460 && r.hi >= 560, '세로 범위가 폭(460)까지 담는다: ' + JSON.stringify(r));
     eq(R.drawTrend([], R.TREND_METRICS[0]).childNodes.length, 0, '점이 없으면 빈 그림');
     eq([R.drawTrend(pts, R.TREND_METRICS[0], 350).getAttribute('viewBox'), R.drawTrend(pts, R.TREND_METRICS[0], 100).getAttribute('width'), R.drawTrend(pts, R.TREND_METRICS[0], 0).getAttribute('width')], ['0 0 350 200', '280', '640'], '보이는 폭 그대로(최소 280 · 모르면 640)');
+  });
+  test('그릴 숫자 고르기 · 둥근 눈금', async function () {
+    var list = [entry({ metrics: { pelvisPeak: null, trunkPeak: null, maxSeparation: null, stride: 80 } }), entry({ at: '2026-11-05T00:00:00Z', metrics: { stride: 85 } })];
+    var key = 'bat|R|김타자';
+    eq(R.filledMetric(list, key, 'pelvisPeak').key, 'stride', '고른 숫자가 비었으면 값이 있는 숫자로');
+    eq(R.filledMetric(list, key, 'stride').key, 'stride', '고른 숫자에 값이 있으면 그대로');
+    eq(R.filledMetric([entry({ metrics: {} }), entry({ metrics: {} })], key, null), null, '그릴 숫자가 하나도 없으면 null');
+    eq([R.niceTicks(149, 157), R.niceTicks(0, 1000), R.niceTicks(5, 5)], [[150, 155], [0, 500, 1000], [5]], '1 · 2 · 5 × 10ⁿ 간격');
   });
 })();

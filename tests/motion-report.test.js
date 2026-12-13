@@ -7,16 +7,16 @@
     var r = { mode: mode, hand: 'R', quality: { level: 'mid', notes: [] }, events: { main: 0, plant: 0, auto: true },
       metrics: { pelvisPeak: 700, trunkPeak: 1000, maxSeparation: 30, stride: 80, leadKnee: 160, trunkTilt: 30, elbowAtPlant: 90, armAngle: 40, releaseFront: 20, releaseHeight: 140,
         headMove: 5, contactFront: 10, contactHeight: 60,
-        sequence: { order: ['pelvis', 'trunk', 'hand'], proximalToDistal: true, pelvisToTrunkMs: 33, resolutionMs: 33.3 } } };
+        sequence: { order: ['pelvis', 'trunk', 'hand'], proximalToDistal: true, pelvisToTrunkMs: 33, resolutionMs: 8.3 } } };
     return Object.assign(r, over || {});
   }
   var at = new Date(2026, 11, 1, 15, 30);
 
   test('(준비) 리포트 모듈을 불러온다', async function () {
-    R = await import('/js/motion/report.js?v=21');
-    CALC = (await import('/js/motion/analyze.js?v=24')).ANALYSIS_V;   // 지금 계산 규칙의 판 — 견줄 수 있는 기록
+    R = await import('/js/motion/report.js?v=22');
+    CALC = (await import('/js/motion/analyze.js?v=25')).ANALYSIS_V;   // 지금 계산 규칙의 판 — 견줄 수 있는 기록
     D = await import('/js/motion/report-draw.js?v=2');
-    G = await import('/js/motion/metrics.js?v=13');
+    G = await import('/js/motion/metrics.js?v=14');
     ok(R.reportModel && R.reportFileName && D.drawReport && D.wrap && G.metricList, '모듈 로드');
   });
 
@@ -30,7 +30,7 @@
     eq(pelvis.ref, { text: '참고 범위 580~766°/s · 범위 안', position: 'within' }, '참고 범위(화면 숫자 칸과 같은 글)');
     eq([arm.spread, arm.ref, arm.delta], ['', null, '지난 기록 45 · -5'], '± 0.5 미만은 빼고, 범위가 없으면 null');
     ok(m.lines.length >= 1 && m.lines.length <= 3, '한눈에 보기 세 줄까지: ' + m.lines.length);
-    eq(m.sequence, { text: '골반 › 몸통 › 손(추정)', note: '골반 → 몸통 33ms · 골반부터 차례로 나왔어요 · 이 영상은 33ms 간격까지만 구분돼요' }, '회전 순서');
+    eq(m.sequence, { text: '골반 › 몸통 › 손(추정)', note: '골반 → 몸통 33ms · 골반부터 차례로 나왔어요 · 이 영상은 8ms 간격까지만 구분돼요' }, '회전 순서');
     eq(m.game, null, '기록 앱 성적이 없으면 칸 없음');
   });
 
@@ -62,6 +62,7 @@
     eq(pick(cur(710, 9), '김투수'), [null, 4], '아직 저장 안 한 분석 → 가장 최근 김투수');
     eq(pick(cur(710, 9), ''), [null, 4], '이름이 비면 아무 선수');
     eq(pick(cur(710, 9), '박투수'), [null, null], '기록 없는 선수');
+    eq([R.olderThan(log, cur(650, 2)).self.id, R.olderThan(log, cur(650, 2)).older.map(function (e) { return e.id; })], [2, [1]], '다시 연 기록보다 앞선 기록만 견준다(자기 자신 · 뒤 기록 빼고)');
     eq(R.pickRecords(log, cur(700, 4), '김 투수', { '김 투수': '김투수', '김투수': '김투수' }).prev.id, 2, '묶은 다른 이름도 같은 선수');
     // 계산 규칙이 바뀌기 전 숫자(calc 없음)는 지난 기록으로 쓰지 않는다
     var old = { id: 5, name: '김투수', mode: 'pitch', hand: 'R', range: { start: 3, end: 5 }, metrics: { pelvisPeak: 978 } };

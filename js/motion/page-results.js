@@ -1,22 +1,21 @@
 // 동작 분석 화면 — 결과 화면: 숫자 칸 · 한눈에 보기 · 참고 범위 · 3D 방향
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { framingOf, framingChecks } from './framing.js?v=7';
-import { separationStill, rivalEvents } from './spread.js?v=21';
-import { createChart } from './chart.js?v=9';
-import { createSkeleton3D } from './skeleton3d.js?v=7';
-import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=13';
+import { framingOf, framingChecks } from './framing.js?v=8';
+import { separationStill, rivalEvents } from './spread.js?v=22';
+import { createChart } from './chart.js?v=11';
+import { createSkeleton3D } from './skeleton3d.js?v=8';
+import { metricList, eventName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=14';
 import { loadLog } from './store.js?v=4';
-import { oldCalc } from './analyze.js?v=24';
 import { readPlayers, samePerson } from './players.js?v=1';
 import { loopRange } from './view.js?v=3';
-import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=11';
-import { headline, talkRows } from './fieldtalk.js?v=7';
-import { pickRecords } from './report.js?v=21';
+import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=12';
+import { headline, talkRows } from './fieldtalk.js?v=8';
+import { pickRecords, olderThan } from './report.js?v=22';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
 import { clipRange, frameTime } from './timeaxis.js?v=1';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=21';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=21';
-import { renderStrip } from './release-strip.js?v=5';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=23';
+import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=23';
+import { renderStrip } from './release-strip.js?v=7';
 
 // ── 결과 화면 ───────────────────────────────────────────────
 // 그래프 · 3D 를 치운다(결과를 지울 때)
@@ -84,7 +83,7 @@ export function tile(m, value, prev, r) {
 export function sequenceTile(seq) {
   const box = node('div', 'mo-tile wide'), label = node('div', 'mo-tile-label');
   label.append(node('span', '', '회전 순서 (최고 속도에 닿은 차례)'));
-  box.append(label, node('div', 'mo-tile-value', sequenceText(seq.order, seq.pelvisToTrunkMs)));
+  box.append(label, node('div', 'mo-tile-value', sequenceLabel(seq)));
   box.append(node('div', 'mo-tile-help', sequenceNote(seq)));
   return box;
 }
@@ -100,13 +99,13 @@ export function cautionOf(r) {
 export function renderFramingChecks(r) {
   state.framing = framingOf(state.clip.frames, state.clip.aspect);
   const name = el.player.value.trim(), links = readPlayers();
-  const prev = loadLog().find((e) => e.mode === r.mode && e.hand === r.hand && e.framing && (!name || samePerson(links, e.name, name)));
+  const prev = olderLog(r).find((e) => e.mode === r.mode && e.hand === r.hand && e.framing && (!name || samePerson(links, e.name, name)));
   renderLines(el.checks, framingChecks(state.framing, prev ? prev.framing : null));
 }
 
 export function renderTiles(r) {
-  // 지난 기록 = 같은 종류의 가장 최근 기록. 계산 규칙이 바뀌기 전 숫자(다시 계산 못 한 것)는 견줄 수 없어 건너뛴다
-  const prev = loadLog().find((e) => e.mode === r.mode && e.hand === r.hand && !oldCalc(e)) || null, caution = cautionOf(r);
+  // 지난 기록 = 선수용 화면 · 한 장 리포트와 같은 규칙(report.js pickRecords: 같은 선수 · 종류, 예전 계산은 건너뜀)
+  const prev = recordsOf(r, el.player.value.trim()).prev, caution = cautionOf(r);
   renderTalk(r, caution);
   el.insights.replaceChildren(...summaryLines(r, prev, state.spread || {}, caution).map((l) => { const li = node('li', '', l.text); li.dataset.tone = l.tone; return li; }));
   renderFramingChecks(r);
@@ -148,11 +147,14 @@ export function startAudience() {
 }
 
 // 지금 분석의 저장 기록(self) · 같은 선수의 지난 기록(prev) — 선수용 화면과 한 장 리포트가 같은 지난 기록을 쓴다(규칙은 report.js pickRecords)
+const currentOf = (r) => ({ mode: r.mode, hand: r.hand, metrics: summarize(r), range: clipRange(state.clip) });
 export function recordsOf(r, name) {
-  const c = state.clip, links = readPlayers();
-  const cur = { mode: r.mode, hand: r.hand, metrics: summarize(r), range: clipRange(c) };
-  return { ...pickRecords(loadLog(), cur, name, links), links };
+  const links = readPlayers();
+  return { ...pickRecords(loadLog(), currentOf(r), name, links), links };
 }
+
+// 지금 분석보다 먼저 저장한 기록들(최신이 앞) — 불러온 · 방금 저장한 기록을 자기 자신과 견주지 않게(report.js olderThan)
+const olderLog = (r) => olderThan(loadLog(), currentOf(r)).older;
 
 // 선수용 화면(fieldtalk.js): 맨 위 한 줄 + 이름 · 문장 줄. 지난번과 = 이름 칸의 선수(비었으면 아무 선수)
 function renderTalk(r, caution) {

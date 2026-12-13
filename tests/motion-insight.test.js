@@ -7,7 +7,7 @@
   // 결과 한 건: 골반 → 몸통 순서, 몸통이 1.5배 빠름, 분리각 25°
   function result(over) {
     var base = { mode: 'bat', hand: 'R', quality: { level: 'mid', notes: [] },
-      metrics: { pelvisPeak: 400, trunkPeak: 600, maxSeparation: 25, sequence: { order: ['pelvis', 'trunk', 'hand'], proximalToDistal: true, pelvisToTrunkMs: 33, resolutionMs: 33.3 } } };
+      metrics: { pelvisPeak: 400, trunkPeak: 600, maxSeparation: 25, sequence: { order: ['pelvis', 'trunk', 'hand'], proximalToDistal: true, pelvisToTrunkMs: 33, resolutionMs: 8.3 } } };
     var r = JSON.parse(JSON.stringify(base)), k;
     for (k in (over || {})) {
       if (k === 'metrics' || k === 'quality') Object.assign(r[k], over[k]); else r[k] = over[k];
@@ -16,7 +16,7 @@
   }
 
   test('(준비) 풀이 · 참고 범위 · 끌어다 놓기 모듈을 불러온다', async function () {
-    I = await import('/js/motion/insight.js?v=11');
+    I = await import('/js/motion/insight.js?v=12');
     R = await import('/js/motion/reference.js?v=2');
     D = await import('/js/motion/drop.js?v=1');
     ok(I.summaryLines && I.readText && I.referenceLine && I.positionIn && R.REFERENCE && D.videoFrom && D.attachDrop, '모듈 로드');
@@ -26,17 +26,19 @@
     var lines = I.summaryLines(result(), null);
     eq(lines.length, 4, '문장 수: ' + JSON.stringify(lines));
     ok(lines[0].text.indexOf('골반이 먼저') === 0 && lines[0].text.indexOf('33ms') > 0, '순서: ' + lines[0].text);
-    ok(has(lines, '1.5배 빠르게'), '속도비'); ok(has(lines, '분리각 25°'), '분리각'); ok(has(lines, '저장해 두면'), '지난 기록 없음');
+    ok(has(lines, '1.5배 빠르게'), '속도비'); ok(has(lines, '분리각 25°'), '분리각'); ok(has(lines, '지난 기록이 없어요'), '지난 기록 없음');
     eq(tones(lines), ['good', 'good', 'info', 'info'], '어조');
   });
 
   test('한눈에 보기: 몸통이 먼저 · 같은 프레임 · 피크 없음을 구분한다', async function () {
-    var early = I.summaryLines(result({ metrics: { sequence: { order: ['trunk', 'pelvis'], proximalToDistal: false, pelvisToTrunkMs: -67, resolutionMs: 33.3 } } }), null)[0];
+    var early = I.summaryLines(result({ metrics: { sequence: { order: ['trunk', 'pelvis'], proximalToDistal: false, pelvisToTrunkMs: -67, resolutionMs: 8.3 } } }), null)[0];
     eq(early.tone, 'warn', '몸통 먼저는 주의'); ok(early.text.indexOf('67ms 먼저') > 0, early.text);
-    var handFirst = I.summaryLines(result({ metrics: { sequence: { order: ['pelvis', 'hand', 'trunk'], proximalToDistal: false, pelvisToTrunkMs: 33, resolutionMs: 33.3 } } }), null)[0];
+    var handFirst = I.summaryLines(result({ metrics: { sequence: { order: ['pelvis', 'hand', 'trunk'], proximalToDistal: false, pelvisToTrunkMs: 33, resolutionMs: 8.3 } } }), null)[0];
     ok(handFirst.tone === 'info' && handFirst.text.indexOf('손(추정)이 몸통보다 먼저') > 0, '손이 몸통보다 먼저: ' + handFirst.text);
-    var same = I.summaryLines(result({ metrics: { sequence: { order: [], proximalToDistal: true, pelvisToTrunkMs: 0, resolutionMs: 33.3 } } }), null)[0];
-    ok(same.text.indexOf('같은 프레임') > 0 && same.text.indexOf('33ms') > 0, same.text);
+    var same = I.summaryLines(result({ metrics: { sequence: { order: [], proximalToDistal: true, pelvisToTrunkMs: 0, resolutionMs: 8.3 } } }), null)[0];
+    ok(same.tone === 'info' && same.text.indexOf('가릴 수 없어요') > 0 && same.text.indexOf('16ms') > 0, '2프레임 안: ' + same.text);
+    var slow = I.summaryLines(result({ metrics: { sequence: { order: ['pelvis', 'trunk'], proximalToDistal: true, pelvisToTrunkMs: 33, resolutionMs: 33.3 } } }), null)[0];
+    ok(slow.tone === 'info' && slow.text.indexOf('느린 영상') > 0, '30fps 는 순서를 말하지 않는다: ' + slow.text);
     var none = I.summaryLines(result({ metrics: { sequence: { order: [], proximalToDistal: null, pelvisToTrunkMs: null, resolutionMs: 33.3 } } }), null)[0];
     ok(none.text.indexOf('찾지 못해') > 0, none.text);
   });
@@ -69,7 +71,7 @@
   });
 
   test('숫자마다 읽는 법: 화면에 나오는 지표 모두에 한 줄이 있다', async function () {
-    var M = await import('/js/motion/metrics.js?v=13');
+    var M = await import('/js/motion/metrics.js?v=14');
     ['bat', 'pitch'].forEach(function (mode) {
       M.metricList(mode).forEach(function (m) { ok(I.readText(m.key).length > 10, mode + ' · ' + m.key + ' 설명 없음'); });
     });

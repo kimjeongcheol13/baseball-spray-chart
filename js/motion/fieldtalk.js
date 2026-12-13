@@ -3,8 +3,9 @@
 //  · 좋다 · 나쁘다 판정은 하지 않는다(insight.js 와 같은 까닭: 휴대폰 한 대로 잰 값의 정확도를 검증하지 못했다)
 //  · 순서 · 꼬임 · 빠르기는 전력분석용 풀이(insight.js)와 같은 경계값 · 같은 비교를 쓴다 — 두 화면이 같은 결과를 다르게 말하지 않게
 //  · 몸 모양을 말로 나누는 경계값은 여기에만 둔다. 말을 고르기 위한 가정값이다(평가 기준이 아니다)
-import { SEP_SMALL, SEP_LARGE, RATIO_SAME } from './insight.js?v=11';
-import { MIN_FPS } from './rules.js?v=5';
+import { SEP_SMALL, SEP_LARGE, RATIO_SAME, depthText } from './insight.js?v=12';
+import { orderDoubt } from './metrics.js?v=14';
+import { MIN_FPS } from './rules.js?v=6';
 
 // 팔 각도(포수 쪽에서 본 어깨 → 손목 선의 각, analyze.js armSlot) → 현장 이름. 위에서부터 처음 맞는 줄을 쓴다
 //  · MLB Statcast arm angle 과 같은 잣대: 리그 평균 약 45° · 「가장 위에서 던지는」 축이 55~65° · -13 · -22° 도 사이드암으로 부르고
@@ -31,8 +32,9 @@ function frontText(v, verb) {
 
 // 힘 전달 순서 — insight.js sequenceLine 과 같은 갈래
 function orderText(seq, mode) {
-  const ms = seq ? seq.pelvisToTrunkMs : null, hand = handWord(mode);
-  if (!num(ms) || ms === 0) return { tone: 'info', text: '이 영상으로는 하체와 상체 중 누가 먼저인지 가리기 어려워요.' };
+  const ms = seq ? seq.pelvisToTrunkMs : null, hand = handWord(mode), doubt = orderDoubt(seq);
+  if (doubt === 'slow') return { tone: 'info', text: `이 영상(초당 ${MIN_FPS}프레임 미만)으로는 하체와 상체 중 누가 먼저인지 가리기 어려워요.` };
+  if (doubt) return { tone: 'info', text: '이 영상으로는 하체와 상체 중 누가 먼저인지 가리기 어려워요.' };
   if (ms < 0) return { tone: 'warn', text: '상체가 하체보다 먼저 돌았어요.' };
   if (seq.proximalToDistal === false) return { tone: 'info', text: `하체 → 상체까지는 순서대로, ${hand}이 조금 일찍 나왔어요.` };
   if (seq.proximalToDistal === null) return { tone: 'info', text: `하체 → 상체 순서였어요. ${hand}은 언제 가장 빨랐는지 잡지 못했어요.` };
@@ -40,7 +42,8 @@ function orderText(seq, mode) {
 }
 
 // 꼬임 — insight.js separationLine 과 같은 반올림 · 같은 경계
-function twistText(sep, still) {
+function twistText(sep, still, deep) {
+  if (deep) return { tone: 'info', text: '옆에서 찍지 않은 영상이라 꼬임은 재지 않았어요.' };
   if (still) return { tone: 'warn', text: '카메라 각도 때문에 이번 영상의 꼬임은 믿기 어려워요.' };
   if (!num(sep)) return { tone: 'info', text: '꼬임을 재지 못했어요.' };
   const v = Math.round(sep);
@@ -87,7 +90,7 @@ function shapeRows(r, m) {
 // 지난 기록과 — change = insight.js changeList 결과(회전 · 꼬임만 견준다) | null(지난 기록 없음)
 function compareRow(change) {
   const row = (text) => ({ label: '지난번과', tone: 'info', text });
-  if (!change) return row('저장해 두면 다음부터 지난번과 견줘 드려요.');
+  if (!change) return row('견줄 지난 기록이 없어요. 같은 선수 · 같은 동작 기록이 쌓이면 지난번과 견줘 드려요.');
   if (!change.compared) return row('지난 기록에 견줄 숫자가 없어요.');
   if (change.found.length) return row(change.found.map((c) => `${c.name} ${c.up ? '↑' : '↓'}`).join(' · ') + '. 회전 · 꼬임의 나머지는 비슷해요.');
   if (change.hidden) return row('회전 · 꼬임이 조금 다르지만 같다고 봐도 되는 만큼이에요.');
@@ -108,6 +111,7 @@ function videoRow(r, caution) {
   const parts = [base.text];
   if (caution.rivals) parts.push(`${momentWord(r.mode)}이 두 곳으로 보여서 몸 모양은 다를 수 있어요.`);
   if (tip) parts.push(`다음엔 ${tip[1]} 찍어 주세요.`);
+  if (depthText(r)) parts.push(depthText(r));
   return { label: '이번 영상', tone: caution.rivals ? 'warn' : base.tone, text: parts.join(' ') };
 }
 
@@ -125,7 +129,7 @@ export function talkRows(r, change, caution = {}) {
   if (noRotation(r)) return [videoRow(r, caution)];
   const m = r.metrics;
   return [
-    { label: '꼬임', ...twistText(m.maxSeparation, caution.still) },
+    { label: '꼬임', ...twistText(m.maxSeparation, caution.still, r.view === 'depth') },
     { label: '힘 전달', ...speedText(m) },
     ...shapeRows(r, m),
     compareRow(change),

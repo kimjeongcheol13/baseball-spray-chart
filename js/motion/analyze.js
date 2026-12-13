@@ -6,10 +6,11 @@
 import { LM, sides, visible } from './landmarks.js?v=1';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
-import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION } from './rules.js?v=5';
+import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION } from './rules.js?v=6';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
+//  · 9: 앞 · 뒤에서 찍은 영상(투수 뒤 중계 · 타자 정면)은 최대 분리각 · 보폭 · 앞 거리를 비움(cameraView, 2026-12-13) — 투구 · 타격 모두
 //  · 8: 팔 각도 = 공 놓기 전 0.05초의 가운데 값 · 서로 맞지 않거나 50fps 미만이면 비움(armSlot, 2026-12-13). 투구만 달라진다
 //  · 7: 팔 각도를 포수 쪽에서 본 각으로(armSlot, 2026-12-13) — 앞으로 뻗은 거리를 빼고 옆 · 위로만 잰다. 투구만 달라진다
 //  · 6: 초당 50프레임보다 느린 영상은 골반 · 몸통 회전 속도를 비운다(hideSlowSpin, 2026-12-10) — 투구 · 타격 모두
@@ -23,8 +24,8 @@ import { timeAxis, asAxis } from './timeaxis.js?v=1';
 //  · 2: 뒤집힌 프레임 빼기(flipRuns, 2026-12-01)
 //    (2026-12-02 빠른 회전 중 · 처음 · 끝 · 긴 빈칸 너머 뒤집힘까지 넓힘 — 실제 영상 80개 계열에서 숫자가 하나도 안 바뀌어 판은 그대로 둠.
 //     올리면 영상 없이 숫자만 남은 기록이 모두 「예전 계산」이 되어 비교에서 빠진다)
-export const ANALYSIS_V = 8;
-const BAT_CALC_V = 6;           // 타격 숫자가 마지막으로 달라진 판
+export const ANALYSIS_V = 9;
+const BAT_CALC_V = 9;           // 타격 숫자가 마지막으로 달라진 판
 // entry = 저장한 기록(mode) 또는 남긴 처방(motion_type)
 const isBat = (entry) => entry.mode === 'bat' || entry.motion_type === 'batting';
 export const oldCalc = (entry) => (entry.calc || 1) < (isBat(entry) ? BAT_CALC_V : ANALYSIS_V);
@@ -53,6 +54,11 @@ const ARM_WINDOW_S = 0.05;     // 공 놓기 전 이 시간 안의 프레임으�
 const ARM_MIN_FRAMES = 3;      // 쓸 만한 프레임이 이보다 적으면 비운다
 const ARM_MAX_SPREAD = 30;     // 가운데 값에서 벗어난 정도(중앙 편차 × 2, °)가 이보다 크면 비운다
 const ARM_RANGE = [-65, 75];   // MLB Statcast 실제 범위: 가장 낮은 언더핸드 약 -61° · 가장 높은 오버핸드 60° 안팎
+// 카메라 방향(cameraView): 공 놓기 · 맞히기 전 이 시간 동안 화면 위 두 발 가로 거리 ÷ 몸통 길이의 가운데 값이 SIDE_VIEW_MIN 이상이면 옆
+//  · 투구 69개 실측(2026-12-13): 옆에서 찍은 불펜 4개 1.39~2.02 · 투수 뒤 · 비스듬한 중계와 불펜 65개 0.03~0.35 가 대부분, 가장 큰 것 1.15
+//    → 1.25 로 올리면 옆에서 찍은 대회 데모 투수2(1.0~1.25 사이)가 옆이 아님이 된다(12-13 확인). 1.15 인 중계 1개는 옆으로 남는다
+//    · 타격은 뒤 · 포수 쪽 데모 영상 3개(0 개 옆)만 확인 — 옆에서 찍은 타격은 아직 실측 못 함
+const VIEW_WINDOW_S = 0.15, SIDE_VIEW_MIN = 1.0;
 const MIN_FOOT_SPAN = 0.2;     // 두 발목이 다리 길이의 이만큼도 안 벌어졌으면 「앞쪽」 방향을 정할 수 없다고 본다
 const HAND_GAP_S = 0.2;        // 손목을 이만큼(초) 이상 놓쳤다가
 const HAND_SETTLE_S = 0.15;    // 다시 잡은 뒤 이만큼은 위치가 흔들려 손 속도가 튄다
@@ -441,6 +447,33 @@ function throwHeading(frames, side, from, main, leg) {
   return best && Math.hypot(best.x, best.z) >= MIN_FOOT_SPAN * leg ? best : null;
 }
 
+// 화면 위 두 발목의 가로 거리 ÷ 화면 위 몸통 길이 · 몸통이 안 보이면 null
+//  · 발목은 보임 정도를 따지지 않는다 — 투수 뒤 불펜 카메라는 발목 보임 정도가 0.1~0.3 이었지만 자리는 맞게 잡혔다
+function stanceWidth(m, aspect) {
+  if (!m || !visible(m, ...TORSO)) return null;
+  const p = (k) => imagePoint(m[k], aspect);
+  const torso = dist(mid(p(LM.L_SHOULDER), p(LM.R_SHOULDER)), mid(p(LM.L_HIP), p(LM.R_HIP)));
+  return torso > 0 ? Math.abs(p(LM.L_ANKLE).x - p(LM.R_ANKLE).x) / torso : null;
+}
+
+// 카메라가 옆에서 찍었나 → 'side' | 'depth'(던지는 · 치는 방향의 앞 · 뒤 · 비스듬히, 중계 화면 등) | null(몸통이 안 보임)
+//  · 임팩트 · 릴리스 전 VIEW_WINDOW_S 동안 stanceWidth 의 가운데 값으로 본다 — 엔진이 추정한 깊이(z)는 쓰지 않는다
+//  · 옆이 아니면 내딛는 방향에 깊이가 섞여, 깊이에 기대는 숫자(최대 분리각 · 보폭 · 앞 거리)가 줄거나 뒤집혀 나왔다
+//    (오승환 60fps 중계 10개: 분리각 5~9° · 앞 거리 -17~29% / 비스듬한 국제대회 중계: 앞 거리 -32~-84% — 공은 앞발보다 앞에서 놓는다)
+function cameraView(frames, main, axis, aspect) {
+  const ws = [];
+  for (let i = main; i >= 0 && axis.span(i, main) <= VIEW_WINDOW_S; i--) {
+    const w = stanceWidth(frames[i].image, aspect);
+    if (w !== null) ws.push(w);
+  }
+  if (!ws.length) return null;
+  return median(ws) >= SIDE_VIEW_MIN ? 'side' : 'depth';
+}
+
+// 앞 · 뒤에서 찍은 영상이면 깊이에 기대는 숫자를 비운다(cameraView)
+const DEPTH_KEYS = ['maxSeparation', 'stride', 'releaseFront', 'contactFront', 'headMove'];   // 머리 이동도 앞으로 나간 만큼이 깊이 쪽이라 작게 나온다
+const hideDepth = (m, view) => (view === 'depth' ? { ...m, ...Object.fromEntries(DEPTH_KEYS.filter((k) => k in m).map((k) => [k, null])) } : m);
+
 // 한 프레임의 팔 각도(포수 쪽에서 본 각, geometry.js slotDeg) · 어깨 · 손목이 안 보이면 null
 function slotAt(f, side, ahead) {
   const w = f && f.world;
@@ -591,7 +624,8 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const otherHand = otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid);
   const raising = Boolean(rise) && rise[main] >= RAISE_SURE;   // 투구: 릴리스로 고른 곳에서 손이 크게 올라가는 중
   const quality = assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand);   // 회전이 있었는지는 비우기 전 값으로 본다
-  return { ok: true, raising, mode, hand, fps: axis.fps, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, jumps: rot.jumps, events, metrics: hideSlowSpin(metrics, axis.fps), quality };
+  const view = cameraView(frames, main, axis, aspect);
+  return { ok: true, raising, mode, hand, fps: axis.fps, view, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, jumps: rot.jumps, events, metrics: hideDepth(hideSlowSpin(metrics, axis.fps), view), quality };
 }
 
 // 초당 MIN_FPS 보다 느린 영상은 골반 · 몸통 회전 속도를 비운다(rules.js) — 가장 빠른 순간이 프레임 사이로 빠져 실제보다 20~45% 낮게 나왔다

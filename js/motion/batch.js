@@ -1,9 +1,9 @@
 // 동작 분석 — 여러 투구 · 스윙을 표로 묶어 보는 계산 (순수 함수): 줄 만들기 · 평균과 편차 · 구종 · 선수끼리 묶기 · 엑셀 칸
 //  · 화면: page-batch.js(한 영상의 표) · page-group.js(여러 선수 비교), 저장: setbook.js, 파일: xlsx.js
 import { PT_TYPES } from '../constants.js';   // 기록 앱과 같은 구종 이름
-import { metricList, summarize, sequenceOf, sequenceText, QUALITY_TEXT } from './metrics.js?v=13';
-import { roundSpread } from './spread.js?v=21';
-import { oldCalc } from './analyze.js?v=24';
+import { metricList, summarize, sequenceOf, entrySequenceText, QUALITY_TEXT } from './metrics.js?v=14';
+import { roundSpread } from './spread.js?v=22';
+import { oldCalc } from './analyze.js?v=25';
 
 export const TYPES = [...PT_TYPES, '투심', '싱커', '스플리터', '스위퍼', '너클커브', '너클볼'];
 export const NO_TYPE = '구종 안 적음';
@@ -135,7 +135,7 @@ export function listCells(set) {
     const start = [i + 1, round2(r.at ?? r.foundAt), r.sure === null ? null : r.sure ? '확실' : '후보', r.type || null];
     if (r.fail) return [...start, failText(r), '아니요'];
     const values = [...metrics.map((m) => r.metrics[m.key]), ...shakes.map((m) => r.spread[m.key])];
-    return [...start, QUALITY_TEXT[r.quality], used.includes(r) ? '예' : '아니요', ...values, sequenceText(r.order, r.gapMs)];
+    return [...start, QUALITY_TEXT[r.quality], used.includes(r) ? '예' : '아니요', ...values, entrySequenceText({ ...r, fps: set.fps })];
   })];
 }
 

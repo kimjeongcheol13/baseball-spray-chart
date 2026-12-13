@@ -2,14 +2,14 @@
 //  · 계산은 batch.js. page-records.js renderLog · page-batch.js 가 기록 · 표가 바뀔 때마다 renderGroups 를 부른다
 //  · drawTable 은 한 영상의 표(page-batch.js)도 같이 쓴다
 import { track } from './usage.js?v=1';
-import { metricList, formatValue } from './metrics.js?v=13';
-import { MIN_FPS } from './rules.js?v=5';
+import { metricList, formatValue } from './metrics.js?v=14';
+import { MIN_FPS } from './rules.js?v=6';
 import { loadLog } from './store.js?v=4';
 import { loadSets } from './setbook.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
-import { poolRows, groupRows, typesIn, averageCells, SD_MIN, NO_TYPE } from './batch.js?v=5';
+import { poolRows, groupRows, typesIn, averageCells, SD_MIN, NO_TYPE } from './batch.js?v=6';
 import { downloadXlsx } from './xlsx.js?v=1';
-import { ROLE_TEXT, sideText, $, node } from './page.js?v=21';
+import { ROLE_TEXT, sideText, $, node } from './page.js?v=23';
 
 // ── 표 그리기 ──────────────────────────────────────────────
 // cell = 글자 | 요소 | { text, sub(아래 작은 글자), dim(흐리게), span(가로로 합칠 칸 수) }
@@ -37,10 +37,10 @@ export function drawTable(header, rows) {
   return table;
 }
 
-export const metricHeads = (mode) => metricList(mode).map((m) => ({ text: m.label, sub: m.unit }));
+export const metricHeads = (mode, list = metricList(mode)) => list.map((m) => ({ text: m.label, sub: m.unit }));
 
 // averageOf 결과 → 지표 칸들(평균 + 작은 글자로 편차)
-export const averageRow = (avg, mode) => metricList(mode).map((m) => {
+export const averageRow = (avg, mode, list = metricList(mode)) => list.map((m) => {
   const { mean, sd, shaky } = avg.cells[m.key];
   return { text: formatValue(mean), sub: sd === null ? '' : `편차 ${formatValue(sd)}`, dim: shaky };
 });
@@ -80,12 +80,16 @@ export function renderGroups(log) {
   draw(pool);
 }
 
+// 한 선수라도 값이 있는 지표만 — 모든 선수가 「–」인 칸(30fps 기록의 회전 속도 · 중계 화면의 보폭 등)은 표에서 뺀다
+const filledMetrics = (groups, mode) => metricList(mode).filter((m) => groups.some((g) => g.cells[m.key].mean !== null));
+
 function draw(pool = readPool()) {
-  const { mode, rows, groups } = current(pool);
+  const { mode, rows, groups } = current(pool), list = filledMetrics(groups, mode);
   drawNames([...new Set(rows.map((r) => r.name))].sort((a, b) => a.localeCompare(b, 'ko')));
-  const body = groups.map((g) => ({ cells: [g.label, countText(g), fpsText(g.fps), ...averageRow(g, mode)] }));
-  $('groupTable').replaceChildren(groups.length ? drawTable(['선수', '쓴 개수', '초당 프레임', ...metricHeads(mode)], body) : node('p', 'mo-hint', '고른 선수의 기록이 없어요.'));
-  $('groupNote').textContent = noteOf(groups);
+  const body = groups.map((g) => ({ cells: [g.label, countText(g), fpsText(g.fps), ...averageRow(g, mode, list)] }));
+  $('groupTable').replaceChildren(groups.length ? drawTable(['선수', '쓴 개수', '초당 프레임', ...metricHeads(mode, list)], body) : node('p', 'mo-hint', '고른 선수의 기록이 없어요.'));
+  const hidden = groups.length ? metricList(mode).length - list.length : 0;
+  $('groupNote').textContent = noteOf(groups) + (hidden ? ` 값이 하나도 없는 숫자 ${hidden}개는 표에서 뺐어요.` : '');
   $('groupXlsx').disabled = !groups.length;
 }
 

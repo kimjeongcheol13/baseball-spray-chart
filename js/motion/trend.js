@@ -1,7 +1,7 @@
 // 동작 분석 — 내 기록 추이: 같은 선수 · 같은 종류(타격/투구 · 좌우)의 기록을 날짜순으로 이어 그린다 (SVG)
 //  · 남과 견주는 것보다 「지난번의 나」와 견주는 것이 같은 조건이라 믿을 만하다. 그래서 기록을 쌓는 이유가 되는 화면
 //  · 흔들림 폭(±)이 있는 기록은 세로 막대로 폭을 함께 그린다. 처음과 최근의 차이가 두 폭을 넘을 때만 「달라졌다」고 말한다
-import { COLOR } from './overlay.js?v=8';
+import { COLOR } from './overlay.js?v=9';
 
 const NS = 'http://www.w3.org/2000/svg';
 const H = 200, MIN_W = 280, DEFAULT_W = 640, PAD = { l: 44, r: 14, t: 14, b: 30 };
@@ -9,6 +9,10 @@ export const TREND_METRICS = [
   { key: 'pelvisPeak', name: '골반 회전 피크', unit: '°/s', color: COLOR.pelvis },
   { key: 'trunkPeak', name: '몸통 회전 피크', unit: '°/s', color: COLOR.trunk },
   { key: 'maxSeparation', name: '최대 분리각', unit: '°', color: '#c3c9d4' },
+  // 초당 50프레임 미만 영상(회전 속도를 재지 않는다)에도 있는 숫자 — 30fps 기록만 있어도 추이가 빈 그래프가 되지 않게(2026-12-13)
+  { key: 'stride', name: '스트라이드 폭', unit: '%', color: COLOR.lead },
+  { key: 'leadKnee', name: '앞무릎 각도', unit: '°', color: COLOR.rear },
+  { key: 'trunkTilt', name: '몸통 기울기', unit: '°', color: '#c3c9d4' },
 ];
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const NO_NAME = '이름 없음';
@@ -37,6 +41,22 @@ export function trendPoints(entries, key, metric, player = asIs, isOld = () => f
     .filter((e) => groupKey(e, player) === key && e.metrics && num(e.metrics[metric]))
     .map((e) => ({ at: e.at, value: e.metrics[metric], spread: e.spread && num(e.spread[metric]) ? e.spread[metric] : null, quality: e.quality, old: isOld(e) }))
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+}
+
+// 고른 지표에 점이 없으면 점이 있는 첫 지표로 바꾼다 → 지표 | null(이 묶음에 그릴 숫자가 하나도 없음)
+export function filledMetric(entries, key, chosen, player = asIs) {
+  const has = (m) => trendPoints(entries, key, m.key, player).length > 0;
+  const pick = TREND_METRICS.find((m) => m.key === chosen);
+  return pick && has(pick) ? pick : TREND_METRICS.find(has) || null;
+}
+
+// lo ~ hi 를 1 · 2 · 5 × 10ⁿ 간격의 둥근 눈금으로 → [값] (149 · 153 · 157 처럼 어중간한 눈금을 피한다, spot.js 도 쓴다)
+export function niceTicks(lo, hi, count = 3) {
+  const raw = (hi - lo) / count || 1, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((k) => k * mag).find((s) => s >= raw);
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.round(v * 1e6) / 1e6);
+  return out;
 }
 
 // 옅은 점의 이유(말풍선)
@@ -85,8 +105,8 @@ export function drawTrend(points, metric, width = DEFAULT_W) {
   if (!points.length) return svg;
   const { lo, hi } = valueRange(points), iw = W - PAD.l - PAD.r, ih = H - PAD.t - PAD.b;
   const x = (i) => PAD.l + (points.length === 1 ? iw / 2 : (i / (points.length - 1)) * iw), y = (v) => PAD.t + ih - ((v - lo) / (hi - lo || 1)) * ih;
-  for (let k = 0; k <= 3; k++) {
-    const v = lo + ((hi - lo) * k) / 3, yy = y(v);
+  for (const v of niceTicks(lo, hi)) {
+    const yy = y(v);
     svg.append(el('line', { x1: PAD.l, x2: W - PAD.r, y1: yy, y2: yy, class: 'mo-ch-grid' }), el('text', { x: PAD.l - 6, y: yy + 4, 'text-anchor': 'end', class: 'mo-ch-tick' }, String(Math.round(v))));
   }
   svg.append(el('polyline', { points: points.map((p, i) => `${x(i)},${y(p.value)}`).join(' '), class: 'mo-ch-line', stroke: metric.color }));

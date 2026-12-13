@@ -16,6 +16,9 @@ const DETAIL_MIN_TORSO = 0.2;                                 // 화면에 보�
 const FACE_MIN_EARS = 0.07;                                   // 화면에 보이는 두 귀 사이(짧은 변 대비)가 이보다 넓어야 얼굴 점 11개를 그린다. 옆얼굴 · 작은 얼굴은 원 하나
 const FACE_MAX = 10;                                          // 관절 번호 0~10 = 얼굴
 const HEAD_BY_TORSO = 0.2;                                    // 줄여 그릴 때 머리 원의 반지름(몸통 길이 대비)
+// 팔 · 다리 한 마디가 화면 속 몸통 길이의 이 배수보다 길면 관절을 잘못 잡은 프레임 — 그 선은 그리지 않는다
+//  · 실제 영상 3,400프레임(중계 · 불펜, 2026-12-13)에서 정상 최대 0.92배. 잘못 잡은 팔은 1.6배 넘게 엉뚱한 곳을 가리켰다
+const LIMB_MAX_BY_TORSO = 1.2;
 const CORE_BONES = [[11, 13], [13, 15], [12, 14], [14, 16], [15, 19], [16, 20], [11, 23], [12, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]];
 const CORE_JOINTS = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 const EAR_L = 7, EAR_R = 8;
@@ -105,13 +108,19 @@ export function bodyScale(lm, w, h, zoom = 1) {
   return { k: Math.max(SCALE_MIN, Math.min(SCALE_MAX, ratio / TORSO_REF)), detail, face: detail && ears * zoom >= FACE_MIN_EARS };
 }
 
+// 팔 · 다리 마디 하나가 몸통보다 지나치게 긴가(LIMB_MAX_BY_TORSO) — 몸통을 모르면(0) 거르지 않는다
+export function limbTooLong(a, b, w, h, torso) {
+  return torso > 0 && Math.hypot((a.x - b.x) * w, (a.y - b.y) * h) > LIMB_MAX_BY_TORSO * torso;
+}
+
 function drawSkeleton(ctx, w, h, lm, hand, u, zoom) {
-  const { k, detail, face } = bodyScale(lm, w, h, zoom), ku = k * u;
+  const { k, detail, face } = bodyScale(lm, w, h, zoom), ku = k * u, torso = torsoPx(lm, w, h);
   const line = (a, b, style, width) => { if (style) casedLine(ctx, lm[a].x * w, lm[a].y * h, lm[b].x * w, lm[b].y * h, style.color, width, u, style.dashed); };
   const fixed = (a, b, color) => { const s = boneStyle(a, b, hand, lm); return s && { color, dashed: s.dashed }; };
   ctx.lineCap = 'round';
   for (const [a, b] of detail ? FULL_BONES : CORE_BONES) {
     if (!face && Math.max(a, b) <= FACE_MAX) continue;
+    if (boneColor(a, b, hand) !== COLOR.bone && limbTooLong(lm[a], lm[b], w, h, torso)) continue;   // 팔 · 다리만(골반선 · 어깨선은 따로 그린다)
     line(a, b, boneStyle(a, b, hand, lm), (isSmallJoint(a) && isSmallJoint(b) ? 2 : 3) * ku);
   }
   line(LM.L_HIP, LM.R_HIP, fixed(LM.L_HIP, LM.R_HIP, COLOR.pelvis), 5 * ku);

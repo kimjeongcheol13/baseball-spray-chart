@@ -1,13 +1,13 @@
 // 동작 분석 — 한 장 리포트의 내용(글자 · 숫자만). 그리기는 report-draw.js, 버튼은 page-report.js
 //  · 화면의 숫자 칸과 같은 규칙을 그대로 쓴다: 값 · ± · 참고 범위(insight.js) · 지난 기록 대비 · 회전 순서(metrics.js) · 경기 기록(gamelink.js)
 //  · 투수판 · 타자판은 따로 짜지 않는다 — 지표 목록(metricList) · 참고 범위 · 경기 기록 칸이 mode 를 따라 바뀐다
-import { metricList, eventName, formatValue, sequenceText, sequenceNote, deltaText, QUALITY_TEXT } from './metrics.js?v=13';
-import { summaryLines, referenceLine, changeList } from './insight.js?v=11';
-import { headline, talkRows } from './fieldtalk.js?v=7';
+import { metricList, eventName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT } from './metrics.js?v=14';
+import { summaryLines, referenceLine, changeList } from './insight.js?v=12';
+import { headline, talkRows } from './fieldtalk.js?v=8';
 import { GAME_ROWS, gameWarnings } from './gamelink.js?v=1';
-import { savedMatch } from './export.js?v=16';
+import { savedMatch } from './export.js?v=17';
 import { samePerson } from './players.js?v=1';
-import { oldCalc } from './analyze.js?v=24';
+import { oldCalc } from './analyze.js?v=25';
 
 const ROLE = { bat: '타자', pitch: '투수' };
 const AUDIENCE = { player: '선수용', analyst: '전력분석용' };
@@ -48,7 +48,7 @@ export function reportModel({ result: r, spread, prev = null, caution = {}, name
     event: eventName(r.mode),
     lines: summaryLines(r, prev, s, caution).slice(0, MAX_LINES),
     rows: metricList(r.mode).map((m) => metricRow(m, r, s, prev)),
-    sequence: { text: sequenceText(r.metrics.sequence.order, r.metrics.sequence.pelvisToTrunkMs), note: sequenceNote(r.metrics.sequence) },
+    sequence: { text: sequenceLabel(r.metrics.sequence), note: sequenceNote(r.metrics.sequence) },
     game: gameBlock(stats, r.mode),
     note: REPORT_NOTE,
   };
@@ -75,11 +75,20 @@ function playerModel(r, s, prev, caution, { name, side, at, stats }) {
 //    방금 저장했거나 불러온 기록이면 찾고, 아직 저장하지 않은 분석이면 null
 //  · prev = self 보다 먼저 저장한 같은 동작 · 같은 방향 기록 중 가장 최근(계산 규칙이 바뀌기 전 숫자는 건너뛴다). 같은 선수 = players.js 로 묶은 이름까지, 이름이 비었으면 아무 선수
 export function pickRecords(log, cur, name, links) {
-  const self = savedMatch(log, cur);
-  const older = self ? log.slice(log.indexOf(self) + 1) : log;
+  const { self, older } = olderThan(log, cur);
   const same = (e) => e.mode === cur.mode && e.hand === cur.hand && e.metrics && !oldCalc(e);
   const prev = older.find((e) => same(e) && (!name || samePerson(links, e.name, name))) || null;
   return { self, prev };
+}
+
+// 지금 분석(cur)의 저장 기록(self)과 그보다 먼저 저장한 기록들(older, 최신이 앞) — 자기 자신 · 그 뒤에 저장한 기록과 견주지 않게
+//  · 아직 저장하지 않은 분석이면 self = null, older = log 전체
+//  · 계산 판이 오른 직후 아직 다시 계산하지 않은 기록을 열면 숫자가 달라 savedMatch 가 못 찾는다 → 같은 종류 · 구간의 예전 계산 기록을 자기로 본다
+const sameClip = (e, cur) => !!e.range && !!cur.range && e.range.start === cur.range.start && e.range.end === cur.range.end;
+const pendingSelf = (log, cur) => log.find((e) => oldCalc(e) && e.mode === cur.mode && e.hand === cur.hand && sameClip(e, cur)) || null;
+export function olderThan(log, cur) {
+  const self = savedMatch(log, cur) || pendingSelf(log, cur);
+  return { self, older: self ? log.slice(log.indexOf(self) + 1) : log };
 }
 
 // 내려받을 파일 이름: 전력분석용 spraylab-pitch-report-2026-12-01.png · 선수용 spraylab-pitch-player-report-2026-12-01.png

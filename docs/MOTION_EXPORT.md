@@ -36,7 +36,7 @@
 | `video.fps` | number | 실제 시간 기준 초당 프레임(슬로모션이면 배속을 곱한 값). |
 | `video.width` / `height` | number \| null | 지금 화면에 영상이 열려 있을 때만. 저장 기록은 null. |
 | `video.duration_s` | number \| null | 분석 구간 길이(실제 시간 초). 좌표가 없으면 null. |
-| `video.view` | `"unknown"` | 촬영 방향(옆 · 정면)은 앱이 판정하지 않는다. |
+| `video.view` | `"side"` · `"depth"` · `"unknown"` | 촬영 방향. `side` = 옆에서 찍음, `depth` = 던지는 · 치는 방향의 앞 · 뒤 · 비스듬히(중계 화면 등) — 이때 최대 분리각 · 보폭 · 앞 거리는 `null`, `unknown` = 몸통이 안 보였거나 숫자만 저장한 기록 (analyze.js cameraView). |
 | `phases[]` | `{ name, time_s }` | 분석 구간 첫 프레임부터의 실제 시간(초). 찾지 못한 순간은 `time_s: null`. |
 | `metrics[]` | 아래 표 | 값은 정수로 반올림해 저장된 값. 잴 수 없으면 `value: null`. |
 | `metrics[].uncertainty` | number \| null | 흔들림 폭(±, 값과 같은 단위). 아래 「흔들림 폭」. |
@@ -161,7 +161,7 @@
 
 ## 아직 없는 값 (null 로 나간다)
 
-- `video.view`: 촬영 방향 판정이 앱에 없다 → 늘 `"unknown"`.
+- `video.view`: 공 놓기 · 맞히기 전 0.15초 동안 화면 위 두 발 가로 거리 ÷ 몸통 길이의 가운데 값이 1.0 이상이면 `"side"`, 아니면 `"depth"`.
 - `video.width` / `height`: 저장 기록에는 남기지 않는다(지금 열린 영상만).
 - 저장 기록의 `phases` · `duration_s` · `pelvis_to_trunk_peak_gap`: 이 기기에 관절 좌표가 없으면 비어 있다.
 - 참고 범위: 투구 몸통 회전 · 투구 분리각 · 자세 지표 전부(근거 있는 값을 찾지 못했다, `reference.js` 주석).

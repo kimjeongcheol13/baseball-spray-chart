@@ -2,7 +2,8 @@
 //  · 문장은 「무슨 일이 있었는지」만 말한다. 잘했다 · 못했다는 판정은 하지 않는다(카메라 한 대로 잰 값의 정확도를 검증하지 못했다)
 //  · 문장을 가르는 경계값(분리각 15° · 35°, 속도비 0.95 · 1.05, 변화 % (rules.js) · 3°)은 말을 고르기 위한 가정값이다. 평가 기준이 아니다
 import { REFERENCE } from './reference.js?v=2';
-import { MIN_CHANGE_PCT, MIN_FPS } from './rules.js?v=5';
+import { MIN_CHANGE_PCT, MIN_FPS, SEQ_MIN_FRAMES } from './rules.js?v=6';
+import { orderDoubt } from './metrics.js?v=14';
 
 // 선수용 현장 말(fieldtalk.js)도 이 값을 그대로 쓴다 — 두 화면이 같은 결과를 다르게 말하지 않게
 export const SEP_SMALL = 15, SEP_LARGE = 35;  // 분리각(반올림한 값): 이보다 작으면 「거의 한 덩어리」 · 크면 「크게 먼저」
@@ -30,12 +31,13 @@ const READ = {
 export const readText = (key) => READ[key] || '';
 
 function sequenceLine(seq) {
-  const ms = seq.pelvisToTrunkMs, step = Math.round(seq.resolutionMs);
-  if (!num(ms)) return { tone: 'info', text: '골반이나 몸통이 가장 빨랐던 순간을 찾지 못해 순서를 말하기 어려워요.' };
+  const ms = seq.pelvisToTrunkMs, step = Math.round(seq.resolutionMs), doubt = orderDoubt(seq);
+  if (doubt === 'none') return { tone: 'info', text: '골반이나 몸통이 가장 빨랐던 순간을 찾지 못해 순서를 말하기 어려워요.' };
+  if (doubt === 'slow') return { tone: 'info', text: `초당 ${MIN_FPS}프레임보다 느린 영상이라 골반과 몸통 중 누가 먼저 가장 빨라졌는지 가리지 않았어요(${step}ms 간격이라 가장 빠른 순간이 프레임 사이로 빠져요).` };
+  if (doubt === 'close') return { tone: 'info', text: `골반과 몸통이 가장 빨라진 순간이 ${SEQ_MIN_FRAMES}프레임(${SEQ_MIN_FRAMES * step}ms)보다 덜 떨어져 있어, 누가 먼저인지 가릴 수 없어요.` };
   // 골반 → 몸통은 맞지만 손이 몸통보다 먼저면, 아래 「회전 순서」 칸과 말이 어긋나지 않게 그 사실도 같이 말한다
   if (ms > 0 && seq.proximalToDistal === false) return { tone: 'info', text: `골반이 먼저, 몸통이 ${Math.round(ms)}ms 뒤에 가장 빨라졌어요. 다만 손(추정)이 몸통보다 먼저 가장 빨라져서 골반 → 몸통 → 손 순서는 아니었어요.` };
   if (ms > 0) return { tone: 'good', text: `골반이 먼저, 몸통이 ${Math.round(ms)}ms 뒤에 가장 빨라졌어요. 힘이 아래에서 위로 넘어가는 순서예요.` };
-  if (ms === 0) return { tone: 'info', text: `골반과 몸통이 같은 프레임에서 가장 빨라졌어요. 이 영상은 ${step}ms 간격까지만 구분돼서 누가 먼저인지 가릴 수 없어요.` };
   return { tone: 'warn', text: `몸통이 골반보다 ${Math.round(-ms)}ms 먼저 가장 빨라졌어요. 보통은 골반이 먼저예요. 상체가 먼저 돌았을 수 있어요.` };
 }
 
@@ -90,7 +92,7 @@ export function changeList(m, prev, spread = {}) {
 
 // 지난 기록과 가장 크게 달라진 것 하나
 function changeLine(m, prev, spread = {}) {
-  if (!prev) return { tone: 'info', text: '기록을 저장해 두면 다음부터 같은 종류의 지난 기록과 비교해 드려요.' };
+  if (!prev) return { tone: 'info', text: '견줄 같은 종류의 지난 기록이 없어요. 기록이 쌓이면 지난 기록과 비교해 드려요.' };
   const { found, hidden } = changeList(m, prev, spread);
   if (found.length) return { tone: 'info', text: found[0].text };
   if (hidden) return { tone: 'info', text: '지난 기록과 숫자가 조금 다르지만 흔들림 폭(±) 안이라, 달라졌다고 보기 어려워요.' };
@@ -105,6 +107,13 @@ function cautionLines(caution) {
   return out;
 }
 
+// 옆에서 찍지 않은 영상(analyze.js cameraView 'depth')이라 비운 숫자 — 선수용 문장(fieldtalk.js)도 같은 글을 쓴다
+export const DEPTH_TEXT = {
+  pitch: '투수 뒤(중견수 중계) · 포수 쪽에서 찍은 영상이라 꼬임 · 보폭 · 공 놓는 곳은 재지 않았어요. 1루 · 3루 쪽에서 찍으면 재요.',
+  bat: '포수 뒤 · 투수 쪽(중견수 중계)에서 찍은 영상이라 꼬임 · 보폭 · 맞히는 포인트 · 머리 이동은 재지 않았어요. 1루 · 3루 쪽에서 찍으면 재요.',
+};
+export const depthText = (r) => (r.view === 'depth' ? DEPTH_TEXT[r.mode] || DEPTH_TEXT.bat : '');
+
 // 한눈에 보기 문장 → [{ tone: 'good' | 'warn' | 'info', text }]
 //  · prev: 같은 종류(타격/투구 · 좌우)의 지난 기록 또는 null
 //  · spread: 이번 결과의 흔들림 폭 { pelvisPeak, trunkPeak, maxSeparation } (spread.js) · 없으면 폭을 0 으로 본다
@@ -113,6 +122,7 @@ export function summaryLines(result, prev, spread = {}, caution = {}) {
   if (result.quality.notes.includes('noRotation')) return [{ tone: 'warn', text: '빠른 회전 동작을 찾지 못해서 순서와 속도는 풀이하지 않았어요. 스윙 · 투구가 들어간 구간인지 확인해 주세요.' }];
   if (result.quality.level === 'low') lines.push({ tone: 'warn', text: '신뢰도가 낮아요. 아래 숫자는 참고만 하고, 영상과 순서 위주로 봐 주세요.' });
   lines.push(...cautionLines(caution));
+  if (depthText(result)) lines.push({ tone: 'info', text: depthText(result) });
   lines.push(sequenceLine(m.sequence));
   // 분리각이 그대로였으면 분리각 풀이는 하지 않는다(위 주의 문장과 어긋나지 않게)
   for (const line of [speedLine(m), caution.still ? null : separationLine(m), changeLine(m, prev, spread)]) if (line) lines.push(line);

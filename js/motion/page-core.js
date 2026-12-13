@@ -1,11 +1,11 @@
 // 동작 분석 화면 — 재생 · 프레임 · 그리기 · 선수 고르기 (분석 실행은 page-analyze.js)
 //  · page.js 만 부른다 — 여러 page-*.js 가 이 파일을 부른다
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=8';
-import { formatValue, sequenceText } from './metrics.js?v=13';
+import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=9';
+import { formatValue, sequenceLabel } from './metrics.js?v=14';
 import { loopRange, nearestPose, pickRegion } from './view.js?v=3';
 import { frameCell, frameTime, frameIndexAt } from './timeaxis.js?v=1';
-import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=21';
+import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=23';
 import { sceneOf } from './find-rules.js?v=1';
 
 // ── 재생 · 프레임 ───────────────────────────────────────────
@@ -71,7 +71,7 @@ export function hudOf(result) {
       { label: '몸통 피크', value: formatValue(m.trunkPeak), unit: '°/s', color: COLOR.trunk },
       { label: '최대 분리각', value: formatValue(m.maxSeparation), unit: '°' },
     ],
-    footer: `순서 ${sequenceText(m.sequence.order, m.sequence.pelvisToTrunkMs)}`,
+    footer: `순서 ${sequenceLabel(m.sequence)}`,
     side: hudSide(),
   };
 }

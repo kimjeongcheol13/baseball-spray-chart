@@ -8,6 +8,11 @@
 //  · 촬영 안내 문장의 「60프레임 이상으로 찍으세요」는 권하는 값이라 이것과 다르다
 export const MIN_FPS = 50;
 
+// 골반 · 몸통이 가장 빨라진 순간이 이 프레임 수보다 적게 떨어지면 누가 먼저인지 말하지 않는다(metrics.js orderDoubt · coach.js)
+//  · 장비끼리도 같은 순간을 2프레임까지 다르게 잡았다(docs/EVIDENCE.md fleisig2021). 30fps 영상의 한 프레임(33ms) 차이로
+//    「상체가 먼저 돌았어요」라고 말하던 것을 막는다(2026-12-13)
+export const SEQ_MIN_FRAMES = 2;
+
 // 지난 기록과 이 비율(5%) 이상 달라야 「달라졌다」고 본다(흔들림 폭 합보다도 커야 한다)
 export const MIN_CHANGE = 0.05;
 export const MIN_CHANGE_PCT = Math.round(MIN_CHANGE * 100);

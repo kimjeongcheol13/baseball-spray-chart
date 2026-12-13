@@ -4,7 +4,7 @@
 //  · 판단 기준(어떤 숫자면 어떤 훈련)은 코드가 아니라 assets/motion/drills_*.json 카드에 있다. 여기서는 카드의 when 을 읽기만 한다
 //  · 단계마다 사람이 읽을 문장을 steps 에 남긴다(화면의 「과정 보기」)
 
-import { MIN_FPS, MIN_CHANGE } from './rules.js?v=5';
+import { MIN_FPS, MIN_CHANGE, SEQ_MIN_FRAMES } from './rules.js?v=6';
 
 export const COACH_RULES = {
   minFps: MIN_FPS,     // 이보다 적으면 회전 속도 · 피크 간격은 쓰지 않는다(rules.js)
@@ -15,7 +15,7 @@ export const COACH_RULES = {
   //   식었을 때 45~52초 · 배터리 40.7℃ · 칩 46.9℃ 로 오르자 75~90초). 화면 문구도 이 값에서 가져온다
   maxPick: 2, maxRetries: 2, timeoutMs: 120000, reasonMin: 10, reasonMax: 60,
   seqMinFps: 120,      // 회전 순서는 이보다 적으면 보지 않는다 — 타격 순서 간격이 8~12ms(120fps 의 한 프레임 남짓 · docs/EVIDENCE.md punchihewa2020)
-  seqMinFrames: 2,     // 뒤 부위가 이 프레임 수 이상 먼저 가장 빨라졌을 때만 「어긋남」 — 장비끼리도 같은 순간을 2프레임까지 다르게 잡았다(fleisig2021)
+  seqMinFrames: SEQ_MIN_FRAMES,   // 뒤 부위가 이 프레임 수 이상 먼저 가장 빨라졌을 때만 「어긋남」(rules.js — 결과 화면 순서 풀이와 같은 값)
   maxSameRuns: 1,      // 0단계: 처방 카드가 「그대로」면 이 횟수까지 「한 주 더」, 그다음 「그대로」는 바꾸기
   planKeep: 20,        // 처방 기록(sl_motion_plan)은 선수당 · 동작당 최근 이 개수만 둔다
 };
@@ -88,10 +88,10 @@ function fpsLine(fps, rules) {
   return `${head}.`;
 }
 
-const VIEW_TEXT = { side: '옆', front: '정면' };
+const VIEW_TEXT = { side: '옆', depth: '옆이 아님(앞 · 뒤 · 비스듬히 — 꼬임 · 보폭 · 앞 거리는 재지 않았어요)' };
 function viewLine(view) {
   if (VIEW_TEXT[view]) return `촬영 방향: ${VIEW_TEXT[view]}.`;
-  return '촬영 방향(옆 · 정면)은 앱이 판정하지 않아 확인하지 못했어요. 매번 같은 자리에서 찍었다고 보고 진행해요.';
+  return '촬영 방향을 확인하지 못했어요(몸통이 안 보였거나 숫자만 저장한 기록). 매번 같은 자리에서 찍었다고 보고 진행해요.';
 }
 
 // 지표 하나를 쓰지 않을 이유. 쓸 수 있으면 null

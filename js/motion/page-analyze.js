@@ -2,18 +2,18 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=25';
-import { estimateSpread, spreadQuality } from './spread.js?v=22';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=26';
+import { estimateSpread, spreadQuality } from './spread.js?v=23';
 import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=26';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
 import { autoRegion, lookTimes, pickMover, shotFromFar } from './autopick.js?v=3';
-import { FAIL_TEXT } from './metrics.js?v=14';
+import { FAIL_TEXT } from './metrics.js?v=15';
 import { dropStrays } from './track.js?v=3';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=23';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=23';
-import { renderResult, clearViews } from './page-results.js?v=33';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=24';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=24';
+import { renderResult, clearViews } from './page-results.js?v=34';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
@@ -37,7 +37,7 @@ export async function analyze() {
   let got;
   try {
     setStatus('준비하는 중…');
-    got = await readSettled(opt, { ...state.range }, await estimateFps(el.video, state.file && state.file.blob));
+    got = await readSettled(opt, { ...state.range }, await estimateFps(el.video, state.file && state.file.blob), true);
     if (!got) { setStatus('분석을 중단했어요.'); return; }
   } catch (e) {
     console.error('[motion] 분석 실패', e);
@@ -46,7 +46,8 @@ export async function analyze() {
   } finally {
     setBusy(false);
   }
-  const { first, last } = got;
+  const { first, last, hand } = got;
+  if (hand) { el.setup.elements.hand.value = hand; swappedTo = hand; }   // 끝까지 읽었을 때만 바꾼다(중단하면 그대로)
   showRead(last);
   keepPick(opt, last);
   const { picked } = last, reused = last.read.press !== press, fixed = last !== first;
@@ -59,15 +60,19 @@ export async function analyze() {
   if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), auto: picked, fps: Math.round(r.fps), reused });
 }
 
-// 구간을 읽고 릴리스 · 임팩트 앞뒤를 다시 읽는다 → { first(처음 읽은 것), last(쓸 것) } | null(중단)
-async function readSettled(opt, range, hz) {
+// 구간을 읽고 릴리스 · 임팩트 앞뒤를 다시 읽는다 → { first(처음 읽은 것), last(쓸 것), hand(바꾼 손 'L' | 'R' | null) } | null(중단)
+//  · autoHand: 던지는 손이 반대로 보이면 반대 손으로 다시 읽는다(「분석 시작」만 — 한꺼번에 분석은 표의 손 그대로 잰다)
+async function readSettled(opt, range, hz, autoHand = false) {
   try {
     // 처음 읽기는 릴리스 · 임팩트 자리만 찾는다 → 60 까지만. 슬로모션 빠르기(hz)는 다시 읽을 때만 쓴다
     //  · 넓은 구간을 120 으로 읽으면 추적이 흔들려 틀린 릴리스를 골랐고, 다시 읽기가 그것을 못 고쳤다(Griffin 240fps, 2026-12-10)
     const first = await readRange(opt, range, Math.min(hz, FPS_CAP));
     if (!first) return null;
-    const last = await settle(opt, first, hz).catch((e) => { console.warn('[motion] 다시 읽기 실패 — 처음 읽은 것으로', e); return first; });
-    return last && { first, last };
+    const settleWith = (o) => settle(o, first, hz).catch((e) => { console.warn('[motion] 다시 읽기 실패 — 처음 읽은 것으로', e); return first; });
+    let last = await settleWith(opt);
+    const hand = autoHand && last ? otherHand(opt, last) : null;
+    if (hand) last = await settleWith({ ...opt, hand });
+    return last && { first, last, hand };
   } finally {
     readLabel = '동작을 읽는 중…';
   }
@@ -333,9 +338,29 @@ function evaluate(c, opt, eventIndex) {
 // 네모 안에 사람은 있었지만 감싼 선수는 아니었다 — 다른 사람을 대신 분석하지 않고 그렇게 알린다
 const onlyOthers = (result, clip, region) => result.reason === 'noPose' && Boolean(region) && clip.others > 0;
 
+// 우 · 좌는 사용자가 고른 것으로 둔다(이 함수 뒤로는 자동으로 바꾸지 않는다)
+export function markHandPicked() { state.handPicked = true; }
+export function resetHandPicked() { state.handPicked = false; }   // 새 영상 = 새 선수일 수 있다(page-input.js openVideo)
+
+// 다시 읽은 것(read)에서 던지는 손보다 반대 손이 더 빨랐고(otherHand) 사용자가 이 영상에서 우 · 좌를 고른 적이 없으면 → 반대 손('L' | 'R') | null
+//  · 반대 손으로 계산해 그 경고가 없을 때만 바꾼다. 고르는 칸은 analyze() 가 끝까지 읽은 뒤 바꾼다(저장 · 다시 계산이 그 값을 쓴다)
+//  · 바꾸면 처음 읽은 것에서 다시 읽기(settle)를 한 번 더 한다 — 다시 읽을 구간이 릴리스로 정해져,
+//    읽은 것만 반대 손으로 계산하면 처음부터 좌투로 고른 것과 숫자가 달랐다(2026-12-13). 처음 읽은 것에서는 이 경고가 안 뜨기도 했다
+//  · 투수 등 쪽(중계) 영상은 엔진이 좌우를 바꿔 잡아도 이 경고가 난다 — 그래서 상태 글로 알리고 고르는 칸으로 되돌릴 수 있게 한다
+//  · 타격은 두 손이 함께 움직여 이 경고가 없다(analyze.js otherHandFaster) — 좌타는 사용자가 골라야 한다
+function otherHand(opt, read) {
+  if (state.handPicked || opt.mode !== 'pitch') return null;
+  const warned = (hand) => { const r = analyzeMotion(inputOf(read.read.clip, { ...opt, hand }, null)); return !r.ok || r.quality.notes.includes('otherHand'); };
+  const other = opt.hand === 'L' ? 'R' : 'L';
+  return warned(opt.hand) && !warned(other) ? other : null;
+}
+let swappedTo = null;   // analyze() 가 바꾼 손 — 바로 다음 compute()(showRead) 상태 글에 한 번 적고 지운다
+const HAND_SWAP_TEXT = { L: '좌투', R: '우투' };
+
 // 뽑아 둔 포즈로 지표를 계산해 화면에 올린다. eventIndex = 임팩트 · 릴리스를 직접 정한 프레임(null 이면 자동)
 export function compute(eventIndex) {
-  const c = state.clip, opt = options();
+  const c = state.clip, opt = options(), flipTo = swappedTo;
+  swappedTo = null;   // 실패해도 다음 계산에 남지 않게 먼저 지운다
   if (!c) return;
   const { result, spread } = evaluate(c, opt, eventIndex);
   if (!result.ok) {
@@ -351,7 +376,8 @@ export function compute(eventIndex) {
   // 구간 안에서 화면이 바뀌었으면(카메라 전환) 가장 긴 장면만 분석했다고 알린다
   const cut = c.cuts ? ` · 구간 안에서 화면이 ${c.cuts}번 바뀌어 가장 긴 장면만 분석했어요(구간도 그 장면으로 줄였어요)` : '';
   const two = c.doubled ? ` · 같은 그림을 쓴 칸은 빼고 초당 ${Math.round(c.hz)}프레임으로 계산했어요(「60fps」로 늘린 30fps 영상 등)` : '';
-  setStatus(`분석 끝 · ${c.frames.length} 프레임 중 ${c.frames.length - c.missing}프레임에서 선수를 찾았어요${strays}${who}${cut}${two}`);
+  const flip = flipTo ? ` · 던지는 손이 반대쪽으로 보여 ${HAND_SWAP_TEXT[flipTo]}로 바꿔 계산했어요(틀렸으면 위에서 다시 골라 주세요)` : '';
+  setStatus(`분석 끝 · ${c.frames.length} 프레임 중 ${c.frames.length - c.missing}프레임에서 선수를 찾았어요${flip}${strays}${who}${cut}${two}`);
   renderResult();
   seekToFrame(result.events.main);
 }

@@ -6,7 +6,7 @@
 //        튐으로 뺀 프레임은 처음 계산 그대로 고정한다 — 튐 판정이 기기마다 갈리는 흔들림은 이 폭에 들어가지 않는다
 //    임팩트 · 릴리스 순간은 처음 계산한 자리로 고정한다. 흔들림 폭 = 처음 값에서 가장 멀어진 거리
 //  · 이 폭은 「같은 영상 안」의 흔들림이다. 엔진이 사람을 다르게 잡으면(가려짐 · 흐린 화면) 다시 분석했을 때 이보다 더 달라질 수 있다
-import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=25';
+import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=26';
 import { LM, visible } from './landmarks.js?v=1';
 
 const SMOOTH_SCALES = [0.6, 1.6];
@@ -69,11 +69,21 @@ export function estimateSpread(input, base) {
   //    폰 1595 · 컴퓨터 1613°/s 로 숫자는 맞았다(갤럭시 S22 · 투구 영상 6곳, 2026-12-12)
   const bad = base.jumps.pelvis.map((j, i) => j || base.jumps.trunk[i]);
   for (const k of peaks) runs.push(analyzeMotion({ ...fixed, frames: without(input.frames, k, bad), jumps: base.jumps }));
-  for (const key of SPREAD_KEYS) out[key] = spreadOf(base.metrics[key], runs.filter((r) => r.ok).map((r) => r.metrics[key]));
+  //  · 회전 속도는 상한(rules.js SPIN_MAX)으로 비우기 전 값으로 견준다 — 980 인 투구가 다시 잰 한 번에 1010 이 돼 비면
+  //    폭이 값 전체가 되어 「흔들림이 커요」로 잘못 알렸다(2026-12-13 독립 검토)
+  for (const key of SPREAD_KEYS) out[key] = spreadOf(rawOf(base, key), runs.filter((r) => r.ok).map((r) => rawOf(r, key)));
   // 분리각이 동작 내내 그대로면, 그 값은 처음부터 있던 어긋남과 구분되지 않는다 → 폭을 그 어긋남의 크기만큼으로 넓힌다
   const still = separationStill(base);
   if (still && num(base.metrics.maxSeparation)) out.maxSeparation = Math.max(out.maxSeparation || 0, still.offset);
   return out;
+}
+
+// 결과의 key 숫자 — 회전 속도가 상한으로 비었으면 비우기 전 피크 값(시계열의 피크 프레임) · 50fps 미만으로 비운 것은 그대로 null
+const RAW_SERIES = { pelvisPeak: 'pelvisVel', trunkPeak: 'trunkVel' };
+function rawOf(r, key) {
+  const s = RAW_SERIES[key], at = r.events[key];
+  if (num(r.metrics[key]) || !s || !r.quality.notes.includes('tooFast') || !num(at)) return r.metrics[key];
+  return r.series[s][at];
 }
 
 // 기본값 v0 와 조금씩 바꿔 다시 잰 값들 → 흔들림 폭 | null(v0 를 못 쟀음)

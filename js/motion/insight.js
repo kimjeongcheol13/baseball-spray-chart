@@ -2,8 +2,8 @@
 //  · 문장은 「무슨 일이 있었는지」만 말한다. 잘했다 · 못했다는 판정은 하지 않는다(카메라 한 대로 잰 값의 정확도를 검증하지 못했다)
 //  · 문장을 가르는 경계값(분리각 15° · 35°, 속도비 0.95 · 1.05, 변화 % (rules.js) · 3°)은 말을 고르기 위한 가정값이다. 평가 기준이 아니다
 import { REFERENCE } from './reference.js?v=2';
-import { MIN_CHANGE_PCT, MIN_FPS, SEQ_MIN_FRAMES } from './rules.js?v=6';
-import { orderDoubt } from './metrics.js?v=14';
+import { MIN_CHANGE_PCT, MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS } from './rules.js?v=7';
+import { orderDoubt } from './metrics.js?v=15';
 
 // 선수용 현장 말(fieldtalk.js)도 이 값을 그대로 쓴다 — 두 화면이 같은 결과를 다르게 말하지 않게
 export const SEP_SMALL = 15, SEP_LARGE = 35;  // 분리각(반올림한 값): 이보다 작으면 「거의 한 덩어리」 · 크면 「크게 먼저」
@@ -14,7 +14,7 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 
 // 숫자마다 붙는 한 줄: 크면 · 작으면 무슨 뜻인지
 const READ = {
-  pelvisPeak: `클수록 하체가 빠르게 돈 거예요. 초당 ${MIN_FPS}프레임보다 느린 영상에서는 재지 않아요.`,
+  pelvisPeak: `클수록 하체가 빠르게 돈 거예요. 초당 ${MIN_FPS}프레임보다 느린 영상이나, 사람 몸으로 나오기 어려울 만큼 큰 값(엔진이 몸 방향을 바꿔 잡음)이면 비워 둬요.`,
   trunkPeak: '보통 골반보다 커요. 골반보다 작으면 하체 회전이 상체로 덜 넘어간 거예요.',
   maxSeparation: '클수록 골반이 먼저 열리고 어깨가 늦게 따라온 거예요. 작으면 몸이 한 덩어리로 돈 거예요.',
   stride: '클수록 보폭이 넓은 거예요. 내 기록끼리 비슷하게 나오는지 보는 값이에요.',
@@ -33,7 +33,7 @@ export const readText = (key) => READ[key] || '';
 function sequenceLine(seq) {
   const ms = seq.pelvisToTrunkMs, step = Math.round(seq.resolutionMs), doubt = orderDoubt(seq);
   if (doubt === 'none') return { tone: 'info', text: '골반이나 몸통이 가장 빨랐던 순간을 찾지 못해 순서를 말하기 어려워요.' };
-  if (doubt === 'slow') return { tone: 'info', text: `초당 ${MIN_FPS}프레임보다 느린 영상이라 골반과 몸통 중 누가 먼저 가장 빨라졌는지 가리지 않았어요(${step}ms 간격이라 가장 빠른 순간이 프레임 사이로 빠져요).` };
+  if (doubt === 'slow') return { tone: 'info', text: `초당 ${SEQ_MIN_FPS}프레임보다 느린 영상이라 골반과 몸통 중 누가 먼저 가장 빨라졌는지 가리지 않았어요(${step}ms 간격이라 가장 빠른 순간이 프레임 사이로 빠져요).` };
   if (doubt === 'close') return { tone: 'info', text: `골반과 몸통이 가장 빨라진 순간이 ${SEQ_MIN_FRAMES}프레임(${SEQ_MIN_FRAMES * step}ms)보다 덜 떨어져 있어, 누가 먼저인지 가릴 수 없어요.` };
   // 골반 → 몸통은 맞지만 손이 몸통보다 먼저면, 아래 「회전 순서」 칸과 말이 어긋나지 않게 그 사실도 같이 말한다
   if (ms > 0 && seq.proximalToDistal === false) return { tone: 'info', text: `골반이 먼저, 몸통이 ${Math.round(ms)}ms 뒤에 가장 빨라졌어요. 다만 손(추정)이 몸통보다 먼저 가장 빨라져서 골반 → 몸통 → 손 순서는 아니었어요.` };

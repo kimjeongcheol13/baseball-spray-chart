@@ -1,5 +1,5 @@
 // 동작 분석 — 지표 이름 · 단위 · 설명 (화면 · 저장 · 이미지가 같은 정의를 쓴다)
-import { MIN_FPS, SEQ_MIN_FRAMES } from './rules.js?v=6';
+import { MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS, seqFpsOk } from './rules.js?v=7';
 const EVENT = { bat: '임팩트', pitch: '릴리스' };
 
 const ROTATION = [
@@ -47,13 +47,13 @@ export function sequenceText(order, gapMs = null) {
   return rest.join(' › ');
 }
 
-// 골반 → 몸통 순서를 말할 수 있나 → null(말해도 됨) | 'none'(골반 · 몸통 피크를 못 찾음) | 'slow'(초당 MIN_FPS 프레임 미만) | 'close'(SEQ_MIN_FRAMES 프레임 안쪽 차이)
+// 골반 → 몸통 순서를 말할 수 있나 → null(말해도 됨) | 'none'(골반 · 몸통 피크를 못 찾음) | 'slow'(초당 SEQ_MIN_FPS 프레임 미만, rules.js) | 'close'(SEQ_MIN_FRAMES 프레임 안쪽 차이)
 //  · seq = { pelvisToTrunkMs, resolutionMs(한 프레임 ms) } — 저장한 기록은 { pelvisToTrunkMs: gapMs, resolutionMs: 1000 / fps }
-//  · 느린 영상은 회전 속도를 비우는 것(analyze.js hideSlowSpin)과 같은 까닭으로 순서도 말하지 않는다 — 가장 빠른 순간이 프레임 사이로 빠진다
+//  · 결과 화면 · 목록 · 코치가 같은 규칙을 쓴다 — 타격 순서 간격(8~12ms)은 120fps 한 프레임 남짓이다
 export function orderDoubt(seq) {
   const ms = seq ? seq.pelvisToTrunkMs : null, step = seq ? seq.resolutionMs : null;
   if (typeof ms !== 'number' || !Number.isFinite(ms)) return 'none';
-  if (typeof step === 'number' && step > 1000 / MIN_FPS) return 'slow';
+  if (typeof step === 'number' && !seqFpsOk(1000 / step)) return 'slow';
   // 프레임 수로 반올림해 가른다 — 저장한 기록은 간격 · fps 를 반올림해 두어(33ms · 60fps) 2프레임이 1.98프레임으로 보였다
   return typeof step === 'number' && Math.round(Math.abs(ms) / step) < SEQ_MIN_FRAMES ? 'close' : null;
 }
@@ -74,7 +74,7 @@ const LIST_MAX = 3;
 const SPIN_KEYS = ['pelvisPeak', 'trunkPeak'];
 export function entryLine(e) {
   const m = e.metrics || {}, slow = typeof e.fps === 'number' && e.fps < MIN_FPS;
-  // 느린 영상은 회전 속도를 재지 않는다(analyze.js hideSlowSpin) — 그 전에 저장한 숫자만 남은 기록에 값이 있어도 보이지 않는다
+  // 느린 영상은 회전 속도를 재지 않는다(analyze.js hideSpin) — 그 전에 저장한 숫자만 남은 기록에 값이 있어도 보이지 않는다
   const kept = (d) => typeof m[d.key] === 'number' && !(slow && SPIN_KEYS.includes(d.key));
   const shown = metricList(e.mode).filter(kept).slice(0, LIST_MAX).map((d) => `${d.label} ${m[d.key]}${d.unit}`);
   const note = slow ? `초당 ${Math.round(e.fps)}프레임이라 회전 속도는 재지 않았어요` : '';
@@ -110,7 +110,7 @@ export function deltaText(prev, key, value) {
 export function sequenceNote(seq) {
   const doubt = orderDoubt(seq);
   const gap = doubt === 'none' || doubt === 'slow' ? '' : `골반 → 몸통 ${Math.round(seq.pelvisToTrunkMs)}ms · `;
-  const verdict = doubt === 'slow' ? `초당 ${MIN_FPS}프레임보다 느린 영상이라 누가 먼저인지 가리지 않아요`
+  const verdict = doubt === 'slow' ? `초당 ${SEQ_MIN_FPS}프레임보다 느린 영상이라 누가 먼저인지 가리지 않아요`
     : doubt === 'close' ? `골반과 몸통 차이가 ${SEQ_MIN_FRAMES}프레임보다 작아 누가 먼저인지 가릴 수 없어요`
     : seq.proximalToDistal === null ? '피크를 찾지 못한 부위가 있어요'
     : seq.proximalToDistal ? '골반부터 차례로 나왔어요' : '골반 → 몸통 → 손 순서가 아니에요';
@@ -121,7 +121,8 @@ export const QUALITY_TEXT = { high: '신뢰도 높음', mid: '신뢰도 보통',
 export const NOTE_TEXT = {
   noRotation: '빠른 회전 동작을 찾지 못했어요. 스윙 · 투구가 들어간 구간인지 확인해 주세요. 이 경우 회전 순서는 의미가 없어요.',
   jumpy: '관절 위치가 순간적으로 튄 프레임이 있어 계산에서 뺐어요. 회전 속도는 참고만 해 주세요.',
-  tooFast: '회전 속도가 사람 몸으로 나오기 어려울 만큼 크게 나왔어요. 인식이 흔들린 결과일 가능성이 커서 신뢰도를 「낮음」으로 뒀어요.',
+  tooFast: '회전 속도가 사람 몸으로 나오기 어려울 만큼 크게 나왔어요. 엔진이 몸 방향을 한 번에 바꿔 잡은 순간이라 골반 · 몸통 회전 속도와 그래프는 비웠어요. 다른 숫자는 그대로예요. 슬로모션(120 · 240fps)으로 찍으면 회전을 더 잘 따라가요.',
+  oblique: '두 발이 옆으로 덜 벌어져 보여요. 정확히 옆(1루 · 3루 쪽)이 아니라 비스듬히 찍었다면 꼬임 · 보폭 · 공 놓는/맞히는 곳 숫자가 실제보다 작게 나와요.',
   lowFps: `초당 ${MIN_FPS}프레임보다 느린 영상이라 골반 · 몸통 회전 속도는 재지 않았어요(실제보다 20~45% 낮게 나와요). 같은 까닭으로 골반 · 몸통 중 누가 먼저 돌았는지도 가리지 않았어요. 슬로모션(120 · 240fps)으로 찍으면 회전 속도까지 재요. 갤럭시 슬로모션 영상이면 위 「촬영 속도」에서 「8배 느림」을 고르세요(갤럭시는 240fps 로 찍어 30fps 로 느리게 저장해요).`,
   lowVisibility: '몸이 가려지거나 화면 밖으로 나간 프레임이 있어요. 전신이 계속 보이게 찍으면 더 정확해요.',
   otherHand: '던지는 손보다 반대 손이 더 빠르게 잡혔어요. 좌투 · 우투를 잘못 골랐거나, 투수 등 쪽(중견수 카메라)에서 찍혀 엔진이 왼쪽 · 오른쪽을 바꿔 잡은 거예요. 팔 · 무릎 숫자가 반대쪽 것일 수 있어 신뢰도를 「낮음」으로 뒀어요. 옆이나 앞에서 찍은 영상으로 분석해 주세요.',

@@ -1,21 +1,21 @@
 // 동작 분석 화면 — 결과 화면: 숫자 칸 · 한눈에 보기 · 참고 범위 · 3D 방향
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { framingOf, framingChecks } from './framing.js?v=8';
-import { separationStill, rivalEvents } from './spread.js?v=22';
-import { createChart } from './chart.js?v=11';
-import { createSkeleton3D } from './skeleton3d.js?v=8';
-import { metricList, eventName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=14';
+import { framingOf, framingChecks } from './framing.js?v=9';
+import { separationStill, rivalEvents } from './spread.js?v=23';
+import { createChart } from './chart.js?v=12';
+import { createSkeleton3D } from './skeleton3d.js?v=9';
+import { metricList, eventName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=15';
 import { loadLog } from './store.js?v=4';
 import { readPlayers, samePerson } from './players.js?v=1';
 import { loopRange } from './view.js?v=3';
-import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=12';
-import { headline, talkRows } from './fieldtalk.js?v=8';
-import { pickRecords, olderThan } from './report.js?v=22';
+import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=13';
+import { headline, talkRows } from './fieldtalk.js?v=9';
+import { pickRecords, olderThan } from './report.js?v=23';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
 import { clipRange, frameTime } from './timeaxis.js?v=1';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=23';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=23';
-import { renderStrip } from './release-strip.js?v=7';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=24';
+import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=24';
+import { renderStrip } from './release-strip.js?v=8';
 
 // ── 결과 화면 ───────────────────────────────────────────────
 // 그래프 · 3D 를 치운다(결과를 지울 때)

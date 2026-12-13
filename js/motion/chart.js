@@ -1,8 +1,8 @@
 // 동작 분석 — 회전 속도 그래프 (SVG). 임팩트 · 릴리스를 0 으로 둔 실제 시간(ms) 축, 타깃 쪽 회전이 +
 //  · 한 축(°/s)에 골반 · 몸통 두 선. 손 속도는 단위가 달라 선으로 그리지 않는다
 //  · 값은 색이 아니라 글자로도 읽힌다: 범례 · 피크 값 표시 · 가리키면 나오는 값 · 표로 보기
-import { COLOR } from './overlay.js?v=9';
-import { MAX_SEPARATION, MIN_FPS } from './rules.js?v=6';
+import { COLOR } from './overlay.js?v=10';
+import { MAX_SEPARATION, MIN_FPS } from './rules.js?v=7';
 
 const NS = 'http://www.w3.org/2000/svg';
 const SERIES = [
@@ -137,11 +137,15 @@ function fillTip(tip, result, sc, i) {
 }
 
 // root 안에 그래프를 그린다 → { setCursor(프레임 번호), destroy() }. onSeek(프레임 번호) = 그래프를 누른 자리로 영상 이동
-//  · 초당 MIN_FPS 프레임 미만 영상은 그래프 대신 까닭 한 줄 — 회전 속도를 재지 않는데(analyze.js hideSlowSpin) 그래프에
+//  · 초당 MIN_FPS 프레임 미만 영상은 그래프 대신 까닭 한 줄 — 회전 속도를 재지 않는데(analyze.js hideSpin) 그래프에
 //    「골반 733 · 몸통 882」가 그대로 나와 숫자 칸 「–」와 어긋났다(2026-12-13)
 export function createChart(root, { result, eventLabel, onSeek }) {
   if (result.fps < MIN_FPS) {
     root.replaceChildren(html('p', 'mo-hint', `초당 ${MIN_FPS}프레임보다 느린 영상이라 회전 속도 그래프는 그리지 않아요. 초당 60프레임 이상(또는 슬로모션)으로 찍으면 그려요.`));
+    return { setCursor() {}, destroy() { root.replaceChildren(); } };
+  }
+  if (result.quality && result.quality.notes.includes('tooFast')) {
+    root.replaceChildren(html('p', 'mo-hint', '회전 속도가 사람 몸으로 나오기 어려울 만큼 크게 나와(엔진이 몸 방향을 바꿔 잡은 순간) 그래프는 그리지 않아요.'));
     return { setCursor() {}, destroy() { root.replaceChildren(); } };
   }
   const range = chartRange(result);

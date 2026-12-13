@@ -35,8 +35,8 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=25'); G = await import('/js/motion/geometry.js?v=3'); S = await import('/js/motion/signal.js?v=6');
-    M = await import('/js/motion/metrics.js?v=14'); ST = await import('/js/motion/store.js?v=4');
+    A = await import('/js/motion/analyze.js?v=26'); G = await import('/js/motion/geometry.js?v=3'); S = await import('/js/motion/signal.js?v=6');
+    M = await import('/js/motion/metrics.js?v=15'); ST = await import('/js/motion/store.js?v=4');
     TA = await import('/js/motion/timeaxis.js?v=1');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog && TA.timeAxis, '모듈 로드');
   });
@@ -250,14 +250,15 @@
     eq(A.dropJumps(blank(fast, 36, 37), 60).values, blank(fast, 36, 37), '끝 쪽 빈칸 너머 실제 회전');
   });
 
-  test('회전 속도가 사람 몸으로 나오기 어려운 값이면 신뢰도를 낮추고 알린다', async function () {
+  test('회전 속도가 사람 몸으로 나오기 어려운 값이면(rules.js SPIN_MAX) 두 회전 속도를 비우고 알린다', async function () {
     var keep = P.pelvis.len, keepT = P.trunk.len;
     P.pelvis.len = 0.03; P.trunk.len = 0.03;
     var r;
     try { r = run({ fps: 240 }); } finally { P.pelvis.len = keep; P.trunk.len = keepT; }
     ok(r.ok, '분석 실패');
-    eq(r.quality.level, 'low', '신뢰도 (골반 ' + Math.round(r.metrics.pelvisPeak) + ' · 몸통 ' + Math.round(r.metrics.trunkPeak) + ')');
-    ok(r.quality.notes.indexOf('tooFast') >= 0 || r.quality.notes.indexOf('jumpy') >= 0, '안내 ' + JSON.stringify(r.quality.notes));
+    ok(r.quality.notes.indexOf('tooFast') >= 0, '안내 ' + JSON.stringify(r.quality.notes));
+    eq([r.metrics.pelvisPeak, r.metrics.trunkPeak], [null, null], '골반 · 몸통 회전 속도');
+    ok(r.series.pelvisVel[r.events.pelvisPeak] > 1000, '시계열에는 그대로 남는다(그래프는 chart.js 가 막는다)');
     ok(M.NOTE_TEXT.tooFast, '안내 문구');
     eq(run({ fps: 120 }).quality.notes.indexOf('tooFast'), -1, '정상 속도에는 붙지 않는다');
   });
@@ -368,8 +369,8 @@
   test('예전 계산: 투구 · 타격 모두 판 5 부터(분리각 고침) · 타격도 판 9 부터(옆이 아닌 영상)', async function () {
     var old = function (e) { return A.oldCalc(e); };
     eq([old({ mode: 'pitch', calc: 5 }), old({ mode: 'pitch', calc: A.ANALYSIS_V })], [true, false], '투구 기록');
-    eq([old({ mode: 'bat', calc: 5 }), old({ mode: 'bat', calc: 8 }), old({ mode: 'bat', calc: 9 }), old({ mode: 'bat' })], [true, true, false, true], '타격 기록');
-    eq([old({ motion_type: 'pitching', calc: 5 }), old({ motion_type: 'batting', calc: 5 }), old({ motion_type: 'batting', calc: 9 })], [true, true, false], '남긴 처방');
+    eq([old({ mode: 'bat', calc: 5 }), old({ mode: 'bat', calc: 9 }), old({ mode: 'bat', calc: 10 }), old({ mode: 'bat' })], [true, true, false, true], '타격 기록');
+    eq([old({ motion_type: 'pitching', calc: 5 }), old({ motion_type: 'batting', calc: 5 }), old({ motion_type: 'batting', calc: 10 })], [true, true, false], '남긴 처방');
   });
   test('어깨 좌우를 오래 바꿔 잡아 분리각이 90° 를 넘는 프레임이 구간에 있으면 최대 분리각은 잴 수 없음(null)', async function () {
     var clean = run({ fps: 120 });
@@ -379,7 +380,7 @@
     var r = A.analyzeMotion({ frames: f, mode: 'pitch', hand: 'R', fps: 120 });
     ok(r.ok, '분석은 한다');
     eq(r.metrics.maxSeparation, null, '최대 분리각');
-    var CH = await import('/js/motion/chart.js?v=11'), big = r.series.separation.findIndex(function (v) { return Math.abs(v) > 90; });
+    var CH = await import('/js/motion/chart.js?v=12'), big = r.series.separation.findIndex(function (v) { return Math.abs(v) > 90; });
     ok(big >= 0 && CH.separationAt(r, big) === null && CH.separationAt(r, 0) === null, '그래프 표 · 가리킨 값도 숫자 대신 「—」');
     var mid = clean.series.separation.findIndex(function (v) { return Math.abs(v) < 90; });
     eq(CH.separationAt(clean, mid), Math.round(clean.series.separation[mid]), '잰 기록은 숫자 그대로');
@@ -457,7 +458,7 @@
   });
 
   test('뼈대 선: 앞 팔다리 Teal · 뒤 Amber · 몸통 옆선 흰색, 반쯤 가려지면 점선, 거의 안 보이면 그리지 않는다', async function () {
-    var O = await import('/js/motion/overlay.js?v=9'), lm = pose(0.5, 'R', 1).image;
+    var O = await import('/js/motion/overlay.js?v=10'), lm = pose(0.5, 'R', 1).image;
     eq(O.boneStyle(11, 13, 'R', lm), { color: O.COLOR.lead, dashed: false }, '우타 왼팔 = 앞');
     eq(O.boneStyle(12, 14, 'R', lm), { color: O.COLOR.rear, dashed: false }, '우타 오른팔 = 뒤');
     eq(O.boneStyle(11, 13, 'L', lm).color, O.COLOR.rear, '좌타 왼팔 = 뒤');
@@ -493,7 +494,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=22');
+    var SP = await import('/js/motion/spread.js?v=23');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -515,7 +516,7 @@
   // 실제 투구(2026-12-12)의 골반선(°): 빨리 돌며 한 번 뒤집혔고, 피크 바로 뒤로 골반이 안 보인다.
   //  피크 프레임을 비워 다시 재면 빈칸 너머 두 칸(-54 → 30°)이 「뒤집힘」으로 걸려 실제 회전까지 지워졌다 → 가운데 값으로 바꿔 잰다
   test('흔들림 폭(±): 피크 프레임을 빼 볼 때 빠른 실제 회전을 뒤집힘으로 지우지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=22');
+    var SP = await import('/js/motion/spread.js?v=23');
     var turn = [-63, -101, -99, -146, -54, 6, 30, 37, 43, 42, 46], at = 27;
     var frames = clip(60).map(function (f, i) {
       var gone = i >= at + turn.length, th = rad(i < at ? -62 : gone ? 46 : turn[i - at]), w = f.world.slice();
@@ -523,15 +524,22 @@
       w[24] = { x: -0.15 * Math.cos(th), y: 0, z: -0.15 * Math.sin(th), visibility: gone ? 0 : 1 };
       return { world: w, image: f.image };
     });
-    var input = { frames: frames, mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
+    var input = { frames: frames, mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, RU = await import('/js/motion/rules.js?v=7');
+    eq(A.analyzeMotion(input).metrics.pelvisPeak, null, '이 회전은 상한(rules.js SPIN_MAX)을 넘어 화면에서는 비운다');
+    var keepCap = Object.assign({}, RU.SPIN_MAX); RU.SPIN_MAX.pelvis = RU.SPIN_MAX.trunk = Infinity;   // 아래는 흔들림 폭 계산만 본다
+    try {
+    var base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     ok(base.ok && base.metrics.pelvisPeak > 1500, '골반 피크: ' + base.metrics.pelvisPeak);
     ok(sp.pelvisPeak < base.metrics.pelvisPeak * 0.5, '폭이 값의 절반 미만(흔들림 낮음 아님): ' + sp.pelvisPeak + ' / ' + base.metrics.pelvisPeak);
+    } finally { Object.assign(RU.SPIN_MAX, keepCap); }
+    var capped = A.analyzeMotion(input);
+    eq(SP.estimateSpread(input, capped).pelvisPeak, sp.pelvisPeak, '상한으로 비운 회전도 비우기 전 값으로 폭을 잰다(값 전체로 부풀지 않는다)');
   });
 
   // 다른 실제 투구(2026-12-12): 빠르게 도는 사이 앞 · 뒤 칸(-133 · 5°)이 튀어 처음 계산이 뺐다.
   //  그 사이 프레임을 바로 옆 두 칸의 가운데 값으로 바꾸면 튄 값끼리의 가운데(-64°)가 들어가 실제 회전이 지워졌다 → 가까운 깨끗한 프레임 사이 값으로
   test('흔들림 폭(±): 바꿔 볼 프레임의 양옆이 모두 튄 프레임이면 그 너머 깨끗한 프레임으로 채운다', async function () {
-    var SP = await import('/js/motion/spread.js?v=22');
+    var SP = await import('/js/motion/spread.js?v=23');
     var turn = [-89, -87, -133, -47, 5, 30, 32, 42, 42, 46], at = 26;
     var frames = clip(60).map(function (f, i) {
       var gone = i >= at + turn.length, th = rad(i < at ? -62 : gone ? 46 : turn[i - at]), w = f.world.slice();
@@ -539,12 +547,17 @@
       w[24] = { x: -0.15 * Math.cos(th), y: 0, z: -0.15 * Math.sin(th), visibility: gone ? 0 : 1 };
       return { world: w, image: f.image };
     });
-    var input = { frames: frames, mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
+    var input = { frames: frames, mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, RU = await import('/js/motion/rules.js?v=7');
+    eq(A.analyzeMotion(input).metrics.pelvisPeak, null, '이 회전은 상한(rules.js SPIN_MAX)을 넘어 화면에서는 비운다');
+    var keepCap = Object.assign({}, RU.SPIN_MAX); RU.SPIN_MAX.pelvis = RU.SPIN_MAX.trunk = Infinity;   // 아래는 흔들림 폭 계산만 본다
+    try {
+    var base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq([base.jumps.pelvis[at + 2], base.jumps.pelvis[at + 4]], [true, true], '튄 두 칸(-133 · 5°)은 처음 계산이 뺐다');
     ok(base.metrics.pelvisPeak > 1500, '골반 피크: ' + base.metrics.pelvisPeak);
     ok(sp.pelvisPeak < base.metrics.pelvisPeak * 0.5, '폭이 값의 절반 미만: ' + sp.pelvisPeak + ' / ' + base.metrics.pelvisPeak);
     var again = A.analyzeMotion(Object.assign({}, input, { eventIndex: base.events.main, jumps: base.jumps }));
     eq(again.metrics.pelvisPeak, base.metrics.pelvisPeak, '처음 계산의 jumps 를 그대로 주면 숫자가 같다');
+    } finally { Object.assign(RU.SPIN_MAX, keepCap); }
   });
 
   test('평활 배수: 기본(1)은 예전과 같고, 배수를 바꾸면 피크가 달라진다', async function () {
@@ -576,7 +589,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=22');
+    var SP = await import('/js/motion/spread.js?v=23');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다
@@ -647,21 +660,28 @@
     eq(deep.view, 'depth', '두 발이 화면에서 겹쳐 보이면 앞 · 뒤');
     eq([deep.metrics.maxSeparation, deep.metrics.stride], [null, null], '깊이에 기대는 숫자는 비움');
     ok(typeof deep.metrics.pelvisPeak === 'number', '회전 속도는 그대로');
+    var g = clip(120);
+    for (i = 0; i < g.length; i++) g[i].image = g[i].image.map(function (p) { return { x: 0.5 + (p.x - 0.5) / 1.5, y: p.y, z: 0, visibility: 1 }; });
+    var tilt = A.analyzeMotion({ frames: g, mode: 'pitch', hand: 'R', fps: 120, aspect: 1 });
+    eq([tilt.view, tilt.quality.notes.indexOf('oblique') >= 0, side.quality.notes.indexOf('oblique')], ['side', true, -1], '두 발이 덜 벌어진(1.0~1.4) 옆 영상은 숫자를 두고 「비스듬」 안내만');
+    eq([tilt.quality.level, typeof tilt.metrics.maxSeparation], [side.quality.level, 'number'], '안내는 신뢰도를 깎지 않는다');
+    ok(M.NOTE_TEXT.oblique, '안내 문구');
   });
 
-  test('회전 순서를 가리지 않는 경우: 피크 없음 · 50fps 미만 · 2프레임 안 — 화면 · 목록 · 그래프가 같은 규칙', async function () {
+  test('회전 순서를 가리지 않는 경우: 피크 없음 · 120fps 미만(rules.js SEQ_MIN_FPS) · 2프레임 안 — 화면 · 목록 · 그래프가 같은 규칙', async function () {
     var seq = function (ms, res) { return { order: ['pelvis', 'trunk', 'hand'], proximalToDistal: true, pelvisToTrunkMs: ms, resolutionMs: res }; };
     eq([M.orderDoubt(seq(null, 8.3)), M.orderDoubt(seq(33, 33.3)), M.orderDoubt(seq(8, 8.3)), M.orderDoubt(seq(-8, 8.3)), M.orderDoubt(seq(17, 8.3))], ['none', 'slow', 'close', 'close', null], 'orderDoubt');
     var line = M.entryLine({ mode: 'pitch', fps: 30, metrics: { pelvisPeak: null, armAngle: 40, sequence: seq(33, 33.3) } });
     ok(line.indexOf('회전 속도는 재지 않았어요') > 0, '30fps 기록 목록 줄: ' + line);
     eq(M.entryLine({ mode: 'pitch', metrics: {} }), '잰 숫자가 없어요', '빈 기록도 빈칸이 아니다');
-    eq([M.entrySequenceText({ order: ['pelvis', 'trunk', 'hand'], gapMs: 33, fps: 60 }), M.sequenceLabel(seq(33.33, 16.67))], ['골반 › 몸통 › 손(추정)', '골반 › 몸통 › 손(추정)'], '저장한 기록(33ms · 60fps 로 반올림)도 결과 화면과 같은 판정 — 2프레임');
+    eq([M.entrySequenceText({ order: ['pelvis', 'trunk', 'hand'], gapMs: 17, fps: 120 }), M.sequenceLabel(seq(16.67, 8.33))], ['골반 › 몸통 › 손(추정)', '골반 › 몸통 › 손(추정)'], '저장한 기록(17ms · 120fps 로 반올림)도 결과 화면과 같은 판정 — 2프레임');
+    eq([M.orderDoubt(seq(50, 16.67)), M.orderDoubt(seq(50, 8.33)), M.orderDoubt(seq(50, 1000 / 119.88))], ['slow', null, null], '60fps 는 코치와 같이 순서를 말하지 않는다(rules.js SEQ_MIN_FPS 120) · 119.88fps 는 120 으로 본다');
     ok(M.entryLine({ mode: 'pitch', fps: 30, metrics: { pelvisPeak: 733, trunkPeak: 882 } }).indexOf('733') < 0, '느린 영상 기록에 예전에 저장된 회전 속도는 목록에 보이지 않는다');
     eq([M.sequenceText(['trunk', 'hand', 'pelvis'], 0), M.sequenceText(['hand', 'pelvis', 'trunk'], 0), M.sequenceText(['pelvis', 'trunk', 'hand'], 0), M.sequenceText(['pelvis', 'hand', 'trunk'], 30)], ['골반 = 몸통 › 손(추정)', '손(추정) › 골반 = 몸통', '골반 = 몸통 › 손(추정)', '골반 › 손(추정) › 몸통'], '묶을 때 손이 사이에 있어도 이름이 두 번 나오지 않는다');
-    var C = await import('/js/motion/chart.js?v=11'), box = document.createElement('div');
+    var C = await import('/js/motion/chart.js?v=12'), box = document.createElement('div');
     C.createChart(box, { result: run({ fps: 30 }), eventLabel: '릴리스', onSeek: function () {} });
     ok(box.textContent.indexOf('그리지 않아요') >= 0 && !box.querySelector('svg'), '30fps 는 회전 속도 그래프 대신 까닭 한 줄');
-    var O = await import('/js/motion/overlay.js?v=9');
+    var O = await import('/js/motion/overlay.js?v=10');
     eq([O.limbTooLong({ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.6 }, 100, 100, 10), O.limbTooLong({ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.7 }, 100, 100, 10), O.limbTooLong({ x: 0, y: 0 }, { x: 1, y: 1 }, 100, 100, 0)], [false, true, false], '팔 · 다리 한 마디가 몸통의 1.2배를 넘으면 그리지 않는다(몸통을 모르면 거르지 않음)');
   });
 })();

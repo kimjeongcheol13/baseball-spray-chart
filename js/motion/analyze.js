@@ -6,7 +6,7 @@
 import { LM, sides, visible } from './landmarks.js?v=1';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
-import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX } from './rules.js?v=7';
+import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX } from './rules.js?v=8';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
@@ -26,14 +26,18 @@ import { timeAxis, asAxis } from './timeaxis.js?v=1';
 //     올리면 영상 없이 숫자만 남은 기록이 모두 「예전 계산」이 되어 비교에서 빠진다)
 //  · 10: 사람 몸으로 안 나오는 회전 속도(rules.js SPIN_MAX)는 비우고 신뢰도는 깎지 않음 · 두 발이 덜 벌어진 옆 영상에 「비스듬」 안내
 //        (2026-12-13) — 투구 · 타격 모두
-export const ANALYSIS_V = 10;
-const BAT_CALC_V = 10;           // 타격 숫자가 마지막으로 달라진 판
+//  · 11: 초당 50프레임 미만 타격은 회전 방향을 임팩트 뒤까지 보고 · 타격 임팩트 후보가 둘이면 몸통이 더 돈 쪽(swingImpact)
+//        (2026-12-13) — 타격만 달라진다. 투구는 10 이면 예전 계산이 아니다(PITCH_CALC_V)
+export const ANALYSIS_V = 11;
+const BAT_CALC_V = 11;           // 타격 숫자가 마지막으로 달라진 판
+const PITCH_CALC_V = 10;         // 투구 숫자가 마지막으로 달라진 판
 // entry = 저장한 기록(mode) 또는 남긴 처방(motion_type)
 const isBat = (entry) => entry.mode === 'bat' || entry.motion_type === 'batting';
-export const oldCalc = (entry) => (entry.calc || 1) < (isBat(entry) ? BAT_CALC_V : ANALYSIS_V);
+export const oldCalc = (entry) => (entry.calc || 1) < (isBat(entry) ? BAT_CALC_V : PITCH_CALC_V);
 
 const WINDOW_BEFORE_S = 0.5;    // 임팩트 · 릴리스 앞 이만큼에서 회전 피크를 찾는다
 const WINDOW_AFTER_S = 0.15;
+const IMPACT_TURN_S = 0.1;     // 타격 임팩트 후보 둘 중 고를 때 몸통이 돈 양을 보는 앞뒤 시간(swingImpact)
 const STRIDE_LOOKBACK_S = 1.0;  // 앞발 착지는 이 구간 안에서 찾는다
 const SMOOTH_S = 0.02;          // 평활 폭(실제 시간 초)
 const MIN_FRAMES = 8;
@@ -255,6 +259,17 @@ function autoMain(handSpeed, valid, shaky, n) {
   return calm >= 0 && handSpeed[calm] >= SETTLE_KEEP * handSpeed[best] ? calm : best;
 }
 
+// 타격 임팩트: 손이 가장 빠른 봉우리(main)와 겨루는 봉우리(rivalOf)가 있으면, 앞뒤 IMPACT_TURN_S 동안 몸통이 더 많이 돈 쪽
+//  · 스윙을 마치고 배트를 내리는 손이 스윙만큼 빨랐다(둘 다 5.64, 옆 30fps 스윙 2026-12-13) — 그때 몸통은 거의 돌지 않는다
+//  · 후보 기준은 rules.js RIVAL_RATIO · RIVAL_GAP_S(투구 릴리스 · 「후보가 둘」 알림과 같은 값)
+function swingImpact(h, rot, main, axis, ok) {
+  const rival = rivalOf(h, main, axis, ok);
+  if (rival < 0) return main;
+  const last = h.length - 1, yawAt = (i) => rot.trunkYaw[Math.max(0, Math.min(last, i))];
+  const turn = (k) => Math.abs(yawAt(axis.after(k, IMPACT_TURN_S)) - yawAt(axis.before(k, IMPACT_TURN_S)));
+  return turn(rival) > turn(main) ? rival : main;
+}
+
 // 앞뒤 2칸보다 빠른 손 속도 봉우리들 → 빠른 순
 export function handPeaks(h) {
   const num = (v) => typeof v === 'number' && Number.isFinite(v), peaks = [];
@@ -333,8 +348,12 @@ export function backToTop(rise, peak, axisOrFps) {
 }
 
 // 타깃 쪽으로 도는 방향(+1 | -1): 구간 동안 골반이 실제로 돈 쪽
-function rotationDirection(rot, win, main) {
-  const net = rot.pelvisYaw[main] - rot.pelvisYaw[win.from];
+//  · late = 임팩트 뒤 구간 끝까지 본다(초당 MIN_FPS 미만 타격). 30fps 는 스윙이 4~5칸이라 임팩트가 한두 칸 이르면
+//    구간 시작 ~ 임팩트가 거의 다 뒤로 감는 준비 동작이었고, 방향이 거꾸로 잡혀 최대 분리각이 0 이 됐다(옆 30fps 스윙, 2026-12-13).
+//    투구 · 60fps 타격은 그대로 — 임팩트 · 릴리스 뒤까지 보면 투구 8개 · 60fps 타격 중계의 방향이 바뀌었다.
+//    60fps 타격도 임팩트를 손으로 한두 칸 이르게 고르면 같은 0 이 나온다(알고 둔 빈틈 — 넓히려면 투구 · 타격 영상을 다시 재 볼 것)
+function rotationDirection(rot, win, main, late) {
+  const net = rot.pelvisYaw[late ? win.to : main] - rot.pelvisYaw[win.from];
   if (Math.abs(net) > 1) return Math.sign(net);
   const abs = rot.pelvisVel.map(Math.abs);
   return Math.sign(rot.pelvisVel[argMax(abs, win.from, win.to)]) || 1;
@@ -604,11 +623,13 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const shaky = shakyHandMask(frames, mode, side, axis);
   const first = autoMain(handSpeed, valid, shaky, n), calm = (k) => valid[k] && !shaky[k];
   const rise = mode === 'pitch' ? handRiseSeries(frames, mode, side, sigma, axis, handSpeed) : null;
-  const handPeak = rise ? pitchRelease(handSpeed, rise, first, axis, calm) : first;
-  const auto = rise ? backToTop(rise, handPeak, axis) : first;
+  const handPeak = rise
+    ? pitchRelease(handSpeed, rise, first, axis, calm)
+    : swingImpact(handSpeed, rot, first, axis, calm);
+  const auto = rise ? backToTop(rise, handPeak, axis) : handPeak;
   const main = eventIndex === null ? auto : Math.max(0, Math.min(n - 1, eventIndex));
   const win = { from: Math.max(0, main - axis.steps(WINDOW_BEFORE_S)), to: Math.min(n - 1, main + axis.steps(WINDOW_AFTER_S)) };
-  const dir = rotationDirection(rot, win, main);
+  const dir = rotationDirection(rot, win, main, mode === 'bat' && axis.fps < MIN_FPS);
   // 타깃 쪽 회전을 + 로 맞춘 시계열
   const pelvisVel = rot.pelvisVel.map((v) => v * dir), trunkVel = rot.trunkVel.map((v) => v * dir);
   const separation = rot.pelvisYaw.map((p, i) => wrapDeg(p - rot.trunkYaw[i]) * dir);
@@ -619,7 +640,8 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
     plant: plant.at, plantByAuto: plant.byAuto,
     pelvisPeak: peakIn(pelvisVel, win), trunkPeak: peakIn(trunkVel, win),
     // 투구 자동 릴리스는 손 봉우리 가운데서 골랐다 → 그대로 쓴다(창 안의 가장 빠른 곳을 다시 찾으면 버린 팔 올리기 봉우리가 잡힌다)
-    handPeak: rise && main === auto ? handPeak : argMax(handSpeed, win.from, win.to),
+    // 타격에서 swingImpact 가 다른 봉우리로 옮겼으면 그 봉우리가 손 피크다 — 구간 최댓값을 쓰면 앞의 손목 튐이 잡혀 「손이 먼저」가 됐다
+    handPeak: (rise || handPeak !== first) && main === auto ? handPeak : argMax(handSpeed, win.from, win.to),
   };
   const sepPeak = swappedIn(separation, win.from, main) ? -1 : argMax(separation, win.from, main);
   const metrics = {

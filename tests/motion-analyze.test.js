@@ -7,14 +7,17 @@
   var near = function (v, want, tol, m) { ok(typeof v === 'number' && Math.abs(v - want) <= tol, m + ' — 기대 ' + want + ' ± ' + tol + ', 실제 ' + v); };
   var step = function (t, mid, len) { var u = Math.max(0, Math.min(1, (t - (mid - len / 2)) / len)); return u * u * (3 - 2 * u); };
   var rad = function (d) { return d * Math.PI / 180; };
-  var P = { pelvis: { deg: 90, mid: 0.50, len: 0.20 }, trunk: { deg: 110, mid: 0.54, len: 0.16 }, hand: { mid: 0.60, len: 0.12 } };
+  var P = { pelvis: { deg: 90, mid: 0.50, len: 0.20 }, trunk: { deg: 110, mid: 0.54, len: 0.16 }, hand: { mid: 0.60, len: 0.12 },
+    load: { pelvis: 0, trunk: 0, mid: 0.30, len: 0.20 } };   // load = 스윙 전에 반대로 감는 각도(기본 0 — 감지 않음)
 
   // t 초의 골격(33칸). hand = 앞 다리 · 던지는 팔을 정한다, turn = 회전 방향(+1 | -1)
   function pose(t, hand, turn) {
     var w = [], i;
     for (i = 0; i < 33; i++) w.push({ x: 0, y: 0, z: 0, visibility: 1 });
     var put = function (k, x, y, z) { w[k] = { x: x, y: y, z: z, visibility: 1 }; };
-    var th = rad(turn * P.pelvis.deg * step(t, P.pelvis.mid, P.pelvis.len)), ts = rad(turn * P.trunk.deg * step(t, P.trunk.mid, P.trunk.len));
+    var back = step(t, P.load.mid, P.load.len);
+    var th = rad(turn * (P.pelvis.deg * step(t, P.pelvis.mid, P.pelvis.len) - P.load.pelvis * back));
+    var ts = rad(turn * (P.trunk.deg * step(t, P.trunk.mid, P.trunk.len) - P.load.trunk * back));
     var L = hand === 'L' ? { lead: [12, 14, 16, 24, 26, 28], rear: [11, 13, 15, 23, 25, 27] } : { lead: [11, 13, 15, 23, 25, 27], rear: [12, 14, 16, 24, 26, 28] };
     put(23, 0.15 * Math.cos(th), 0, 0.15 * Math.sin(th)); put(24, -0.15 * Math.cos(th), 0, -0.15 * Math.sin(th));
     put(11, 0.2 * Math.cos(ts), -0.5, 0.2 * Math.sin(ts)); put(12, -0.2 * Math.cos(ts), -0.5, -0.2 * Math.sin(ts));
@@ -35,8 +38,8 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=26'); G = await import('/js/motion/geometry.js?v=3'); S = await import('/js/motion/signal.js?v=6');
-    M = await import('/js/motion/metrics.js?v=15'); ST = await import('/js/motion/store.js?v=4');
+    A = await import('/js/motion/analyze.js?v=28'); G = await import('/js/motion/geometry.js?v=3'); S = await import('/js/motion/signal.js?v=6');
+    M = await import('/js/motion/metrics.js?v=16'); ST = await import('/js/motion/store.js?v=4');
     TA = await import('/js/motion/timeaxis.js?v=1');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog && TA.timeAxis, '모듈 로드');
   });
@@ -315,14 +318,21 @@
     eq(A.laterPeak([0, 0, 8, 0, 0, 0, 0, 6.5, 0, 0, 0, 0, 5.2, 0, 0], 2, 10), 7, '기준은 처음 봉우리의 0.8배 — 점점 느린 봉우리로 계속 가지 않는다');
   });
 
-  test('투구: 릴리스 0.3초 넘게 앞에 더 빠른 손 봉우리(와인드업)가 있어도 뒤 봉우리를 고른다 · 타격은 그대로 가장 빠른 곳', async function () {
+  test('투구: 릴리스 0.3초 넘게 앞에 더 빠른 손 봉우리(와인드업)가 있어도 뒤 봉우리를 고른다 · 타격은 몸통이 돈 쪽(swingImpact)', async function () {
     var m = run({ fps: 120 }).events.main, f = clip(120);
     flickWrist(f, 24, 1.3);
     var r = A.analyzeMotion({ frames: f, mode: 'pitch', hand: 'R', fps: 120 }), h = r.series.handSpeed;
     var early = A.handPeaks(h).filter(function (k) { return Math.abs(k - 24) <= 4; })[0];
     ok(early !== undefined && h[early] > h[m] && h[m] >= 0.8 * h[early], '준비: 앞 봉우리가 조금 더 빠르다 — ' + [early, h[early], m, h[m]].join(' / '));
     eq(r.events.main, m, '투구는 뒤 봉우리 = 릴리스');
-    near(A.analyzeMotion({ frames: f, mode: 'bat', hand: 'R', fps: 120 }).events.main, early, 1, '타격은 가장 빠른 곳 그대로');
+    var bat = A.analyzeMotion({ frames: f, mode: 'bat', hand: 'R', fps: 120 });
+    near(bat.events.main, m, 1, '타격도 몸통이 돌지 않은 손목 튐이 아니라 스윙(2026-12-13 전에는 가장 빠른 곳 = ' + early + ')');
+    near(bat.events.handPeak, m, 1, '손 피크도 스윙 — 손목 튐이면 순서가 「손이 먼저」가 된다');
+    eq(bat.metrics.sequence.proximalToDistal, true, '순서는 골반 › 몸통 › 손');
+    var late = clip(120); flickWrist(late, 110, 1.15);                  // 스윙보다 조금 느린 손목 튐이 몸통이 멈춘 뒤 0.3초 넘어
+    var lr = A.analyzeMotion({ frames: late, mode: 'bat', hand: 'R', fps: 120 });
+    near(A.rivalOf(lr.series.handSpeed, lr.events.main, 120), 110, 4, '준비: 뒤 손목 튐이 겨루는 후보');
+    near(lr.events.main, m, 1, '겨루는 후보가 있어도 몸통이 돈 스윙을 그대로 둔다');
   });
 
   test('투구: 팔을 올리는 봉우리를 골랐으면 바로 뒤 내려오는 봉우리로 옮긴다', async function () {
@@ -366,11 +376,38 @@
     near(e.main / fps, 0.6, 0.03, '릴리스');
   });
 
+  // 옆에서 찍은 30fps 스윙(2026-12-13): 스윙 전에 골반 · 어깨를 뒤로 감는데, 임팩트가 한두 칸 이르게 잡히면
+  //  구간 시작 ~ 임팩트가 거의 감는 동작이라 회전 방향이 거꾸로 잡혀 최대 분리각이 0 이 됐다
+  test('30fps 타격: 임팩트가 이르게 잡혀도 회전 방향은 임팩트 뒤까지 보고 정해 감은 꼬임을 잰다', async function () {
+    var keep = P.load, keepP = P.pelvis, keepT = P.trunk;
+    P.load = { pelvis: 40, trunk: 60, mid: 0.30, len: 0.20 }; P.pelvis = { deg: 130, mid: 0.55, len: 0.20 }; P.trunk = { deg: 150, mid: 0.58, len: 0.16 };
+    var early, at = Math.round(0.47 * 30);
+    try {
+      early = A.analyzeMotion({ frames: clip(30), mode: 'bat', hand: 'R', fps: 30, aspect: 1, eventIndex: at });
+    } finally { P.load = keep; P.pelvis = keepP; P.trunk = keepT; }
+    ok(early.ok, '분석');
+    ok(early.metrics.maxSeparation >= 15 && early.metrics.maxSeparation <= 45, '감은 꼬임이 잡힌다(어깨 60° − 골반 40° + 스윙 시작) — ' + early.metrics.maxSeparation + ' (예전 규칙은 방향이 거꾸로라 0)');
+  });
+
+  // 옆에서 찍은 30fps 스윙(2026-12-13): 스윙을 마치고 배트를 내리는 손이 스윙만큼 빨랐고 임팩트가 그리로 잡혔다
+  test('타격: 손이 가장 빠른 순간이 둘이면 몸통이 크게 돈 쪽을 임팩트로 고른다(배트를 내리는 손은 아님)', async function () {
+    var fps = 60, frames = [], i;
+    for (i = 0; i < Math.round(1.3 * fps); i++) {
+      var t = (i + 0.5) / fps, f = pose(t, 'R', 1), drop = 0.7 * step(t, 1.05, 0.08);
+      [15, 16].forEach(function (k) { f.world[k] = Object.assign({}, f.world[k], { y: f.world[k].y + drop }); });
+      frames.push(f);
+    }
+    var r = A.analyzeMotion({ frames: frames, mode: 'bat', hand: 'R', fps: fps, aspect: 1 });
+    ok(r.ok, '분석');
+    ok(A.handPeaks(r.series.handSpeed)[0] > 0.9 * fps, '가장 빠른 손은 배트를 내리는 순간(1.05초) — ' + A.handPeaks(r.series.handSpeed)[0]);
+    near(r.events.main / fps, 0.60, 0.05, '임팩트는 스윙(0.60초)');
+  });
+
   test('예전 계산: 투구 · 타격 모두 판 5 부터(분리각 고침) · 타격도 판 9 부터(옆이 아닌 영상)', async function () {
     var old = function (e) { return A.oldCalc(e); };
-    eq([old({ mode: 'pitch', calc: 5 }), old({ mode: 'pitch', calc: A.ANALYSIS_V })], [true, false], '투구 기록');
-    eq([old({ mode: 'bat', calc: 5 }), old({ mode: 'bat', calc: 9 }), old({ mode: 'bat', calc: 10 }), old({ mode: 'bat' })], [true, true, false, true], '타격 기록');
-    eq([old({ motion_type: 'pitching', calc: 5 }), old({ motion_type: 'batting', calc: 5 }), old({ motion_type: 'batting', calc: 10 })], [true, true, false], '남긴 처방');
+    eq([old({ mode: 'pitch', calc: 9 }), old({ mode: 'pitch', calc: 10 }), old({ mode: 'pitch', calc: A.ANALYSIS_V })], [true, false, false], '투구 기록 — 판 11 은 타격만 바뀌었다');
+    eq([old({ mode: 'bat', calc: 5 }), old({ mode: 'bat', calc: 10 }), old({ mode: 'bat', calc: 11 }), old({ mode: 'bat' })], [true, true, false, true], '타격 기록');
+    eq([old({ motion_type: 'pitching', calc: 5 }), old({ motion_type: 'batting', calc: 5 }), old({ motion_type: 'batting', calc: 11 })], [true, true, false], '남긴 처방');
   });
   test('어깨 좌우를 오래 바꿔 잡아 분리각이 90° 를 넘는 프레임이 구간에 있으면 최대 분리각은 잴 수 없음(null)', async function () {
     var clean = run({ fps: 120 });
@@ -380,7 +417,7 @@
     var r = A.analyzeMotion({ frames: f, mode: 'pitch', hand: 'R', fps: 120 });
     ok(r.ok, '분석은 한다');
     eq(r.metrics.maxSeparation, null, '최대 분리각');
-    var CH = await import('/js/motion/chart.js?v=12'), big = r.series.separation.findIndex(function (v) { return Math.abs(v) > 90; });
+    var CH = await import('/js/motion/chart.js?v=13'), big = r.series.separation.findIndex(function (v) { return Math.abs(v) > 90; });
     ok(big >= 0 && CH.separationAt(r, big) === null && CH.separationAt(r, 0) === null, '그래프 표 · 가리킨 값도 숫자 대신 「—」');
     var mid = clean.series.separation.findIndex(function (v) { return Math.abs(v) < 90; });
     eq(CH.separationAt(clean, mid), Math.round(clean.series.separation[mid]), '잰 기록은 숫자 그대로');
@@ -494,7 +531,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=23');
+    var SP = await import('/js/motion/spread.js?v=25');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -516,7 +553,7 @@
   // 실제 투구(2026-12-12)의 골반선(°): 빨리 돌며 한 번 뒤집혔고, 피크 바로 뒤로 골반이 안 보인다.
   //  피크 프레임을 비워 다시 재면 빈칸 너머 두 칸(-54 → 30°)이 「뒤집힘」으로 걸려 실제 회전까지 지워졌다 → 가운데 값으로 바꿔 잰다
   test('흔들림 폭(±): 피크 프레임을 빼 볼 때 빠른 실제 회전을 뒤집힘으로 지우지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=23');
+    var SP = await import('/js/motion/spread.js?v=25');
     var turn = [-63, -101, -99, -146, -54, 6, 30, 37, 43, 42, 46], at = 27;
     var frames = clip(60).map(function (f, i) {
       var gone = i >= at + turn.length, th = rad(i < at ? -62 : gone ? 46 : turn[i - at]), w = f.world.slice();
@@ -524,7 +561,7 @@
       w[24] = { x: -0.15 * Math.cos(th), y: 0, z: -0.15 * Math.sin(th), visibility: gone ? 0 : 1 };
       return { world: w, image: f.image };
     });
-    var input = { frames: frames, mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, RU = await import('/js/motion/rules.js?v=7');
+    var input = { frames: frames, mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, RU = await import('/js/motion/rules.js?v=8');
     eq(A.analyzeMotion(input).metrics.pelvisPeak, null, '이 회전은 상한(rules.js SPIN_MAX)을 넘어 화면에서는 비운다');
     var keepCap = Object.assign({}, RU.SPIN_MAX); RU.SPIN_MAX.pelvis = RU.SPIN_MAX.trunk = Infinity;   // 아래는 흔들림 폭 계산만 본다
     try {
@@ -539,7 +576,7 @@
   // 다른 실제 투구(2026-12-12): 빠르게 도는 사이 앞 · 뒤 칸(-133 · 5°)이 튀어 처음 계산이 뺐다.
   //  그 사이 프레임을 바로 옆 두 칸의 가운데 값으로 바꾸면 튄 값끼리의 가운데(-64°)가 들어가 실제 회전이 지워졌다 → 가까운 깨끗한 프레임 사이 값으로
   test('흔들림 폭(±): 바꿔 볼 프레임의 양옆이 모두 튄 프레임이면 그 너머 깨끗한 프레임으로 채운다', async function () {
-    var SP = await import('/js/motion/spread.js?v=23');
+    var SP = await import('/js/motion/spread.js?v=25');
     var turn = [-89, -87, -133, -47, 5, 30, 32, 42, 42, 46], at = 26;
     var frames = clip(60).map(function (f, i) {
       var gone = i >= at + turn.length, th = rad(i < at ? -62 : gone ? 46 : turn[i - at]), w = f.world.slice();
@@ -547,7 +584,7 @@
       w[24] = { x: -0.15 * Math.cos(th), y: 0, z: -0.15 * Math.sin(th), visibility: gone ? 0 : 1 };
       return { world: w, image: f.image };
     });
-    var input = { frames: frames, mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, RU = await import('/js/motion/rules.js?v=7');
+    var input = { frames: frames, mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, RU = await import('/js/motion/rules.js?v=8');
     eq(A.analyzeMotion(input).metrics.pelvisPeak, null, '이 회전은 상한(rules.js SPIN_MAX)을 넘어 화면에서는 비운다');
     var keepCap = Object.assign({}, RU.SPIN_MAX); RU.SPIN_MAX.pelvis = RU.SPIN_MAX.trunk = Infinity;   // 아래는 흔들림 폭 계산만 본다
     try {
@@ -589,7 +626,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=23');
+    var SP = await import('/js/motion/spread.js?v=25');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다
@@ -678,7 +715,7 @@
     eq([M.orderDoubt(seq(50, 16.67)), M.orderDoubt(seq(50, 8.33)), M.orderDoubt(seq(50, 1000 / 119.88))], ['slow', null, null], '60fps 는 코치와 같이 순서를 말하지 않는다(rules.js SEQ_MIN_FPS 120) · 119.88fps 는 120 으로 본다');
     ok(M.entryLine({ mode: 'pitch', fps: 30, metrics: { pelvisPeak: 733, trunkPeak: 882 } }).indexOf('733') < 0, '느린 영상 기록에 예전에 저장된 회전 속도는 목록에 보이지 않는다');
     eq([M.sequenceText(['trunk', 'hand', 'pelvis'], 0), M.sequenceText(['hand', 'pelvis', 'trunk'], 0), M.sequenceText(['pelvis', 'trunk', 'hand'], 0), M.sequenceText(['pelvis', 'hand', 'trunk'], 30)], ['골반 = 몸통 › 손(추정)', '손(추정) › 골반 = 몸통', '골반 = 몸통 › 손(추정)', '골반 › 손(추정) › 몸통'], '묶을 때 손이 사이에 있어도 이름이 두 번 나오지 않는다');
-    var C = await import('/js/motion/chart.js?v=12'), box = document.createElement('div');
+    var C = await import('/js/motion/chart.js?v=13'), box = document.createElement('div');
     C.createChart(box, { result: run({ fps: 30 }), eventLabel: '릴리스', onSeek: function () {} });
     ok(box.textContent.indexOf('그리지 않아요') >= 0 && !box.querySelector('svg'), '30fps 는 회전 속도 그래프 대신 까닭 한 줄');
     var O = await import('/js/motion/overlay.js?v=10');

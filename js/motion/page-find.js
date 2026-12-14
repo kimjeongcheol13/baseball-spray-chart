@@ -1,16 +1,16 @@
 // 동작 분석 화면 — 긴 영상에서 스윙 · 투구 순간 찾기(scan.js)를 화면에 잇는다
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { loadLandmarker, probeWindows } from './pose.js?v=26';
+import { loadLandmarker, probeWindows } from './pose.js?v=31';
 import {
   scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround,
   PROBE_STEP_S, VERIFY_RULES,
-} from './scan.js?v=11';
-import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=26';
+} from './scan.js?v=13';
+import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=30';
 import {
   FIND_RULES, compact, pickInBox, nearWindows, spliceDense, emptyTimes, windowsOf, fillEmpty, judge, sceneOf, sceneTrack, unreadOf,
 } from './find-rules.js?v=1';
-import { regionScene } from './page-core.js?v=26';
+import { regionScene } from './page-core.js?v=30';
 
 // ── 스윙 · 투구 순간 찾기 (scan.js) ─────────────────────────────
 // 1) 숨긴 영상으로 빨리 훑어 움직임이 솟은 후보를 영상 길이만큼 뽑고 2) 후보마다 자세를 찾아 사람이 빠르게 움직였는지 확인해 통과한 것을 다 보여 준다
@@ -32,7 +32,9 @@ export async function findMoments_() {
     });
     if (!scanned || url !== state.url) return;
     const order = checkOrder(findMoments(scanned.samples, scanned.duration, slow));   // 영상 길이만큼 뽑은 후보 전부(scan.js candidateCap)
-    if (!order.length) { setStatus('움직임이 크게 바뀌는 순간을 찾지 못했어요. 「여기부터」 · 「여기까지」로 직접 구간을 잡아 주세요.'); return; }
+    // 후보가 없어도 「선수 고르기」 뒤 다시 찾기를 알린다 — 철망 너머 멀리서 손에 들고 찍으면 화면 전체가 늘 흔들려 스윙이 안 솟았고,
+    // 타자를 감싸고 찾으니 실제 스윙(8.0초)을 찾았다(2026-12-14)
+    if (!order.length) { renderMoments([], slow === 1); return; }
     setStatus(`후보 ${order.length}곳에서 사람이 움직였는지 확인하는 중… (처음이면 분석 엔진을 내려받아요)`);
     const landmarker = await loadLandmarker(model);
     const probe = await openProbe(url);

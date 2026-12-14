@@ -7,8 +7,8 @@ import { DELAY, keepSeconds, trimBuffer, frameAt, grabSpan, fpsOf, shrinkSize, w
 import { chooseMime } from './capture.js?v=1';
 import { canCut, MIN_VIDEO_BYTES } from './cut.js?v=2';
 import { stampName, extOf } from './fileout.js?v=1';
-import { openVideo } from './page-input.js?v=49';
-import { $, el } from './page.js?v=26';
+import { openVideo } from './page-input.js?v=59';
+import { $, el } from './page.js?v=30';
 import { track } from './usage.js?v=1';
 
 const ui = {

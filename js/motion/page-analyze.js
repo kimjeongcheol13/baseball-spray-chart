@@ -2,18 +2,18 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=30';
-import { estimateSpread, spreadQuality } from './spread.js?v=27';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=26';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=33';
+import { estimateSpread, spreadQuality } from './spread.js?v=30';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=31';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { autoRegion, lookTimes, pickMover, shotFromFar } from './autopick.js?v=3';
-import { FAIL_TEXT } from './metrics.js?v=17';
-import { dropStrays } from './track.js?v=3';
+import { autoRegion, lookTimes, pickMover, shotFromFar, readAutoBox } from './autopick.js?v=8';
+import { FAIL_TEXT } from './metrics.js?v=20';
+import { dropStrays } from './track.js?v=5';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=26';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=26';
-import { renderResult, clearViews } from './page-results.js?v=38';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=30';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=30';
+import { renderResult, clearViews } from './page-results.js?v=43';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
@@ -63,6 +63,7 @@ export async function analyze() {
 // 구간을 읽고 릴리스 · 임팩트 앞뒤를 다시 읽는다 → { first(처음 읽은 것), last(쓸 것), hand(바꾼 손 'L' | 'R' | null) } | null(중단)
 //  · autoHand: 던지는 손이 반대로 보이면 반대 손으로 다시 읽는다(「분석 시작」만 — 한꺼번에 분석은 표의 손 그대로 잰다)
 async function readSettled(opt, range, hz, autoHand = false) {
+  wholeOnly = false;
   try {
     // 처음 읽기는 릴리스 · 임팩트 자리만 찾는다 → 60 까지만. 슬로모션 빠르기(hz)는 다시 읽을 때만 쓴다
     //  · 넓은 구간을 120 으로 읽으면 추적이 흔들려 틀린 릴리스를 골랐고, 다시 읽기가 그것을 못 고쳤다(Griffin 240fps, 2026-12-10)
@@ -93,15 +94,29 @@ export async function measure(opt, range, hz) {
 async function readRange(opt, range, hz) {
   const src = el.video.currentSrc || el.video.src;
   if (src !== readsSrc) { reads = makeReadCache(); seen = new Map(); picks = new Map(); readsSrc = src; }
-  const picked = await pickAuto(opt, range, hz);
-  if (state.stopping) return null;   // 찾다 그만뒀으면 아까 읽은 것이 있어도 쓰지 않는다
+  // whole 이면 readShot 이 자동 네모를 되돌려 놓았어도 화면 전체로 읽는다(사용자는 분석 중 네모를 못 그린다)
+  const got = await readAutoBox({
+    whole: wholeOnly, pick: () => pickAuto(opt, range, hz), read: (p) => readIn(opt, range, hz, src, p),
+    missed: (out) => missedInBox(out, opt), clear: () => setRegion(null, null), stopped: () => state.stopping,
+  });
+  wholeOnly = got.whole;
+  const { out, picked } = got;
+  return out && picked && out.read.range && opt.mode === 'pitch' ? readShot(opt, out, hz) : out;
+}
+
+// 지금 네모(state.region)로 구간을 읽는다(같은 구간 · 같은 네모면 아까 읽은 것을 다시 쓴다) → readRange 와 같은 모양 | null(중단)
+async function readIn(opt, range, hz, src, picked) {
   const keyOf = (r) => readKey({ src, start: r.start, end: r.end, region: state.region, model: opt.model, hz });
   const read = reads.get(keyOf(range)) || await readPoses(opt, range, hz);
   if (!read) return null;
   if (read.sure) remember(keyOf, range, read);
-  const out = { read, asked: range, range: read.range || range, region: state.region, regionAuto: state.regionAuto, picked, hz };
-  return picked && read.range && opt.mode === 'pitch' ? readShot(opt, out, hz) : out;
+  return { read, asked: range, range: read.range || range, region: state.region, regionAuto: state.regionAuto, picked, hz };
 }
+
+// 자동으로 고른 네모 안에 사람은 있었지만 네모 가운데의 선수는 없었다 → 화면 전체로 다시 읽는다(autopick.js readAutoBox)
+//  · wholeOnly: 한 번 놓치면 그 분석(readSettled)의 다시 읽기도 화면 전체로
+let wholeOnly = false;
+const missedInBox = ({ read: { clip }, region }, opt) => onlyOthers(analyzeMotion(inputOf(clip, opt, null)), clip, region);
 
 // 화면이 바뀌어 한 장면만 남긴 읽기(whole): 그 장면만 보고 투수를 다시 골라 읽는다 → readRange 와 같은 모양 | null(중단)
 //  · 바뀌기 전 장면(1루 수비)의 사람까지 섞어 골라, 남은 장면에서 투수 대신 타자를 읽었다(2026-12-09)

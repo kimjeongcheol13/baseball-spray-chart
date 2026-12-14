@@ -3,10 +3,10 @@
 //  · fps = 실제 시간 기준 초당 표본 수 (슬로모션 영상이면 표본 수 × 배속)
 //  · times = 프레임마다의 실제 시각(초). 주면 간격이 고르지 않아도 맞게 잰다(timeaxis.js) — 없으면 fps 로 고른 간격
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
-import { LM, sides, visible } from './landmarks.js?v=1';
+import { LM, sides, visible, squatting } from './landmarks.js?v=3';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
-import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX } from './rules.js?v=9';
+import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX } from './rules.js?v=10';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
@@ -596,6 +596,13 @@ function otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid) {
   return peak(glove) > OTHER_HAND_MARGIN * peak(handSpeed);
 }
 
+// 구간 [from, to] 에서 쪼그려 앉은 프레임의 비율(사람을 찾은 프레임만 센다) — 타격인데 이게 절반을 넘으면 타자 대신 포수를 읽은 것이다
+//  · 포수 뒤 폰 영상: 엔진이 카메라 앞 포수를 잡아 몸통 1,566°/s · 신뢰도 「높음」이 나왔다(2026-12-14)
+function squatShare(frames, from, to) {
+  const seen = frames.slice(from, to + 1).filter((f) => f.image);
+  return seen.length ? seen.filter((f) => squatting(f.image)).length / seen.length : 0;
+}
+
 function assessQuality(valid, jump, win, fps, metrics, otherHand = false) {
   const inWin = valid.slice(win.from, win.to + 1);
   const windowValid = inWin.filter(Boolean).length / inWin.length;
@@ -669,6 +676,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const quality = assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand);   // 회전이 있었는지는 비우기 전 값으로 본다
   const { view, oblique } = cameraView(frames, main, axis, aspect);
   if (oblique) quality.notes.push('oblique');   // 안내만 — 신뢰도는 그대로
+  if (mode === 'bat' && squatShare(frames, win.from, main) > 0.5) { quality.notes.push('squat'); quality.level = 'low'; }   // 타자가 아니라 포수를 읽었다
   return { ok: true, raising, mode, hand, fps: axis.fps, view, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, jumps: rot.jumps, events, metrics: hideDepth(hideSpin(metrics, axis.fps), view), quality };
 }
 

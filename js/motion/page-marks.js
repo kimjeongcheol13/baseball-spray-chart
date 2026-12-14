@@ -4,10 +4,10 @@
 //  · 그리기는 marks-draw.js, 계산은 marks.js. 「선 그린 영상 저장」 · 「연속 사진 한 장」은 marksScene 으로 같은 그림을 얻는다
 import { TOOL_POINTS, addPathPoint, handTrail, keyMoments, momentText, putSite, cleanMarks } from './marks.js?v=1';
 import { drawMarks } from './marks-draw.js?v=1';
-import { loopRange } from './view.js?v=3';
+import { loopRange } from './view.js?v=5';
 import { frameCell } from './timeaxis.js?v=1';
-import { currentIndex, stagePoint } from './page-core.js?v=26';
-import { $, el, state, options, node } from './page.js?v=26';
+import { currentIndex, stagePoint } from './page-core.js?v=30';
+import { $, el, state, options, node } from './page.js?v=30';
 import { track } from './usage.js?v=1';
 
 const STORE_KEY = 'sl_motion_marks';

@@ -6,9 +6,9 @@ import { frameCell } from './timeaxis.js?v=1';
 import { drawOverlay } from './overlay.js?v=10';
 import { rootOf, namesOf } from './players.js?v=1';
 import { readGames, gameStats } from './gamelink.js?v=1';
-import { reportModel, reportFileName } from './report.js?v=25';
+import { reportModel, reportFileName } from './report.js?v=26';
 import { drawReport } from './report-draw.js?v=2';
-import { cautionOf, audience, recordsOf } from './page-results.js?v=36';
+import { cautionOf, audience, recordsOf } from './page-results.js?v=37';
 import { seekToFrame } from './page-core.js?v=25';
 import { el, state, sideText } from './page.js?v=25';
 

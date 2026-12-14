@@ -35,6 +35,7 @@ export const MIN_CHANGE = 0.05;
 export const MIN_CHANGE_PCT = Math.round(MIN_CHANGE * 100);
 
 // 손이 가장 빠른 순간 후보가 둘: 다른 봉우리가 이 비율 이상 빠르고 이 시간(초) 이상 떨어짐 (analyze.js 투구 릴리스 · 타격 임팩트 swingImpact · spread.js 「후보가 둘」 알림)
+//  · 타격 임팩트는 0.6배 후보도 몸통이 많이 돌았으면 본다(analyze.js SLOW_RIVAL_RATIO · SWING_TURN_MIN)
 //  · 같은 영상에서 두 봉우리 비율이 0.86~0.98 이었고, 분석마다 임팩트로 고른 프레임이 62 · 23 으로 바뀌었다
 export const RIVAL_RATIO = 0.8, RIVAL_GAP_S = 0.3;
 

@@ -4,9 +4,9 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=33';
 import { estimateSpread, spreadQuality } from './spread.js?v=30';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=29';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=31';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { autoRegion, lookTimes, pickMover, shotFromFar } from './autopick.js?v=6';
+import { autoRegion, lookTimes, pickMover, shotFromFar, readAutoBox } from './autopick.js?v=8';
 import { FAIL_TEXT } from './metrics.js?v=20';
 import { dropStrays } from './track.js?v=5';
 import { dropSame } from './doubles.js?v=3';
@@ -94,11 +94,13 @@ export async function measure(opt, range, hz) {
 async function readRange(opt, range, hz) {
   const src = el.video.currentSrc || el.video.src;
   if (src !== readsSrc) { reads = makeReadCache(); seen = new Map(); picks = new Map(); readsSrc = src; }
-  if (wholeOnly) setRegion(null, null);   // readShot 이 자동 네모를 되돌려 놓았어도 화면 전체로(사용자는 분석 중 네모를 못 그린다)
-  const picked = !wholeOnly && await pickAuto(opt, range, hz);
-  if (state.stopping) return null;   // 찾다 그만뒀으면 아까 읽은 것이 있어도 쓰지 않는다
-  const out = await readIn(opt, range, hz, src, picked);
-  if (out && picked && missedInBox(out, opt)) { wholeOnly = true; setRegion(null, null); return readIn(opt, range, hz, src, false); }
+  // whole 이면 readShot 이 자동 네모를 되돌려 놓았어도 화면 전체로 읽는다(사용자는 분석 중 네모를 못 그린다)
+  const got = await readAutoBox({
+    whole: wholeOnly, pick: () => pickAuto(opt, range, hz), read: (p) => readIn(opt, range, hz, src, p),
+    missed: (out) => missedInBox(out, opt), clear: () => setRegion(null, null), stopped: () => state.stopping,
+  });
+  wholeOnly = got.whole;
+  const { out, picked } = got;
   return out && picked && out.read.range && opt.mode === 'pitch' ? readShot(opt, out, hz) : out;
 }
 
@@ -111,10 +113,8 @@ async function readIn(opt, range, hz, src, picked) {
   return { read, asked: range, range: read.range || range, region: state.region, regionAuto: state.regionAuto, picked, hz };
 }
 
-// 자동으로 고른 네모 안에 사람은 있었지만 네모 가운데의 선수는 없었다 → readRange 가 네모 없이(화면 전체) 다시 읽는다
-//  · 포수 뒤에서 찍은 영상: 카메라 앞 심판이 가장 커서 심판을 골랐고, 화면 끝의 심판을 감싼 네모가 화면 안으로 밀려 가운데가 비었다
-//    → 사용자가 그리지도 않은 네모를 「다시 감싸 주세요」라며 분석이 멈췄다(소프트볼 폰 영상, 2026-12-14)
-//  · 한 번 놓치면 그 분석(readSettled)의 다시 읽기도 화면 전체로 읽는다(wholeOnly) — 매번 고르고 놓치고 다시 읽어 88초 걸렸다
+// 자동으로 고른 네모 안에 사람은 있었지만 네모 가운데의 선수는 없었다 → 화면 전체로 다시 읽는다(autopick.js readAutoBox)
+//  · wholeOnly: 한 번 놓치면 그 분석(readSettled)의 다시 읽기도 화면 전체로
 let wholeOnly = false;
 const missedInBox = ({ read: { clip }, region }, opt) => onlyOthers(analyzeMotion(inputOf(clip, opt, null)), clip, region);
 

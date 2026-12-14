@@ -18,7 +18,7 @@
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=6');
+    A = await import('/js/motion/autopick.js?v=8');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 
@@ -38,6 +38,13 @@
   test('여러 사람이면 가장 크게 찍힌 사람(연습 영상의 선수 + 뒤쪽 코치 · 중계 화면의 투수 + 뒤쪽 야수)', async function () {
     eq(pick([person(0.8, 0.05, 0.15), person(0.4, 0.2, 0.6)]), 1, '큰 사람');
     eq(pick([person(0.4, 0.2, 0.6), person(0.5, 0.2, 0.08, { crouch: true }), person(0.46, 0.1, 0.15)]), 0, '쪼그린 사람이 있어도 크기로만');
+  });
+
+  test('포수 뒤에서 찍은 영상: 다리가 화면 밖으로 잘린 카메라 앞 심판 · 포수 대신 화면 안의 타자 · 다 잘렸거나 작으면 예전처럼 큰 사람', async function () {
+    var umpire = person(0.11, 0.35, 0.83), catcher = person(0.4, 0.62, 0.45, { crouch: true }), batter = person(0.36, 0.33, 0.3), pitcher = person(0.68, 0.28, 0.11);
+    eq(pick([umpire, catcher, batter, pitcher]), 2, '타자');
+    eq(pick([umpire, catcher, pitcher]), 0, '타자가 가려 안 보이면 먼 투수(작음) 대신 예전처럼 가장 큰 사람');
+    eq(pick([umpire, catcher]), 0, '둘 다 잘림');
   });
 
   test('앞뒤로 겹쳐 선 두 사람(가운데 · 발이 같아도 머리 높이가 다름)은 한 사람으로 합치지 않는다', async function () {
@@ -117,5 +124,35 @@
     eq(A.shotFromFar([far, far, far, far, one], ASPECT), true, '작은 사람만 보임');
     eq(A.shotFromFar([], ASPECT), false, '찾기 전에 중단');
     eq(mover(STRIDES.map(function (k) { return [moving(0.4, 0.3, 0.06, k), moving(0.8, 0.3, 0.05, 0)]; })), null, '저 멀리 움직이는 사람');
+  });
+
+  // 자동 네모가 선수를 놓치면(포수 뒤 영상에서 심판을 고름) 멈추지 않고 화면 전체로 다시 읽는다(page-analyze readRange)
+  function boxRun(o) {
+    var log = [];
+    var arg = {
+      whole: Boolean(o.whole),
+      pick: function () { log.push('pick'); return Promise.resolve(o.pick !== false); },
+      read: function (picked) { log.push(picked ? 'read-box' : 'read-whole'); return Promise.resolve(o.read === null ? null : { picked: picked }); },
+      missed: function (out) { log.push('missed?'); return Boolean(o.missed) && out.picked; },
+      clear: function () { log.push('clear'); },
+      stopped: function () { return Boolean(o.stopped); },
+    };
+    return A.readAutoBox(arg).then(function (got) { return { log: log, picked: got.picked, whole: got.whole, out: got.out }; });
+  }
+  test('자동 네모: 네모 가운데 선수를 놓치면 네모를 지우고 화면 전체로 다시 읽고, 그 분석 동안은 고르지 않는다', async function () {
+    var g = await boxRun({ missed: true });
+    eq([g.log, g.picked, g.whole, g.out.picked], [['pick', 'read-box', 'missed?', 'clear', 'read-whole'], false, true, false], '놓침 → 화면 전체');
+    g = await boxRun({ whole: true });
+    eq([g.log, g.picked, g.whole], [['clear', 'read-whole'], false, true], '다시 읽기는 고르지 않고 화면 전체(되돌려 놓은 네모도 지움)');
+  });
+  test('자동 네모: 선수를 찾았거나 · 고르지 않았거나 · 중단 · 못 읽었으면 다시 읽지 않는다', async function () {
+    var g = await boxRun({});
+    eq([g.log, g.picked, g.whole], [['pick', 'read-box', 'missed?'], true, false], '찾음');
+    g = await boxRun({ pick: false });
+    eq([g.log, g.picked, g.whole], [['pick', 'read-whole'], false, false], '한 사람뿐이라 안 고름(사용자 네모도 여기 — missed 안 봄)');
+    g = await boxRun({ stopped: true, missed: true });
+    eq([g.log, g.out, g.whole], [['pick'], null, false], '중단');
+    g = await boxRun({ read: null, missed: true });
+    eq([g.log, g.out, g.whole], [['pick', 'read-box'], null, false], '못 읽음(중단)');
   });
 })();

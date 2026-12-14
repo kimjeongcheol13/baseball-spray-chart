@@ -2,7 +2,7 @@
 //  · 재기는 page-analyze.js measure(「분석 시작」과 같은 계산), 줄 · 평균은 batch.js, 저장은 setbook.js
 //  · 표는 다 재면 바로 이 기기에 저장된다 — 이름 · 구종을 고치면 그때그때 저장한다(저장 단추가 따로 없다)
 import { track } from './usage.js?v=1';
-import { estimateFps } from './pose.js?v=29';
+import { estimateFps } from './pose.js?v=31';
 import { ANALYSIS_V, oldCalc } from './analyze.js?v=33';
 import { metricList, formatValue, entrySequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=20';
 import { loadSets, putSet, removeSet, updateSet, updateRow, MAX_SETS } from './setbook.js?v=1';
@@ -11,8 +11,8 @@ import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
 import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=30';
 import { setRegion } from './page-core.js?v=30';
-import { analyze, measure, clearResult, markHandPicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=50';
-import { foundMoments } from './page-find.js?v=41';
+import { analyze, measure, clearResult, markHandPicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=52';
+import { foundMoments } from './page-find.js?v=43';
 import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=17';
 
 // ── 차례로 재기 ─────────────────────────────────────────────

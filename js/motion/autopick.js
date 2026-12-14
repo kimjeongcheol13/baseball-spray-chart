@@ -14,6 +14,7 @@ const MIN_VISIBLE = 0.5;     // 어깨 · 골반이 이만큼 보이지 않으�
 const MIN_HEIGHT = 0.04;     // 화면 높이 대비 이보다 작으면 엉뚱한 인식으로 본다
 const SAME_REACH = 0.6;      // 가운데 · 머리 · 발이 모두 몸통 길이의 이 배수 안이면 같은 사람(화면 조각마다 한 번씩 찾힌 것)
 const EDGE = 0.02;           // 조각 가장자리에서 이 안(조각 비율)에 관절이 있으면 잘린 사람으로 보고 뺀다(화면 전체로 찾은 쪽이 있다)
+const PLAYER_MIN = 0.2;      // 타격: 다리가 화면 안인 사람을 고를 최소 키(화면 높이 비율) — 그보다 작은 먼 투수 · 야수는 안 고른다. 타자는 0.28~0.33 이었다
 const BOX_SIZE = 1.4;        // 네모 높이 = 고른 사람 키의 이 배수(투구 · 스윙 중 팔다리가 나가도 남게)
 const BOX_WIDE = 2;          // 네모 너비 = 네모 높이의 이 배수(같은 화소 길이로) — 앞으로 내딛는 발 · 팔이 들어가게
 
@@ -50,12 +51,19 @@ function distinct(list, bodies) {
   return kept;
 }
 
-// 가장 크게 찍힌 사람의 번호 → -1 이면 고르지 않는다(사람이 둘 미만)
+// 타격: 다리가 화면 안에 다 들어온 사람 중 가장 크게 찍힌 사람의 번호 → -1 이면 고르지 않는다(사람이 둘 미만)
+//  · 다리가 화면 밖으로 잘린 사람은 카메라 바로 앞 사람이다: 포수 뒤에서 찍은 폰 영상에서 심판 · 포수가 타자보다 커서 늘 그들을 골랐다
+//    → 다리가 화면 안이고 키가 PLAYER_MIN 넘는 사람이 있으면 그중에서 고른다(소프트볼 영상 6곳 중 5곳 타자, 나머지 1곳은 타자가 가려 예전처럼 포수)
+//    타격 영상 172장면에서 바뀐 것은 이 영상뿐이었다(시연 · 옆 · 60fps · 폰 영상, 2026-12-14). 다 잘렸거나 작으면 예전처럼 가장 큰 사람
 export function pickPlayer(people, aspect) {
   const bodies = people.map((lm) => bodyOf(lm, aspect));
   const found = distinct(bodies.map((b, i) => i).filter((i) => bodies[i]), bodies);
-  return found.length < 2 ? -1 : found[0];
+  if (found.length < 2) return -1;
+  const inFrame = found.filter((i) => legsIn(people[i]) && bodies[i].height >= PLAYER_MIN);
+  return inFrame.length ? inFrame[0] : found[0];
 }
+const LEGS = [23, 24, 25, 26, 27, 28];   // 골반 · 무릎 · 발목
+const legsIn = (lm) => LEGS.every((i) => lm[i] && lm[i].y < 1 - EDGE && lm[i].x > EDGE && lm[i].x < 1 - EDGE);
 
 // 고른 사람을 감싸는 선수 고르기 네모(화면 비율 { x, y, w, h }). 화면을 넘으면 view.js pickRegion 이 안으로 들인다
 export function regionAround(lm, aspect) {
@@ -183,3 +191,18 @@ const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 const avgOf = (xs) => (xs.length ? sum(xs) / xs.length : 0);
 const middle = (xs) => { const s = [...xs].sort((a, b) => a - b), n = s.length; return avg(s[(n - 1) >> 1], s[n >> 1]); };
 const offMiddle = (xs) => { const m = middle(xs); return avgOf(xs.map((x) => Math.abs(x - m))); };
+
+// 자동으로 고른 네모로 읽고, 네모 가운데의 선수를 놓쳤으면 화면 전체로 다시 읽는다(page-analyze readRange)
+//  · 포수 뒤에서 찍은 영상: 카메라 앞 심판을 골라 네모 가운데가 비었고, 사용자가 그리지도 않은 네모를 「다시 감싸 주세요」라며 멈췄다(2026-12-14)
+//  · whole = 이 분석에서 이미 놓쳤다 → 고르지 않고 화면 전체로 읽는다(매번 고르고 놓치고 다시 읽어 88초 걸렸다)
+//  · pick() → 네모를 골랐나 · read(picked) → 읽은 것 | null · missed(읽은 것) → 네모 안에 다른 사람만 있었나 · clear() → 네모 지우기
+//  → { out(읽은 것 | null), picked(자동 네모로 읽었나), whole(다음 읽기도 화면 전체로) }
+export async function readAutoBox({ whole, pick, read, missed, clear, stopped }) {
+  if (whole) clear();
+  const picked = !whole && await pick();
+  if (stopped()) return { out: null, picked: false, whole };   // 찾다 그만뒀으면 아까 읽은 것이 있어도 쓰지 않는다
+  const out = await read(picked);
+  if (!out || !picked || !missed(out)) return { out, picked, whole };
+  clear();
+  return { out: await read(false), picked: false, whole: true };
+}

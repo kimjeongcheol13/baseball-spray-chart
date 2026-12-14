@@ -13,10 +13,10 @@
   var at = new Date(2026, 11, 1, 15, 30);
 
   test('(준비) 리포트 모듈을 불러온다', async function () {
-    R = await import('/js/motion/report.js?v=32');
-    CALC = (await import('/js/motion/analyze.js?v=33')).ANALYSIS_V;   // 지금 계산 규칙의 판 — 견줄 수 있는 기록
+    R = await import('/js/motion/report.js?v=35');
+    CALC = (await import('/js/motion/analyze.js?v=35')).ANALYSIS_V;   // 지금 계산 규칙의 판 — 견줄 수 있는 기록
     D = await import('/js/motion/report-draw.js?v=2');
-    G = await import('/js/motion/metrics.js?v=20');
+    G = await import('/js/motion/metrics.js?v=22');
     ok(R.reportModel && R.reportFileName && D.drawReport && D.wrap && G.metricList, '모듈 로드');
   });
 

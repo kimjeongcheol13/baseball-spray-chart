@@ -13,12 +13,21 @@
       lm[p[0]] = { x: cx - half, y: top + y[p[2]] * h, z: 0, visibility: 1 };
       lm[p[1]] = { x: cx + half, y: top + y[p[2]] * h, z: 0, visibility: 1 };
     });
+    if (opt.hands) {   // 두 손목 자리를 직접: [벌린 폭(어깨 반폭 배수), 높이(어깨 0 → 골반 1)]
+      var hy = top + (y[1] + opt.hands[1] * (y[2] - y[1])) * h;
+      lm[15] = { x: cx - opt.hands[0] * half, y: hy, z: 0, visibility: 1 };
+      lm[16] = { x: cx + opt.hands[0] * half, y: hy, z: 0, visibility: 1 };
+    }
+    if (opt.handsDown) {   // 손을 몸 옆에 내림(심판 · 코치) — 안 주면 두 손이 어깨 높이에 모임(방망이를 쥔 타자)
+      lm[15] = { x: cx - 2 * half, y: top + y[2] * h, z: 0, visibility: 1 };
+      lm[16] = { x: cx + 2 * half, y: top + y[2] * h, z: 0, visibility: 1 };
+    }
     return lm;
   }
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=8');
+    A = await import('/js/motion/autopick.js?v=9');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 
@@ -45,6 +54,16 @@
     eq(pick([umpire, catcher, batter, pitcher]), 2, '타자');
     eq(pick([umpire, catcher, pitcher]), 0, '타자가 가려 안 보이면 먼 투수(작음) 대신 예전처럼 가장 큰 사람');
     eq(pick([umpire, catcher]), 0, '둘 다 잘림');
+  });
+
+  test('옆쪽에서 찍은 영상: 다리가 다 보이는 큰 심판 · 코치(손 내림)보다 방망이를 쥔 타자 · 아무도 안 쥐었으면 예전처럼 큰 사람', async function () {
+    var umpire = person(0.7, 0.25, 0.6, { handsDown: true }), batter = person(0.4, 0.3, 0.35), coach = person(0.2, 0.3, 0.4, { handsDown: true });
+    eq(pick([umpire, batter]), 1, '타자');
+    eq(pick([umpire, coach, batter]), 2, '코치도 있을 때');
+    eq(pick([umpire, coach]), 0, '아무도 안 쥠 → 큰 사람');
+    var clasped = person(0.7, 0.25, 0.6, { hands: [0.3, 0.8] }), wide = person(0.7, 0.25, 0.6, { hands: [4, 0] });
+    eq(pick([clasped, batter]), 1, '허리 앞에 손 모은 심판(가깝지만 낮음)은 쥔 것 아님');
+    eq(pick([wide, batter]), 1, '가슴 높이로 크게 벌린 손(높지만 멂)도 쥔 것 아님');
   });
 
   test('앞뒤로 겹쳐 선 두 사람(가운데 · 발이 같아도 머리 높이가 다름)은 한 사람으로 합치지 않는다', async function () {

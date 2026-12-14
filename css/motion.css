@@ -437,3 +437,39 @@ div.mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2
   /* 띠가 화면에 보이는 동안은 저장 줄을 붙이지 않는다(release-strip.js watchStrip) — 띠 · 크게 보기를 가리지 않게 */
   #results.mo-strip-on > .mo-card.mo-actions { position: static; box-shadow: none; }
 }
+
+/* 영상 위에 그리기(page-marks.js) — 선 · 각도 · 점 자취 · 초시계 · 메모, 표시한 장면 목록 */
+.mo-stage canvas.mo-marks.on { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.mo-stage.picking canvas.mo-marks { pointer-events: none; }
+.mo-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.mo-tools[inert] { opacity: .45; }
+.mo-tools-label { font-size: 12px; font-weight: 600; color: var(--mo-ink3); margin-right: 2px; }
+.mo-tools .mo-btn { padding: 0 12px; }
+.mo-tools .mo-btn[aria-pressed="true"] { background: var(--mo-ink); color: var(--mo-bg); }
+.mo-tools-cm { margin-top: 8px; max-width: 16em; }
+.mo-tools-memo { display: flex; gap: 8px; margin-top: 8px; }
+.mo-tools-memo .mo-input { flex: 1 1 0; min-width: 0; }
+
+/* 지연 거울(page-delay.js) */
+.mo-delay > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; list-style: none; }
+.mo-delay > summary::-webkit-details-marker { display: none; }
+.mo-delay > summary h2 { margin: 0; }
+.mo-delay > summary::before { content: '›'; display: inline-block; width: 16px; color: var(--mo-ink3); transition: transform .12s; }
+.mo-delay[open] > summary::before { transform: rotate(90deg); }
+.mo-delay-view { display: block; width: 100%; max-height: 70vh; object-fit: contain; margin-top: 12px; background: #000; border-radius: 16px; }
+#delayScrub { width: 100%; min-height: 44px; accent-color: var(--mo-acc); }
+
+/* 두 기록 겹쳐 보기 — B 의 「영상 + 선」을 A 위에 반투명으로 겹치고 3D 는 숨긴다(app.js bindGhost) */
+.mo-duel-pair.ghost { display: grid; }
+.mo-duel-pair.ghost > .mo-duel { grid-area: 1 / 1; }
+.mo-duel-pair.ghost .mo-view-pair { grid-template-columns: 1fr; }
+.mo-duel-pair.ghost .mo-view3d:not(.mo-view-video) { display: none !important; }
+.mo-duel-pair.ghost .mo-view-video { display: block !important; }
+/* 겹친 화면은 나란히 볼 때와 비슷한 모양(가로:세로 약 1.7)으로 — 넓게 펴면 영상을 선수 주변이 아니라 화면 전체로 잘라 선수가 작아진다 */
+.mo-duel-pair.ghost .mo-view-video { width: min(100%, 640px); height: 380px; margin: 0 auto; }
+.mo-duel-pair.ghost > .mo-duel + .mo-duel { pointer-events: none; }
+.mo-duel-pair.ghost > .mo-duel + .mo-duel .mo-view-video { opacity: var(--ghost, .5); }
+.mo-duel-pair.ghost > .mo-duel + .mo-duel figcaption { visibility: hidden; }
+.mo-ghost-row input[type="range"] { min-height: 44px; accent-color: var(--mo-acc); }
+/* 겹쳐 보기는 「영상 + 선」만 쓴다 → 영상/3D 고르기 · 3D 방향 단추는 숨긴다 */
+#duelBox:has(#duelGhost:checked) .mo-pane-pick, #duelBox:has(#duelGhost:checked) [data-duel-view] { display: none; }

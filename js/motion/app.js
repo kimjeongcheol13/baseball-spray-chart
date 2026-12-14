@@ -32,6 +32,10 @@ import { saveReport } from './page-report.js?v=32';
 import { startBatch } from './page-batch.js?v=13';
 import { startGroups } from './page-group.js?v=12';
 import { startExperiments } from './page-experiments.js?v=31';
+import { startMarks } from './page-marks.js?v=1';
+import { startClipSave } from './page-clipsave.js?v=1';
+import { startKino } from './page-kino.js?v=1';
+import { startDelay } from './page-delay.js?v=1';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다
@@ -139,6 +143,18 @@ function setDuelView(name) {
   state.duel.setView(yaw, pitch);
 }
 
+// 두 기록 겹쳐 보기: B 의 「영상 + 선」을 A 위에 반투명으로 겹친다(css .mo-duel-pair.ghost · 진하기 --ghost)
+function bindGhost() {
+  const box = document.getElementById('duelGhost'), level = document.getElementById('duelGhostLevel'), pair = document.getElementById('duelPair');
+  const apply = () => {
+    pair.classList.toggle('ghost', box.checked);
+    pair.style.setProperty('--ghost', level.value);
+    document.getElementById('duelGhostLevelWrap').hidden = document.getElementById('duelGhostHint').hidden = !box.checked;
+  };
+  box.addEventListener('change', () => { apply(); if (box.checked) track('motion_duel_ghost'); });
+  level.addEventListener('input', apply);
+}
+
 // 크기가 바뀌면 다시 그리기 — 추이 그래프는 보이는 폭 그대로 그리므로 폭이 바뀔 때만
 function bindResize() {
   new ResizeObserver(fitCanvas).observe(el.stage);
@@ -165,6 +181,11 @@ function bind() {
   startBatch();
   startGroups();
   startAudience();
+  startMarks();
+  startClipSave();
+  startKino();
+  startDelay();
+  bindGhost();
   bindResize();
 }
 

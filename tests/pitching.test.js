@@ -419,7 +419,7 @@
   }
   test('앱 투수 탭 수치 = 엑셀 리포트 시트 수치 (같은 계산 함수)', async function () {
     var p = fixture5(); reset_view();
-    var X = await import('/js/features/xlsxreport.js?v=4');
+    var X = await import('/js/features/xlsxreport.js?v=30');
     var P = { name: p.name, num: p.num, role: p.role, apps: [{ label: '현재 경기', current: true, pitches: p.pitches }] };
     var S = PC().calcPitching(P.apps);
     var restore = stubDownload(); var sheets;
@@ -454,7 +454,7 @@
     return function () { URL.createObjectURL = oc; HTMLAnchorElement.prototype.click = ok_; };
   }
   test('엑셀 리포트: 결과 미기록 · 카운트 이상 경고가 시트에 같은 문구로 들어간다 · 결과 없는 타석은 분모에서 빠진다', async function () {
-    var X = await import('/js/features/xlsxreport.js?v=4');
+    var X = await import('/js/features/xlsxreport.js?v=30');
     var P = { name: '옛투수', num: '7', role: 'SP', apps: [{ label: '5/31', pitches: legacy()[0].pitches }] };
     var S = PC().calcPitching(P.apps); var restore = stubDownload(); var sheets;
     try { sheets = X.exportPitcherXlsx(P, S, PC().calcPitching); } finally { restore(); }

@@ -2,31 +2,31 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { roundFraming } from './framing.js?v=14';
 import { track } from './usage.js?v=1';
-import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=35';
-import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=32';
+import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=34';
+import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=31';
 import { drawOverlay } from './overlay.js?v=13';
-import { eventName, formatValue, entryLine, entrySequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=22';
+import { eventName, formatValue, entryLine, entrySequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=21';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=36';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=35';
 import { shiftRange } from './cut.js?v=2';
 import { clipRange, meanRate } from './timeaxis.js?v=1';
 import { dropSame, repeatBySamePose } from './doubles.js?v=3';
 import { setSlow } from './slow.js?v=1';
-import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=21';
+import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=20';
 import { slowOf } from './scan.js?v=14';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=14';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend, filledMetric } from './trend.js?v=10';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=9';
-import { renderGames } from './page-games.js?v=26';
-import { renderGroups } from './page-group.js?v=20';
+import { renderGames } from './page-games.js?v=25';
+import { renderGroups } from './page-group.js?v=18';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=32';
-import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=32';
-import { compute, clearResult, markHandPicked } from './page-analyze.js?v=55';
+} from './page.js?v=31';
+import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=31';
+import { compute, clearResult, markHandPicked } from './page-analyze.js?v=53';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));

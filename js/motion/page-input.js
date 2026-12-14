@@ -5,11 +5,11 @@ import { estimateFps } from './pose.js?v=32';
 import { track } from './usage.js?v=1';
 import { startCapture, settleDuration, clock, MAX_CAPTURE_S, MIN_CAPTURE_S } from './capture.js?v=1';
 import { parseLink } from './link.js?v=1';
-import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=32';
-import { fitCanvas, setRegion, clearClip } from './page-core.js?v=32';
-import { analyze, clearResult, resetHandPicked } from './page-analyze.js?v=55';
-import { findMoments_ } from './page-find.js?v=45';
-import { finishLoad, clearRestore } from './page-records.js?v=64';
+import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=31';
+import { fitCanvas, setRegion, clearClip } from './page-core.js?v=31';
+import { analyze, clearResult, resetHandPicked } from './page-analyze.js?v=53';
+import { findMoments_ } from './page-find.js?v=44';
+import { finishLoad, clearRestore } from './page-records.js?v=62';
 
 // ── 영상 열기 ─────────────────────────────────────────────
 // 새 영상을 골랐다 — 앞의 분석은 지운다

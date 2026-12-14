@@ -70,7 +70,7 @@
     backupLike();
     eq(paOf(rows()), 94, '공통 목록');
     var bd = window.buildData ? window.buildData() : null;
-    return import('/js/features/batdata.js?v=6').then(function (B) {
+    return import('/js/features/batdata.js?v=9').then(function (B) {
       var d = B.buildData();
       eq(d.games.filter(function (g) { return !g.current; }).length, 8, '분석 탭 저장 경기 수');
       eq(d.games.reduce(function (s, g) { return s + g.abs.length; }, 0), 94, '분석 탭 전체 타석');
@@ -155,7 +155,7 @@
     put('sl_c3', game({ hs: 7, as: 5, abs: a.slice(0, 8).concat([ab(BASE + 5e6, '나', '안타'), ab(BASE + 6e6, '다', '삼진')]), ts: BASE + 3 }));
     commit();
     var g = rows(); eq(g.length, 1, '경기'); eq([g[0].key, g[0].copyCount, g[0].abs.length, g[0].data.hs, g[0].data.as], ['sl_c3', 3, 10, 7, 5], '마지막 저장본');
-    return import('/js/features/batdata.js?v=6').then(function (B) {
+    return import('/js/features/batdata.js?v=9').then(function (B) {
       var d = B.buildData().games.filter(function (x) { return !x.current; });
       eq([d.length, d[0].abs.length, d[0].hs, d[0].as], [1, 10, 7, 5], '분석 탭도 같은 값');
       ok(!d[0].abs.some(function (x) { return x.id === a[9].id; }), '삭제한 타석이 되살아남');

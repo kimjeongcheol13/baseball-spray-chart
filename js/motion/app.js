@@ -7,31 +7,31 @@
 //       page-batch(한꺼번에 분석)는 page-find · page-analyze · page-group 을, page-group(여러 선수 비교)은 page-records 가 부른다)
 //      (서로 부르면 ?v= 가 줄줄이 오른다 — tests/motion-imports.test.js 가 막는다). 여기는 버튼을 잇고 시작만 한다
 //  · 모듈 파일을 고치면 그 파일을 부르는 import 의 ?v= 와 motion.html 의 app.js?v= 를 함께 올린다
-import { startSync, rememberSendVideo } from './page-sync.js?v=30';
+import { startSync, rememberSendVideo } from './page-sync.js?v=34';
 import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { canCapture } from './capture.js?v=1';
-import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=26';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=49';
+import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=30';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=57';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
-} from './page-core.js?v=26';
-import { analyze, compute, markHandPicked } from './page-analyze.js?v=43';
-import { setView3d, startAudience } from './page-results.js?v=38';
-import { initStrip } from './release-strip.js?v=10';
-import { findMoments_ } from './page-find.js?v=35';
-import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=52';
-import { exportJson } from './page-export.js?v=38';
-import { startCoach } from './page-coach.js?v=66';
-import { startMirrorStill } from './mirror-still.js?v=26';
+} from './page-core.js?v=30';
+import { analyze, compute, markHandPicked } from './page-analyze.js?v=50';
+import { setView3d, startAudience } from './page-results.js?v=43';
+import { initStrip } from './release-strip.js?v=14';
+import { findMoments_ } from './page-find.js?v=41';
+import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=59';
+import { exportJson } from './page-export.js?v=43';
+import { startCoach } from './page-coach.js?v=73';
+import { startMirrorStill } from './mirror-still.js?v=30';
 import { startTileFold } from './tile-fold.js?v=1';
-import { renderGames } from './page-games.js?v=20';
+import { renderGames } from './page-games.js?v=24';
 import { startLogJump } from './log-jump.js?v=1';
-import { saveReport } from './page-report.js?v=32';
-import { startBatch } from './page-batch.js?v=13';
-import { startGroups } from './page-group.js?v=12';
-import { startExperiments } from './page-experiments.js?v=31';
+import { saveReport } from './page-report.js?v=37';
+import { startBatch } from './page-batch.js?v=21';
+import { startGroups } from './page-group.js?v=17';
+import { startExperiments } from './page-experiments.js?v=36';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다

@@ -6,7 +6,7 @@
 import { LM, sides, visible } from './landmarks.js?v=1';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
-import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX } from './rules.js?v=8';
+import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX } from './rules.js?v=9';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
@@ -28,7 +28,7 @@ import { timeAxis, asAxis } from './timeaxis.js?v=1';
 //        (2026-12-13) — 투구 · 타격 모두
 //  · 11: 초당 50프레임 미만 타격은 회전 방향을 임팩트 뒤까지 보고 · 타격 임팩트 후보가 둘이면 몸통이 더 돈 쪽(swingImpact)
 //        (2026-12-13) — 타격만 달라진다. 투구는 10 이면 예전 계산이 아니다(PITCH_CALC_V)
-//  · 12: 타격 임팩트 — 0.6배까지 느린 손 봉우리도 몸통이 SWING_TURN_MIN 넘게 돌았으면 후보(2026-12-14). 타격만 달라진다
+//  · 12: 타격 임팩트 — 0.6배까지 느린 손 봉우리도 몸통이 SWING_TURN_MIN 이상 돌았으면 후보(2026-12-14). 타격만 달라진다
 export const ANALYSIS_V = 12;
 const BAT_CALC_V = 12;           // 타격 숫자가 마지막으로 달라진 판
 const PITCH_CALC_V = 10;         // 투구 숫자가 마지막으로 달라진 판
@@ -39,8 +39,9 @@ export const oldCalc = (entry) => (entry.calc || 1) < (isBat(entry) ? BAT_CALC_V
 const WINDOW_BEFORE_S = 0.5;    // 임팩트 · 릴리스 앞 이만큼에서 회전 피크를 찾는다
 const WINDOW_AFTER_S = 0.15;
 const IMPACT_TURN_S = 0.1;     // 타격 임팩트 후보 둘 중 고를 때 몸통이 돈 양을 보는 앞뒤 시간(swingImpact)
-const SLOW_RIVAL_RATIO = 0.6;  // 이 비율까지 느린 손 봉우리도 임팩트 후보로 본다 — 몸통이 SWING_TURN_MIN 넘게 돌았을 때만
+const SLOW_RIVAL_RATIO = 0.6;  // 이 비율까지 느린 손 봉우리도 임팩트 후보로 본다 — 몸통이 SWING_TURN_MIN 이상 돌았을 때만
 const SWING_TURN_MIN = 60;     // 스윙이라고 볼 몸통 회전(°, 앞뒤 IMPACT_TURN_S) — 옆 스윙 84 · 133°, 흔들린 앞 · 뒤 영상 27 · 32°
+//  · 실제 영상 3개로만 정한 값이다. 몸통이 42~59° 만 도는 스윙이면 마무리 손을 그대로 고른다(가짜 영상으로 확인)
 const STRIDE_LOOKBACK_S = 1.0;  // 앞발 착지는 이 구간 안에서 찾는다
 const SMOOTH_S = 0.02;          // 평활 폭(실제 시간 초)
 const MIN_FRAMES = 8;
@@ -265,14 +266,15 @@ function autoMain(handSpeed, valid, shaky, n) {
 // 타격 임팩트: 손이 가장 빠른 봉우리(main)와 겨루는 봉우리(rivalOf)가 있으면, 앞뒤 IMPACT_TURN_S 동안 몸통이 더 많이 돈 쪽
 //  · 스윙을 마치고 배트를 내리는 손이 스윙만큼 빨랐다(둘 다 5.64, 옆 30fps 스윙 2026-12-13) — 그때 몸통은 거의 돌지 않는다
 //  · 후보 기준은 rules.js RIVAL_RATIO · RIVAL_GAP_S(투구 릴리스 · 「후보가 둘」 알림과 같은 값)
-//  · 그보다 느린 후보(SLOW_RIVAL_RATIO 이상)는 몸통이 SWING_TURN_MIN 넘게 돌았을 때만 — 스윙 뒤 마무리 손이 스윙보다
+//  · 그보다 느린 후보(SLOW_RIVAL_RATIO 이상)는 몸통이 SWING_TURN_MIN 이상 돌았을 때만 — 스윙 뒤 마무리 손이 스윙보다
 //    빨랐다(스윙이 0.76배, 몸통 84° vs 29°). 그물 너머 앞 · 뒤 영상의 느린 후보는 27 · 32° 라 그대로 둔다(2026-12-14)
 function swingImpact(h, rot, main, axis, ok) {
   const rival = rivalOf(h, main, axis, ok, SLOW_RIVAL_RATIO);
   if (rival < 0) return main;
   const turn = trunkTurn(rot, axis, h.length);
-  const strong = h[rival] >= RIVAL_RATIO * h[main] || turn(rival) >= SWING_TURN_MIN;
-  return strong && turn(rival) > turn(main) ? rival : main;
+  const rivalTurn = turn(rival);
+  const strong = h[rival] >= RIVAL_RATIO * h[main] || rivalTurn >= SWING_TURN_MIN;
+  return strong && rivalTurn > turn(main) ? rival : main;
 }
 
 // k 앞뒤 IMPACT_TURN_S 동안 몸통이 돈 각도(°)를 재는 함수

@@ -6,7 +6,7 @@
 import { canCut, outputSize, bitrateFor, MIN_VIDEO_BYTES } from './cut.js?v=2';
 import { chooseMime } from './capture.js?v=1';
 import { drawMarks } from './marks-draw.js?v=1';
-import { download, canSend, send, stampName, extOf } from './fileout.js?v=1';
+import { download, canSend, send, stampName, extOf, shareMime } from './fileout.js?v=1';
 import { marksScene, focusSpan } from './page-marks.js?v=1';
 import { $, el, EXPORT_MAX_WIDTH } from './page.js?v=26';
 import { track } from './usage.js?v=1';
@@ -31,7 +31,7 @@ async function record(span, seconds) {
   v.pause();
   v.currentTime = span.from;
   await once(v, 'seeked');
-  const mime = chooseMime((m) => MediaRecorder.isTypeSupported(m));
+  const mime = shareMime((m) => MediaRecorder.isTypeSupported(m), chooseMime);
   const stream = out.captureStream(60), bits = { videoBitsPerSecond: bitrateFor(seconds) };   // 길어도 파일이 커지지 않게
   const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, ...bits } : bits);
   const chunks = [];

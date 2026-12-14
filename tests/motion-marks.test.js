@@ -131,5 +131,8 @@
     eq(F.extOf('video/mp4;codecs=avc1'), 'mp4');
     eq(F.extOf('video/webm'), 'webm');
     eq(F.canSend(new Blob(['x']), 'a.png', {}), false, '공유 기능 없는 브라우저');
+    eq(F.shareFile(new Blob(['x'], { type: 'video/webm;codecs=vp9' }), 'a.webm').type, 'video/webm', '코덱 표시는 빼고 보낸다(폰 공유 창이 거절)');
+    eq(F.shareMime((m) => m === 'video/mp4', () => 'webm'), 'video/mp4', '보낼 영상은 MP4 먼저');
+    eq(F.shareMime(() => false, () => 'video/webm'), 'video/webm', 'MP4 못 쓰면 원래 형식');
   });
 })();

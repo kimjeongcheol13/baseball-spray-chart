@@ -6,7 +6,7 @@
 //    검출 기준을 0.3 으로 낮추면 오히려 덜 찾았다(23프레임) — 기본값(0.5)을 둔다
 import { DEFAULT_FPS, fpsFromMediaTimes, snapFps } from './signal.js?v=6';
 import { mapToFrame } from './view.js?v=5';
-import { wholeIn } from './autopick.js?v=6';
+import { wholeIn } from './autopick.js?v=8';
 import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=5';
 import { decodeAt, fileFps } from './decode.js?v=6';
 import { doubledParity, repeatMask } from './doubles.js?v=3';

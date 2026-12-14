@@ -3,10 +3,10 @@
 //  · fps = 실제 시간 기준 초당 표본 수 (슬로모션 영상이면 표본 수 × 배속)
 //  · times = 프레임마다의 실제 시각(초). 주면 간격이 고르지 않아도 맞게 잰다(timeaxis.js) — 없으면 fps 로 고른 간격
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
-import { LM, sides, visible, squatting } from './landmarks.js?v=3';
+import { LM, sides, visible, squatting } from './landmarks.js?v=4';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
-import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX } from './rules.js?v=10';
+import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN } from './rules.js?v=11';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
@@ -596,11 +596,27 @@ function otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid) {
   return peak(glove) > OTHER_HAND_MARGIN * peak(handSpeed);
 }
 
-// 구간 [from, to] 에서 쪼그려 앉은 프레임의 비율(사람을 찾은 프레임만 센다) — 타격인데 이게 절반을 넘으면 타자 대신 포수를 읽은 것이다
+// 구간 [from, to] 에서 쪼그려 앉은 프레임의 비율(사람을 찾은 프레임만 센다) — 이게 절반을 넘으면 타자 · 투수 대신 포수를 읽은 것이다
 //  · 포수 뒤 폰 영상: 엔진이 카메라 앞 포수를 잡아 몸통 1,566°/s · 신뢰도 「높음」이 나왔다(2026-12-14)
 function squatShare(frames, from, to) {
   const seen = frames.slice(from, to + 1).filter((f) => f.image);
   return seen.length ? seen.filter((f) => squatting(f.image)).length / seen.length : 0;
+}
+
+// 구간 [from, to] 에서 발목이 보이는 정도(두 발목 중 잘 보이는 쪽)의 가운데 값 — 사람을 못 찾은 프레임은 뺀다. 아무도 없으면 1(판단 안 함)
+function ankleSeen(frames, from, to) {
+  const vis = (p, i) => (p[i] ? p[i].visibility ?? 1 : 0);
+  const better = (p) => Math.max(vis(p, LM.L_ANKLE), vis(p, LM.R_ANKLE));
+  const seen = frames.slice(from, to + 1).filter((f) => f.image).map((f) => better(f.image));
+  return seen.length ? seen.sort((a, b) => a - b)[seen.length >> 1] : 1;
+}
+
+// 고른 선수가 아닌 사람을 읽은 것 같으면 안내를 붙이고 신뢰도를 「낮음」으로(숫자는 그대로)
+//  · squat: 쪼그려 앉은 사람(포수) — 타격 · 투구 모두
+//  · legsHidden: 타격에서 스윙 전 다리가 가렸거나 화면 밖(일어선 포수 · 카메라 앞 심판) — 투구 중계는 다리가 늘 잘려 쓰지 않는다
+function playerDoubt(frames, mode, from, main) {
+  if (squatShare(frames, from, main) > 0.5) return 'squat';
+  return mode === 'bat' && ankleSeen(frames, from, main) < LEGS_SEEN ? 'legsHidden' : null;
 }
 
 function assessQuality(valid, jump, win, fps, metrics, otherHand = false) {
@@ -676,7 +692,8 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const quality = assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand);   // 회전이 있었는지는 비우기 전 값으로 본다
   const { view, oblique } = cameraView(frames, main, axis, aspect);
   if (oblique) quality.notes.push('oblique');   // 안내만 — 신뢰도는 그대로
-  if (mode === 'bat' && squatShare(frames, win.from, main) > 0.5) { quality.notes.push('squat'); quality.level = 'low'; }   // 타자가 아니라 포수를 읽었다
+  const doubt = playerDoubt(frames, mode, win.from, main);
+  if (doubt) { quality.notes.push(doubt); quality.level = 'low'; }
   return { ok: true, raising, mode, hand, fps: axis.fps, view, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, jumps: rot.jumps, events, metrics: hideDepth(hideSpin(metrics, axis.fps), view), quality };
 }
 

@@ -1,12 +1,12 @@
 // 자동 선수 고르기 — 「선수 고르기」 네모를 안 그렸는데 한 화면에 여러 사람이 보이면, 선수를 골라 네모를 정한다
-//  · 타격: 구간 첫 프레임에서 가장 크게 찍힌 사람(autoRegion) · 투구: 구간을 여러 번 보고 크게 움직인 사람(pickMover)
+//  · 타격: 구간 첫 프레임에서 가장 크게 찍힌 사람(방망이를 쥔 사람 먼저, autoRegion) · 투구: 구간을 여러 번 보고 크게 움직인 사람(pickMover)
 //  · 네모가 없으면 엔진이 프레임마다 가장 크게 잡히는 사람을 따로 골라, 여러 사람이 나오는 영상에서는 프레임마다 다른 사람이 섞였다
 //    → 고른 사람 둘레로 네모를 정해 끝까지 그 사람만 따라간다(pose.js samplePoses · track.js selectTrack)
 //  · people = 한 프레임에서 찾은 사람들의 관절 목록(화면 전체 비율 0~1 · 같은 사람이 여러 번 있어도 된다 — pose.js findPeople). aspect = 화면 가로/세로
 //  · 한 사람뿐이면 고르지 않는다(-1) — 네모 없이 읽던 그대로
 //  · 역할(투수 · 타자)로 고르지 않는 까닭: 「포수 = 쪼그려 앉은 사람 → 그 옆이 타자, 무리 밖이 투수」 규칙을 실제 영상 10개로 재 보니
 //    다리를 든 · 내딛은 투수도 쪼그렸다고 잡혀 투수 모드에서 옆 구경꾼을 고른 영상이 있었다(2026-12-03). 그래서 역할은 안 본다
-import { pickRegion } from './view.js?v=5';
+import { pickRegion } from './view.js?v=6';
 
 const BODY_JOINTS = [0, 11, 12, 23, 24, 25, 26, 27, 28];   // 코 · 어깨 · 골반 · 무릎 · 발목 (track.js 와 같다)
 const CORE_JOINTS = [11, 12, 23, 24];                      // 이 관절이 보여야 사람으로 친다
@@ -14,6 +14,8 @@ const MIN_VISIBLE = 0.5;     // 어깨 · 골반이 이만큼 보이지 않으�
 const MIN_HEIGHT = 0.04;     // 화면 높이 대비 이보다 작으면 엉뚱한 인식으로 본다
 const SAME_REACH = 0.6;      // 가운데 · 머리 · 발이 모두 몸통 길이의 이 배수 안이면 같은 사람(화면 조각마다 한 번씩 찾힌 것)
 const EDGE = 0.02;           // 조각 가장자리에서 이 안(조각 비율)에 관절이 있으면 잘린 사람으로 보고 뺀다(화면 전체로 찾은 쪽이 있다)
+const GRIP_GAP = 0.65;       // 타격: 두 손목 사이가 몸통 길이의 이 배수보다 가까우면 방망이를 쥔 손 — 자세 잡은 타자 0.03~0.62, 옆 심판 0.69~2.0 (3루 쪽 소프트볼 영상)
+const GRIP_HIGH = 0.3;       //  · 그리고 두 손목 가운데가 어깨(0) → 골반(1) 사이의 이 위치보다 위(가슴 위) — 차렷 · 무릎 짚은 손은 0.6~1.0
 const PLAYER_MIN = 0.2;      // 타격: 다리가 화면 안인 사람을 고를 최소 키(화면 높이 비율) — 그보다 작은 먼 투수 · 야수는 안 고른다. 타자는 0.28~0.33 이었다
 const BOX_SIZE = 1.4;        // 네모 높이 = 고른 사람 키의 이 배수(투구 · 스윙 중 팔다리가 나가도 남게)
 const BOX_WIDE = 2;          // 네모 너비 = 네모 높이의 이 배수(같은 화소 길이로) — 앞으로 내딛는 발 · 팔이 들어가게
@@ -54,13 +56,28 @@ function distinct(list, bodies) {
 // 타격: 다리가 화면 안에 다 들어온 사람 중 가장 크게 찍힌 사람의 번호 → -1 이면 고르지 않는다(사람이 둘 미만)
 //  · 다리가 화면 밖으로 잘린 사람은 카메라 바로 앞 사람이다: 포수 뒤에서 찍은 폰 영상에서 심판 · 포수가 타자보다 커서 늘 그들을 골랐다
 //    → 다리가 화면 안이고 키가 PLAYER_MIN 넘는 사람이 있으면 그중에서 고른다(소프트볼 영상 6곳 중 5곳 타자, 나머지 1곳은 타자가 가려 예전처럼 포수)
-//    타격 영상 172장면에서 바뀐 것은 이 영상뿐이었다(시연 · 옆 · 60fps · 폰 영상, 2026-12-14). 다 잘렸거나 작으면 예전처럼 가장 큰 사람
+//      이 규칙만으로는 타격 영상 172장면 중 이 영상만 바뀌었다(시연 · 옆 · 60fps · 폰 영상)
+//    → 그중 방망이를 쥔 손(holdsBat)인 사람이 있으면 그 사람 — 3루 쪽 폰 영상에서 타자보다 크게 찍힌 심판을 4곳 모두, 코치 · 어른을 2곳 피했다(타격 172장면 중 바뀐 곳 7, 2026-12-14)
+//    다 잘렸거나 작으면 예전처럼 가장 큰 사람
 export function pickPlayer(people, aspect) {
   const bodies = people.map((lm) => bodyOf(lm, aspect));
   const found = distinct(bodies.map((b, i) => i).filter((i) => bodies[i]), bodies);
   if (found.length < 2) return -1;
   const inFrame = found.filter((i) => legsIn(people[i]) && bodies[i].height >= PLAYER_MIN);
-  return inFrame.length ? inFrame[0] : found[0];
+  const gripping = inFrame.filter((i) => holdsBat(people[i], aspect));
+  return gripping.length ? gripping[0] : inFrame.length ? inFrame[0] : found[0];
+}
+
+// 두 손이 모여 가슴 위에 있다 — 방망이를 쥐고 자세 잡은 타자(옆에 선 심판 · 코치 · 포수는 손이 벌어지거나 아래에 있다)
+//  · 손목이 가려져도 엔진이 짐작한 자리를 쓴다 — 짐작한 손목은 대개 아래로 처져 GRIP_HIGH 에서 걸린다
+function holdsBat(lm, aspect) {
+  if (!lm[15] || !lm[16]) return false;
+  const shoulderY = (lm[11].y + lm[12].y) / 2;
+  const torso = (lm[23].y + lm[24].y) / 2 - shoulderY;
+  if (!(torso > 0)) return false;
+  const gap = Math.hypot((lm[15].x - lm[16].x) * aspect, lm[15].y - lm[16].y) / torso;
+  const height = ((lm[15].y + lm[16].y) / 2 - shoulderY) / torso;
+  return gap < GRIP_GAP && height < GRIP_HIGH;
 }
 const LEGS = [23, 24, 25, 26, 27, 28];   // 골반 · 무릎 · 발목
 const legsIn = (lm) => LEGS.every((i) => lm[i] && lm[i].y < 1 - EDGE && lm[i].x > EDGE && lm[i].x < 1 - EDGE);

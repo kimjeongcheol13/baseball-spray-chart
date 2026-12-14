@@ -56,7 +56,7 @@
     }
     eq(AS.abs.map(function (a) { return a.res; }), res, '타구 결과');
     ok(AS.abs.every(function (a) { return a.pa != null; }), '모두 연결');
-    var B = await import('/js/features/batdata.js?v=6'); var S = B.calcStats(AS.abs);
+    var B = await import('/js/features/batdata.js?v=9'); var S = B.calcStats(AS.abs);
     eq([S.pa, S.ab, S.h, S.obp], [4, 4, 0, 0], '타수 4 · 안타 0 · 출루율 0');
     var opts = Array.prototype.map.call($('editRes').options, function (o) { return o.value; });
     ok(res.every(function (r) { return opts.indexOf(r) >= 0; }), '타석 수정 결과 목록에도 있음');
@@ -148,11 +148,11 @@
     var linked = lastAb();
     pitcher(42, '나중투수'); pick('a'); rec('볼');   // 시간상 더 가까운 다른 투수의 공
     eq(PitchLink.of(linked).pitcher, '먼저투수', '연결 읽기는 시간과 상관없음');
-    var X = await import('/js/features/xlsxreport.js?v=9');
+    var X = await import('/js/features/xlsxreport.js?v=30');
     var est = { id: Date.now(), bid: 'a', bname: '가', res: '플라이 아웃', inn: '1회초', team: 'home', x: 0.5, y: 0.4, pitches: [{ zone: '중앙 중간', pt: '직구' }] };
     AS.abs.push(est);
     var restore = stubDownload(), sheets;
-    var B = await import('/js/features/batdata.js?v=6');
+    var B = await import('/js/features/batdata.js?v=9');
     try { sheets = X.exportBatterXlsx(B.playerData(B.buildData(), '가')); } finally { restore(); }
     var pit = sheets.find(function (s) { return s.name === '투구 기록'; }); ok(pit, '투구 기록 시트'); var col = [];
     for (var r = 1; r < 50; r++) { var row = pit.rows.get(r); if (!row) break; col.push(row.get(7) && row.get(7).v); }
@@ -167,7 +167,7 @@
     pick('c'); rec('볼'); $('pitchLinkSheet') && $('pitchLinkSheet').remove();
     var t = Date.now(); AS.abs.push({ id: t, bid: 'c', bname: '다', res: '2루타', inn: '1회초', team: 'home', x: 0.7, y: 0.5, deg: 120, dir: 'RC' });   // 시간순(추정)
     AS.abs.push({ id: t + 1, bid: 'a', bname: '가', res: '플라이 아웃', inn: '1회초', team: 'home', x: 0.4, y: 0.6, deg: 70, dir: 'LC', pitcher: '허용투수' });   // 직접 입력
-    var X = await import('/js/features/xlsxreport.js?v=9');
+    var X = await import('/js/features/xlsxreport.js?v=30');
     var P = { name: '허용투수', num: '1', role: 'SP', apps: [{ label: '현재 경기', current: true, pitches: p.pitches }] };
     var restore = stubDownload(), sheets;
     try { sheets = X.exportPitcherXlsx(P, PC().calcPitching(P.apps), PC().calcPitching); } finally { restore(); }
@@ -211,7 +211,7 @@
     AS.abs.push({ id: t + 2, bid: 'a', bname: '가', res: '홈런', inn: '5회초', team: 'home' });   // 둘 다 없음 → 빈칸
     var X = await import('/js/features/xlsxreport.js?v=30');
     var restore = stubDownload(), sheets;
-    var B = await import('/js/features/batdata.js?v=6');
+    var B = await import('/js/features/batdata.js?v=9');
     try { sheets = X.exportBatterXlsx(B.playerData(B.buildData(), '가')); } finally { restore(); }
     var sh = sheets.find(function (s) { return s.name === '타석 기록'; }); ok(sh, '타석 기록 시트');
     eq(sh.rows.get(0).get(12).v, '아웃', '아웃 열 = 13번째 칸');

@@ -13,31 +13,31 @@ import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { canCapture } from './capture.js?v=1';
 import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=32';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=64';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=65';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
-} from './page-core.js?v=33';
-import { analyze, compute, markHandPicked } from './page-analyze.js?v=56';
-import { setView3d, startAudience } from './page-results.js?v=47';
+} from './page-core.js?v=34';
+import { analyze, compute, markHandPicked } from './page-analyze.js?v=57';
+import { setView3d, startAudience } from './page-results.js?v=48';
 import { initStrip } from './release-strip.js?v=17';
-import { findMoments_ } from './page-find.js?v=47';
+import { findMoments_ } from './page-find.js?v=48';
 import { loadLog } from './store.js?v=4';
-import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=66';
+import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=67';
 import { exportJson } from './page-export.js?v=46';
-import { startCoach } from './page-coach.js?v=80';
-import { startMirrorStill } from './mirror-still.js?v=33';
+import { startCoach } from './page-coach.js?v=81';
+import { startMirrorStill } from './mirror-still.js?v=34';
 import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=26';
 import { startFolders, reveal } from './folders.js?v=1';
-import { saveReport } from './page-report.js?v=41';
-import { startBatch } from './page-batch.js?v=27';
+import { saveReport } from './page-report.js?v=42';
+import { startBatch } from './page-batch.js?v=28';
 import { startGroups } from './page-group.js?v=20';
-import { startExperiments } from './page-experiments.js?v=41';
-import { startMarks } from './page-marks.js?v=4';
-import { startClipSave } from './page-clipsave.js?v=4';
-import { startKino } from './page-kino.js?v=4';
-import { startDelay } from './page-delay.js?v=6';
+import { startExperiments } from './page-experiments.js?v=42';
+import { startMarks } from './page-marks.js?v=5';
+import { startClipSave } from './page-clipsave.js?v=5';
+import { startKino } from './page-kino.js?v=5';
+import { startDelay } from './page-delay.js?v=7';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다
@@ -174,6 +174,7 @@ function bindResize() {
 function bindFolders() {
   startFolders();
   document.getElementById('tabAi').hidden = document.getElementById('aiCheck').hidden;   // 검증 모드에서만(page-coach.js startDeviceCheck)
+  document.getElementById('expBox').addEventListener('toggle', draw);   // 「실험 측정」에 들어가고 나올 때 영상 위 숫자 카드를 감추고 되돌린다(page-core.js draw)
   // 「그리기」 칸을 떠나면 켜 둔 도구를 끈다 — 눌린 버튼이 안 보이는데 영상을 누르면 선이 그려지지 않게
   document.getElementById('foldDraw').addEventListener('folderclose', () => {
     const on = document.querySelector('#markBar [aria-pressed="true"]');

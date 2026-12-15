@@ -86,7 +86,9 @@ export function overlayScene() {
 export function draw() {
   if (!el.overlay.width) return;
   const pxPerCss = el.overlay.clientWidth ? el.overlay.width / el.overlay.clientWidth : window.devicePixelRatio || 1;
-  drawOverlay(ctx, el.overlay.width, el.overlay.height, { ...overlayScene(), pxPerCss });
+  const scene = overlayScene();
+  if (!document.getElementById('foldExp').hidden) scene.hud = null;   // 「실험 측정」에서는 찍을 공 · 찾은 공을 카드가 가리지 않게
+  drawOverlay(ctx, el.overlay.width, el.overlay.height, { ...scene, pxPerCss });
   drawPick();
 }
 

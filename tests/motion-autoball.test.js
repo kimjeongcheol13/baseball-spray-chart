@@ -1,0 +1,93 @@
+// 타구 자동 측정(js/motion/autoball.js): 그려 낸 영상(토스 → 타구)에서 공을 스스로 찾아 발사각 · 속도를 낸다
+(function () {
+  var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
+  var A;
+  var SIZE = { width: 640, height: 360 }, TALL = 200, PX_PER_M = TALL / 1.7, HANDS = { x: 420, y: 220 };
+  var near = function (got, want, tol, what) { ok(Math.abs(got - want) <= tol, what + ': ' + got.toFixed(2) + ' (바라는 값 ' + want + ' ± ' + tol + ')'); };
+
+  // 시각 t(임팩트 = 0)의 공 자리: 오른쪽에서 밀려오다(토스) 맞은 뒤 왼쪽 위로 난다
+  function ballAt(t, shot) {
+    var v = (t < 0 ? 25 : shot.kmh) / 3.6 * PX_PER_M, a = t < 0 ? Math.PI : shot.deg * Math.PI / 180;
+    return { x: HANDS.x - 30 - Math.cos(a) * v * t, y: HANDS.y - Math.sin(a) * v * t + 9.81 * PX_PER_M * t * t / 2 };
+  }
+
+  // 한 장을 그린다: 얼룩덜룩한 배경(흔들림을 잴 무늬) + 몸통처럼 조금씩 움직이는 큰 덩어리 + 공
+  function paint(t, shot, push) {
+    var c = document.createElement('canvas'); c.width = SIZE.width; c.height = SIZE.height;
+    var g = c.getContext('2d');
+    g.fillStyle = '#3c5a3c'; g.fillRect(0, 0, SIZE.width, SIZE.height);
+    g.translate(push, 0);
+    for (var i = 0; i < 160; i++) { g.fillStyle = 'rgb(' + (50 + i * 37 % 60) + ',' + (80 + i * 53 % 50) + ',60)'; g.fillRect(i * 97 % 700 - 30, i * 61 % 380 - 10, 22, 14); }
+    g.fillStyle = '#222838'; g.fillRect(HANDS.x + 20 + 12 * Math.sin(t * 6), HANDS.y - 60, 46, 170);
+    if (shot) { var p = ballAt(t, shot); g.fillStyle = '#f4f4ee'; g.beginPath(); g.arc(p.x, p.y, 4.6, 0, 7); g.fill(); }
+    return g.getImageData(0, 0, SIZE.width, SIZE.height);
+  }
+
+  // 초당 fps 장으로 찍은 영상을 넣고 찾는다 · shaky = 장마다 화면이 옆으로 밀린다
+  function find(shot, fps, shaky) {
+    var watch = A.ballWatch(SIZE, 1 / fps, { staturePx: TALL, hands: HANDS, forward: -1, tMain: 0 });
+    for (var k = Math.ceil(-0.35 * fps); k <= 0.3 * fps; k++) watch.add((k + 0.4) / fps, paint((k + 0.4) / fps, shot, shaky ? 5 * Math.sin(k * 1.7) : 0));
+    return watch.find();
+  }
+  var numbers = function (found, heightM) { return A.battedNumbers(found, { staturePx: TALL, heightM: heightM, forward: -1 }); };
+
+  test('(준비) 타구 자동 측정 모듈을 불러온다', async function () {
+    A = await import('/js/motion/autoball.js?v=1');
+    ok(A.ballWatch && A.battedNumbers && A.staturePx && A.lookFrames, '모듈 로드');
+  });
+
+  test('30장 · 60장 영상: 그린 그대로 발사각 · 속도가 나온다', async function () {
+    [[30, 60, 25], [60, 100, 25], [60, 110, 8]].forEach(function (c) {
+      var found = find({ kmh: c[1], deg: c[2] }, c[0]);
+      ok(found, c[0] + '장 영상에서 ' + c[1] + 'km/h 타구를 찾는다');
+      var n = numbers(found, 1.7);
+      near(n.deg, c[2], 2, '발사각'); near(n.kmh, c[1], c[1] * 0.07, '속도');
+      ok(n.low <= c[1] && n.high >= c[1], '범위 안에 진짜 값 ' + n.low.toFixed(0) + '~' + n.high.toFixed(0));
+    });
+  });
+
+  test('손에 들어 흔들린 영상도 같은 값', async function () {
+    var found = find({ kmh: 100, deg: 25 }, 60, true);
+    ok(found, '흔들려도 찾는다');
+    near(numbers(found, 1.7).deg, 25, 2.5, '발사각'); near(numbers(found, 1.7).kmh, 100, 8, '속도');
+  });
+
+  test('공이 없으면 숫자를 만들지 않는다 · 키를 모르면 속도만 비운다', async function () {
+    eq(find(null, 60), null, '공 없는 영상');
+    eq(find(null, 60, true), null, '흔들리기만 한 영상');
+    var found = find({ kmh: 100, deg: 25 }, 60);
+    eq(numbers(found, null).kmh, null, '키 없음');
+    near(numbers(found, 1.36).kmh / numbers(found, 1.7).kmh, 0.8, 1e-6, '속도는 키에 비례(리틀 136cm)');
+  });
+
+  // 손 둘레에 공만 한 얼룩이 장마다 per 개씩 아무 데나 나타나는 장면(나뭇잎 · 그물 · 관중)
+  function clutter(per, fps, rnd) {
+    var shots = [], spot = function (middle, spread) { return middle + (rnd() + rnd() + rnd() - 1.5) * spread; };
+    for (var k = 0, t = -0.4; t <= 0.35; k++, t += 1 / fps) {
+      var blobs = [];
+      for (var i = 0; i < per; i++) blobs.push({ t: t, k: k, x: spot(HANDS.x, 200), y: spot(HANDS.y, 160) });
+      shots.push({ t: t, blobs: blobs });
+    }
+    return shots;
+  }
+
+  test('어지러운 장면(공 없음)에서 타구를 지어내지 않는다', async function () {
+    var seed = 7, rnd = function () { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+    var scene = { hands: HANDS, forward: -1, tMain: 0, stepS: 1 / 60, pxPerM: PX_PER_M, ballPx: 0.073 * PX_PER_M, drop: 9.81 * PX_PER_M };
+    [4, 6, 8].forEach(function (per) {
+      var wrong = 0;
+      for (var n = 0; n < 20; n++) if (A.findPath(clutter(per, 60, rnd), scene)) wrong++;
+      ok(wrong <= 1, '얼룩 ' + per + '개씩: 20번 중 ' + wrong + '번 헛찾음');
+    });
+  });
+
+  test('볼 프레임 고르기: 120장은 건너뛰고, 구간 밖은 영상 끝까지만 잇는다', async function () {
+    var clip = function (hz, n) { return { frames: Array(n).fill({}), times: null, start: 1, hz: hz }; };
+    var l = A.lookFrames(clip(30, 60), 30, { slow: 1, duration: 10 });
+    eq([l.times.length, l.stepS, l.tMain], [23, 1 / 30, 2], '30장: 앞 12 · 임팩트 · 뒤 10');
+    eq(A.lookFrames(clip(120, 240), 120, { slow: 1, duration: 10 }).stepS, 2 / 120, '120장은 두 장에 하나');
+    eq(A.lookFrames(clip(30, 240), 120, { slow: 8, duration: 60 }).stepS, 4 / 240, '8배 슬로모션도 실제 시간으로');
+    var end = A.lookFrames(clip(30, 33), 30, { slow: 1, duration: 2.2 });
+    ok(end.at[end.at.length - 1] > 2.1 && end.times[end.times.length - 1] < 2.2, '구간이 일찍 끝나도 영상 끝까지 본다');
+  });
+})();

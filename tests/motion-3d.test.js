@@ -31,8 +31,8 @@
   }
 
   test('(준비) 3D 뷰어 · 오버레이 모듈을 불러온다', async function () {
-    V = await import('/js/motion/skeleton3d.js?v=9');
-    O = await import('/js/motion/overlay.js?v=10');
+    V = await import('/js/motion/skeleton3d.js?v=13');
+    O = await import('/js/motion/overlay.js?v=14');
     ok(V.rotatePoint && V.projectPose && V.createSkeleton3D && O.drawOverlay, '모듈 로드');
   });
 
@@ -80,7 +80,7 @@
   });
 
   test('동작 다시 보기: 반복 구간은 임팩트 앞 1.2초 ~ 뒤 0.5초(영상 범위 안) · 선수 주변 네모는 여유를 두고 원하는 비율로', async function () {
-    var W = await import('/js/motion/view.js?v=3');
+    var W = await import('/js/motion/view.js?v=7');
     eq(W.loopRange({ events: { main: 100 }, fps: 30 }, 300), { from: 64, to: 115 }, '가운데');
     eq(W.loopRange({ events: { main: 10 }, fps: 30 }, 20), { from: 0, to: 19 }, '영상 끝에서 자름');
     eq(W.loopRange({ events: { main: 480 }, fps: 240 }, 2000), { from: 192, to: 600 }, '슬로모션(초당 240장)');
@@ -96,7 +96,7 @@
   });
 
   test('나란히 보기: 임팩트 기준 같은 실제 시간에 두 기록이 각자의 프레임을 보여 준다 · 사람이 없는 프레임은 가까운 프레임으로', async function () {
-    var W = await import('/js/motion/view.js?v=3'), U = await import('/js/motion/duel.js?v=11');
+    var W = await import('/js/motion/view.js?v=7'), U = await import('/js/motion/duel.js?v=16');
     var mk = function (n, holes) { var f = [], i; for (i = 0; i < n; i++) f.push(holes.indexOf(i) >= 0 ? { world: null, image: null } : { world: [1], image: [1] }); return f; };
     var slow = { frames: mk(120, []), main: 60, fps: 30, hand: 'R' }, fast = { frames: mk(900, []), main: 480, fps: 240, hand: 'L' };
     eq([U.duelIndex(slow, 0), U.duelIndex(fast, 0)], [60, 480], '임팩트 순간');
@@ -110,10 +110,11 @@
     near(U.videoTime(clip, 0), 10 + 60.5 / 30, 1e-9, '임팩트 순간의 영상 시각');
     near(U.videoTime(clip, -0.25), 10 + 30.5 / 30, 1e-9, '실제 0.25초 전 = 영상 1초 전');
     eq([U.playRate(0.25, 1), U.playRate(0.25, 4), U.playRate(1, 8), U.playRate(1, 32), U.playRate(0.01, 1)], [0.25, 1, 8, 16, 0.0625], '영상 재생 속도(슬로모션은 그만큼 빨리 틀어 실제 속도를 맞춘다)');
+    eq([U.videoReady({ readyState: 4, seeking: false }), U.videoReady({ readyState: 4, seeking: true }), U.videoReady({ readyState: 1, seeking: false })], [true, false, false], '옮기는 중이거나 장면이 없으면 아직 그리지 않는다(다른 장면 위에 뼈대가 얹히지 않게)');
   });
 
   test('분석할 선수 고르기: 끌어 그린 네모에 여유를 더하고, 그냥 누르면 화면 높이 절반짜리 네모 · 화면 밖으로 안 나감 · 좌표 되돌리기', async function () {
-    var W = await import('/js/motion/view.js?v=3');
+    var W = await import('/js/motion/view.js?v=7');
     var r = W.pickRegion({ x: 0.6, y: 0.3 }, { x: 0.8, y: 0.7 }, 16 / 9, 0.1);
     near(r.w, 0.24, 1e-9, '폭 + 여유'); near(r.h, 0.48, 1e-9, '높이 + 여유'); near(r.x, 0.58, 1e-9, 'x'); near(r.y, 0.26, 1e-9, 'y');
     var back = W.pickRegion({ x: 0.8, y: 0.7 }, { x: 0.6, y: 0.3 }, 16 / 9, 0.1);
@@ -131,7 +132,7 @@
   });
 
   test('엉뚱한 곳에 잡힌 뼈대: 선수 자리에서 갑자기 튀거나 크기가 딴판인 프레임은 「못 찾음」으로 바꾸고, 천천히 움직이는 선수는 그대로 둔다', async function () {
-    var K = await import('/js/motion/track.js?v=3');
+    var K = await import('/js/motion/track.js?v=7');
     // 몸통 길이 0.1 인 사람: 골반 중심 (x, y), 어깨는 그 위 size 만큼
     var person = function (x, y, size) { var p = [], i; for (i = 0; i < 33; i++) p.push({ x: x, y: y, visibility: 1 }); p[23] = { x: x - 0.01, y: y, visibility: 1 }; p[24] = { x: x + 0.01, y: y, visibility: 1 }; p[11] = { x: x - 0.01, y: y - size, visibility: 1 }; p[12] = { x: x + 0.01, y: y - size, visibility: 1 }; return { world: p, image: p }; };
     var none = { world: null, image: null }, frames = [], i;
@@ -222,7 +223,7 @@
   });
 
   test('네모 안의 여러 사람: 네모 가운데에 있고 네모 크기에 맞는 사람을 기준으로 앞뒤 프레임을 따라간다', async function () {
-    var K = await import('/js/motion/track.js?v=3');
+    var K = await import('/js/motion/track.js?v=7');
     // 네모 안의 사람(가운데 cx · cy, 키 hgt) — 코 · 어깨 · 골반 · 무릎 · 발목만 채운다
     var person = function (cx, cy, hgt) { var p = [], set = function (i, dx, dy) { p[i] = { x: cx + dx, y: cy + dy * hgt }; };
       set(0, 0, -0.5); set(11, 0.03, -0.35); set(12, -0.03, -0.35); set(23, 0.02, 0); set(24, -0.02, 0); set(25, 0.02, 0.25); set(26, -0.02, 0.25); set(27, 0.02, 0.5); set(28, -0.02, 0.5); return p; };
@@ -245,7 +246,7 @@
   });
 
   test('화면 전환: 두 프레임의 차이로 알아채고, 가장 긴 장면만 고른다', async function () {
-    var K = await import('/js/motion/track.js?v=3');
+    var K = await import('/js/motion/track.js?v=7');
     var px = function (v) { var a = new Uint8ClampedArray(16); for (var i = 0; i < 16; i += 4) { a[i] = a[i + 1] = a[i + 2] = v; a[i + 3] = 255; } return a; };
     near(K.frameDiff(px(100), px(100)), 0, 1e-12, '같은 그림');
     near(K.frameDiff(px(0), px(255)), 1, 1e-12, '정반대 그림');

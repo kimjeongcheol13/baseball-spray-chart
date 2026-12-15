@@ -5,10 +5,10 @@
 //    4배 빨랐다. VIDEO 모드의 손목은 IMAGE 모드의 한 프레임 전보다 같은 프레임에 더 가까워 지연이 없었고, 사람을 찾은 프레임도 많았다(29 대 18).
 //    검출 기준을 0.3 으로 낮추면 오히려 덜 찾았다(23프레임) — 기본값(0.5)을 둔다
 import { DEFAULT_FPS, fpsFromMediaTimes, snapFps } from './signal.js?v=6';
-import { mapToFrame, cropBox } from './view.js?v=3';
+import { mapToFrame, cropBox } from './view.js?v=7';
 import { BOOST, blendResults, worthZoom, keepZoomed } from './boost.js?v=1';
-import { wholeIn } from './autopick.js?v=3';
-import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=3';
+import { wholeIn } from './autopick.js?v=11';
+import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=7';
 import { decodeAt, fileFps } from './decode.js?v=6';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
 
@@ -389,6 +389,9 @@ const SCENE_POSES = 4;   // 중계 화면의 투수 · 타자 · 포수 · 심�
 // 화면 전체(null) + size 크기 조각들. at = 조각이 놓이는 자리 · 모두 화면 비율 · 서로 겹친다
 const tilesOf = (size, at) => [null, ...at.flatMap((y) => at.map((x) => ({ x, y, w: size, h: size })))];
 export const SMALL_TILES = tilesOf(0.4, [0, 0.3, 0.6]), BIG_TILES = tilesOf(0.6, [0, 0.4]);
+// 타격 다시 보기 = 중간 조각(0.6, 3 × 3, 화면 전체 없이). 옆에서 찍은 폰 영상의 타자는 키가 화면의 0.45 쯤이라 작은 조각엔 다 안 들어가고,
+//  화면 전체로는 앞의 심판만 잡혀 심판을 분석했다(소프트볼 영상 12.33초, 신뢰도 「높음」) → 중간 조각에서 방망이를 쥔 타자가 잡혔다(2026-12-15)
+export const MID_TILES = tilesOf(0.6, [0, 0.2, 0.4]).slice(1);
 export async function findPeople(video, landmarker, t, tiles) {
   await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: SCENE_POSES });
   video.pause();

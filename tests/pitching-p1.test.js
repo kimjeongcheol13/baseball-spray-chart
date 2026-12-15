@@ -53,7 +53,7 @@
     eq(d, ['볼', '헛스윙', '루킹', '파울'], '넓은 화면 투구 칩');
   });
   test('분석 엑셀 "투구 기록" 시트: 결과 열에 헛스윙 · 루킹 · 스트라이크(구분 없음), 빈 이닝은 "미기록"', async function () {
-    var X = await import('/js/features/xlsxreport.js?v=8');
+    var X = await import('/js/features/xlsxreport.js?v=30');
     var ps = [{ id: 11, inning: '', result: '스트라이크', batter: 'A', pt: '직구' }, { id: 12, inning: '2회초', v: 2, pa: 12, pr: '헛스윙', result: '스트라이크', batter: 'B' },
       { id: 13, inning: '2회초', v: 2, pa: 12, pr: '루킹', result: '스트라이크', batter: 'B' }];
     var P = { name: '투수', num: '1', role: 'SP', apps: [{ label: '현재 경기', current: true, pitches: ps }] };

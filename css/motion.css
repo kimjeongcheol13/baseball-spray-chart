@@ -37,6 +37,33 @@ a { color: inherit; }
 .mo-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .mo-head h2 { margin: 0; }
 
+/* 폴더 탭(folders.js) — 이름은 늘 다 보이고, 고른 칸의 내용만 보인다. 알약 모양(.mo-seg)은 값 고르기, 폴더 모양은 칸 옮기기
+   폰: 탭이 폭을 똑같이 나눠 한 줄에 다 들어간다(긴 이름은 두 줄) · 넓은 화면: 글자 길이만큼 왼쪽부터 */
+.mo-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-top: 18px; border-bottom: 2px solid var(--mo-lift); }
+.mo-tabs [role="tab"] { min-height: 46px; padding: 4px; border: 0; border-radius: 12px 12px 0 0; background: transparent; color: var(--mo-ink2); font: inherit; font-size: 13px; font-weight: 700; line-height: 1.25; cursor: pointer; transition: background-color .12s, color .12s; }
+.mo-tabs [role="tab"]:hover { background: var(--mo-raised); }
+.mo-tabs [role="tab"][aria-selected="true"] { background: var(--mo-lift); color: var(--mo-ink); box-shadow: inset 0 3px 0 var(--mo-acc); }
+.mo-tabs [role="tab"]:focus-visible { outline: 2px solid var(--mo-acc); outline-offset: -2px; }
+.mo-folder { padding-top: 14px; min-width: 0; }
+.mo-folder > :first-child { margin-top: 0; }
+/* 「순간 맞추기」 안에 경고가 있으면 탭에 점을 찍는다 — 다른 칸을 보고 있어도 놓치지 않게 */
+#results:has(#mainStrip:not([hidden]) #mainStripWarn:not([hidden])) [data-folder="foldMoment"]::after { content: ' ●'; color: var(--mo-acc); }
+/* 맨 위 큰 탭: 내려가도 화면 위에 붙어 있다 */
+.mo-tabs-main { position: sticky; top: 0; z-index: 6; margin: 0 -16px; padding: 6px 16px 0; background: var(--mo-bg); }
+.mo-tabs-main [role="tab"] { font-size: 14px; font-weight: 800; }
+.mo-tabs-main b { color: var(--mo-acc); font-variant-numeric: tabular-nums; }
+.mo-page { display: grid; gap: 16px; padding-top: 0; }
+/* 옮겨 간 자리가 위에 붙은 큰 탭 밑에 가리지 않게 */
+.mo-folder, .mo-card, #results, .mo-stage, #dropMsg { scroll-margin-top: 68px; }
+/* 카드 맨 위에 탭이 바로 오는 칸(기록 · 비교) */
+.mo-card > .mo-tabs:first-child { margin-top: -6px; }
+/* 빈 칸 안내: 같은 칸에 보이는 것이 하나도 없을 때만 나온다 */
+.mo-empty { margin: 0; padding: 22px 16px; border-radius: 14px; background: var(--mo-raised); font-size: 14px; line-height: 1.6; color: var(--mo-ink2); }
+.mo-folder > :not([hidden]) ~ .mo-empty { display: none; }
+/* 칸 자체가 열고 닫는 일을 하므로 안의 접는 상자는 제목만 남긴다 */
+[data-with-folder] > summary { pointer-events: none; }
+[data-with-folder] > summary::before { display: none !important; }
+
 .mo-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .mo-seg { grid-column: 1 / -1; border: 0; padding: 0; margin: 0; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .mo-seg legend, .mo-field { font-size: 12px; font-weight: 600; color: var(--mo-ink3); padding: 0; }
@@ -102,7 +129,6 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 /* 동작 다시 보기의 「영상 + 선 | 3D 뼈대」 고르기 — 폰에서만 보인다(아래 @media), 넓은 화면은 두 화면을 나란히 */
 .mo-pane-pick { display: none; }
 .mo-fold-btn { display: none; }
-.mo-jump { display: none; }
 .mo-tile-label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--mo-ink2); }
 .mo-tile-label i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .mo-tile-value { margin-top: 6px; font: 600 36px/1.05 var(--mo-num); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
@@ -131,12 +157,9 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-talk dd[data-tone="good"] { color: var(--mo-teal); }
 .mo-talk dd[data-tone="warn"] { color: var(--mo-amber); }
 #refNote a { color: var(--mo-ink2); text-decoration: underline; text-underline-offset: 2px; }
-/* 영상을 넣는 자리: 고르기 · 끌어다 놓기 · 화면 녹화가 한곳에 모인다 */
-div.mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2); border-radius: 16px; background: var(--mo-bg); }
+/* 영상을 넣는 자리(영상 파일 · 유튜브 · 화면 녹화 · 찍는 요령 칸) */
 .mo-pick-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .mo-pick-acts > .mo-btn { flex: 1 1 220px; }
-.mo-pick .mo-hint { margin-top: 10px; }
-.mo-link { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mo-line); }
 .mo-link-title { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--mo-ink3); }
 .mo-link-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .mo-link-row .mo-input { flex: 1 1 260px; }
@@ -234,7 +257,6 @@ div.mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2
 .mo-check input { width: 20px; height: 20px; accent-color: var(--mo-acc); }
 .mo-input { min-height: 44px; padding: 0 14px; border-radius: var(--mo-r-ctl); border: 1px solid transparent; background: var(--mo-raised); color: var(--mo-ink); font: inherit; font-size: 14px; flex: 1 1 140px; min-width: 0; }
 .mo-input:focus-visible { outline: 2px solid var(--mo-acc); outline-offset: 2px; }
-#compareBox { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mo-line); }
 .mo-compare { overflow-x: auto; }
 .mo-compare table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .mo-compare th, .mo-compare td { padding: 8px 6px; border-top: 1px solid var(--mo-line); text-align: right; }
@@ -272,9 +294,6 @@ div.mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2
   #results > .mo-card.mo-actions .mo-check { font-size: 13px; }
   /* 알림은 한 줄로 줄여 줄이 높아지지 않게(화면 읽기는 전체를 읽는다). 비었을 때는 줄을 차지하지 않되 읽기 영역에서는 빼지 않는다 */
   #results > .mo-card.mo-actions .mo-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* 맨 위 「저장한 기록 N개 보기 ↓」(log-jump.js 가 기록이 있을 때만 hidden 을 푼다) */
-  .mo-jump:not([hidden]) { display: inline-flex; align-items: center; min-height: 44px; margin-top: 12px; padding: 0 16px; border-radius: 999px; background: var(--mo-raised); color: var(--mo-ink); font-size: 14px; font-weight: 700; text-decoration: none; }
-  .mo-jump:focus-visible { outline: 2px solid var(--mo-acc); outline-offset: 2px; }
   #saveMsg:empty { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
   /* 두 화면을 위아래로 쌓지 않고 하나씩: 고른 쪽만 보인다(JS 없이 radio + :has). 숨긴 캔버스는 다시 보일 때 ResizeObserver 가 새로 그린다
      :has 를 모르는 브라우저는 고르기를 안 보이고 예전처럼 둘 다 쌓는다(누르면 아무 일 없는 버튼을 보이지 않게) */
@@ -308,12 +327,17 @@ div.mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2
   .mo-tile-more:focus-visible { outline: 2px solid var(--mo-acc); outline-offset: -2px; }
 }
 
+/* 태블릿 · 컴퓨터: 탭은 글자 길이만큼 */
+@media (min-width: 721px) {
+  .mo-tabs { grid-auto-columns: max-content; justify-content: start; }
+  .mo-tabs [role="tab"] { padding: 4px 18px; font-size: 14px; }
+  .mo-tabs-main [role="tab"] { min-width: 108px; font-size: 16px; }
+}
 @media (min-width: 900px) {
-  .mo { gap: 24px; }
+  .mo, .mo-page { gap: 24px; }
   #results { gap: 24px; }
   .mo-card { padding: 26px 24px; }
   .mo-hero h1 { font-size: 38px; }
-  div.mo-pick { padding: 20px; }
   .mo-fields { grid-template-columns: repeat(4, 1fr); }
   .mo-seg { grid-column: auto; }
   .mo-file { width: auto; }
@@ -326,7 +350,6 @@ div.mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2
   .mo-novideo { left: 6px; top: 6px; max-width: 40%; padding: 6px 8px; font-size: 11px; line-height: 1.4; }
 }
 /* AI 훈련 코치 (page-coach.js) — 숫자 칸 아래 「훈련 방향 받기」 · 결과 카드 · 과정 보기 · 검증 모드 · 처음 동의 창 */
-.mo-coach { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mo-line); }
 .mo-coach #btnCoach .mo-beta { margin-left: 8px; background: rgba(0, 0, 0, .22); color: #fff; }
 .mo-coach-progress { width: 100%; height: 8px; margin-top: 8px; accent-color: var(--mo-acc); }
 .mo-coach-card { margin-top: 12px; padding: 18px; border-radius: var(--mo-r-card); border: 0; background: var(--mo-raised); display: grid; gap: 10px; }
@@ -436,4 +459,47 @@ div.mo-pick { margin-top: 16px; padding: 16px; border: 1px dashed var(--mo-line2
   .mo-strip-big { margin-inline: auto; width: min(270px, 80vw); }
   /* 띠가 화면에 보이는 동안은 저장 줄을 붙이지 않는다(release-strip.js watchStrip) — 띠 · 크게 보기를 가리지 않게 */
   #results.mo-strip-on > .mo-card.mo-actions { position: static; box-shadow: none; }
+}
+
+/* 영상 위에 그리기(page-marks.js) — 선 · 각도 · 점 자취 · 초시계 · 메모, 표시한 장면 목록 */
+.mo-stage canvas.mo-marks.on { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.mo-stage.picking canvas.mo-marks { pointer-events: none; }
+.mo-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.mo-tools[inert] { opacity: .45; }
+.mo-tools-label { font-size: 12px; font-weight: 600; color: var(--mo-ink3); margin-right: 2px; }
+.mo-tools .mo-btn { padding: 0 12px; }
+.mo-tools .mo-btn[aria-pressed="true"] { background: var(--mo-ink); color: var(--mo-bg); }
+.mo-tools-cm { margin-top: 8px; max-width: 16em; }
+.mo-tools-memo { display: flex; gap: 8px; margin-top: 8px; }
+.mo-tools-memo .mo-input { flex: 1 1 0; min-width: 0; }
+
+/* 지연 거울(page-delay.js) */
+.mo-delay > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; list-style: none; }
+.mo-delay > summary::-webkit-details-marker { display: none; }
+.mo-delay > summary h2 { margin: 0; }
+.mo-delay > summary::before { content: '›'; display: inline-block; width: 16px; color: var(--mo-ink3); transition: transform .12s; }
+.mo-delay[open] > summary::before { transform: rotate(90deg); }
+.mo-delay-view { display: block; width: 100%; max-height: 70vh; object-fit: contain; margin-top: 12px; background: #000; border-radius: 16px; }
+#delayScrub { width: 100%; min-height: 44px; accent-color: var(--mo-acc); }
+
+/* 두 기록 겹쳐 보기 — B 의 「영상 + 선」을 A 위에 반투명으로 겹치고 3D 는 숨긴다(app.js bindGhost) */
+.mo-duel-pair.ghost { display: grid; }
+.mo-duel-pair.ghost > .mo-duel { grid-area: 1 / 1; }
+.mo-duel-pair.ghost .mo-view-pair { grid-template-columns: 1fr; }
+.mo-duel-pair.ghost .mo-view3d:not(.mo-view-video) { display: none !important; }
+.mo-duel-pair.ghost .mo-view-video { display: block !important; }
+/* 겹친 화면은 나란히 볼 때와 비슷한 모양(가로:세로 약 1.7)으로 — 넓게 펴면 영상을 선수 주변이 아니라 화면 전체로 잘라 선수가 작아진다 */
+.mo-duel-pair.ghost .mo-view-video { width: min(100%, 640px); height: 380px; margin: 0 auto; }
+.mo-duel-pair.ghost > .mo-duel + .mo-duel { pointer-events: none; }
+.mo-duel-pair.ghost > .mo-duel + .mo-duel .mo-view-video { opacity: var(--ghost, .5); }
+.mo-duel-pair.ghost > .mo-duel + .mo-duel figcaption { visibility: hidden; }
+.mo-ghost-row input[type="range"] { min-height: 44px; accent-color: var(--mo-acc); }
+/* 겹쳐 보기는 「영상 + 선」만 쓴다 → 영상/3D 고르기 · 3D 방향 단추는 숨긴다 */
+#duelBox:has(#duelGhost:checked) .mo-pane-pick, #duelBox:has(#duelGhost:checked) [data-duel-view] { display: none; }
+
+/* 컴퓨터에만 있는 기능 안내(motion-pc.html) — 폰에서는 글만 보이고 버튼은 감춘다 */
+.mo-pc { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--mo-ink2); }
+.mo-pc .mo-btn { margin-left: 8px; text-decoration: none; }
+@media (max-width: 720px) {
+  .mo-pc .mo-btn { display: none; }
 }

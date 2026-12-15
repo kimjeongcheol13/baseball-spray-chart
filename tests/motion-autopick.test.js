@@ -13,12 +13,21 @@
       lm[p[0]] = { x: cx - half, y: top + y[p[2]] * h, z: 0, visibility: 1 };
       lm[p[1]] = { x: cx + half, y: top + y[p[2]] * h, z: 0, visibility: 1 };
     });
+    if (opt.hands) {   // 두 손목 자리를 직접: [벌린 폭(어깨 반폭 배수), 높이(어깨 0 → 골반 1)]
+      var hy = top + (y[1] + opt.hands[1] * (y[2] - y[1])) * h;
+      lm[15] = { x: cx - opt.hands[0] * half, y: hy, z: 0, visibility: 1 };
+      lm[16] = { x: cx + opt.hands[0] * half, y: hy, z: 0, visibility: 1 };
+    }
+    if (opt.handsDown) {   // 손을 몸 옆에 내림(심판 · 코치) — 안 주면 두 손이 어깨 높이에 모임(방망이를 쥔 타자)
+      lm[15] = { x: cx - 2 * half, y: top + y[2] * h, z: 0, visibility: 1 };
+      lm[16] = { x: cx + 2 * half, y: top + y[2] * h, z: 0, visibility: 1 };
+    }
     return lm;
   }
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=3');
+    A = await import('/js/motion/autopick.js?v=11');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 
@@ -38,6 +47,48 @@
   test('여러 사람이면 가장 크게 찍힌 사람(연습 영상의 선수 + 뒤쪽 코치 · 중계 화면의 투수 + 뒤쪽 야수)', async function () {
     eq(pick([person(0.8, 0.05, 0.15), person(0.4, 0.2, 0.6)]), 1, '큰 사람');
     eq(pick([person(0.4, 0.2, 0.6), person(0.5, 0.2, 0.08, { crouch: true }), person(0.46, 0.1, 0.15)]), 0, '쪼그린 사람이 있어도 크기로만');
+  });
+
+  test('포수 뒤에서 찍은 영상: 다리가 화면 밖으로 잘린 카메라 앞 심판 · 포수 대신 화면 안의 타자 · 다 잘렸거나 작으면 예전처럼 큰 사람', async function () {
+    var umpire = person(0.11, 0.35, 0.83), catcher = person(0.4, 0.62, 0.45, { crouch: true }), batter = person(0.36, 0.33, 0.3), pitcher = person(0.68, 0.28, 0.11);
+    eq(pick([umpire, catcher, batter, pitcher]), 2, '타자');
+    eq(pick([umpire, catcher, pitcher]), 0, '타자가 가려 안 보이면 먼 투수(작음) 대신 예전처럼 가장 큰 사람');
+    eq(pick([umpire, catcher]), 0, '둘 다 잘림');
+  });
+
+  test('옆쪽에서 찍은 영상: 다리가 다 보이는 큰 심판 · 코치(손 내림)보다 방망이를 쥔 타자 · 아무도 안 쥐었으면 예전처럼 큰 사람', async function () {
+    var umpire = person(0.7, 0.25, 0.6, { handsDown: true }), batter = person(0.4, 0.3, 0.35), coach = person(0.2, 0.3, 0.4, { handsDown: true });
+    eq(pick([umpire, batter]), 1, '타자');
+    eq(pick([umpire, coach, batter]), 2, '코치도 있을 때');
+    eq(pick([umpire, coach]), 0, '아무도 안 쥠 → 큰 사람');
+    var clasped = person(0.7, 0.25, 0.6, { hands: [0.3, 0.8] }), wide = person(0.7, 0.25, 0.6, { hands: [4, 0] });
+    eq(pick([clasped, batter]), 1, '허리 앞에 손 모은 심판(가깝지만 낮음)은 쥔 것 아님');
+    eq(pick([wide, batter]), 1, '가슴 높이로 크게 벌린 손(높지만 멂)도 쥔 것 아님');
+  });
+
+  // 처음 볼 때 심판만 잡히면(타자가 작은 조각엔 안 들어감) 중간 조각으로 다시 본다(page-analyze findLargest)
+  test('다시 보기: 주인공(고른 사람 · 한 사람뿐이면 그 사람)이 방망이를 안 쥐었을 때만 · 아무도 없거나 쥐었으면 안 본다', async function () {
+    var umpire = person(0.7, 0.25, 0.6, { handsDown: true }), batter = person(0.4, 0.3, 0.35);
+    eq(A.notBatter([umpire], ASPECT), umpire, '심판 한 명뿐');
+    eq(A.notBatter([umpire, person(0.2, 0.3, 0.1)], ASPECT), umpire, '심판 + 먼 투수');
+    eq(A.notBatter([batter], ASPECT), null, '타자 한 명');
+    eq(A.notBatter([umpire, batter], ASPECT), null, '고른 사람이 타자');
+    eq(A.notBatter([], ASPECT), null, '아무도 없음');
+  });
+
+  test('다시 본 사람들: 처음 주인공과 다른 자리에 선 · 방망이 쥔 사람만 — 같은 사람 · 꿇어앉은 포수 · 손 내린 사람 · 작은 사람은 아니다', async function () {
+    var umpire = person(0.7, 0.25, 0.6, { handsDown: true }), batter = person(0.4, 0.3, 0.35);
+    var got = A.batterRegion([umpire, batter], ASPECT, umpire);
+    eq(got && got.index, 1, '타자');
+    ok(got && got.region.x < 0.4 && got.region.x + got.region.w > 0.4, '네모가 타자를 감쌈');
+    eq(A.batterRegion([batter], ASPECT, person(0.41, 0.3, 0.35, { handsDown: true })), null, '같은 자리 = 같은 사람 → 처음 네모 그대로');
+    var kneel = person(0.4, 0.4, 0.35);   // 무릎 꿇음: 골반이 내려오고 발목이 무릎 높이 → 골반 → 발목이 몸통의 0.3배(실제 포수 0.45)
+    kneel[23].y = kneel[24].y = 0.4 + 0.62 * 0.35;
+    kneel[27].y = kneel[28].y = kneel[25].y;
+    eq(A.batterRegion([kneel], ASPECT, umpire), null, '꿇어앉은 포수(손 모음)');
+    eq(A.batterRegion([person(0.4, 0.3, 0.35, { handsDown: true })], ASPECT, umpire), null, '손 내림');
+    eq(A.batterRegion([person(0.4, 0.3, 0.15)], ASPECT, umpire), null, '작은 사람(먼 야수)');
+    eq(A.batterRegion([person(0.4, 0.3, 0.22)], ASPECT, person(0.7, 0.25, 0.6, { handsDown: true })), null, '두 손 모은 투수(처음 사람 키의 0.37배)');
   });
 
   test('앞뒤로 겹쳐 선 두 사람(가운데 · 발이 같아도 머리 높이가 다름)은 한 사람으로 합치지 않는다', async function () {
@@ -117,5 +168,59 @@
     eq(A.shotFromFar([far, far, far, far, one], ASPECT), true, '작은 사람만 보임');
     eq(A.shotFromFar([], ASPECT), false, '찾기 전에 중단');
     eq(mover(STRIDES.map(function (k) { return [moving(0.4, 0.3, 0.06, k), moving(0.8, 0.3, 0.05, 0)]; })), null, '저 멀리 움직이는 사람');
+  });
+
+  // 자동 네모가 선수를 놓치면(포수 뒤 영상에서 심판을 고름) 멈추지 않고 화면 전체로 다시 읽는다(page-analyze readRange)
+  function boxRun(o) {
+    var log = [];
+    var arg = {
+      whole: Boolean(o.whole),
+      pick: function () { log.push('pick'); return Promise.resolve(o.pick !== false); },
+      read: function (picked) { log.push(picked ? 'read-box' : 'read-whole'); return Promise.resolve(o.read === null ? null : { picked: picked }); },
+      missed: function (out) { log.push('missed?'); return Boolean(o.missed) && out.picked; },
+      clear: function () { log.push('clear'); },
+      stopped: function () { return Boolean(o.stopped); },
+    };
+    return A.readAutoBox(arg).then(function (got) { return { log: log, picked: got.picked, whole: got.whole, out: got.out }; });
+  }
+  test('자동 네모: 네모 가운데 선수를 놓치면 네모를 지우고 화면 전체로 다시 읽고, 그 분석 동안은 고르지 않는다', async function () {
+    var g = await boxRun({ missed: true });
+    eq([g.log, g.picked, g.whole, g.out.picked], [['pick', 'read-box', 'missed?', 'clear', 'read-whole'], false, true, false], '놓침 → 화면 전체');
+    g = await boxRun({ whole: true });
+    eq([g.log, g.picked, g.whole], [['clear', 'read-whole'], false, true], '다시 읽기는 고르지 않고 화면 전체(되돌려 놓은 네모도 지움)');
+  });
+  test('자동 네모: 선수를 찾았거나 · 고르지 않았거나 · 중단 · 못 읽었으면 다시 읽지 않는다', async function () {
+    var g = await boxRun({});
+    eq([g.log, g.picked, g.whole], [['pick', 'read-box', 'missed?'], true, false], '찾음');
+    g = await boxRun({ pick: false });
+    eq([g.log, g.picked, g.whole], [['pick', 'read-whole'], false, false], '한 사람뿐이라 안 고름(사용자 네모도 여기 — missed 안 봄)');
+    g = await boxRun({ stopped: true, missed: true });
+    eq([g.log, g.out, g.whole], [['pick'], null, false], '중단');
+    g = await boxRun({ read: null, missed: true });
+    eq([g.log, g.out, g.whole], [['pick', 'read-box'], null, false], '못 읽음(중단)');
+  });
+
+  test('뒤에 나온 타자: 처음 찾은 시각부터 읽고, 이번에도 타자가 아니면 다음 시각 · 두 번까지만 · 중단하면 멈춘다', async function () {
+    function run(o) {
+      var log = [];
+      return A.laterBatter({
+        times: [1, 2, 3, 4],
+        find: function (t) { log.push('find' + t); return Promise.resolve(o.hits.indexOf(t) >= 0 ? 'BOX' : null); },
+        read: function (region, t) { log.push('read' + t); return Promise.resolve(o.none ? null : { t: t }); },
+        fine: function (out) { return (o.good || []).indexOf(out.t) >= 0; },
+        again: function (out, t) { log.push('again' + t); return Promise.resolve(o.exact || null); },
+        same: function () { return !o.other; },
+        stopped: function () { return log.length >= (o.stopAfter || Infinity); },
+      }).then(function (out) { return [log.join(' '), out && (out.id || out.t)]; });
+    }
+    eq(await run({ hits: [2, 3], good: [2] }), ['find1 find2 read2 again2', 2], '처음 찾은 타자');
+    eq(await run({ hits: [2, 3], good: [3] }), ['find1 find2 read2 find3 read3 again3', 3], '첫 사람은 타자가 아님');
+    eq(await run({ hits: [1], good: [1], exact: { t: 1, id: 'exact' } }), ['find1 read1 again1', 'exact'], '임팩트에 맞춰 다시 읽은 것');
+    eq(await run({ hits: [1], good: [1], exact: { t: 1, id: 'exact' }, other: true }), ['find1 read1 again1', 1], '다시 읽은 것이 다른 장면의 순간');
+    eq(await run({ hits: [1], good: [1], exact: { t: 9, id: 'exact' } }), ['find1 read1 again1', 1], '다시 읽은 것이 타자가 아님');
+    eq(await run({ hits: [1, 2, 3, 4], good: [4] }), ['find1 read1 find2 read2', null], '다시 읽기는 두 번까지');
+    eq(await run({ hits: [] }), ['find1 find2 find3 find4', null], '못 찾음');
+    eq(await run({ hits: [2], good: [2], stopAfter: 2 }), ['find1 find2', null], '찾다가 중단');
+    eq(await run({ hits: [1], none: true }), ['find1 read1 find2 find3 find4', null], '못 읽음');
   });
 })();

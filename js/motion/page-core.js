@@ -1,11 +1,11 @@
 // 동작 분석 화면 — 재생 · 프레임 · 그리기 · 선수 고르기 (분석 실행은 page-analyze.js)
 //  · page.js 만 부른다 — 여러 page-*.js 가 이 파일을 부른다
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=10';
-import { formatValue, sequenceLabel } from './metrics.js?v=17';
-import { loopRange, nearestPose, pickRegion } from './view.js?v=3';
+import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=14';
+import { formatValue, sequenceLabel } from './metrics.js?v=22';
+import { loopRange, nearestPose, pickRegion } from './view.js?v=7';
 import { frameCell, frameTime, frameIndexAt } from './timeaxis.js?v=1';
-import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=26';
+import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=32';
 import { sceneOf } from './find-rules.js?v=1';
 
 // ── 재생 · 프레임 ───────────────────────────────────────────
@@ -49,6 +49,7 @@ export function stepFrame(dir) {
 }
 
 export function fitCanvas() {
+  if (!el.stage.clientWidth) return;   // 닫힌 칸에서는 크기를 그대로 둔다 — 0 으로 만들면 저장 중인 「선 그린 영상」에서 선이 사라진다
   const dpr = window.devicePixelRatio || 1;
   el.overlay.width = Math.round(el.stage.clientWidth * dpr);
   el.overlay.height = Math.round(el.stage.clientHeight * dpr);
@@ -84,7 +85,7 @@ export function overlayScene() {
 
 export function draw() {
   if (!el.overlay.width) return;
-  const pxPerCss = el.overlay.clientWidth ? el.overlay.width / el.overlay.clientWidth : 0;
+  const pxPerCss = el.overlay.clientWidth ? el.overlay.width / el.overlay.clientWidth : window.devicePixelRatio || 1;
   drawOverlay(ctx, el.overlay.width, el.overlay.height, { ...overlayScene(), pxPerCss });
   drawPick();
 }

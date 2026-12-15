@@ -1,7 +1,7 @@
 // 두 대 촬영 3D(js/motion/twocam.js) · 팔 세부 지표(js/motion/arm3d.js) — 정답을 아는 가상 선수를 두 카메라로 「찍어」 되찾은 값과 견준다
 //  · 가상 선수: 팔꿈치 · 벌림 · 앞뒤 · 젖힘을 정해 둔 식으로 움직인다. 카메라마다 화각 · 높이 · 기울기가 다르고, 관절 자리에 떨림과 쏠림을 넣는다
 //  · 엔진이 추정한 3D(world)는 깊이를 일부러 줄이고 크게 흔든다(실제 엔진도 그렇다) — 처음 짐작에만 쓰이는지 본다
-//  · 실제 폰 두 대로 찍은 영상에서는 아직 확인하지 않았다. 여기 오차는 계산이 맞는지 보는 값이지 실제 정확도가 아니다
+//  · 여기 오차는 계산이 맞는지 보는 값이지 실제 정확도가 아니다. 실제 두 대 영상 + 몸에 붙인 센서(COMFI 공개 자료 · 한 사람의 느린 동작)와 견준 오차는 화면 안내 글에 적었다
 (function () {
   var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
   var TC, AR, AN, LA, LM_;
@@ -71,6 +71,11 @@
     w[leg.knee] = L.add(w[leg.hip], L.add(L.times(u, along), L.times(front, off)));
   }
 
+  // 팔꿈치를 어깨 쪽으로 절반 당긴다(위팔이 절반으로 짧아진 잘못 읽은 팔)
+  function pullElbow(w, arm) {
+    w[arm.elbow] = LA.times(LA.add(w[arm.shoulder], w[arm.elbow]), 0.5);
+  }
+
   // 카메라: deg = 선수 둘레의 자리(0 = 가슴 쪽 옆), 거리 m, 높이 m, 옆 기울기 °, 초점거리(긴 변 대비)
   function camera(o) {
     var L = LA, at = [0.4 + o.far * Math.sin(rad(o.deg)), -o.high, -o.far * Math.cos(rad(o.deg))], look = [0.4, -0.95, 0];
@@ -78,12 +83,14 @@
     var r = rad(o.roll || 0), cx = L.add(L.times(x, Math.cos(r)), L.times(y, Math.sin(r))), cy = L.cross(z, cx);
     return { at: at, axes: [cx, cy, z], focal: o.focal, aspect: o.aspect || 16 / 9 };
   }
-  // 카메라로 찍은 영상 → twocam.js 의 view. late = 이 폰이 늦게 시작한 시간(초)
+  // 카메라로 찍은 영상 → twocam.js 의 view. late = 이 폰이 늦게 시작한 시간(초) · still = 내내 멈춰 선 선수
   function film(cam, o) {
     var L = LA, rnd = noise(o.seed), n = Math.round(1.1 * o.fps), frames = [], times = [], i, f = cam.focal * Math.max(cam.aspect, 1);
     var lean = []; for (i = 0; i < 33; i++) lean.push([rnd() * o.bias, rnd() * o.bias]);   // 관절마다 늘 같은 쪽으로 쏠림
     for (i = 0; i < n; i++) {
-      var t = i / o.fps + o.late, p = body(t, o.mode, o.hand).map(function (q) { return L.apply(cam.axes, L.minus(q, cam.at)); });
+      var t = o.still ? 0.3 : i / o.fps + o.late, who = body(t, o.mode, o.hand);
+      if (o.shortArm) pullElbow(who, LM_.sides(o.hand).rear);
+      var p = who.map(function (q) { return L.apply(cam.axes, L.minus(q, cam.at)); });
       var hip = L.times(L.add(p[23], p[24]), 0.5);
       times.push(i / o.fps);
       frames.push({
@@ -104,8 +111,8 @@
   // 한 번 찍고 풀고 견준다 → { r(푼 결과), got · want(팔 값), jointCm(관절 오차 가운데 값), arm(분석 결과) }
   function trial(o) {
     o = Object.assign({ mode: 'pitch', hand: 'R', fps: FPS, shake: 0.002, bias: 0.002, seed: 7, between: 90, start: 0, miss: 0.03, lateB: 0.137 }, o);
-    var a = film(camera({ deg: o.start, far: 5, high: 1.2, roll: 0.7, focal: 0.74 }), { fps: o.fps, mode: o.mode, hand: o.hand, shake: o.shake, bias: o.bias, seed: o.seed, late: 0 });
-    var b = film(camera({ deg: o.start + o.between, far: 6, high: 1.4, roll: -0.8, focal: 0.82 }), { fps: o.fps, mode: o.mode, hand: o.hand, shake: o.shake, bias: o.bias, seed: o.seed + 1000, late: o.lateB });
+    var a = film(camera({ deg: o.start, far: 5, high: 1.2, roll: 0.7, focal: 0.74 }), Object.assign({}, o, { late: 0 }));
+    var b = film(camera({ deg: o.start + o.between, far: 6, high: 1.4, roll: -0.8, focal: 0.82 }), Object.assign({}, o, { seed: o.seed + 1000, late: o.lateB }));
     var r = TC.solveTwoCams({ a: a, b: b, eventA: RELEASE, eventB: RELEASE - o.lateB + o.miss, side: LM_.sides(o.hand), heightCm: HEIGHT_CM });
     if (!r.ok) return { r: r };
     var main = Math.round(RELEASE * o.fps), events = { main: main, plant: Math.round(PLANT * o.fps) }, want = truthFrames(a.times, 0, o.mode, o.hand);
@@ -170,6 +177,29 @@
     eq([same.ok, same.reason], [false, 'angle'], '같은 영상 두 개');
     var r = TC.solveTwoCams({ a: a, b: a, eventA: 0.8, eventB: 9, side: LM_.sides('R'), heightCm: 180 });
     eq([r.ok, r.reason], [false, 'shared'], '겹치는 시간 없음');
+  });
+
+  test('거의 안 움직이는 장면도 시각 차이가 표시한 순간에서 멀리 달아나지 않는다', async function () {
+    var shot = function (deg, focal, seed) {
+      var how = { fps: 40, mode: 'pitch', hand: 'R', shake: 0.002, bias: 0.004, seed: seed, late: 0, still: true };
+      return film(camera({ deg: deg, far: 5, high: 1.2, focal: focal }), how);
+    };
+    [1, 2, 3, 4, 5, 6].forEach(function (seed) {
+      var r = TC.solveTwoCams({ a: shot(0, 0.74, seed), b: shot(90, 0.82, seed + 100), eventA: 0.6, eventB: 0.6, side: LM_.sides('R'), heightCm: HEIGHT_CM });
+      ok(r.ok, seed + ' 풀기 실패 ' + r.reason);
+      near(r.shift, 0, 0.1, seed + ' 시각 차이');
+    });
+  });
+
+  test('위팔 길이가 사람 몸에 맞지 않게 나온 팔은 값을 비운다(가려진 팔꿈치를 엔진이 짐작한 경우)', async function () {
+    var x = trial({ shake: 0, bias: 0, shortArm: true });
+    ok(x.r.ok, '풀기 실패 ' + x.r.reason);
+    eq([x.got.mainElbow, x.got.mainLift, x.got.mainForward, x.got.wristSpeed], [null, null, null, null], '던지는 팔');
+    var lead = AR.measureArms({ frames: x.r.frames, times: x.a.times, mode: 'bat', hand: 'R', events: { main: x.main, plant: null } }).values;
+    ok(lead.mainLeadElbow !== null, '멀쩡한 앞팔은 그대로 잰다');
+    var whole = AN.analyzeMotion({ frames: x.r.frames, mode: 'pitch', hand: 'R', fps: FPS, times: x.r.times, aspect: 1, eventIndex: x.main });
+    ok(whole.ok, '온몸 분석 실패 ' + whole.reason);
+    ok(whole.metrics.releaseHeight !== null, '손목은 멀쩡하니 릴리스 높이는 그대로 잰다');
   });
 
   test('팔 각도 정의: 옆으로 벌려 직각으로 세운 팔 = 벌림 90 · 앞뒤 0 · 젖힘 90, 왼팔도 같다. 다 편 팔은 젖힘을 비운다', async function () {

@@ -23,10 +23,19 @@ const BONE_NOISE = 0.08, PAIR_NOISE = 0.05;   // 뼈 길이가 동작 중 · 좌
 const SAMPLE_FRAMES = 45;
 const MIN_MET = 10;              // 골반이 3D 로 만난 프레임이 이보다 적으면 풀지 못한 것이다
 const SEARCH_SMOOTH_S = 0.012;   // 자리를 찾을 때만 관절 길을 이만큼 다듬는다(초)
+const SHIFT_SPREAD_S = 0.05;      // 사람이 표시한 「같은 순간」이 어긋나는 정도(초). 거의 안 움직이는 장면은 이것이 없으면 시각 차이가 1초씩 틀렸다
 const START_SHIFTS_S = [0, -0.04, 0.04, -0.09, 0.09], START_TURNS = [0, -25, 25];   // 처음 짐작을 이만큼씩 바꿔 여러 번 시작한다
 // 키에 대한 비율(Winter 인체 분절표): 정강이 0.246 + 허벅지 0.245 + 엉덩이→어깨 0.288
 const BODY_SHARE = 0.246 + 0.245 + 0.288;
 const JOINTS = [LM.L_SHOULDER, LM.R_SHOULDER, LM.L_ELBOW, LM.R_ELBOW, LM.L_WRIST, LM.R_WRIST, LM.L_HIP, LM.R_HIP, LM.L_KNEE, LM.R_KNEE, LM.L_ANKLE, LM.R_ANKLE];
+// [팔꿈치, 이어진 관절, 길이(키에 대한 비율 · 같은 표)] — 길이가 ARM_RANGE 배 밖이면 그 팔꿈치를 믿지 않는다
+//  · 한 카메라에서 몸에 가린 팔꿈치를 엔진이 짐작하면 두 시선은 잘 만나도 위팔이 절반으로 짧아지고, 팔꿈치 각이 40~70° 틀렸다
+//  · 손목은 그대로 둔다: 손목까지 빼면 멀쩡한 릴리스 높이가 사라지고 온몸 분석이 실패했다
+const ARM_SHARES = [
+  [LM.L_ELBOW, LM.L_SHOULDER, 0.186], [LM.L_ELBOW, LM.L_WRIST, 0.146],
+  [LM.R_ELBOW, LM.R_SHOULDER, 0.186], [LM.R_ELBOW, LM.R_WRIST, 0.146],
+];
+const ARM_RANGE = [0.7, 1.3];
 // [왼쪽 뼈, 오른쪽 뼈]
 const BONE_PAIRS = [
   [[LM.L_SHOULDER, LM.L_ELBOW], [LM.R_SHOULDER, LM.R_ELBOW]], [[LM.L_ELBOW, LM.L_WRIST], [LM.R_ELBOW, LM.R_WRIST]],
@@ -140,9 +149,10 @@ function poseFrom(guess, x) {
   };
 }
 
-function refine(a, b, shift, guess, iterations) {
+// mark = 사람이 표시한 시각 차이
+function refine(a, b, mark, shift, guess, iterations) {
   const picked = sampleFrames(a, b, shift);
-  const residuals = (x) => residualsOf(a, b, picked, poseFrom(guess, x), shift + x[7], x);
+  const residuals = (x) => [(shift + x[7] - mark) / SHIFT_SPREAD_S, ...residualsOf(a, b, picked, poseFrom(guess, x), shift + x[7], x)];
   const { x, cost } = leastSquares(residuals, new Array(8).fill(0), STEPS, iterations);
   return { pose: poseFrom(guess, x), shift: shift + x[7], cost };
 }
@@ -177,18 +187,18 @@ function boneResiduals(bodies) {
 }
 
 // 여러 짐작에서 짧게 다듬어 본 뒤 가장 나은 둘을 끝까지 다듬는다
-function findCameras(a, b, shift) {
+function findCameras(a, b, mark) {
   const tries = [];
   for (const s of START_SHIFTS_S) for (const turn of START_TURNS) {
-    const guess = firstGuess(a, b, shift + s, turn);
-    if (guess) tries.push(refine(a, b, shift + s, guess, 6));
+    const guess = firstGuess(a, b, mark + s, turn);
+    if (guess) tries.push(refine(a, b, mark, mark + s, guess, 6));
   }
   tries.sort((p, q) => p.cost - q.cost);
-  const done = tries.slice(0, 2).map((t) => refineMore(a, b, t)).sort((p, q) => p.cost - q.cost);
+  const done = tries.slice(0, 2).map((t) => refineMore(a, b, mark, t)).sort((p, q) => p.cost - q.cost);
   return done[0] || null;
 }
 // 화각은 처음 짐작(FOCAL_PRIOR)부터 다시 맞춘다 — 방향 · 자리 · 시각은 앞에서 찾은 값에서 이어 간다
-const refineMore = (a, b, t) => refine(a, b, t.shift, { R: t.pose.R, t: t.pose.t }, 40);
+const refineMore = (a, b, mark, t) => refine(a, b, mark, t.shift, { R: t.pose.R, t: t.pose.t }, 40);
 
 // 두 카메라가 선수를 보는 방향 사이의 각(°)
 function viewAngle(pose, center) {
@@ -235,16 +245,25 @@ function playerAxes(pose, bodies, lead, rear) {
   return [x, down, cross(x, down)];
 }
 
+// 위팔 · 아래팔 길이가 사람 몸에 맞지 않는 팔꿈치 번호들. at = 관절 자리(m)
+function wrongElbows(at, heightCm) {
+  return ARM_SHARES.filter(([elbow, next, share]) => {
+    const ratio = norm(minus(at[elbow], at[next])) / (share * heightCm / 100);
+    return ratio < ARM_RANGE[0] || ratio > ARM_RANGE[1];
+  }).map(([elbow]) => elbow);
+}
+
 // 한 프레임 → { world(골반 중심 · m), image(옆에서 곧게 본 그림 0~1), root(골반 중심 자리 · m), gaps(관절마다 어긋난 cm) }
 const SIDE_SPAN_M = 6;   // 옆 그림 한 변 = 6m(내딛는 거리까지 들어간다)
-function toFrame(body, axes, scale, start) {
+function toFrame(body, axes, scale, start, heightCm) {
   const empty = { world: null, image: null, root: null, gaps: null };
   if (!body || !body[LM.L_HIP] || !body[LM.R_HIP]) return empty;
   const place = (p) => scaled(apply(axes, minus(p, start)), scale);
   const hip = scaled(add(place(body[LM.L_HIP].point), place(body[LM.R_HIP].point)), 0.5);
   const gaps = body.map((k) => (k ? k.gap * scale * 100 : null));
   const at = body.map((k) => (k ? place(k.point) : hip));
-  const seen = body.map((k, j) => (k && gaps[j] <= TWO_CAM_RULES.jointGapCm ? k.seen : 0));
+  const wrong = wrongElbows(at, heightCm);
+  const seen = body.map((k, j) => (k && !wrong.includes(j) && gaps[j] <= TWO_CAM_RULES.jointGapCm ? k.seen : 0));
   return {
     world: at.map((p, j) => ({ x: p[0] - hip[0], y: p[1] - hip[1], z: p[2] - hip[2], visibility: seen[j] })),
     image: at.map((p, j) => ({ x: 0.5 + p[0] / SIDE_SPAN_M, y: 0.5 + p[1] / SIDE_SPAN_M, z: 0, visibility: seen[j] })),
@@ -268,7 +287,7 @@ export function solveTwoCams({ a, b, eventA, eventB, side, heightCm }) {
   if (angle < TWO_CAM_RULES.minAngle || angle > TWO_CAM_RULES.maxAngle) return fail('angle', { angle });
   const scale = metersPerUnit(bodies, heightCm), axes = playerAxes(found.pose, bodies, side.lead.ankle, side.rear.ankle);
   if (!scale || !axes) return fail('shared');
-  const frames = bodies.map((body) => toFrame(body, axes, scale, hips[0]));
+  const frames = bodies.map((body) => toFrame(body, axes, scale, hips[0], heightCm));
   const gapCm = median(bodies.flatMap((k) => (k ? JOINTS.filter((j) => k[j] && k[j].seen >= MIN_SEEN).map((j) => k[j].gap * scale * 100) : [])));
   if (gapCm === null || gapCm > TWO_CAM_RULES.maxGapCm) return fail('gap', { angle, gapCm });
   return { ok: true, frames, times: a.times, shift: found.shift, angle, gapCm, focal: [found.pose.focalA, found.pose.focalB] };

@@ -57,14 +57,16 @@
     eq(B.blendResults(answer(p), answer(flippedAnswer(other))).landmarks[0][15].x, 0.62, '다른 사람이면 원래 쪽');
   });
 
-  test('② 거울: 왼쪽 · 오른쪽이 바뀐 답과는 평균하지 않는다(어깨 · 골반이 한 점이 되지 않게) · 관절 하나만 멀면 잘 보이는 쪽', async function () {
+  test('② 거울: 왼쪽 · 오른쪽이 바뀐 답과는 평균하지 않는다(어깨 · 골반이 한 점이 되지 않게) · 겹친 옆모습은 바뀐 것이 아니다', async function () {
     var p = person(0.5, 0.6, 0.62), swapped = p.slice();
     [[11, 12], [23, 24]].forEach(function (s) { swapped[s[0]] = p[s[1]]; swapped[s[1]] = p[s[0]]; });
     ok(B.sidesSwapped(p, swapped), '바뀐 것을 알아챈다'); ok(!B.sidesSwapped(p, p), '같은 답은 아니다');
     var out = B.blendResults(answer(p), answer(flippedAnswer(swapped))).landmarks[0];
     near(out[23].x - out[24].x, 0.06, 1e-9, '골반 폭이 그대로');
-    var lost = person(0.5, 0.6, 0.75); lost[15].visibility = 0.3;   // 손목이 몸통의 절반(0.1)보다 멀다 · 덜 보인다
-    eq(B.blendResults(answer(p), answer(flippedAnswer(lost))).landmarks[0][15].x, 0.62, '손목은 잘 보이는 쪽');
+    // 옆모습: 두 어깨가 겹쳐 있어 조금만 흔들려도 반대쪽과 더 가깝다 → 그대로 평균한다(장마다 평균했다 말았다 하면 값이 튄다)
+    var side = p.slice(), shaken; side[11] = Object.assign({}, p[11], { x: 0.501 }); side[12] = Object.assign({}, p[12], { x: 0.499 });
+    shaken = side.slice(); shaken[11] = side[12]; shaken[12] = side[11];
+    ok(!B.sidesSwapped(side, shaken), '겹친 어깨가 조금 흔들린 것은 바뀐 것이 아니다');
   });
 
   // ── 읽는 순서(pose.js samplePoses) — 가짜 영상 · 가짜 엔진 ──
@@ -116,11 +118,10 @@
     ok(zoomed > 0, '확대해 읽었다'); eq(out.cuts, 1, '바뀐 화면 하나'); eq(out.shot, { from: 0, to: 5 }, '긴 장면만');
   });
 
-  test('③ 살살 다듬기: 30fps(sigma 1)의 짧은 봉우리를 가우시안보다 더 깎지 않는다', async function () {
-    [1, 1.5, 2].forEach(function (sd) {
-      var peak = []; for (var i = 0; i < 41; i++) peak.push(Math.exp(-((i - 20) * (i - 20)) / (2 * sd * sd)));
-      ok(B.smoothPeaks(peak, 1)[20] >= S.smooth(peak, 1)[20], '폭 ' + sd + '칸: ' + B.smoothPeaks(peak, 1)[20].toFixed(3) + ' · ' + S.smooth(peak, 1)[20].toFixed(3));
-    });
+  test('③ 살살 다듬기: 30fps(sigma 1)에서도 잡음을 가우시안보다 더 남기지 않는다', async function () {
+    var spike = []; for (var i = 0; i < 41; i++) spike.push(i === 20 ? 1 : 0);   // 한 칸짜리 튐의 응답 제곱합 = 남는 잡음
+    var left = function (a) { return a.reduce(function (sum, x) { return sum + x * x; }, 0); };
+    ok(left(B.smoothPeaks(spike, 1)) <= left(S.smooth(spike, 1)), left(B.smoothPeaks(spike, 1)).toFixed(3) + ' · ' + left(S.smooth(spike, 1)).toFixed(3));
   });
 
   test('③ 살살 다듬기: 잡음은 가우시안만큼 줄이고, 꼭대기는 덜 깎는다 · 곧은 선은 그대로', async function () {

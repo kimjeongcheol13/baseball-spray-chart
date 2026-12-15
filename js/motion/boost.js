@@ -53,7 +53,7 @@ export const unmirrorWorld = (lm) => SWAP.map((j) => ({ ...lm[j], x: -lm[j].x })
 const gap = (p, q, aspect) => Math.hypot((p.x - q.x) * aspect, p.y - q.y);
 const mid = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
 const torsoOf = (p, aspect) => gap(mid(p[11], p[12]), mid(p[23], p[24]), aspect);
-const FAR = 0.5;   // 두 답이 몸통 길이의 이 배수보다 멀면 「다르다」(골반 가운데 = 다른 사람 · 관절 하나 = 한쪽이 틀림)
+const FAR = 0.5;   // 두 답이 몸통 길이의 이 배수보다 멀면 「다르다」
 
 // 두 답이 같은 사람인가(골반 가운데로 견준다)
 export const samePerson = (a, b, aspect = 1) => gap(mid(a[23], a[24]), mid(b[23], b[24]), aspect) < torsoOf(a, aspect) * FAR;
@@ -64,23 +64,26 @@ function sizeGap(a, b, aspect) {
   return Math.max(p, q) / Math.max(1e-6, Math.min(p, q));
 }
 
-// 한쪽 답이 몸통의 왼쪽 · 오른쪽을 바꿔 봤는가: 어깨 · 골반이 제 짝보다 반대쪽과 더 가깝다
+// 한쪽 답이 몸통의 왼쪽 · 오른쪽을 바꿔 봤는가: 어깨 · 골반이 제 짝보다 반대쪽과 훨씬 더 가깝다
 //  · 이때 평균하면 어깨 · 골반이 한 점으로 쪼그라들어 회전이 엉뚱해진다
+//  · 옆모습은 두 어깨가 겹쳐 조금만 흔들려도 반대쪽이 더 가깝다. 그때마다 평균을 멈추면 장마다 값이 튀므로 여유(FAR)를 둔다
 export function sidesSwapped(a, b, aspect = 1) {
   const far = (pairs) => pairs.reduce((sum, [i, j]) => sum + gap(a[i], b[j], aspect), 0);
-  return [[11, 12], [23, 24]].some(([l, r]) => far([[l, r], [r, l]]) < far([[l, l], [r, r]]));
+  const margin = torsoOf(a, aspect) * FAR;
+  return [[11, 12], [23, 24]].some(([l, r]) => far([[l, r], [r, l]]) + margin < far([[l, l], [r, r]]));
 }
 
 // 관절 하나: 잘 보이는 쪽을 더 믿어 평균한다(보임 값도 같은 무게 — 한쪽만 잘 본 관절이 「안 보임」이 되지 않게)
+//  · 멀리 다른 관절만 한쪽을 고르는 방법은 쓰지 않는다 — 장마다 고르는 쪽이 바뀌어 값이 튀고 릴리스를 더 놓쳤다(2026-12-16 측정)
 const weight = (p) => Math.max(0.01, p.visibility ?? 1);
 function blendPoint(p, q) {
   const wp = weight(p), wq = weight(q), mix = (u, v) => (u * wp + v * wq) / (wp + wq), both = (k) => mix(p[k] ?? 0, q[k] ?? 0);
   return { ...p, x: both('x'), y: both('y'), z: both('z'), visibility: mix(p.visibility ?? 1, q.visibility ?? 1) };
 }
+const blendList = (a, b) => a.map((p, j) => blendPoint(p, b[j]));
 
 // 엔진 답 두 개(원래 그림 · 뒤집은 그림, 한 사람씩) → 맞춘 답 하나. 엔진 답과 같은 모양 { landmarks, worldLandmarks }
 //  · 한쪽만 사람을 찾았으면 찾은 쪽. 다른 사람을 잡았거나 왼쪽 · 오른쪽이 바뀌었으면 원래 그림 쪽
-//  · 관절 하나만 멀리 다르면 그 관절은 잘 보이는 쪽(가운데는 둘 다 아닌 자리다). 화면 좌표로 정해 world 좌표에도 똑같이 쓴다
 export function blendResults(plain, flipped, aspect = 1) {
   const has = (r) => Boolean(r && r.landmarks && r.landmarks.length && r.worldLandmarks && r.worldLandmarks.length);
   if (!has(flipped)) return plain;
@@ -88,22 +91,18 @@ export function blendResults(plain, flipped, aspect = 1) {
   if (!has(plain)) return { landmarks: [image], worldLandmarks: [world] };
   const seen = plain.landmarks[0];
   if (!samePerson(seen, image, aspect) || sidesSwapped(seen, image, aspect)) return plain;
-  const reach = torsoOf(seen, aspect) * FAR;
-  const choose = seen.map((p, j) => (gap(p, image[j], aspect) < reach ? blendPoint : weight(p) >= weight(image[j]) ? (u) => u : (_, v) => v));
-  return {
-    landmarks: [seen.map((p, j) => choose[j](p, image[j]))],
-    worldLandmarks: [plain.worldLandmarks[0].map((p, j) => choose[j](p, world[j]))],
-  };
+  return { landmarks: [blendList(seen, image)], worldLandmarks: [blendList(plain.worldLandmarks[0], world)] };
 }
 
 // ── ③ 살살 다듬기 ───────────────────────────────────────
 // 2차 Savitzky-Golay 평활: 앞뒤 r 칸에 2차 곡선을 맞춘 값. 고르게 펴는 가우시안과 달리 뾰족한 꼭대기를 덜 깎는다
-//  · 잡음을 줄이는 정도가 가우시안(signal.js smooth)과 비슷해지게 반폭을 고른다: r = 3.5 × sigma 를 버림
-//    (잡음 분산: sigma 1.2 는 가우시안 0.24 ↔ 9칸 0.26 · sigma 1 은 0.28 ↔ 7칸 0.33). 30fps 에서 9칸을 쓰면 짧은 봉우리를 오히려 더 깎았다
+//  · 잡음을 줄이는 정도가 가우시안(signal.js smooth)과 비슷해지게 반폭을 고른다: r = 3.5 × sigma 를 반올림
+//    (잡음 분산: sigma 1.2 는 가우시안 0.24 ↔ 9칸 0.26 · sigma 1 은 0.28 ↔ 9칸 0.26). 30fps(sigma 1)에서 7칸(0.33)으로 줄이면
+//    한두 칸짜리 봉우리는 덜 깎지만 흔들림이 남아 릴리스를 더 놓쳤다(2026-12-16 측정)
 //  · 양 끝은 끝 값으로 채운다(signal.js smooth 와 같다)
 export function smoothPeaks(values, sigma) {
   if (!(sigma > 0)) return values.slice();
-  const r = Math.max(2, Math.floor(3.5 * sigma)), n = values.length;
+  const r = Math.max(2, Math.round(3.5 * sigma)), n = values.length;
   const norm = (2 * r - 1) * (2 * r + 1) * (2 * r + 3);
   const kernel = [];
   for (let k = -r; k <= r; k++) kernel.push((3 * (3 * r * r + 3 * r - 1 - 5 * k * k)) / norm);

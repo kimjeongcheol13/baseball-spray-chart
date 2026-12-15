@@ -49,6 +49,7 @@ export function stepFrame(dir) {
 }
 
 export function fitCanvas() {
+  if (!el.stage.clientWidth) return;   // 닫힌 칸에서는 크기를 그대로 둔다 — 0 으로 만들면 저장 중인 「선 그린 영상」에서 선이 사라진다
   const dpr = window.devicePixelRatio || 1;
   el.overlay.width = Math.round(el.stage.clientWidth * dpr);
   el.overlay.height = Math.round(el.stage.clientHeight * dpr);
@@ -84,7 +85,7 @@ export function overlayScene() {
 
 export function draw() {
   if (!el.overlay.width) return;
-  const pxPerCss = el.overlay.clientWidth ? el.overlay.width / el.overlay.clientWidth : 0;
+  const pxPerCss = el.overlay.clientWidth ? el.overlay.width / el.overlay.clientWidth : window.devicePixelRatio || 1;
   drawOverlay(ctx, el.overlay.width, el.overlay.height, { ...overlayScene(), pxPerCss });
   drawPick();
 }

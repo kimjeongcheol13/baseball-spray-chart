@@ -4,17 +4,19 @@ import { openChecks } from './framing.js?v=15';
 import { estimateFps } from './pose.js?v=34';
 import { track } from './usage.js?v=1';
 import { startCapture, settleDuration, clock, MAX_CAPTURE_S, MIN_CAPTURE_S } from './capture.js?v=1';
+import { openFolder, reveal } from './folders.js?v=1';
 import { parseLink } from './link.js?v=1';
 import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=32';
-import { fitCanvas, setRegion, clearClip } from './page-core.js?v=32';
-import { analyze, clearResult, resetHandPicked } from './page-analyze.js?v=55';
-import { findMoments_ } from './page-find.js?v=46';
-import { finishLoad, clearRestore } from './page-records.js?v=65';
+import { fitCanvas, setRegion, clearClip } from './page-core.js?v=33';
+import { analyze, clearResult, resetHandPicked } from './page-analyze.js?v=56';
+import { findMoments_ } from './page-find.js?v=47';
+import { finishLoad, clearRestore } from './page-records.js?v=66';
 
 // ── 영상 열기 ─────────────────────────────────────────────
 // 새 영상을 골랐다 — 앞의 분석은 지운다
 export function openVideo(file) {
   if (!file) return;
+  openFolder('foldWork');   // 다른 칸에 끌어다 놓았어도 「여는 중」 · 「열 수 없어요」가 보이게
   clearResult();
   clearClip();
   clearRestore();
@@ -52,7 +54,8 @@ export function onVideoReady() {
   setRange({ start: 0, end: Math.min(v.duration, MAX_RANGE_S) });
   fitCanvas();
   checkOpen();   // 초당 프레임 · 화질을 바로 알려 준다(기다리지 않는다)
-  el.stageCard.scrollIntoView({ behavior: 'smooth', block: 'start' });   // 영상 카드가 화면 아래에 있어 열린 줄 모르는 일이 없게
+  openFolder('foldRange');
+  reveal(el.stageCard);   // 영상 카드가 화면 아래에 있어 열린 줄 모르는 일이 없게
   const runNow = state.autoRun && v.duration <= MAX_RANGE_S;
   state.autoRun = false;
   if (runNow) { analyze(); return; }
@@ -131,7 +134,11 @@ export async function toggleCapture() {
 // 끌어다 놓은 영상을 연다. 분석 중에는 받지 않는다
 export function onDropFile(file) {
   track('motion_video_open', { source: 'drop' });
-  if (state.busy) { el.dropMsg.textContent = '분석이 끝난 뒤에 다른 영상을 열 수 있어요.'; return; }
+  if (state.busy) {
+    el.dropMsg.textContent = '분석이 끝난 뒤에 다른 영상을 열 수 있어요.';
+    reveal(el.dropMsg, { block: 'nearest' });
+    return;
+  }
   el.dropMsg.textContent = `「${file.name}」을 열었어요.`;
   openVideo(file);
   state.autoRun = true;   // 12초 이하면 영상이 준비되는 대로 분석까지 한다(onVideoReady)

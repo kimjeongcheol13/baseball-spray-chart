@@ -624,6 +624,9 @@ function gripping(p, aspect) {
   return torso > 0 && dist(at(LM.L_WRIST), at(LM.R_WRIST)) < GRIP_GAP * torso;
 }
 
+// 타자가 아닌 사람을 읽었다고 보는 안내 — page-analyze 가 이때 구간 뒤쪽에서 타자를 다시 찾는다(legsHidden 은 다리가 가린 진짜 타자일 수도 있어 뺀다)
+export const NOT_BATTER = ['squat', 'noGrip'];
+
 // 고른 선수가 아닌 사람을 읽은 것 같으면 안내를 붙이고 신뢰도를 「낮음」으로(숫자는 그대로)
 //  · squat: 쪼그려 앉은 사람(포수) — 타격 · 투구 모두
 //  · noGrip: 타격인데 읽기 시작 → 스윙 직후(win.to)까지 방망이를 거의 안 쥐었다(옆 심판)

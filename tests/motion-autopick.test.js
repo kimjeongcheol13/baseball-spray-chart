@@ -27,7 +27,7 @@
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=10');
+    A = await import('/js/motion/autopick.js?v=11');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 
@@ -198,5 +198,29 @@
     eq([g.log, g.out, g.whole], [['pick'], null, false], '중단');
     g = await boxRun({ read: null, missed: true });
     eq([g.log, g.out, g.whole], [['pick', 'read-box'], null, false], '못 읽음(중단)');
+  });
+
+  test('뒤에 나온 타자: 처음 찾은 시각부터 읽고, 이번에도 타자가 아니면 다음 시각 · 두 번까지만 · 중단하면 멈춘다', async function () {
+    function run(o) {
+      var log = [];
+      return A.laterBatter({
+        times: [1, 2, 3, 4],
+        find: function (t) { log.push('find' + t); return Promise.resolve(o.hits.indexOf(t) >= 0 ? 'BOX' : null); },
+        read: function (region, t) { log.push('read' + t); return Promise.resolve(o.none ? null : { t: t }); },
+        fine: function (out) { return (o.good || []).indexOf(out.t) >= 0; },
+        again: function (out, t) { log.push('again' + t); return Promise.resolve(o.exact || null); },
+        same: function () { return !o.other; },
+        stopped: function () { return log.length >= (o.stopAfter || Infinity); },
+      }).then(function (out) { return [log.join(' '), out && (out.id || out.t)]; });
+    }
+    eq(await run({ hits: [2, 3], good: [2] }), ['find1 find2 read2 again2', 2], '처음 찾은 타자');
+    eq(await run({ hits: [2, 3], good: [3] }), ['find1 find2 read2 find3 read3 again3', 3], '첫 사람은 타자가 아님');
+    eq(await run({ hits: [1], good: [1], exact: { t: 1, id: 'exact' } }), ['find1 read1 again1', 'exact'], '임팩트에 맞춰 다시 읽은 것');
+    eq(await run({ hits: [1], good: [1], exact: { t: 1, id: 'exact' }, other: true }), ['find1 read1 again1', 1], '다시 읽은 것이 다른 장면의 순간');
+    eq(await run({ hits: [1], good: [1], exact: { t: 9, id: 'exact' } }), ['find1 read1 again1', 1], '다시 읽은 것이 타자가 아님');
+    eq(await run({ hits: [1, 2, 3, 4], good: [4] }), ['find1 read1 find2 read2', null], '다시 읽기는 두 번까지');
+    eq(await run({ hits: [] }), ['find1 find2 find3 find4', null], '못 찾음');
+    eq(await run({ hits: [2], good: [2], stopAfter: 2 }), ['find1 find2', null], '찾다가 중단');
+    eq(await run({ hits: [1], none: true }), ['find1 read1 find2 find3 find4', null], '못 읽음');
   });
 })();

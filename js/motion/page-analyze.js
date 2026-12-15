@@ -2,25 +2,28 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=35';
-import { estimateSpread, spreadQuality } from './spread.js?v=32';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES, MID_TILES } from './pose.js?v=33';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=36';
+import { estimateSpread, spreadQuality } from './spread.js?v=33';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES, MID_TILES } from './pose.js?v=34';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { autoRegion, notBatter, batterRegion, lookTimes, pickMover, shotFromFar, readAutoBox } from './autopick.js?v=10';
+import { autoRegion, notBatter, batterRegion, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=11';
 import { FAIL_TEXT } from './metrics.js?v=22';
 import { dropStrays } from './track.js?v=7';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=32';
 import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=32';
-import { renderResult, clearViews } from './page-results.js?v=45';
+import { renderResult, clearViews } from './page-results.js?v=46';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 let seen = new Map();                        // 영상 시각마다 찾은 사람들(같은 시각 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
+let laters = new Map();                      // 타격: 뒤에 나온 타자를 찾아 읽은 구간 → 그 읽기(fromLaterBatter)
 let picks = new Map();                       // 투구: 장면이 바뀌어 줄인 구간 → 그 결과에 쓴 네모(keepPick)
 const REUSED_TEXT = ' · 같은 구간이라 아까 읽은 동작을 다시 썼어요';
 const FIXED_TEXT = ' · 같은 영상이면 같은 숫자가 나오게 릴리스 · 임팩트 앞뒤만 다시 읽었어요(구간도 그렇게 바꿨어요)';
+const LATER_TEXT = ' · 처음 읽은 사람이 타자가 아닌 것 같아, 뒤에 나온 타자를 찾아 그때부터 분석했어요(구간도 그렇게 바꿨어요)';
+const SWING_ROOM_S = 0.7;   // 타자를 다시 찾을 때: 구간 끝까지 이만큼(실제 시간 초)은 남아야 스윙이 들어간다
 const AIM_TOL_S = 0.1;   // 다시 읽은 데서 찾은 릴리스 · 임팩트가 이보다 멀면 다른 순간으로 본다 (실제 시간 초) · 칸 경계 판단 폭
 const LOST_MORE = 0.2;   // 장면에서 다시 고른 사람을 이만큼(프레임 비율) 더 자주 놓쳤으면 잘못 고른 것으로 본다(readShot)
 let press = 0;           // 「분석 시작」을 누른 횟수 — 읽은 것에 적어 두고, 앞서 눌렀을 때 읽은 것을 다시 썼는지 가린다
@@ -46,7 +49,7 @@ export async function analyze() {
   } finally {
     setBusy(false);
   }
-  const { first, last, hand } = got;
+  const { first, last, hand, later } = got;
   if (hand) { el.setup.elements.hand.value = hand; swappedTo = hand; }   // 끝까지 읽었을 때만 바꾼다(중단하면 그대로)
   showRead(last);
   keepPick(opt, last);
@@ -54,15 +57,17 @@ export async function analyze() {
   const r = state.result;
   if (r && reused) setStatus(el.status.textContent + REUSED_TEXT);
   if (r && picked) setStatus(`${el.status.textContent} · ${AUTO_PICK_TEXT}`);
-  if (r && fixed) setStatus(el.status.textContent + FIXED_TEXT);
+  if (r && fixed) setStatus(el.status.textContent + (later ? LATER_TEXT : FIXED_TEXT));
   // 결과는 영상 카드 아래에 생긴다 → 폰에서는 화면 두 장 넘게 아래라 끝난 줄 모르기 쉽다. 새로 분석했을 때만 결과로 내려간다(기록 불러오기 · 좌우 바꾸기는 그대로)
   if (r) el.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), auto: picked, fps: Math.round(r.fps), reused });
 }
 
-// 구간을 읽고 릴리스 · 임팩트 앞뒤를 다시 읽는다 → { first(처음 읽은 것), last(쓸 것), hand(바꾼 손 'L' | 'R' | null) } | null(중단)
+// 구간을 읽고 릴리스 · 임팩트 앞뒤를 다시 읽는다 → { first(처음 읽은 것), last(쓸 것), hand(바꾼 손 'L' | 'R' | null), later(뒤에 나온 타자를 읽었나) } | null(중단)
 //  · autoHand: 던지는 손이 반대로 보이면 반대 손으로 다시 읽는다(「분석 시작」만 — 한꺼번에 분석은 표의 손 그대로 잰다)
 async function readSettled(opt, range, hz, autoHand = false) {
+  const known = knownLater(opt, range, hz);
+  if (known) return { first: known, last: known, hand: null, later: true };
   wholeOnly = false;
   try {
     // 처음 읽기는 릴리스 · 임팩트 자리만 찾는다 → 60 까지만. 슬로모션 빠르기(hz)는 다시 읽을 때만 쓴다
@@ -73,10 +78,62 @@ async function readSettled(opt, range, hz, autoHand = false) {
     let last = await settleWith(opt);
     const hand = autoHand && last ? otherHand(opt, last) : null;
     if (hand) last = await settleWith({ ...opt, hand });
-    return last && { first, last, hand };
+    const later = last && await fromLaterBatter(opt, last, range, hz);
+    return last && !state.stopping ? { first, last: later || last, hand, later: Boolean(later) } : null;
   } finally {
     readLabel = '동작을 읽는 중…';
   }
+}
+
+// 타격: 읽은 사람(last)이 타자가 아니면 구간(range) 뒤쪽에서 타자를 찾아 그때부터 읽는다 → 쓸 읽기 | null(타자였음 · 못 찾음 · 중단)
+//  · 타자가 아닐 때만 하므로 제대로 읽은 영상은 느려지지 않는다. 사용자가 네모를 그렸거나 지웠으면 하지 않는다
+//  · 앞은 타자가 나온 때부터만 읽는다(임팩트 앞 2초를 읽는 settle 은 타자가 나오기 전 장면까지 들어간다)
+//  · 끝은 임팩트로 다시 정한다 — 구간 끝이 스윙 직후면 골반 최고값이 끝에 걸려, 끝이 0.003초만 달라도 787 · 827°/s 로 달랐다(2026-12-15)
+async function fromLaterBatter(opt, last, range, hz) {
+  if (opt.mode !== 'bat' || !autoAllowed()) return null;
+  const wrong = notBatterIn(last, opt);
+  if (!wrong) return null;
+  readLabel = '타자를 다시 찾아 읽는 중…';
+  const got = await laterBatter({
+    times: lookTimes(range).filter((t) => range.end - t >= SWING_ROOM_S * opt.slow),
+    find: (t) => batterAt(opt, inFrame(t, hz), wrong),
+    read: (region, t) => { setRegion(region, true); return readFrom(opt, t, range.end, Math.min(hz, FPS_CAP)); },
+    fine: (out) => Boolean(eventOf(out, opt)) && !notBatterIn(out, opt),
+    again: (out, t) => readFrom(opt, t, fixedAround(opt, eventOf(out, opt).t).end, hz),
+    same: (a, b) => Math.abs(eventOf(a, opt).t - eventOf(b, opt).t) <= AIM_TOL_S * opt.slow,
+    stopped: () => state.stopping,
+  }).catch((e) => { console.warn('[motion] 타자 다시 찾기 실패 — 처음 읽은 것으로', e); return null; });
+  if (!got) setRegion(last.region, last.regionAuto);
+  else if (got.read.sure) laters.set(laterKey(opt, got.range, hz), got);
+  return got;
+}
+
+// 「분석 시작」을 또 누르면 뒤에 나온 타자를 읽은 구간에서 시작한다 → 그 읽기를 그대로 쓴다(새로 읽으면 앞 장면까지 들어가 숫자가 달라진다) | undefined
+//  · 촬영 속도를 바꿨으면 다시 읽는다 — 읽은 구간의 끝을 그 속도로 정했다
+const laterKey = (opt, range, hz) => [pickKey(opt, range), opt.slow, hz].join('|');
+function knownLater(opt, range, hz) {
+  const sameVideo = (el.video.currentSrc || el.video.src) === readsSrc;
+  return opt.mode === 'bat' && sameVideo && autoAllowed() ? laters.get(laterKey(opt, range, hz)) : undefined;
+}
+
+// 영상 시각 t 에서 방망이를 쥔 타자의 네모 | undefined. wrong = 앞서 잘못 읽은 사람의 관절
+//  · 화면 전체([null])로도 본다 — 크게 찍힌 타자는 중간 조각에 다 안 들어간다
+async function batterAt(opt, t, wrong) {
+  const people = [...await peopleAt(opt, t, [null]), ...await peopleAt(opt, t, MID_TILES)];
+  return (batterRegion(people, videoAspect(), wrong) || {}).region;
+}
+
+// 지금 네모로 start ~ end 를 읽는다 → 읽은 것 | null(중단 · 그 안에서 장면이 또 바뀌어 start 뒤의 다른 장면만 남았다 — 네모를 고른 장면이 아니다)
+async function readFrom(opt, start, end, hz) {
+  const out = await readIn(opt, { start, end }, hz, readsSrc, true);
+  return out && out.range.start === start ? out : null;
+}
+
+// 읽은 사람이 타자가 아니었으면(analyze.js NOT_BATTER) 임팩트로 잡은 프레임의 관절 | null
+function notBatterIn({ read: { clip } }, opt) {
+  const r = analyzeMotion(inputOf(clip, opt, null));
+  if (!r.ok || !r.quality.notes.some((n) => NOT_BATTER.includes(n))) return null;
+  return clip.frames[r.events.main].image || null;
 }
 
 // 구간 하나를 화면에 올리지 않고 잰다(한꺼번에 분석 page-batch.js) — 「분석 시작」과 같은 읽기 · 같은 계산이라 같은 구간이면 숫자가 같다
@@ -93,7 +150,7 @@ export async function measure(opt, range, hz) {
 //  · asked = 읽으라고 한 구간, range = 실제로 남긴 구간(화면이 바뀌었으면 가장 긴 장면으로 줄어든다)
 async function readRange(opt, range, hz) {
   const src = el.video.currentSrc || el.video.src;
-  if (src !== readsSrc) { reads = makeReadCache(); seen = new Map(); picks = new Map(); readsSrc = src; }
+  if (src !== readsSrc) { reads = makeReadCache(); seen = new Map(); picks = new Map(); laters = new Map(); readsSrc = src; }
   // whole 이면 readShot 이 자동 네모를 되돌려 놓았어도 화면 전체로 읽는다(사용자는 분석 중 네모를 못 그린다)
   const got = await readAutoBox({
     whole: wholeOnly, pick: () => pickAuto(opt, range, hz), read: (p) => readIn(opt, range, hz, src, p),
@@ -145,7 +202,7 @@ const lostShare = ({ read: { clip } }) => clip.missing / clip.frames.length;
 async function settle(opt, first, hz) {
   const found = eventOf(first, opt);
   if (!found) return first;
-  const at = (t) => fixedReadRange(t, { slow: opt.slow, duration: el.video.duration, maxLen: MAX_RANGE_S });
+  const at = (t) => fixedAround(opt, t);
   readLabel = '같은 숫자가 나오게 릴리스 · 임팩트 앞뒤를 다시 읽는 중…';
   const aim = found.raising ? await aimPastRaise(opt, found.t, at, hz) : found.t;
   if (aim === null) return null;
@@ -153,6 +210,9 @@ async function settle(opt, first, hz) {
   if (around && around.agreed !== null && opt.mode === 'pitch') around = await readAround(opt, around.agreed, first, at, hz);
   return around && (around.best || first);
 }
+
+// 릴리스 · 임팩트 시각 t 로 정해지는 읽기 구간(analyze.js fixedReadRange)
+const fixedAround = (opt, t) => fixedReadRange(t, { slow: opt.slow, duration: el.video.duration, maxLen: MAX_RANGE_S });
 
 // aim 앞뒤의 칸(경계 가까이면 두 칸)을 읽는다 → { best, agreed } | null(중단)
 //  · best = aim 을 다시 찾은 읽기(settle 의 규칙으로 고른 것) | null · agreed = best 가 없고 두 칸이 서로 같은 다른 순간을 찾았으면 그 시각 | null

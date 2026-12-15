@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/motion.css?v=36">
-<link rel="stylesheet" href="css/motion-pc.css?v=2">
+<link rel="stylesheet" href="css/motion-pc.css?v=3">
 </head>
 <body>
 <header class="mo-top pc-top">
@@ -60,8 +60,10 @@
         </details>
       </section>
 
+      <p class="mo-hint">영상 두 개는 <b>같은 공 하나</b>를 두 대로 함께 찍은 것이어야 해요. 따로 찍은 영상이나 서로 다른 선수의 영상은 3D 로 합칠 수 없어요.</p>
       <p class="mo-hint" id="pcSavedNote" role="status"></p>
       <p class="mo-status bad" id="pcStuck" role="alert" hidden>화면을 다 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요. <button type="button" class="mo-btn" onclick="location.reload()">새로고침</button></p>
+      <p class="mo-status bad" id="pcPair" role="status" hidden></p>
       <div class="pc-cams">
         <section class="mo-card pc-cam" id="camA">
           <h2>2. 영상 1 (옆에서)</h2>
@@ -143,7 +145,7 @@
 function showStuck() { const note = document.getElementById('pcStuck'); if (note) note.hidden = false; }
 setTimeout(showStuck, 15000);
 </script>
-<script type="module" src="js/motion/page-pc.js?v=3" onerror="showStuck()"></script>
+<script type="module" src="js/motion/page-pc.js?v=4" onerror="showStuck()"></script>
 <script src="js/swwarm.js?v=1"></script>
 </body>
 </html>

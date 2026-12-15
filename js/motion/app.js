@@ -22,7 +22,8 @@ import { analyze, compute, markHandPicked } from './page-analyze.js?v=56';
 import { setView3d, startAudience } from './page-results.js?v=47';
 import { initStrip } from './release-strip.js?v=17';
 import { findMoments_ } from './page-find.js?v=47';
-import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=66';
+import { loadLog } from './store.js?v=4';
+import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=66';
 import { exportJson } from './page-export.js?v=46';
 import { startCoach } from './page-coach.js?v=80';
 import { startMirrorStill } from './mirror-still.js?v=33';
@@ -204,8 +205,23 @@ function bind() {
   bindFolders();
 }
 
+// 2대 촬영 화면(page-pc.js)의 「두 영상 비교하러 가기」: #compare=기록,기록 으로 들어오면 그 둘을 「비교」 칸에 올린다
+//  · 다른 기기에서 온 기록과 그 영상은 로그인 연결 · 맞추기(startSync)가 끝나야 열린다 → 그 뒤에 부른다
+function openAsked() {
+  const asked = /^#compare=(\d+),(\d+)$/.exec(location.hash);
+  if (!asked) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const ids = asked.slice(1).map(Number), log = loadLog();
+  if (ids.every((id) => log.some((e) => e.id === id))) {
+    for (const id of ids) toggleCompare(id, true);
+    return;
+  }
+  el.logMsg.textContent = '비교할 기록을 찾지 못했어요. 인터넷 연결과 로그인을 확인해 주세요.';
+  reveal(el.logMsg);
+}
+
 startUsage();
 bind();
 renderLog();
 // 로그인했으면 다른 기기와 기록을 맞추고(page-sync.js), 그다음 예전 규칙으로 계산한 기록을 다시 계산한다(받아 온 기록까지)
-startSync({ renderLog, pruneLibrary }).then(refreshOldEntries).catch((err) => console.warn('[motion] 예전 기록 다시 계산 실패', err));
+startSync({ renderLog, pruneLibrary }).then(openAsked).then(refreshOldEntries).catch((err) => console.warn('[motion] 예전 기록 다시 계산 실패', err));

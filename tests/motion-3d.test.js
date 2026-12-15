@@ -110,6 +110,7 @@
     near(U.videoTime(clip, 0), 10 + 60.5 / 30, 1e-9, '임팩트 순간의 영상 시각');
     near(U.videoTime(clip, -0.25), 10 + 30.5 / 30, 1e-9, '실제 0.25초 전 = 영상 1초 전');
     eq([U.playRate(0.25, 1), U.playRate(0.25, 4), U.playRate(1, 8), U.playRate(1, 32), U.playRate(0.01, 1)], [0.25, 1, 8, 16, 0.0625], '영상 재생 속도(슬로모션은 그만큼 빨리 틀어 실제 속도를 맞춘다)');
+    eq([U.videoReady({ readyState: 4, seeking: false }), U.videoReady({ readyState: 4, seeking: true }), U.videoReady({ readyState: 1, seeking: false })], [true, false, false], '옮기는 중이거나 장면이 없으면 아직 그리지 않는다(다른 장면 위에 뼈대가 얹히지 않게)');
   });
 
   test('분석할 선수 고르기: 끌어 그린 네모에 여유를 더하고, 그냥 누르면 화면 높이 절반짜리 네모 · 화면 밖으로 안 나감 · 좌표 되돌리기', async function () {

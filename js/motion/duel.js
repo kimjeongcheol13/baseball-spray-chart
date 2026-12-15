@@ -17,6 +17,8 @@ export function duelIndex(side, t) {
 export const videoIndex = (side, time) => clampIndex(side, frameIndexAt(side, time));
 // t 순간의 영상 시각(프레임 가운데)
 export const videoTime = (side, t) => frameTime(side, clampIndex(side, side.main + Math.round(t * side.fps)));
+// 영상이 맞춘 장면을 보여 줄 준비가 됐나 — 옮기는 중(seeking)이거나 아직 장면이 없으면 화면에는 그 전 장면이 남아 있다
+export const videoReady = (video) => video.readyState >= 2 && !video.seeking;
 // 실제 시간 기준 rate 배속으로 보이게 하는 영상 재생 속도(브라우저 한계 0.0625~16 안)
 export const playRate = (rate, slow) => Math.max(0.0625, Math.min(16, rate * slow));
 // 되풀이 구간의 프레임 범위
@@ -45,7 +47,10 @@ export function createDuel(sides, panels, onTime, missingText) {
     for (const k of live) {
       const s = sides[k], i = indexOf(s), near = nearestPose(s.frames, i);
       views[k].setFrame(near === null ? null : s.frames[near], s.hand);
-      if (s.video) mirrors[k].draw(s.video, s.frames[i], s.hand); else mirrors[k].note('영상이 저장돼 있지 않아요 (뼈대만 보여요)');
+      if (!s.video) mirrors[k].note('영상이 저장돼 있지 않아요 (뼈대만 보여요)');
+      // 멈춰 있을 때 영상이 아직 그 순간으로 안 옮겨졌으면 그리지 않는다(다른 장면 위에 뼈대가 얹혀 보였다). 다 옮기면 onSeeked 가 다시 그린다
+      else if (raf || videoReady(s.video)) mirrors[k].draw(s.video, s.frames[i], s.hand);
+      else mirrors[k].note('영상을 그 순간으로 맞추는 중…');
     }
     showMissing();
     onTime(t);
@@ -63,7 +68,7 @@ export function createDuel(sides, panels, onTime, missingText) {
   };
   const pause = () => { cancelAnimationFrame(raf); raf = 0; for (const s of videos) s.video.pause(); };
 
-  for (const s of videos) s.video.addEventListener('seeked', onSeeked);
+  for (const s of videos) { s.video.addEventListener('seeked', onSeeked); s.video.addEventListener('loadeddata', onSeeked); }
   seekAll();
   show();
   for (const p of panels) { watch.observe(p.mirror); watch.observe(p.view); }
@@ -78,6 +83,6 @@ export function createDuel(sides, panels, onTime, missingText) {
     },
     setRate(r) { rate = r; setRates(); },
     setView(yaw, pitch) { for (const v of views) if (v) v.setView(yaw, pitch); },
-    destroy() { watch.disconnect(); pause(); for (const s of videos) s.video.removeEventListener('seeked', onSeeked); for (const v of views) if (v) v.destroy(); },
+    destroy() { watch.disconnect(); pause(); for (const s of videos) { s.video.removeEventListener('seeked', onSeeked); s.video.removeEventListener('loadeddata', onSeeked); } for (const v of views) if (v) v.destroy(); },
   };
 }

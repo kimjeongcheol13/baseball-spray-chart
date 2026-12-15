@@ -6,7 +6,8 @@
 //  · 한 사람뿐이면 고르지 않는다(-1) — 네모 없이 읽던 그대로
 //  · 역할(투수 · 타자)로 고르지 않는 까닭: 「포수 = 쪼그려 앉은 사람 → 그 옆이 타자, 무리 밖이 투수」 규칙을 실제 영상 10개로 재 보니
 //    다리를 든 · 내딛은 투수도 쪼그렸다고 잡혀 투수 모드에서 옆 구경꾼을 고른 영상이 있었다(2026-12-03). 그래서 역할은 안 본다
-import { pickRegion } from './view.js?v=6';
+import { pickRegion } from './view.js?v=7';
+import { GRIP_GAP } from './rules.js?v=12';
 
 const BODY_JOINTS = [0, 11, 12, 23, 24, 25, 26, 27, 28];   // 코 · 어깨 · 골반 · 무릎 · 발목 (track.js 와 같다)
 const CORE_JOINTS = [11, 12, 23, 24];                      // 이 관절이 보여야 사람으로 친다
@@ -14,8 +15,9 @@ const MIN_VISIBLE = 0.5;     // 어깨 · 골반이 이만큼 보이지 않으�
 const MIN_HEIGHT = 0.04;     // 화면 높이 대비 이보다 작으면 엉뚱한 인식으로 본다
 const SAME_REACH = 0.6;      // 가운데 · 머리 · 발이 모두 몸통 길이의 이 배수 안이면 같은 사람(화면 조각마다 한 번씩 찾힌 것)
 const EDGE = 0.02;           // 조각 가장자리에서 이 안(조각 비율)에 관절이 있으면 잘린 사람으로 보고 뺀다(화면 전체로 찾은 쪽이 있다)
-const GRIP_GAP = 0.65;       // 타격: 두 손목 사이가 몸통 길이의 이 배수보다 가까우면 방망이를 쥔 손 — 자세 잡은 타자 0.03~0.62, 옆 심판 0.69~2.0 (3루 쪽 소프트볼 영상)
-const GRIP_HIGH = 0.3;       //  · 그리고 두 손목 가운데가 어깨(0) → 골반(1) 사이의 이 위치보다 위(가슴 위) — 차렷 · 무릎 짚은 손은 0.6~1.0
+const GRIP_HIGH = 0.3;       // 타격: 방망이를 쥔 손 = 두 손목이 모이고(GRIP_GAP, rules.js) 두 손목 가운데가 어깨(0) → 골반(1) 사이의 이 위치보다 위(가슴 위) — 차렷 · 무릎 짚은 손은 0.6~1.0
+const STAND_LEGS = 0.8;      //  · 다시 볼 때는 선 사람만: 골반 → 발목 높이가 몸통(어깨 → 골반)의 이 배수 넘게 — 쥔 타자 1.1~1.5, 꿇어앉은 포수 0.45 · 잘못 잡힌 조각 0.07
+const NEAR_FIRST = 0.4;      //  · 키가 처음 본 주인공의 이 배수 넘게 — 제대로 바뀐 타자 3명 0.45~0.92, 두 손을 모으고 선 먼 투수는 0.37 (2026-12-15)
 const PLAYER_MIN = 0.2;      // 타격: 다리가 화면 안인 사람을 고를 최소 키(화면 높이 비율) — 그보다 작은 먼 투수 · 야수는 안 고른다. 타자는 0.28~0.33 이었다
 const BOX_SIZE = 1.4;        // 네모 높이 = 고른 사람 키의 이 배수(투구 · 스윙 중 팔다리가 나가도 남게)
 const BOX_WIDE = 2;          // 네모 너비 = 네모 높이의 이 배수(같은 화소 길이로) — 앞으로 내딛는 발 · 팔이 들어가게
@@ -66,6 +68,36 @@ export function pickPlayer(people, aspect) {
   const inFrame = found.filter((i) => legsIn(people[i]) && bodies[i].height >= PLAYER_MIN);
   const gripping = inFrame.filter((i) => holdsBat(people[i], aspect));
   return gripping.length ? gripping[0] : inFrame.length ? inFrame[0] : found[0];
+}
+
+// 타격: 처음 본 사람들의 주인공(pickPlayer 가 고른 사람 · 한 사람뿐이면 그 사람)이 방망이를 안 쥐었으면 그 관절 → 다시 본다. 쥐었거나 아무도 없으면 null
+//  · 옆에서 찍은 폰 영상의 타자는 작은 조각엔 다 안 들어가고 화면 전체로는 앞의 심판 한 명만 잡혔다 → 중간 조각으로 다시 본다(page-analyze.js)
+//  · 다시 보는 것은 이때만 — 중간 조각을 늘 더하면 한 사람 영상(시연 영상 포함)에서도 네모가 생겨 172장면 중 46곳이 바뀌었다
+export function notBatter(people, aspect) {
+  const i = pickPlayer(people, aspect);
+  const main = i >= 0 ? people[i] : people.find((lm) => bodyOf(lm, aspect));
+  return main && !holdsBat(main, aspect) ? main : null;
+}
+
+// 다시 본 사람들(people) 중 다리가 화면 안 · 키가 PLAYER_MIN · 처음 주인공의 NEAR_FIRST 배 넘고 방망이를 쥔 사람 중 가장 큰 사람의 둘레 네모 → 없으면 null
+//  · first = 처음 본 주인공의 관절(notBatter). 그 사람과 같은 자리(가운데 x 가 몸통 길이 안)면 null — 같은 사람을 다르게 잡은 것이라 처음 네모를 그대로 쓴다
+//    (막지 않으면 시연 영상 타자2 처럼 같은 타자의 네모만 조금 바뀌어 숫자가 달라졌다)
+export function batterRegion(people, aspect, first) {
+  const bodies = people.map((lm) => bodyOf(lm, aspect)), was = bodyOf(first, aspect);
+  const apart = (b) => Math.abs(b.x - was.x) > Math.max(b.torso, was.torso);
+  const tall = Math.max(PLAYER_MIN, NEAR_FIRST * was.height);
+  const fits = (i) => bodies[i].height >= tall && legsIn(people[i]) && standing(people[i]) && holdsBat(people[i], aspect);
+  const ok = bodies.map((b, i) => i).filter((i) => bodies[i] && apart(bodies[i]) && fits(i));
+  if (!ok.length) return null;
+  const best = ok.reduce((a, b) => (bodies[b].height > bodies[a].height ? b : a));
+  const region = regionAround(people[best], aspect);
+  return region ? { region, index: best } : null;
+}
+
+// 서 있다: 골반 → 발목 높이가 몸통 길이의 STAND_LEGS 배 넘게(다리를 접은 포수 · 머리에 잘못 잡힌 작은 뼈대는 아니다)
+function standing(lm) {
+  const y = (a, b) => (lm[a].y + lm[b].y) / 2;
+  return y(27, 28) - y(23, 24) > STAND_LEGS * (y(23, 24) - y(11, 12));
 }
 
 // 두 손이 모여 가슴 위에 있다 — 방망이를 쥐고 자세 잡은 타자(옆에 선 심판 · 코치 · 포수는 손이 벌어지거나 아래에 있다)

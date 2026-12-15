@@ -3,10 +3,10 @@
 //  · fps = 실제 시간 기준 초당 표본 수 (슬로모션 영상이면 표본 수 × 배속)
 //  · times = 프레임마다의 실제 시각(초). 주면 간격이 고르지 않아도 맞게 잰다(timeaxis.js) — 없으면 fps 로 고른 간격
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
-import { LM, sides, visible, squatting } from './landmarks.js?v=4';
+import { LM, sides, visible, squatting } from './landmarks.js?v=5';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
-import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN } from './rules.js?v=11';
+import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN, GRIP_GAP, GRIP_SHARE } from './rules.js?v=12';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
@@ -611,12 +611,28 @@ function ankleSeen(frames, from, to) {
   return seen.length ? seen.sort((a, b) => a - b)[seen.length >> 1] : 1;
 }
 
+// 읽기 시작 → to 프레임 중 두 손목이 모인(방망이를 쥔) 프레임의 비율 — 사람을 못 찾은 프레임은 뺀다. 아무도 없으면 1(판단 안 함)
+function gripShare(frames, to, aspect) {
+  const seen = frames.slice(0, to + 1).filter((f) => f.image);
+  return seen.length ? seen.filter((f) => gripping(f.image, aspect)).length / seen.length : 1;
+}
+
+// 두 손목 사이가 몸통(어깨 가운데 → 골반 가운데) 길이의 GRIP_GAP 배 안
+function gripping(p, aspect) {
+  const at = (i) => imagePoint(p[i], aspect);
+  const torso = dist(mid(at(LM.L_SHOULDER), at(LM.R_SHOULDER)), mid(at(LM.L_HIP), at(LM.R_HIP)));
+  return torso > 0 && dist(at(LM.L_WRIST), at(LM.R_WRIST)) < GRIP_GAP * torso;
+}
+
 // 고른 선수가 아닌 사람을 읽은 것 같으면 안내를 붙이고 신뢰도를 「낮음」으로(숫자는 그대로)
 //  · squat: 쪼그려 앉은 사람(포수) — 타격 · 투구 모두
+//  · noGrip: 타격인데 읽기 시작 → 스윙 직후(win.to)까지 방망이를 거의 안 쥐었다(옆 심판)
+//    임팩트 앞 0.5초만 보면 한 손 팔로스루를 임팩트로 고른 타자가 걸리고, 끝까지 보면 스윙이 영상 맨 앞인 타자(친 뒤 방망이를 놓고 뛴다)가 걸린다
 //  · legsHidden: 타격에서 스윙 전 다리가 가렸거나 화면 밖(일어선 포수 · 카메라 앞 심판) — 투구 중계는 다리가 늘 잘려 쓰지 않는다
-function playerDoubt(frames, mode, from, main) {
-  if (squatShare(frames, from, main) > 0.5) return 'squat';
-  return mode === 'bat' && ankleSeen(frames, from, main) < LEGS_SEEN ? 'legsHidden' : null;
+function playerDoubt(frames, mode, win, main, aspect) {
+  if (squatShare(frames, win.from, main) > 0.5) return 'squat';
+  if (mode === 'bat' && gripShare(frames, win.to, aspect) < GRIP_SHARE) return 'noGrip';
+  return mode === 'bat' && ankleSeen(frames, win.from, main) < LEGS_SEEN ? 'legsHidden' : null;
 }
 
 function assessQuality(valid, jump, win, fps, metrics, otherHand = false) {
@@ -692,7 +708,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const quality = assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand);   // 회전이 있었는지는 비우기 전 값으로 본다
   const { view, oblique } = cameraView(frames, main, axis, aspect);
   if (oblique) quality.notes.push('oblique');   // 안내만 — 신뢰도는 그대로
-  const doubt = playerDoubt(frames, mode, win.from, main);
+  const doubt = playerDoubt(frames, mode, win, main, aspect);
   if (doubt) { quality.notes.push(doubt); quality.level = 'low'; }
   return { ok: true, raising, mode, hand, fps: axis.fps, view, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, jumps: rot.jumps, events, metrics: hideDepth(hideSpin(metrics, axis.fps), view), quality };
 }

@@ -2,18 +2,18 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=34';
-import { estimateSpread, spreadQuality } from './spread.js?v=31';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES } from './pose.js?v=32';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=35';
+import { estimateSpread, spreadQuality } from './spread.js?v=32';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES, MID_TILES } from './pose.js?v=33';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { autoRegion, lookTimes, pickMover, shotFromFar, readAutoBox } from './autopick.js?v=9';
-import { FAIL_TEXT } from './metrics.js?v=21';
-import { dropStrays } from './track.js?v=6';
+import { autoRegion, notBatter, batterRegion, lookTimes, pickMover, shotFromFar, readAutoBox } from './autopick.js?v=10';
+import { FAIL_TEXT } from './metrics.js?v=22';
+import { dropStrays } from './track.js?v=7';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=31';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=31';
-import { renderResult, clearViews } from './page-results.js?v=44';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=32';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=32';
+import { renderResult, clearViews } from './page-results.js?v=45';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
@@ -236,8 +236,12 @@ async function findRegion(opt, range, hz) {
 const videoAspect = () => el.video.videoWidth / el.video.videoHeight;
 
 // 타격: 구간 첫 프레임에서 가장 크게 찍힌 사람. 구간이 다른 장면(클로즈업 · 다시 보기)으로 시작하면 그 장면에서 고른다 → 그럴 땐 「선수 고르기」로 직접 감싼다
+//  · 고른 사람(한 사람뿐이면 그 사람)이 방망이를 안 쥐었으면(심판 · 코치) 중간 조각으로 다시 보고, 그와 다른 자리에 방망이를 쥔 사람이 잡히면 그 사람(autopick.js notBatter)
 async function findLargest(opt, t) {
-  return autoRegion(await peopleAt(opt, t, SMALL_TILES), videoAspect());
+  const aspect = videoAspect(), people = await peopleAt(opt, t, SMALL_TILES);
+  const found = autoRegion(people, aspect), first = notBatter(people, aspect);
+  if (!first || state.stopping) return found;
+  return batterRegion(await peopleAt(opt, t, MID_TILES), aspect, first) || found;
 }
 
 // 투구: 구간을 여러 번 보고 크게 움직인 사람(autopick.js pickMover)

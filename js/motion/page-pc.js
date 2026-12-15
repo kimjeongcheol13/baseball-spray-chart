@@ -3,6 +3,7 @@
 import { settleDuration } from './capture.js?v=1';
 import { drawOverlay } from './overlay.js?v=14';
 import { hideResult, showResult } from './pc-result.js?v=1';
+import { readPlayers, samePerson } from './players.js?v=1';
 import { accountVideos, localVideos, openSaved } from './saved.js?v=1';
 import { setSlow } from './slow.js?v=1';
 import { hasSession } from './sync.js?v=7';
@@ -74,6 +75,7 @@ function openVideo(cam, blob, saved) {
   cam.root.classList.remove('ready');   // 새 영상의 길이를 알 때까지
   cam.video.src = cam.url;
   forget();
+  showPair();
 }
 
 // ── 저장한 영상 ──────────────────────────────────────────────
@@ -106,6 +108,7 @@ function showSaved(list) {
     savedPick.value = list.some((e) => String(e.id) === picked) ? picked : '';
     savedPick.disabled = !list.length;
   }
+  showPair();
 }
 
 async function loadSaved() {
@@ -145,6 +148,28 @@ async function useSaved(cam) {
     lockInputs(false);
     $('pcRun').disabled = false;
   }
+}
+
+// 두 칸에 연 것이 모두 저장한 영상이면 그 기록 둘, 아니면 null
+function savedPair() {
+  const pair = cameras.map((cam) => saved.find((e) => String(e.id) === cam.saved));
+  return pair.every(Boolean) && pair[0] !== pair[1] ? pair : null;
+}
+
+// 두 기록을 나란히 놓는 화면(motion.html 「비교」)으로 가는 버튼. 비교는 투수끼리 · 타자끼리만 된다 → 못 하면 ''
+function compareLink() {
+  const pair = savedPair();
+  if (!pair || pair[0].mode !== pair[1].mode) return '';
+  const href = `motion.html#compare=${pair[0].id},${pair[1].id}`;
+  return Object.assign(document.createElement('a'), { className: 'mo-btn', href, target: '_blank', textContent: '두 영상 비교하러 가기' });
+}
+
+// 이름이 다른 두 선수를 골랐으면 알린다. 같은 선수를 다른 이름으로 저장했을 수 있어 분석을 막지는 않는다
+function showPair() {
+  const pair = savedPair(), box = $('pcPair');
+  box.hidden = !pair || !pair[0].name || !pair[1].name || samePerson(readPlayers(), pair[0].name, pair[1].name);
+  if (box.hidden) return;
+  box.replaceChildren(`「${pair[0].name}」 · 「${pair[1].name}」 서로 다른 선수의 영상은 3D 로 합칠 수 없어요. 같은 선수면 그대로 분석해도 돼요. `, compareLink());
 }
 
 const lockInputs = (on) => { $('pcInputs').inert = on; };
@@ -222,7 +247,11 @@ async function analyze() {
   say('두 영상을 3D 로 합치는 중…');
   await new Promise((done) => setTimeout(done, 50));   // 글자가 먼저 보이게 한 박자 쉰다
   const [a, b] = cameras, out = measurePair({ a: a.read, b: b.read, markA: marks[0] / a.slow(), markB: marks[1] / b.slow(), ...opt });
-  if (!out.ok) { say(FAIL[out.reason](out), true); return; }
+  if (!out.ok) {
+    say(FAIL[out.reason](out), true);
+    if (savedPair()) $('pcMsg').append(' 따로 찍은 두 영상은 3D 로 합칠 수 없어요. ', compareLink());
+    return;
+  }
   say('다 됐어요. 아래에서 확인하세요.');
   showResult(out, opt, (i) => followFrame(out.solved, i));
   $('pcResult').scrollIntoView({ behavior: 'smooth' });

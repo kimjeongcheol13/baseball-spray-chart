@@ -2,6 +2,7 @@
 //  · 탭 = <button role="tab" data-folder="칸 id">. 칸(.mo-folder)의 hidden 은 이 파일만 바꾼다 — 칸 안에 든 카드의 hidden 은 원래 코드가 그대로 바꾼다
 //  · 칸과 같이 열고 닫을 접는 상자에는 data-with-folder 를 붙인다(지연 거울 · 실험 측정)
 //  · 다른 파일은 openFolder(칸) · reveal(그 안의 요소)을 부른다. 닫힌 칸 안으로는 scrollIntoView 가 먹지 않는다
+const STUCK_PX = 68;   // 위에 붙은 큰 탭이 가리는 높이(motion.css 의 scroll-margin-top 과 같게)
 const panelOf = (tab) => document.getElementById(tab.dataset.folder);
 const tabsIn = (bar) => [...bar.querySelectorAll('[role="tab"]')];
 
@@ -38,7 +39,7 @@ function onClick(e) {
   if (!tab) return;
   show(tab);
   // 길게 내려간 채로 위에 붙은 탭을 눌렀으면 새 칸의 처음부터 보인다
-  if (panelOf(tab).getBoundingClientRect().top < 0) panelOf(tab).scrollIntoView({ block: 'start' });
+  if (panelOf(tab).getBoundingClientRect().top < STUCK_PX) panelOf(tab).scrollIntoView({ block: 'start' });
 }
 
 // ← → Home End 로 탭을 옮긴다

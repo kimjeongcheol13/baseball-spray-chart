@@ -46,6 +46,7 @@ function watchStrip() {
 function drawWhenOpened() {
   const was = stripWidth;
   stripWidth = $('mainStrip').clientWidth;
+  if (!stripWidth) drawing++;   // 그리는 중에 칸을 떠났다 — 흐리게 마저 그리지 않고, 다시 열 때 새로 그린다
   if (stripWidth && !was && state.result) draw();
 }
 

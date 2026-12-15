@@ -17,15 +17,15 @@ import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropF
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
-} from './page-core.js?v=32';
+} from './page-core.js?v=33';
 import { analyze, compute, markHandPicked } from './page-analyze.js?v=56';
 import { setView3d, startAudience } from './page-results.js?v=47';
 import { initStrip } from './release-strip.js?v=17';
-import { findMoments_ } from './page-find.js?v=46';
+import { findMoments_ } from './page-find.js?v=47';
 import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=66';
 import { exportJson } from './page-export.js?v=46';
 import { startCoach } from './page-coach.js?v=80';
-import { startMirrorStill } from './mirror-still.js?v=32';
+import { startMirrorStill } from './mirror-still.js?v=33';
 import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=26';
 import { startFolders, reveal } from './folders.js?v=1';
@@ -33,9 +33,9 @@ import { saveReport } from './page-report.js?v=41';
 import { startBatch } from './page-batch.js?v=27';
 import { startGroups } from './page-group.js?v=20';
 import { startExperiments } from './page-experiments.js?v=41';
-import { startMarks } from './page-marks.js?v=3';
-import { startClipSave } from './page-clipsave.js?v=3';
-import { startKino } from './page-kino.js?v=3';
+import { startMarks } from './page-marks.js?v=4';
+import { startClipSave } from './page-clipsave.js?v=4';
+import { startKino } from './page-kino.js?v=4';
 import { startDelay } from './page-delay.js?v=6';
 
 // ── 연결 ───────────────────────────────────────────────────
@@ -178,6 +178,8 @@ function bindFolders() {
     const on = document.querySelector('#markBar [aria-pressed="true"]');
     if (on) on.click();
   });
+  // 「구간 · 선수」 칸을 떠나면 선수 고르기도 끈다 — 「고르기 취소」가 안 보이는데 영상 누르기를 가로채지 않게
+  document.getElementById('foldRange').addEventListener('folderclose', () => { if (state.picking) startPicking(); });
 }
 
 function bind() {

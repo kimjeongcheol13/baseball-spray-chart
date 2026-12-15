@@ -26,7 +26,7 @@ import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
 } from './page.js?v=32';
-import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=32';
+import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=33';
 import { compute, clearResult, markHandPicked } from './page-analyze.js?v=56';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────

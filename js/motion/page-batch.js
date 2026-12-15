@@ -7,12 +7,13 @@ import { ANALYSIS_V, oldCalc } from './analyze.js?v=36';
 import { metricList, formatValue, entrySequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=22';
 import { loadSets, putSet, removeSet, updateSet, updateRow, MAX_SETS } from './setbook.js?v=1';
 import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, typesIn, listCells, averageCells } from './batch.js?v=19';
+import { openFolder, reveal } from './folders.js?v=1';
 import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
 import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=32';
-import { setRegion } from './page-core.js?v=32';
-import { analyze, measure, clearResult, markHandPicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=55';
-import { foundMoments } from './page-find.js?v=46';
+import { setRegion } from './page-core.js?v=33';
+import { analyze, measure, clearResult, markHandPicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=56';
+import { foundMoments } from './page-find.js?v=47';
 import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=20';
 
 // ── 차례로 재기 ─────────────────────────────────────────────
@@ -81,6 +82,12 @@ function tellProgress(done, total, warm) {
   $('batchProgress').textContent = `${total}곳 중 ${done + 1}번째를 분석하는 중${time}`;
 }
 
+// 「한꺼번에 분석한 표」 칸의 안내 줄
+function say(text, bad = false) {
+  $('batchMsg').textContent = text;
+  $('batchMsg').classList.toggle('bad', bad);
+}
+
 function finish({ set, kept, total, failed, stopped }) {
   const n = set.rows.length;
   if (!n) { setStatus(failed ? ENGINE_FAIL_TEXT : '분석을 중단했어요.', failed); return; }
@@ -90,8 +97,11 @@ function finish({ set, kept, total, failed, stopped }) {
   renderGroups();
   const part = n < total ? ` ${total}곳 중 ${n}곳까지만 했어요${failed ? '(중간에 분석 엔진이 멈췄어요)' : ''}.` : '';
   const warn = kept ? '' : ' 이 표는 저장하지 못했어요(저장 공간이 모자라거나 다른 창에서 지웠어요). 닫기 전에 엑셀로 저장해 주세요.';
-  setStatus(`${n}곳을 분석해 아래 표로 만들었어요.${part}${warn}`, !kept || failed);
-  $('batchCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const text = `${n}곳을 분석해 표로 만들었어요(「기록」의 「한꺼번에 분석한 표」).${part}${warn}`;
+  setStatus(text, !kept || failed);
+  say(text, !kept || failed);   // 표는 「기록」 칸에 있어 상태 줄이 안 보인다
+  openFolder('foldBatch');
+  if (kept) reveal($('logCard')); else reveal($('batchMsg'), { behavior: 'smooth', block: 'center' });   // 저장 못 했다는 알림은 표 아래에 있다
 }
 
 // ── 표 ─────────────────────────────────────────────────────
@@ -107,7 +117,7 @@ function change(write, writeUnsaved) {
   if (write()) return;
   const gone = !loadSets().some((s) => s.id === openId);
   if (gone) renderSet();
-  $('batchMsg').textContent = gone ? '이 표는 지워졌어요(다른 창에서 지웠거나 표가 50개를 넘었어요).' : '바꾼 것을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.';
+  say(gone ? '이 표는 지워졌어요(다른 창에서 지웠거나 표가 50개를 넘었어요).' : '바꾼 것을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.');
 }
 const changeSet = (patch) => change(() => updateSet(openId, patch), (s) => ({ ...s, ...patch }));
 const changeRow = (k, patch) => change(() => updateRow(openId, k, patch), (s) => ({ ...s, rows: s.rows.map((r, i) => (i === k ? { ...r, ...patch } : r)) }));
@@ -117,12 +127,12 @@ const setLabel = (s) => `${s.name || '이름 없음'} · ${sideText(s.mode, s.ha
 
 export function openSet(id) {
   openId = id;
-  $('batchMsg').textContent = '';
+  say('');
   renderSet();
 }
 
 export function renderSet() {
-  $('batchMsg').textContent = '';
+  say('');
   const sets = allSets(), set = sets.find((s) => s.id === openId) || sets[0] || null;
   $('batchCard').hidden = !set;
   if (!set) return;
@@ -207,15 +217,15 @@ function noteOf(set) {
 // 줄 하나를 「분석 시작」처럼 자세히 본다 — 표를 만들 때와 같은 설정 · 네모 · 구간으로 다시 재서 같은 숫자가 나온다
 function showRow(set, r) {
   if (state.busy) return;
-  if (!state.file || state.file.sig !== set.video.sig) { $('batchMsg').textContent = `이 표를 만든 영상(${set.video.name})을 위에서 먼저 열어 주세요.`; return; }
-  $('batchMsg').textContent = '';
+  if (!state.file || state.file.sig !== set.video.sig) { say(`이 표를 만든 영상(${set.video.name})을 「분석」에서 먼저 열어 주세요.`); return; }
+  say('');
   const f = el.setup.elements;
   f.mode.value = set.mode; f.hand.value = set.hand; f.model.value = set.model; setSlow(f.slow, set.slow);
   markHandPicked();   // 표와 같은 손으로 잰다(자동으로 바꾸면 표 숫자와 달라진다)
   el.player.value = set.name;
   setRegion(set.region, set.auto);
   setRange(r.range);
-  el.stageCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  reveal(el.stageCard);
   analyze();
 }
 
@@ -233,7 +243,7 @@ function saveSet() {
   if (!set) return;
   track('motion_batch_xlsx', { mode: set.mode, rows: set.rows.length });
   const averages = averagesOf(set), sheets = [['목록', listCells(set)], ...(averages.length ? [['평균', averageCells(averages, set.mode, [], '구분')]] : [])];
-  $('batchMsg').textContent = `엑셀로 저장했어요(${downloadXlsx(set.name || ROLE_TEXT[set.mode], sheets)}).`;
+  say(`엑셀로 저장했어요(${downloadXlsx(set.name || ROLE_TEXT[set.mode], sheets)}).`);
 }
 
 // 표는 다시 그리지 않는다 — 이름을 적고 바로 표의 버튼을 누르면 그 누름이 사라진다

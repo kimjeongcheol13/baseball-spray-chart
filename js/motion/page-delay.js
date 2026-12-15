@@ -7,7 +7,8 @@ import { DELAY, keepSeconds, trimBuffer, frameAt, grabSpan, fpsOf, shrinkSize, w
 import { chooseMime } from './capture.js?v=1';
 import { canCut, MIN_VIDEO_BYTES } from './cut.js?v=2';
 import { stampName, extOf } from './fileout.js?v=1';
-import { openVideo } from './page-input.js?v=63';
+import { reveal } from './folders.js?v=1';
+import { openVideo } from './page-input.js?v=64';
 import { $, el } from './page.js?v=32';
 import { track } from './usage.js?v=1';
 
@@ -215,7 +216,7 @@ async function grab() {
   turnOff();
   ui.card.open = false;
   openVideo(file);
-  el.stageCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  reveal(el.stageCard);
 }
 
 export function startDelay() {

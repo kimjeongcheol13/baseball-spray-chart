@@ -12,8 +12,9 @@ import { dropStrays } from './track.js?v=7';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=32';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=32';
-import { renderResult, clearViews } from './page-results.js?v=46';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=33';
+import { renderResult, clearViews } from './page-results.js?v=47';
+import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
@@ -59,7 +60,7 @@ export async function analyze() {
   if (r && picked) setStatus(`${el.status.textContent} · ${AUTO_PICK_TEXT}`);
   if (r && fixed) setStatus(el.status.textContent + (later ? LATER_TEXT : FIXED_TEXT));
   // 결과는 영상 카드 아래에 생긴다 → 폰에서는 화면 두 장 넘게 아래라 끝난 줄 모르기 쉽다. 새로 분석했을 때만 결과로 내려간다(기록 불러오기 · 좌우 바꾸기는 그대로)
-  if (r) el.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (r) reveal(el.results);
   if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), auto: picked, fps: Math.round(r.fps), reused });
 }
 
@@ -462,6 +463,7 @@ export function compute(eventIndex) {
 }
 
 export function clearResult() {
+  openFolder('foldSummary');   // 다음 결과는 「한눈에」부터 보인다
   state.result = null; state.spread = null;
   clearViews();
   clearLoop();

@@ -6,7 +6,7 @@ import { TOOL_POINTS, addPathPoint, handTrail, keyMoments, momentText, putSite, 
 import { drawMarks } from './marks-draw.js?v=3';
 import { loopRange } from './view.js?v=7';
 import { frameCell } from './timeaxis.js?v=1';
-import { currentIndex, stagePoint } from './page-core.js?v=32';
+import { currentIndex, stagePoint } from './page-core.js?v=33';
 import { $, el, state, options, node } from './page.js?v=32';
 import { track } from './usage.js?v=1';
 

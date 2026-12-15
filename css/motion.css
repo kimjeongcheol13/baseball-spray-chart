@@ -406,6 +406,11 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-exp-what { flex: 1 1 12em; color: var(--mo-ink); }
 .mo-exp-got { font-size: 12px; color: var(--mo-teal); font-variant-numeric: tabular-nums; }
 .mo-exp-inputs { display: grid; gap: 8px; }
+.mo-auto { margin-bottom: 10px; }
+.mo-auto .mo-field { flex: 0 1 9em; }
+.mo-auto .mo-btn { flex: 1 1 12em; max-width: 20em; }
+.mo-auto .mo-hint { margin: 8px 0 0; }
+.mo-exp-hand > summary { font-size: 13px; color: var(--mo-ink2); }
 .mo-exp-input { display: grid; gap: 4px; max-width: 28em; }
 .mo-exp-result { margin: 12px 0 6px; font-size: 16px; font-weight: 700; color: var(--mo-ink); }
 .mo-exp-result:empty { display: none; }
@@ -416,6 +421,7 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-stage.picking .mo-exp-marks { pointer-events: none; }
 .mo-exp-marks line { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-width: 3; }
 .mo-exp-marks line.dot { stroke-width: 14; }
+.mo-exp-marks ellipse { vector-effect: non-scaling-stroke; fill: none; stroke-width: 2.5; }
 .mo-exp-marks .ruler { stroke: #fff; stroke-dasharray: 6 6; }
 .mo-exp-marks .ruler.dot { stroke-dasharray: none; }
 .mo-exp-marks .ball { stroke: var(--mo-amber); }
@@ -434,7 +440,7 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-stuff-share { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 10px; font-size: 14px; font-weight: 600; color: var(--mo-ink); cursor: pointer; }
 .mo-stuff-share input { width: 22px; height: 22px; margin: 0; accent-color: var(--mo-acc); }
 @media (max-width: 720px) {
-  .mo-stuff .mo-input, .mo-batch-fields .mo-input, .mo-batch-fields select, .mo-grid select { font-size: 16px; }   /* 16px 밑이면 아이폰이 누를 때 확대한다 */
+  .mo-auto .mo-input, .mo-stuff .mo-input, .mo-batch-fields .mo-input, .mo-batch-fields select, .mo-grid select { font-size: 16px; }   /* 16px 밑이면 아이폰이 누를 때 확대한다 */
 }
 /* 릴리스 · 임팩트 확인 띠 (release-strip.js) */
 .mo-strip { margin: 4px 0 12px; }

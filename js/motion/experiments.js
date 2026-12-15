@@ -375,14 +375,14 @@ export function aheadAt(t, start, end, flightM, { kmh = 0, slow = 1 } = {}) {
   return Math.min(flightM, aheadOf(Math.min(1, u), flightM));   // u = 1 이면 0 — 홈보다 가까울 일은 없다
 }
 
-function luminance({ data, width, height }) {
+export function luminance({ data, width, height }) {
   const lum = new Float32Array(width * height);
   for (let i = 0; i < lum.length; i++) lum[i] = (data[4 * i] + data[4 * i + 1] + data[4 * i + 2]) / 3;
   return lum;
 }
 
 // |값| 의 가운데값 — 밝기 차이는 0~255 라 칸 수 세기로 한 번에(정렬보다 빠르다)
-function medianAbs(v) {
+export function medianAbs(v) {
   const bins = new Uint32Array(256);
   for (const x of v) bins[Math.min(255, Math.floor(Math.abs(x)))]++;
   for (let b = 0, seen = 0; b < 256; b++) {
@@ -435,7 +435,7 @@ function onEdge(i, width, height) {
 }
 
 // 문턱보다 큰 칸을 이웃끼리 묶는다 → [{ cells: [i…], edge: 가장자리에 닿음 }]
-function brightBlobs(v, width, height, cut) {
+export function brightBlobs(v, width, height, cut) {
   const seen = new Uint8Array(v.length), blobs = [];
   for (let s = 0; s < v.length; s++) {
     if (seen[s] || v[s] <= cut) continue;

@@ -6,6 +6,7 @@
 import { LM, sides, visible } from './landmarks.js?v=1';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
+import { BOOST, smoothPeaks } from './boost.js?v=1';
 import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX } from './rules.js?v=9';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
@@ -99,13 +100,15 @@ export function fixedReadRange(t, { slow = 1, duration = Infinity, maxLen = Infi
 }
 
 const median = (xs) => { const s = xs.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+// 시계열 평활: ③ 살살 다듬기(boost.js)가 켜져 있으면 꼭대기를 덜 깎는 쪽
+const soften = (values, sigma) => (BOOST.gentle ? smoothPeaks(values, sigma) : smooth(values, sigma));
 const fail = (reason, extra = {}) => ({ ok: false, reason, ...extra });
 
 // 프레임마다 값을 뽑아(없으면 null) 빈 곳을 잇고 평활한 시계열. 값이 하나도 없으면 null
 function smoothSeries(frames, pick, sigma, unwrap = false) {
   const raw = frames.map(pick), filled = fillGaps(unwrap ? unwrapGaps(raw) : raw);   // 각도는 먼저 이어 붙이고 메운다(signal.js unwrapGaps)
   if (!filled) return null;
-  return smooth(filled, sigma);
+  return soften(filled, sigma);
 }
 
 // a · b 프레임 사이 각도가 사람 몸이 돌 수 없을 만큼(MAX_TURN) 빨리 바뀌었는지 — 튐을 가르는 규칙은 여기 하나
@@ -203,7 +206,7 @@ export function dropJumps(values, axisOrFps) {
 function rotationSeries(frames, sigma, axis, keep = null) {
   const raw = (a, b) => frames.map((f) => (visible(f.world, a, b) ? yawDeg(f.world[a], f.world[b]) : null));
   const yaw = (a, b, mask) => (mask ? keepOut(raw(a, b), mask) : dropJumps(raw(a, b), axis));
-  const tidy = (values) => { const filled = fillGaps(unwrapGaps(values)); return filled && smooth(filled, sigma); };
+  const tidy = (values) => { const filled = fillGaps(unwrapGaps(values)); return filled && soften(filled, sigma); };
   const pelvis = yaw(LM.L_HIP, LM.R_HIP, keep && keep.pelvis), trunk = yaw(LM.L_SHOULDER, LM.R_SHOULDER, keep && keep.trunk);
   const pelvisYaw = tidy(pelvis.values), trunkYaw = tidy(trunk.values);
   if (!pelvisYaw || !trunkYaw) return null;

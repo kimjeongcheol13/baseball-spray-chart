@@ -5,7 +5,8 @@
 //    4배 빨랐다. VIDEO 모드의 손목은 IMAGE 모드의 한 프레임 전보다 같은 프레임에 더 가까워 지연이 없었고, 사람을 찾은 프레임도 많았다(29 대 18).
 //    검출 기준을 0.3 으로 낮추면 오히려 덜 찾았다(23프레임) — 기본값(0.5)을 둔다
 import { DEFAULT_FPS, fpsFromMediaTimes, snapFps } from './signal.js?v=6';
-import { mapToFrame } from './view.js?v=3';
+import { mapToFrame, cropBox } from './view.js?v=3';
+import { BOOST, blendResults, worthZoom, keepZoomed } from './boost.js?v=1';
 import { wholeIn } from './autopick.js?v=3';
 import { chooseInRegion, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=3';
 import { decodeAt, fileFps } from './decode.js?v=6';
@@ -39,17 +40,34 @@ async function build(model) {
 }
 
 // model = 'full' | 'lite'. 실패하면 다음에 다시 받을 수 있게 캐시에서 지운다
+//  · slot = 같은 모델의 엔진 하나 더(거울 읽기 'mirror'). 엔진은 앞 프레임의 사람 자리를 이어 받으므로 뒤집은 그림은 따로 읽어야 한다
 //  · 찾다가 엔진이 한 번 오류를 내면(크기 0 인 영상 등) 그 엔진은 그 뒤로 모든 프레임에 「Graph has errors」를 낸다
 //    → 캐시에서 지워 다음 찾기 · 분석은 새 엔진으로 한다. 예전엔 새로고침 전까지 찾기 · 분석이 계속 실패했다(갤럭시 S22, 2026-12-04)
-export function loadLandmarker(model) {
+export function loadLandmarker(model, slot = 'main') {
   if (!MODELS[model]) throw new Error('unknown model: ' + model);
-  if (!landmarkers.has(model)) {
-    const forget = () => { if (landmarkers.get(model) === pending) landmarkers.delete(model); };
-    const pending = build(model).then((lm) => dropOnError(lm, forget));
-    pending.catch(() => landmarkers.delete(model));
-    landmarkers.set(model, pending);
+  const key = model + ':' + slot;
+  if (!landmarkers.has(key)) {
+    const forget = () => { if (landmarkers.get(key) === pending) landmarkers.delete(key); };
+    const pending = build(model).then((lm) => Object.assign(dropOnError(lm, forget), { model }));
+    pending.catch(() => landmarkers.delete(key));
+    landmarkers.set(key, pending);
   }
-  return landmarkers.get(model);
+  return landmarkers.get(key);
+}
+
+// 거울 읽기에 쓸 두 번째 엔진(BOOST.mirror 가 꺼졌거나 모델을 모르면 null)
+const twinOf = (landmarker) => (BOOST.mirror && landmarker.model ? loadLandmarker(landmarker.model, 'mirror') : null);
+
+// 엔진에 넣을 그림을 좌우로 뒤집어 그리는 도구(다시 쓰는 캔버스 하나) → flip(그림) = 뒤집은 캔버스
+function mirrorMaker() {
+  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+  return (img) => {
+    const w = img.videoWidth || img.width, h = img.videoHeight || img.height;
+    if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+    ctx.setTransform(-1, 0, 0, 1, w, 0);
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas;
+  };
 }
 
 function dropOnError(lm, drop) {
@@ -266,16 +284,41 @@ async function decodeAndDetect(video, ctx, keys, handle, blob) {
 //  · 사람을 놓친 프레임을 선수 주변만 잘라 다시 찾는 방법은 쓰지 않는다 — 찾은 수는 늘지만(28 → 34/42) 뼈대가 38% 작게 잡히는 등
 //    위치가 틀려 값이 더 흔들렸다(2026-11-22 측정). 못 찾은 프레임은 못 찾은 채로 두고 신뢰도에 반영한다
 //  · blob = 영상 파일. 주면 먼저 차례대로 풀어 읽고(decode.js), 못 쓰거나 도중에 실패하면 옮겨 읽기로 처음부터 다시 읽는다
-export async function samplePoses(video, landmarker, { start, end, hz, region = null, blob = null, onProgress, onRetry, shouldStop }) {
+//  · ① 확대(boost.js): 다 읽은 뒤 찾은 선수만 꼭 맞게 감싼 네모가 지금보다 훨씬 작으면 그 네모로 한 번 더 읽고, 선수를 덜 놓친 쪽을 쓴다
+export async function samplePoses(video, landmarker, opts) {
+  const first = await sampleIn(video, landmarker, opts);
+  if (!BOOST.zoom || first.stopped) return first;
+  const aspect = video.videoWidth / video.videoHeight;
+  const box = cropBox(first.frames, first.shot.from, first.shot.to, 1 / aspect);   // 화소가 정사각형인 네모
+  if (!worthZoom(box, opts.region)) return first;
+  const zoomed = await sampleIn(video, landmarker, { ...opts, region: box });
+  return keepZoomed(zoomed, first) ? zoomed : first;
+}
+
+// 한 네모(region)로 구간을 읽는다 — samplePoses 의 설명 참고
+async function sampleIn(video, landmarker, { start, end, hz, region = null, blob = null, onProgress, onRetry, shouldStop }) {
   const total = Math.max(0, Math.floor((end - start) * hz)), ctx = { start, end, hz, total, shouldStop };
   const aspect = region ? regionAspect(video, region) : 1;
+  const twinJob = twinOf(landmarker), twin = twinJob && await twinJob, flip = twin && mirrorMaker();
   // 한 번 읽기: 구간의 프레임을 차례대로 엔진에 넣는다. poses = 한 프레임에서 찾을 사람 수
+  //  · ② 거울(boost.js): 한 사람만 찾을 때는 뒤집은 그림도 두 번째 엔진으로 읽어 두 답을 맞춘다
   const readOnce = async (poses, how) => {
     const frames = new Array(total).fill(null), found = region ? new Array(total).fill(null) : null, pick = regionPicker(video, region), source = makeSource(video, region);
     const diffs = new Array(total).fill(null), changed = cutWatcher(diffs), cuts = [];
     const shownAt = new Array(total).fill(null);   // 칸마다 실제로 쓰인 프레임의 시각(차례대로 풀어 읽을 때만)
+    const mirror = poses === 1 ? twin : null;
     let done = 0;
     await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: poses });   // 후보 확인(probeWindows)이 IMAGE 로 바꿔 두었을 수 있다
+    if (mirror) await mirror.setOptions({ runningMode: 'VIDEO', numPoses: 1 });
+    // 빈 화면을 넣어 엔진(들)이 붙잡고 있던 사람을 놓게 한다
+    const forget = () => {
+      landmarker.detectForVideo(BLANK, lastTimestamp);
+      if (mirror) mirror.detectForVideo(BLANK, lastTimestamp);
+    };
+    const detect = (image) => {
+      const res = landmarker.detectForVideo(image, lastTimestamp);
+      return mirror ? blendResults(res, mirror.detectForVideo(flip(image), lastTimestamp)) : res;
+    };
     // 엔진에 넘기는 시각 간격은 언제나 한 칸(1 / hz). 실제로 화면에 나온 간격을 쓰면 기기 속도에 따라 값이 달라진다
     const step = Math.max(1, Math.round(1000 / hz));
     const handle = (k, img, at) => {
@@ -283,11 +326,11 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
       lastTimestamp += step;
       const image = source(img);
       if (changed(image, k)) {
-        landmarker.detectForVideo(BLANK, lastTimestamp);   // 추적을 끊는다
+        forget();   // 추적을 끊는다
         lastTimestamp += 1;
         cuts.push(k);
       }
-      const res = landmarker.detectForVideo(image, lastTimestamp);
+      const res = detect(image);
       if (found) found[k] = { image: res.landmarks || [], world: res.worldLandmarks || [] };
       frames[k] = toFrame(res, region, pick);
       if (onProgress) onProgress(++done, total, frames[k]);
@@ -295,7 +338,7 @@ export async function samplePoses(video, landmarker, { start, end, hz, region = 
     video.pause();
     // 앞 분석 · 후보 찾기에서 엔진이 붙잡고 있던 사람을 놓게 하고 시작한다(같은 구간은 몇 번을 읽어도 같은 값이 나오게)
     lastTimestamp += 1;
-    landmarker.detectForVideo(BLANK, lastTimestamp);
+    forget();
     ctx.late = 0;
     const keys = [...frames.keys()];
     const stopped = how === 'decode'

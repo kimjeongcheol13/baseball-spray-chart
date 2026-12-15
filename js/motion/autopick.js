@@ -84,6 +84,7 @@ export function notBatter(people, aspect) {
 //    (막지 않으면 시연 영상 타자2 처럼 같은 타자의 네모만 조금 바뀌어 숫자가 달라졌다)
 export function batterRegion(people, aspect, first) {
   const bodies = people.map((lm) => bodyOf(lm, aspect)), was = bodyOf(first, aspect);
+  if (!was) return null;
   const apart = (b) => Math.abs(b.x - was.x) > Math.max(b.torso, was.torso);
   const tall = Math.max(PLAYER_MIN, NEAR_FIRST * was.height);
   const fits = (i) => bodies[i].height >= tall && legsIn(people[i]) && standing(people[i]) && holdsBat(people[i], aspect);
@@ -254,4 +255,26 @@ export async function readAutoBox({ whole, pick, read, missed, clear, stopped })
   if (!out || !picked || !missed(out)) return { out, picked, whole };
   clear();
   return { out: await read(false), picked: false, whole: true };
+}
+
+// 타격: 읽은 사람이 타자가 아니었을 때(심판 · 포수) 구간 뒤쪽을 차례로 보며 타자를 찾아 거기서부터 다시 읽는다(page-analyze fromLaterBatter)
+//  · 구간이 타자가 걸어 들어오는 장면으로 시작하면 처음 본 프레임에서는 방망이 쥔 타자를 찾을 수 없다(3루 쪽 소프트볼 영상, 2026-12-15)
+//  · find(t) → 타자 둘레 네모 | null · read(네모, t) → t 부터 읽은 것 | null · fine(읽은 것) → 이번엔 타자인가 · stopped() → 중단
+//  · again(읽은 것, t) → 임팩트에 맞춰 다시 읽은 것 | null · same(둘) → 같은 스윙인가. 다른 장면의 순간을 잡았으면 먼저 읽은 것을 쓴다
+//  → 쓸 읽기 | null(못 찾음 · 중단). 사람마다 다시 읽기는 LATER_READS 번까지만(엉뚱한 사람을 되풀이해 읽지 않게)
+const LATER_READS = 2;
+export async function laterBatter({ times, find, read, fine, again, same, stopped }) {
+  let left = LATER_READS;
+  for (const t of times) {
+    if (stopped() || !left) return null;
+    const region = await find(t);
+    if (stopped()) return null;
+    if (!region) continue;
+    left--;
+    const out = await read(region, t);
+    if (!out || !fine(out)) continue;
+    const exact = await again(out, t);
+    return exact && fine(exact) && same(out, exact) ? exact : out;
+  }
+  return null;
 }

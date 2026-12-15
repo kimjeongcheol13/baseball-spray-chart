@@ -7,11 +7,12 @@ import { ANALYSIS_V, oldCalc } from './analyze.js?v=36';
 import { metricList, formatValue, entrySequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=22';
 import { loadSets, putSet, removeSet, updateSet, updateRow, MAX_SETS } from './setbook.js?v=1';
 import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, typesIn, listCells, averageCells } from './batch.js?v=19';
+import { openFolder, reveal } from './folders.js?v=1';
 import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
 import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=32';
 import { setRegion } from './page-core.js?v=32';
-import { analyze, measure, clearResult, markHandPicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=55';
+import { analyze, measure, clearResult, markHandPicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=56';
 import { foundMoments } from './page-find.js?v=46';
 import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=20';
 
@@ -90,8 +91,11 @@ function finish({ set, kept, total, failed, stopped }) {
   renderGroups();
   const part = n < total ? ` ${total}곳 중 ${n}곳까지만 했어요${failed ? '(중간에 분석 엔진이 멈췄어요)' : ''}.` : '';
   const warn = kept ? '' : ' 이 표는 저장하지 못했어요(저장 공간이 모자라거나 다른 창에서 지웠어요). 닫기 전에 엑셀로 저장해 주세요.';
-  setStatus(`${n}곳을 분석해 아래 표로 만들었어요.${part}${warn}`, !kept || failed);
-  $('batchCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const text = `${n}곳을 분석해 표로 만들었어요(「기록」의 「한꺼번에 분석한 표」).${part}${warn}`;
+  setStatus(text, !kept || failed);
+  $('batchMsg').textContent = text;   // 표는 「기록」 칸에 있어 상태 줄이 안 보인다
+  openFolder('foldBatch');
+  reveal($('logCard'));
 }
 
 // ── 표 ─────────────────────────────────────────────────────
@@ -207,7 +211,7 @@ function noteOf(set) {
 // 줄 하나를 「분석 시작」처럼 자세히 본다 — 표를 만들 때와 같은 설정 · 네모 · 구간으로 다시 재서 같은 숫자가 나온다
 function showRow(set, r) {
   if (state.busy) return;
-  if (!state.file || state.file.sig !== set.video.sig) { $('batchMsg').textContent = `이 표를 만든 영상(${set.video.name})을 위에서 먼저 열어 주세요.`; return; }
+  if (!state.file || state.file.sig !== set.video.sig) { $('batchMsg').textContent = `이 표를 만든 영상(${set.video.name})을 「분석」에서 먼저 열어 주세요.`; return; }
   $('batchMsg').textContent = '';
   const f = el.setup.elements;
   f.mode.value = set.mode; f.hand.value = set.hand; f.model.value = set.model; setSlow(f.slow, set.slow);
@@ -215,7 +219,7 @@ function showRow(set, r) {
   el.player.value = set.name;
   setRegion(set.region, set.auto);
   setRange(r.range);
-  el.stageCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  reveal(el.stageCard);
   analyze();
 }
 

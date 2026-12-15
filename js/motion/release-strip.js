@@ -14,6 +14,7 @@ const THUMB_RATIO = 3 / 4; // 그림 가로 / 세로 — 선 사람을 크게 �
 const WAIT_MS = 3000;      // 영상 준비 · 옮기기를 이만큼까지 기다린다(못 하면 빈 그림)
 const LOOK_FOR = { pitch: '공이 손을 떠나는', bat: '배트에 공이 맞는' };
 const $ = (id) => document.getElementById(id);
+let stripWidth = 0;        // 지금 보이는 띠의 폭 — 「순간 맞추기」 칸이 닫혀 있으면 0
 
 let center = 0;            // 띠 가운데 프레임
 let drawing = 0;           // 그리기 차례 번호 — 새로 그리기 시작하면 앞의 그리기는 멈춘다
@@ -26,6 +27,7 @@ let bigFor = null;         // 크게 보기에 다 그린 프레임 — ◀ ▶ 
 export function initStrip(pick) {
   onPick = pick;
   watchStrip();
+  new ResizeObserver(drawWhenOpened).observe($('mainStrip'));
   $('btnStripPrev').addEventListener('click', () => move(-SHIFT));
   $('btnStripNext').addEventListener('click', () => move(SHIFT));
 }
@@ -40,6 +42,13 @@ function watchStrip() {
   new IntersectionObserver(([e]) => results.classList.toggle('mo-strip-on', e.isIntersecting), opts).observe($('mainStrip'));
 }
 
+// 닫힌 칸에서는 크기를 몰라 흐린 그림이 나온다 → 칸이 열릴 때 그린다(renderStrip 은 이미 열려 있을 때만 바로 그린다)
+function drawWhenOpened() {
+  const was = stripWidth;
+  stripWidth = $('mainStrip').clientWidth;
+  if (stripWidth && !was && state.result) draw();
+}
+
 // 결과를 새로 그릴 때마다 부른다 — 영상이 없으면(영상 없이 불러온 기록) 띠를 숨긴다
 export function renderStrip() {
   const r = state.result, box = $('mainStrip');
@@ -50,7 +59,7 @@ export function renderStrip() {
   showPlantWarn(r);
   center = r.events.main;
   bigFor = null;   // 결과가 새로 나왔다 — 크게 보기를 지우고 다시 그린다
-  draw();
+  if (stripWidth) draw();
 }
 
 const hintText = (mode) => `가운데가 앱이 고른 ${eventName(mode)} 순간이에요. ${LOOK_FOR[mode]} 그림이 아니면 맞는 그림을 눌러 주세요.`;

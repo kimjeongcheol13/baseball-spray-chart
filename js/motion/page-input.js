@@ -4,12 +4,13 @@ import { openChecks } from './framing.js?v=15';
 import { estimateFps } from './pose.js?v=34';
 import { track } from './usage.js?v=1';
 import { startCapture, settleDuration, clock, MAX_CAPTURE_S, MIN_CAPTURE_S } from './capture.js?v=1';
+import { openFolder, reveal } from './folders.js?v=1';
 import { parseLink } from './link.js?v=1';
 import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=32';
 import { fitCanvas, setRegion, clearClip } from './page-core.js?v=32';
-import { analyze, clearResult, resetHandPicked } from './page-analyze.js?v=55';
+import { analyze, clearResult, resetHandPicked } from './page-analyze.js?v=56';
 import { findMoments_ } from './page-find.js?v=46';
-import { finishLoad, clearRestore } from './page-records.js?v=65';
+import { finishLoad, clearRestore } from './page-records.js?v=66';
 
 // ── 영상 열기 ─────────────────────────────────────────────
 // 새 영상을 골랐다 — 앞의 분석은 지운다
@@ -52,7 +53,8 @@ export function onVideoReady() {
   setRange({ start: 0, end: Math.min(v.duration, MAX_RANGE_S) });
   fitCanvas();
   checkOpen();   // 초당 프레임 · 화질을 바로 알려 준다(기다리지 않는다)
-  el.stageCard.scrollIntoView({ behavior: 'smooth', block: 'start' });   // 영상 카드가 화면 아래에 있어 열린 줄 모르는 일이 없게
+  openFolder('foldRange');
+  reveal(el.stageCard);   // 영상 카드가 화면 아래에 있어 열린 줄 모르는 일이 없게
   const runNow = state.autoRun && v.duration <= MAX_RANGE_S;
   state.autoRun = false;
   if (runNow) { analyze(); return; }

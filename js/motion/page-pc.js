@@ -97,6 +97,7 @@ function savedGroup(mode, label) {
 
 // 두 칸의 목록을 다시 채운다(이미 고른 것은 그대로 둔다)
 function showSaved(list) {
+  $('pcStuck')?.remove();   // 새로고침 안내(motion-pc.html)는 목록이 안 뜰 때만 쓴다
   saved = list;
   for (const { savedPick } of cameras) {
     const picked = savedPick.value;

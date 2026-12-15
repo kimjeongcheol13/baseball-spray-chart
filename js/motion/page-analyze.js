@@ -348,16 +348,19 @@ function remember(keyOf, range, read) {
 }
 
 // 엔진으로 구간의 포즈를 읽는다 → { clip(setClip 에 넣을 것), range(장면이 바뀌어 줄인 구간 · 아니면 null), sure, press }, 중단했으면 null
-//  · sure = 모든 칸을 제때 옮겨 읽었는지. 느린 기기에서 옮기기가 늦어 엉뚱한 그림을 읽었으면 기억하지 않는다(다시 누르면 새로 읽게)
+//  · sure = 모든 칸을 제때 옮겨 읽었고 도중에 깨진 것도 없는지. 느린 기기에서 옮기기가 늦어 엉뚱한 그림을 읽었으면 기억하지 않는다(다시 누르면 새로 읽게)
 async function readPoses(opt, range, hz) {
   setStatus(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
   const landmarker = await loadLandmarker(opt.model);
   setStatus('동작을 읽는 중…');
+  const label = readLabel;
   const sampled = await samplePoses(el.video, landmarker, {
     start: range.start, end: range.end, hz, region: state.region, blob: state.file && state.file.blob, onProgress,
+    onZoom: () => { readLabel = '선수를 크게 보고 한 번 더 읽는 중…'; },
     onRetry: () => setStatus('네모 안의 다른 사람이 잡혔어요. 감싼 선수를 다시 찾는 중…'),
     shouldStop: () => state.stopping,
   });
+  readLabel = label;
   if (sampled.stopped) return null;
   // 구간 안에서 화면이 바뀌었으면 가장 긴 장면만 남기고, 구간 표시도 그 장면으로 줄인다
   const shot = sampled.shot || { from: 0, to: sampled.frames.length - 1 };
@@ -370,7 +373,7 @@ async function readPoses(opt, range, hz) {
     missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped,
     others: sampled.others || 0, cuts: sampled.cuts || 0,
   };
-  return { clip, range: shotRange, sure: !sampled.late, press };
+  return { clip, range: shotRange, sure: !sampled.late && !sampled.degraded, press };
 }
 
 // 고른 장면의 프레임 → { frames, times(칸마다의 시각 · 초), hz(실제 초당 장 수), repeats(뺀 칸 수) }

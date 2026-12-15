@@ -27,9 +27,13 @@
     ok(!B.worthZoom({ w: 0.9, h: 0.9 }, null), '거의 화면 전체면 다시 읽지 않는다');
     ok(!B.worthZoom({ w: 0.25, h: 0.25 }, { w: 0.3, h: 0.3 }), '이미 꼭 맞는 네모');
     ok(!B.worthZoom(null, null), '네모 없음');
-    ok(B.keepZoomed({ missing: 3, stopped: false }, { missing: 3 }), '같으면 확대한 쪽');
-    ok(!B.keepZoomed({ missing: 4, stopped: false }, { missing: 3 }), '더 놓쳤으면 처음 쪽');
-    ok(!B.keepZoomed({ missing: 0, stopped: true }, { missing: 3 }), '중단했으면 처음 쪽');
+    var read = function (missing, p) { return { missing: missing, frames: [{ image: p }, { image: p }, { image: null }] }; };
+    var one = person(0.5, 0.6, 0.62), small = one.map(function (q) { return { x: 0.5 + (q.x - 0.5) / 2, y: 0.6 + (q.y - 0.6) / 2, z: 0, visibility: 1 }; });
+    ok(B.keepZoomed(read(1, one), read(1, one)), '같은 사람을 같은 만큼 찾았으면 확대한 쪽');
+    ok(!B.keepZoomed(read(2, one), read(1, one)), '더 놓쳤으면 처음 쪽');
+    ok(!B.keepZoomed(read(0, person(0.8, 0.6, 0.9)), read(1, one)), '다른 사람이면 처음 쪽');
+    ok(!B.keepZoomed(read(0, small), read(1, one)), '뼈대가 절반 크기면 처음 쪽');
+    eq(B.clampTo({ x: 0, y: 0, w: 0.5, h: 0.5 }, { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }), { x: 0.25, y: 0.25, w: 0.25, h: 0.25 }, '감싼 네모 밖으로 나가지 않는다');
   });
 
   test('② 거울: 뒤집은 답을 되돌리면 왼쪽 · 오른쪽이 맞고, 두 답은 보이는 만큼 평균한다', async function () {
@@ -51,6 +55,72 @@
     near(B.blendResults(none, answer(flippedAnswer(p))).landmarks[0][15].x, 0.62, 1e-12, '원래 쪽이 못 찾음 → 되돌린 뒤집은 답');
     var other = person(0.8, 0.6, 0.9);   // 골반이 0.3 떨어짐(몸통 0.2 의 1.5배) → 다른 사람
     eq(B.blendResults(answer(p), answer(flippedAnswer(other))).landmarks[0][15].x, 0.62, '다른 사람이면 원래 쪽');
+  });
+
+  test('② 거울: 왼쪽 · 오른쪽이 바뀐 답과는 평균하지 않는다(어깨 · 골반이 한 점이 되지 않게) · 관절 하나만 멀면 잘 보이는 쪽', async function () {
+    var p = person(0.5, 0.6, 0.62), swapped = p.slice();
+    [[11, 12], [23, 24]].forEach(function (s) { swapped[s[0]] = p[s[1]]; swapped[s[1]] = p[s[0]]; });
+    ok(B.sidesSwapped(p, swapped), '바뀐 것을 알아챈다'); ok(!B.sidesSwapped(p, p), '같은 답은 아니다');
+    var out = B.blendResults(answer(p), answer(flippedAnswer(swapped))).landmarks[0];
+    near(out[23].x - out[24].x, 0.06, 1e-9, '골반 폭이 그대로');
+    var lost = person(0.5, 0.6, 0.75); lost[15].visibility = 0.3;   // 손목이 몸통의 절반(0.1)보다 멀다 · 덜 보인다
+    eq(B.blendResults(answer(p), answer(flippedAnswer(lost))).landmarks[0][15].x, 0.62, '손목은 잘 보이는 쪽');
+  });
+
+  // ── 읽는 순서(pose.js samplePoses) — 가짜 영상 · 가짜 엔진 ──
+  // 화면은 cutFrom 초부터 가장자리만 하얗게 바뀐다(가운데 선수 둘레는 그대로) — 잘라 보면 화면이 바뀐 줄 모른다
+  function fakeVideo(cutFrom) {
+    var v = Object.assign(document.createElement('canvas'), { width: 320, height: 180 }), c = v.getContext('2d'), t = 0;
+    Object.defineProperty(v, 'currentTime', { get: function () { return t; }, set: function (x) {
+      t = x; c.fillStyle = x >= cutFrom ? '#fff' : '#000'; c.fillRect(0, 0, 320, 180); c.fillStyle = '#080'; c.fillRect(100, 10, 120, 160);
+      setTimeout(function () { v.dispatchEvent(new Event('seeked')); }, 2);
+    } });
+    v.videoWidth = 320; v.videoHeight = 180; v.pause = function () {};
+    return v;
+  }
+  // 가짜 엔진: 빈 화면(64×36)이 아니면 몇 번째 그림인지 세고 onShot(n, 그림) 을 부른 뒤, 화면 가운데의 선수를 답한다(잘라 낸 그림이면 그만큼 크게)
+  function fakeEngine(video, onShot) {
+    var n = 0;
+    return { setOptions: async function () {}, detectForVideo: function (img) {
+      if (img.width === 64 && img.height === 36) return { landmarks: [], worldLandmarks: [] };
+      if (onShot) onShot(++n, img);
+      return answer(img === video ? person(0.5, 0.6, 0.55) : person(0.5, 0.6, 0.55).map(function (p) { return { x: 0.5 + (p.x - 0.5) * 3, y: 0.5 + (p.y - 0.5) * 3, z: 0, visibility: 1 }; }));
+    } };
+  }
+  async function sample(video, engine, opts) {
+    var P = await import('/js/motion/pose.js?v=34'), raf = window.requestAnimationFrame;
+    window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 4); };
+    try { return await P.samplePoses(video, engine, Object.assign({ start: 0, end: 0.35, hz: 30, loadTwin: async function () { return null; } }, opts)); } finally { window.requestAnimationFrame = raf; }
+  }
+
+  test('읽기: 확대해 다시 읽는 중에 중단하면 중단한 것이다(처음 읽은 것을 다 읽은 척 내놓지 않는다)', async function () {
+    var video = fakeVideo(9), zooming = false;
+    var out = await sample(video, fakeEngine(video), { onZoom: function () { zooming = true; }, shouldStop: function () { return zooming; } });
+    ok(zooming, '확대 읽기를 시작했다'); eq(out.stopped, true, '중단');
+  });
+
+  test('읽기: 확대 읽기가 실패해도 처음 읽은 것을 쓰고, 기억하지 않게 표시한다', async function () {
+    var video = fakeVideo(9), out = await sample(video, fakeEngine(video, function (n, img) { if (img !== video) throw new Error('엔진 깨짐'); }));
+    eq([out.stopped, out.missing, out.degraded], [false, 0, true], '처음 읽은 것');
+  });
+
+  test('읽기: 거울 엔진이 도중에 깨지면 거울 없이 처음부터 다시 읽는다(본 엔진의 분석은 살린다)', async function () {
+    var video = fakeVideo(9), shots = 0, broken = fakeEngine(video, function (n) { if (n === 3) throw new Error('거울 깨짐'); }), given = false;
+    var out = await sample(video, fakeEngine(video, function () { shots++; }), { region: { x: 0.3, y: 0, w: 0.4, h: 1 }, loadTwin: async function () { if (given) return null; given = true; return broken; } });
+    eq([out.stopped, out.missing, out.degraded], [false, 0, true], '끝까지 읽음');
+    ok(shots >= 13, '깨진 뒤 열 칸을 처음부터 다시: ' + shots);
+  });
+
+  test('읽기: 화면이 바뀐 칸은 처음 읽은 것을 그대로 쓴다(잘라 낸 그림에서는 안 보인다)', async function () {
+    var video = fakeVideo(0.2), zoomed = 0, out = await sample(video, fakeEngine(video, function (n, img) { if (img !== video) zoomed++; }));
+    ok(zoomed > 0, '확대해 읽었다'); eq(out.cuts, 1, '바뀐 화면 하나'); eq(out.shot, { from: 0, to: 5 }, '긴 장면만');
+  });
+
+  test('③ 살살 다듬기: 30fps(sigma 1)의 짧은 봉우리를 가우시안보다 더 깎지 않는다', async function () {
+    [1, 1.5, 2].forEach(function (sd) {
+      var peak = []; for (var i = 0; i < 41; i++) peak.push(Math.exp(-((i - 20) * (i - 20)) / (2 * sd * sd)));
+      ok(B.smoothPeaks(peak, 1)[20] >= S.smooth(peak, 1)[20], '폭 ' + sd + '칸: ' + B.smoothPeaks(peak, 1)[20].toFixed(3) + ' · ' + S.smooth(peak, 1)[20].toFixed(3));
+    });
   });
 
   test('③ 살살 다듬기: 잡음은 가우시안만큼 줄이고, 꼭대기는 덜 깎는다 · 곧은 선은 그대로', async function () {

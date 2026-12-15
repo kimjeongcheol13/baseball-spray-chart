@@ -496,3 +496,10 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-ghost-row input[type="range"] { min-height: 44px; accent-color: var(--mo-acc); }
 /* 겹쳐 보기는 「영상 + 선」만 쓴다 → 영상/3D 고르기 · 3D 방향 단추는 숨긴다 */
 #duelBox:has(#duelGhost:checked) .mo-pane-pick, #duelBox:has(#duelGhost:checked) [data-duel-view] { display: none; }
+
+/* 컴퓨터에만 있는 기능 안내(motion-pc.html) — 폰에서는 글만 보이고 버튼은 감춘다 */
+.mo-pc { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--mo-ink2); }
+.mo-pc .mo-btn { margin-left: 8px; text-decoration: none; }
+@media (max-width: 720px) {
+  .mo-pc .mo-btn { display: none; }
+}

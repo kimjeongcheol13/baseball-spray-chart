@@ -2,11 +2,11 @@
 //  · 서로 부르는 고리가 없다 — 고리가 있으면 한 파일만 고쳐도 고리 안 모든 파일의 ?v= 를 올려야 한다
 //  · 같은 모듈은 어디서나 같은 ?v= 로 부른다 — 다르면 브라우저가 두 벌을 만들어 상태(page.js state)가 둘로 갈린다
 //  · 같은 폴더(./)의 모듈은 언제나 ?v= 를 붙인다 — './x.js' 와 './x.js?v=2' 도 서로 다른 두 벌이다
-//  · 화면 입구(motion.html 의 app.js · motion-cards.html 의 cards-print.js)에서 시작해 import 를 따라간다
+//  · 화면 입구(motion.html 의 app.js · motion-cards.html 의 cards-print.js · motion-pc.html 의 page-pc.js)에서 시작해 import 를 따라간다
 //  · 주석은 지우고 읽는다. . 으로 시작하지 않는 주소(CDN · ${…} 로 만든 주소)는 이 폴더 모듈이 아니라 보지 않는다
 (function () {
   var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
-  var ENTRIES = ['app.js', 'cards-print.js'];
+  var ENTRIES = ['app.js', 'cards-print.js', 'page-pc.js'];
   // from '…' · import '…' · import('…') — 따옴표는 ' " ` 모두
   var IMPORT = /\bfrom\s*(['"`])([^'"`]+)\1|\bimport\s*\(?\s*(['"`])([^'"`]+)\3/g;
   var LOCAL = /^\.\/([A-Za-z0-9_.-]+\.js)(?:\?v=(\d+))?$/;

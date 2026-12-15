@@ -27,7 +27,7 @@
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=9');
+    A = await import('/js/motion/autopick.js?v=10');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 
@@ -64,6 +64,31 @@
     var clasped = person(0.7, 0.25, 0.6, { hands: [0.3, 0.8] }), wide = person(0.7, 0.25, 0.6, { hands: [4, 0] });
     eq(pick([clasped, batter]), 1, '허리 앞에 손 모은 심판(가깝지만 낮음)은 쥔 것 아님');
     eq(pick([wide, batter]), 1, '가슴 높이로 크게 벌린 손(높지만 멂)도 쥔 것 아님');
+  });
+
+  // 처음 볼 때 심판만 잡히면(타자가 작은 조각엔 안 들어감) 중간 조각으로 다시 본다(page-analyze findLargest)
+  test('다시 보기: 주인공(고른 사람 · 한 사람뿐이면 그 사람)이 방망이를 안 쥐었을 때만 · 아무도 없거나 쥐었으면 안 본다', async function () {
+    var umpire = person(0.7, 0.25, 0.6, { handsDown: true }), batter = person(0.4, 0.3, 0.35);
+    eq(A.notBatter([umpire], ASPECT), umpire, '심판 한 명뿐');
+    eq(A.notBatter([umpire, person(0.2, 0.3, 0.1)], ASPECT), umpire, '심판 + 먼 투수');
+    eq(A.notBatter([batter], ASPECT), null, '타자 한 명');
+    eq(A.notBatter([umpire, batter], ASPECT), null, '고른 사람이 타자');
+    eq(A.notBatter([], ASPECT), null, '아무도 없음');
+  });
+
+  test('다시 본 사람들: 처음 주인공과 다른 자리에 선 · 방망이 쥔 사람만 — 같은 사람 · 꿇어앉은 포수 · 손 내린 사람 · 작은 사람은 아니다', async function () {
+    var umpire = person(0.7, 0.25, 0.6, { handsDown: true }), batter = person(0.4, 0.3, 0.35);
+    var got = A.batterRegion([umpire, batter], ASPECT, umpire);
+    eq(got && got.index, 1, '타자');
+    ok(got && got.region.x < 0.4 && got.region.x + got.region.w > 0.4, '네모가 타자를 감쌈');
+    eq(A.batterRegion([batter], ASPECT, person(0.41, 0.3, 0.35, { handsDown: true })), null, '같은 자리 = 같은 사람 → 처음 네모 그대로');
+    var kneel = person(0.4, 0.4, 0.35);   // 무릎 꿇음: 골반이 내려오고 발목이 무릎 높이 → 골반 → 발목이 몸통의 0.3배(실제 포수 0.45)
+    kneel[23].y = kneel[24].y = 0.4 + 0.62 * 0.35;
+    kneel[27].y = kneel[28].y = kneel[25].y;
+    eq(A.batterRegion([kneel], ASPECT, umpire), null, '꿇어앉은 포수(손 모음)');
+    eq(A.batterRegion([person(0.4, 0.3, 0.35, { handsDown: true })], ASPECT, umpire), null, '손 내림');
+    eq(A.batterRegion([person(0.4, 0.3, 0.15)], ASPECT, umpire), null, '작은 사람(먼 야수)');
+    eq(A.batterRegion([person(0.4, 0.3, 0.22)], ASPECT, person(0.7, 0.25, 0.6, { handsDown: true })), null, '두 손 모은 투수(처음 사람 키의 0.37배)');
   });
 
   test('앞뒤로 겹쳐 선 두 사람(가운데 · 발이 같아도 머리 높이가 다름)은 한 사람으로 합치지 않는다', async function () {

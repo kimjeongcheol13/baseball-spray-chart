@@ -1,6 +1,6 @@
 // 동작 분석 — worldLandmarks 를 드래그로 360도 돌려 보는 3D 뼈대 뷰어 (직교 투영 · 캔버스 2D, 외부 라이브러리 없음)
-import { LM, MIN_VISIBILITY } from './landmarks.js?v=4';
-import { COLOR, FULL_BONES, boneColor, isSmallJoint, jointLabels, drawLabels, bodySpan } from './overlay.js?v=13';
+import { LM, MIN_VISIBILITY } from './landmarks.js?v=5';
+import { COLOR, FULL_BONES, boneColor, isSmallJoint, jointLabels, drawLabels, bodySpan } from './overlay.js?v=14';
 import { FRAME, clampPitch, attachOrbit } from './orbit.js?v=1';
 
 const FOOT_Y = 0.95, HEAD_R = 0.1;   // 발 높이(골반 기준 아래로 m) · 머리 원 반지름(m)

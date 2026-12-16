@@ -1,4 +1,5 @@
 // 동작 분석 화면 — 「실험 측정(베타)」: 영상을 한 프레임씩 넘기며 찍어서 구속 · 회전수 · 무브먼트(투수), 타구 발사각 · 속도(타자)를 잰다
+//  · 타구는 먼저 공을 저절로 찾아 잰다(page-autoball.js). 손으로 찍는 칸은 접어 두고, 손으로 찍으면 그 값을 쓴다
 //  · 계산 규칙은 experiments.js 한 곳. 이 파일은 찍은 시각 · 자리를 모아 넘기고 글로 보여 주기만 한다
 //  · 찍은 것은 이 화면에만 둔다(저장 · 전송 없음). 영상을 바꾸면 지운다
 //  · page.js 의 state 는 읽기만 한다(분석했으면 그때 잰 fps 를 쓴다). 화면의 영상은 넘기기 · 찍기 말고는 건드리지 않는다
@@ -8,10 +9,11 @@ import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
   cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo,
-} from './experiments.js?v=3';
+} from './experiments.js?v=4';
 import { setSlow } from './slow.js?v=1';
-import { $, el, state, node, options, setStatus } from './page.js?v=32';
-import { showStuff, startStuff } from './page-stuff.js?v=26';
+import { $, el, state, node, options, setStatus } from './page.js?v=33';
+import { showStuff, startStuff } from './page-stuff.js?v=28';
+import { startAutoBall, showAutoBall, autoLaunch, autoPoints, dropAuto } from './page-autoball.js?v=2';
 
 // 잴 것 — steps: 찍을 차례(tap = 영상에서 공 · 끝점을 누른다, 아니면 지금 프레임 시각만 · place = 자리만 쓰고 시각은 안 쓴다
 //   · multi = 여러 번 찍어 목록으로 모은다 · ball = 누른 곳 둘레에서 공을 찾아 가운데로 맞춘다), inputs: 같이 적을 숫자 칸, ready: 계산해 볼 만큼 찍었나, fail: 그런데도 계산이 안 될 때 안내
@@ -87,7 +89,7 @@ const KINDS = {
     ready: PAIR, fail: PAIR_FAIL,
     notes: [
       '공이 날아가는 방향의 옆에서, 폰을 수평으로 고정해 찍어야 맞아요. 공이 카메라 쪽이나 먼 쪽으로 가면 각도도 속도도 작게 나와요.',
-      '길이를 아는 것은 공과 비슷한 거리에 있는 것으로 골라요(타자 키 · 배트). 안 찍으면 발사각만 나와요.',
+      '직접 찍을 때: 길이를 아는 것은 공과 비슷한 거리에 있는 것으로 골라요(타자 키 · 배트). 안 찍으면 발사각만 나와요.',
     ],
   },
 };
@@ -196,6 +198,7 @@ function onTap(e) {
   const mark = stepOf(exp.armed).ball ? snapToBall(plain, r) : plain;
   if (stepOf(exp.armed).multi) { addToList(exp.armed, mark); render(); return; }
   const placed = stepOf(exp.armed).place;
+  dropAuto();   // 손으로 찍기 시작하면 저절로 찾은 공은 쓰지 않는다
   exp.marks[exp.armed] = mark;
   exp.armed = null;
   setStatus(`찍었어요.${snapNote(mark)} 아래 「실험 측정」에서 다음 차례를 이어 가요.`);
@@ -411,6 +414,7 @@ const pitchPath = (m) => [m.start, ...foundMids(m), m.end].map(steady);
 
 function compute() {
   const m = exp.marks, base = { fps: fps(), slow: options().slow };
+  if (exp.kind === 'launch' && autoLaunch()) return autoLaunch();
   if (!kind().ready(m)) return null;
   if (exp.kind === 'speed') return pitchSpeed({ ...base, t1: m.a.t, t2: m.b.t, distance: inputValue('flight') });
   if (exp.kind === 'spin') return spinRate({ ...base, t1: m.a.t, t2: m.b.t, turns: inputValue('turns') });
@@ -473,6 +477,19 @@ function knownSlow(r) {
   return [line, b];
 }
 
+// 저절로 잰 타구(page-autoball.js autoLaunch)
+function autoText(r) {
+  const speed = r.kmh === null ? '타구 속도는 위에 선수 키를 적으면 나와요' : `타구 속도 약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)})`;
+  return `발사각 약 ${r.deg}° · ${speed}${slowText()}`;
+}
+
+// 저절로 잰 타구의 주의: 키는 앞 선수 것이 남아 있을 수 있어 무엇으로 계산했는지 늘 알린다
+function autoWarnings(r) {
+  if (r.kmh === null) return [];
+  const height = `선수 키 ${r.cm}cm로 계산했어요. 다른 선수면 위에서 키를 고쳐 주세요.`;
+  return r.sane ? [height] : [slowCheck() || '타구 속도가 이상해요.', height];
+}
+
 // 결과 → [본문, 덧붙일 주의들]
 function resultText(r) {
   const check = '찍은 프레임 · 거리 · 촬영 속도를 다시 확인해 주세요.';
@@ -484,6 +501,7 @@ function resultText(r) {
   if (exp.kind === 'move') {
     return [moveText(r), moveWarnings(r)];
   }
+  if (r.auto) return [autoText(r), autoWarnings(r)];
   const speed = r.kmh === null ? '타구 속도는 길이를 아는 두 끝과 실제 길이를 넣으면 나와요' : `타구 속도 약 ${fmt(r.kmh)} km/h`;
   return [`발사각 약 ${r.deg}° · ${speed} · ${r.frames}프레임 사이`, [!r.saneDeg && '각도가 이상해요. 공 두 개를 순서대로 찍었는지 확인해 주세요.', !r.sane && check].filter(Boolean)];
 }
@@ -529,11 +547,21 @@ function renderKinds() {
     return b;
   }));
   $('expTitle').textContent = '· ' + list.map((k) => KINDS[k].label).join(' · ');
+  box.hidden = list.length < 2;   // 잴 것이 하나면 고를 것이 없다
+}
+
+// 손으로 찍는 칸: 타구는 저절로 재니 결과 아래에 접어 두고, 나머지는 늘 펼친다(접는 제목도 숨긴다)
+function foldHand() {
+  const folded = exp.kind === 'launch';
+  $('expResult')[folded ? 'after' : 'before']($('expHand'));
+  $('expHandTitle').hidden = !folded;
+  $('expHand').open = !folded;
 }
 
 // 숫자 칸들(잴 것마다 다르다) — 값을 고치면 결과만 다시 그린다
 function renderInputs() {
   exp.cameraErr = 0;
+  foldHand();
   $('expInputs').replaceChildren(...kind().inputs.map((f) => {
     const label = node('label', 'mo-field mo-exp-input'), input = f.choices ? choiceInput(f) : numberInput(f);
     input.dataset.key = f.key;
@@ -595,18 +623,22 @@ function stepRow(s) {
   return li;
 }
 
+const RING = 14;   // 저절로 찾은 공에 치는 동그라미 반지름(화면 폭의 1/1000) — 속이 비어 안의 공이 보인다
+
 // 찍은 점: 길이 기준(흰 점선) · 공(노란 선). 점은 길이 0 인 선에 둥근 끝(늘려 그려도 동그랗게)
 function renderMarks() {
-  const svg = $('expMarks'), m = exp.marks, parts = [];
+  const svg = $('expMarks'), m = exp.marks, parts = [], found = exp.kind === 'launch' ? autoPoints() : [];
   const pt = (p) => `x1="${p.x * 1000}" y1="${p.y * 1000}"`;
   const seg = (p, q, cls) => `<line class="${cls}" ${pt(p)} x2="${q.x * 1000}" y2="${q.y * 1000}"/>`;
   const dot = (p, cls) => `<line class="${cls} dot" ${pt(p)} x2="${p.x * 1000 + 0.01}" y2="${p.y * 1000}"/>`;   // 길이 0 은 옛 WebKit 이 안 그린다
+  const ring = (p) => `<ellipse class="ball" cx="${p.x * 1000}" cy="${p.y * 1000}" rx="${RING}" ry="${RING * el.video.videoWidth / el.video.videoHeight}"/>`;
   if (m.p && m.q) parts.push(seg(m.p, m.q, 'ruler'));
   if (m.rp && m.rq) parts.push(seg(m.rp, m.rq, 'ruler'));
   if (m.a && m.b && m.a.x !== undefined && m.b.x !== undefined) parts.push(seg(m.a, m.b, 'ball'));
   const balls = [m.start, ...(m.mid || []), m.end].filter(Boolean);
   const path = balls.filter((b) => b.snapped !== false).sort((a, b) => a.t - b.t);   // 길은 찾은 공으로만
   path.slice(1).forEach((b, i) => parts.push(seg(path[i], b, 'ball')));   // 무브먼트: 찍은 공을 시각 순서로 잇는다
+  found.forEach((b) => parts.push(ring(b)));
   const ends = [['p', 'ruler'], ['q', 'ruler'], ['rp', 'ruler'], ['rq', 'ruler'], ['a', 'ball'], ['b', 'ball']];
   for (const [key, cls] of ends) if (m[key] && m[key].x !== undefined) parts.push(dot(m[key], cls));
   balls.forEach((b) => parts.push(dot(b, b.snapped === false ? 'ball lost' : 'ball')));   // 빨간 점 = 공을 못 찾은 자리
@@ -626,6 +658,7 @@ function render() {
 function renderLive() {
   if (!exp.kind) return;
   const k = kind(), hasVideo = !!el.video.videoWidth;
+  showAutoBall(exp.kind === 'launch', $('expBox').open && !Object.keys(exp.marks).length);   // 손으로 찍은 것이 있으면 저절로 재서 지우지 않는다
   $('expTime').textContent = hasVideo ? timeText(el.video.currentTime) : '영상이 있어야 잴 수 있어요';
   const r = hasVideo ? compute() : null, warn = hasVideo ? renderResult(r) : [];
   showStuff(exp.kind, r);   // 저장 버튼은 보여 준 결과로만 켠다
@@ -658,7 +691,8 @@ export function startExperiments() {
   $('expFps').replaceChildren(...FPS_CHOICES.map((f) => { const o = node('option', '', `${f}fps`); o.value = String(f); return o; }));
   $('expFps').value = '30';
   $('expFps').addEventListener('change', onFpsPicked);
-  $('expClear').addEventListener('click', clearMarks);
+  $('expClear').addEventListener('click', () => { dropAuto(); clearMarks(); });
+  startAutoBall({ onStart: clearMarks, onChange: render });
   $('expMarks').addEventListener('pointerup', onTap);
   startStuff();
   el.setup.addEventListener('change', () => { renderKinds(); render(); });

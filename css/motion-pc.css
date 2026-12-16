@@ -2,7 +2,7 @@
    창이 900px 보다 좁으면(폰) 도구를 감추고 컴퓨터에서 열라는 안내만 보인다 */
 .pc, .pc-top { max-width: 1440px; }
 .pc-phone { display: none; }
-.pc-phone .mo-btn { text-decoration: none; }
+.pc .mo-btn { text-decoration: none; }
 .pc-fields { display: grid; grid-template-columns: 1fr 1fr 160px; gap: 16px; align-items: end; }
 .pc-fields .mo-seg { grid-column: auto; }
 .pc-fields input[type="number"] { min-height: 44px; width: 100%; padding: 0 12px; border: 1px solid transparent; border-radius: var(--mo-r-ctl); background: var(--mo-raised); color: var(--mo-ink); font: inherit; }
@@ -12,6 +12,8 @@
 .pc-cam .mo-stage canvas { pointer-events: auto; cursor: crosshair; }
 .pc-cam:not(.ready) :is(.mo-stage, .mo-transport) { display: none; }
 .pc-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; margin-top: 12px; }
+.pc-saved { grid-column: 1 / -1; }
+.pc-saved select { width: 100%; }
 .pc-run { display: flex; align-items: center; gap: 16px; }
 .pc-run .mo-status { margin: 0; }
 .pc-result { display: grid; grid-template-columns: minmax(380px, 5fr) 7fr; gap: 16px; align-items: start; }

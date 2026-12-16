@@ -5,8 +5,8 @@ import { KINO, spreadIndexes, withMoment, spreadTimes, gridOf, cellAt, kinoLabel
 import { cropBox } from './view.js?v=7';
 import { frameTime } from './timeaxis.js?v=1';
 import { download, canSend, send, stampName } from './fileout.js?v=1';
-import { focusSpan } from './page-marks.js?v=4';
-import { $, el, state, MODE_TEXT } from './page.js?v=32';
+import { focusSpan } from './page-marks.js?v=6';
+import { $, el, state, MODE_TEXT } from './page.js?v=33';
 import { track } from './usage.js?v=1';
 
 const ui = { make: $('btnKino'), send: $('btnKinoSend'), msg: $('markMsg') };
@@ -42,23 +42,33 @@ function once(v, name) {
   });
 }
 
-// 숨긴 영상을 열어 장면마다 그린다
-async function paintShots(octx, list, crop, grid) {
+// 같은 영상을 숨겨서 열고 use(v) 가 끝나면 치운다 → use 의 값(보고 있는 영상은 움직이지 않는다)
+export async function withHiddenVideo(use) {
   const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: state.url });
   v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
   document.body.append(v);
   try {
     await once(v, 'loadeddata');
-    const sw = crop.w * v.videoWidth, sh = crop.h * v.videoHeight;
-    for (let k = 0; k < list.length; k++) {
-      v.currentTime = list[k].time;
-      await once(v, 'seeked');
-      const { x, y } = cellAt(k, grid);
-      drawCover(octx, v, crop.x * v.videoWidth, crop.y * v.videoHeight, sw, sh, x, y, grid.cellW, grid.cellH);
-      caption(octx, list[k].label, x, y, grid);
-    }
+    return await use(v);
   } finally {
     v.removeAttribute('src'); v.load(); v.remove();
+  }
+}
+
+// 숨긴 영상을 그 시각으로 옮긴다
+export function seekHidden(v, time) {
+  v.currentTime = time;
+  return once(v, 'seeked');
+}
+
+// 숨긴 영상에서 장면마다 그린다
+async function paintShots(v, octx, list, crop, grid) {
+  const sw = crop.w * v.videoWidth, sh = crop.h * v.videoHeight;
+  for (let k = 0; k < list.length; k++) {
+    await seekHidden(v, list[k].time);
+    const { x, y } = cellAt(k, grid);
+    drawCover(octx, v, crop.x * v.videoWidth, crop.y * v.videoHeight, sw, sh, x, y, grid.cellW, grid.cellH);
+    caption(octx, list[k].label, x, y, grid);
   }
 }
 
@@ -96,7 +106,7 @@ async function makeKino() {
     const grid = gridOf(list.length, (crop.w * v.videoWidth) / (crop.h * v.videoHeight));
     const out = Object.assign(document.createElement('canvas'), { width: grid.width, height: grid.height }), octx = out.getContext('2d');
     header(octx, grid);
-    await paintShots(octx, list, crop, grid);
+    await withHiddenVideo((hidden) => paintShots(hidden, octx, list, crop, grid));
     const blob = await new Promise((done) => out.toBlob(done, 'image/png'));
     if (!blob) throw new Error('toBlob');
     made = { blob, name: stampName('sequence', 'png') };

@@ -2,9 +2,9 @@
 //  · 견주는 규칙 · 기준표 · 출처는 stuff.js, 저장은 ballbook.js, 순위(익명으로 보태기 · 같은 나이 안의 자리)는 page-rank.js. 이 파일은 칸을 그리고 버튼을 잇기만 한다
 //  · 고른 나이대(투수 · 타자 따로) · 마지막 이름은 이 기기에 기억한다(sl_motion_stuff — 이 키는 이 파일만 쓴다)
 import { addBall, removeBall, loadBalls, ballsOf, latestByKind } from './ballbook.js?v=1';
-import { ballValue, pitchCompare, batCompare, PITCH_LEVELS, BAT_LEVELS, STUFF_SOURCES, STUFF_NOTE, SWEET_SPOT } from './stuff.js?v=2';
-import { $, el, node, options } from './page.js?v=32';
-import { startRank, renderRank, shareSaved } from './page-rank.js?v=25';
+import { ballValue, pitchCompare, batCompare, PITCH_LEVELS, BAT_LEVELS, STUFF_SOURCES, STUFF_NOTE, SWEET_SPOT } from './stuff.js?v=3';
+import { $, el, node, options } from './page.js?v=33';
+import { startRank, renderRank, shareSaved } from './page-rank.js?v=26';
 
 const PREF_KEY = 'sl_motion_stuff';
 const RECENT = 5;   // 아래 목록에 보일 최근 기록 수
@@ -87,7 +87,7 @@ function compareRow(r) {
 }
 
 const EMPTY = { pitch: '이 이름 · 이 손으로 저장한 숫자가 아직 없어요. 위에서 잰 뒤 저장해 주세요.', bat: '이 이름으로 저장한 숫자가 아직 없어요. 위에서 잰 뒤 저장해 주세요.' };
-const NO_SCORE = { pitch: ' 점수는 구속 · 회전수를 재면 나와요', bat: ' 점수는 타구 속도(길이를 아는 두 끝)를 재면 나와요' };
+const NO_SCORE = { pitch: ' 점수는 구속 · 회전수를 재면 나와요', bat: ' 점수는 타구 속도까지 재면 나와요(선수 키를 적어 주세요)' };
 
 // 큰 숫자 옆 글: 무엇으로 낸 점수인지(구속만 · 회전수만일 수 있다)
 function scoreNote(cmp) {

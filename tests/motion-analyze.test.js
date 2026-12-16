@@ -42,8 +42,8 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=36'); G = await import('/js/motion/geometry.js?v=3'); S = await import('/js/motion/signal.js?v=6');
-    M = await import('/js/motion/metrics.js?v=22'); ST = await import('/js/motion/store.js?v=4');
+    A = await import('/js/motion/analyze.js?v=37'); G = await import('/js/motion/geometry.js?v=3'); S = await import('/js/motion/signal.js?v=6');
+    M = await import('/js/motion/metrics.js?v=23'); ST = await import('/js/motion/store.js?v=4');
     TA = await import('/js/motion/timeaxis.js?v=1');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog && TA.timeAxis, '모듈 로드');
   });
@@ -153,7 +153,7 @@
     ok(Math.min.apply(null, b.series.pelvisVel) > -30, '타깃 쪽 회전이 + 여야 한다');
   });
 
-  test('반대 손(글러브)이 던지는 손보다 빠르면 좌우가 바뀐 것 — 신뢰도 「낮음」 + otherHand (투구만)', async function () {
+  test('한 손이 거의 안 움직이면 빠르기로 가린다: 안 움직인 손을 골랐으면 좌우가 바뀐 것 — 신뢰도 「낮음」 + otherHand (투구만)', async function () {
     var right = run({ fps: 120 });
     ok(right.quality.notes.indexOf('otherHand') < 0, '바르게 고르면 안 붙는다 ' + JSON.stringify(right.quality));
     // 좌투 골격을 우투로 분석 = 중견수 화면에서 엔진이 좌우를 바꿔 잡은 것과 같다
@@ -162,6 +162,33 @@
     var bat = A.analyzeMotion({ frames: clip(120, 'L'), mode: 'bat', hand: 'R', fps: 120, aspect: 1 });
     ok(bat.quality.notes.indexOf('otherHand') < 0, '타격은 보지 않는다');
     ok(M.NOTE_TEXT.otherHand && M.NOTE_TEXT.wobbly, '안내 문장이 있다');
+  });
+
+  // 우투(던지는 손 0.60초)의 글러브 손목(15)을 mid 초에 size 배 크기로 휘두른다(from = 시작 각도, -90 이면 아래 → 위) → hand 로 골랐을 때 otherHand 경고가 붙나
+  var gloveWarns = function (mid, size, hand, fps, from) {
+    var frames = clip(fps || 60).map(function (f, i) {
+      var a = rad((from || 0) + 180 * step((i + 0.5) / (fps || 60), mid, 0.12)), w = f.world.slice();
+      w[15] = { x: 0.6 * size * Math.cos(a), y: -0.5 - 0.6 * size * Math.sin(a), z: -0.1, visibility: 1 };
+      return { world: w, image: f.image };
+    });
+    return A.analyzeMotion({ frames: frames, mode: 'pitch', hand: hand, fps: fps || 60, aspect: 1 }).quality.notes.indexOf('otherHand') >= 0;
+  };
+  var bothHands = function (mid, size, fps) { return [gloveWarns(mid, size, 'R', fps), gloveWarns(mid, size, 'L', fps)]; };
+
+  test('던지는 손은 빠르기가 아니라 순서로 가린다 — 글러브 팔이 더 빨라도 먼저 움직였으면 바르게 고른 것', async function () {
+    [0.9, 1, 1.4].forEach(function (size) {
+      eq(bothHands(0.50, size), [false, true], '글러브 팔 ' + size + '배: 우투는 그대로 · 좌투로 고르면 알린다');
+    });
+  });
+
+  test('순서로 모를 때는 빠르기로 가린다: 두 손이 같은 때 · 한 손이 훨씬 빠름 · 0.5초 넘게 떨어짐', async function () {
+    [60, 120].forEach(function (fps) {
+      eq(gloveWarns(0.62, 0.8, 'R', fps), false, fps + 'fps: 거의 같은 때(0.02초)면 글러브가 조금 늦어도 경고 없음');
+      eq(gloveWarns(0.70, 0.6, 'R', fps), false, fps + 'fps: 던지는 손이 훨씬 빠르면 글러브가 늦게 움직여도 경고 없음');
+    });
+    eq(bothHands(0.60, 1.4), [true, false], '같은 때인데 글러브 손이 1.4배 빠르면 좌우가 바뀐 것');
+    eq(gloveWarns(0.75, 1, 'R', 60, -90), false, '공을 놓은 뒤 글러브를 위로 들면 늦어도 경고 없음');
+    eq(gloveWarns(1.20, 0.9, 'R'), false, '글러브가 0.6초 뒤에 움직인 것은 다른 동작');
   });
 
   test('30fps: 회전 속도는 비우고(실제보다 낮게 나온다) 순서는 유지 · 「느린 영상」 안내가 붙는다', async function () {
@@ -595,7 +622,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=33');
+    var SP = await import('/js/motion/spread.js?v=34');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -617,7 +644,7 @@
   // 실제 투구(2026-12-12)의 골반선(°): 빨리 돌며 한 번 뒤집혔고, 피크 바로 뒤로 골반이 안 보인다.
   //  피크 프레임을 비워 다시 재면 빈칸 너머 두 칸(-54 → 30°)이 「뒤집힘」으로 걸려 실제 회전까지 지워졌다 → 가운데 값으로 바꿔 잰다
   test('흔들림 폭(±): 피크 프레임을 빼 볼 때 빠른 실제 회전을 뒤집힘으로 지우지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=33');
+    var SP = await import('/js/motion/spread.js?v=34');
     var turn = [-63, -101, -99, -146, -54, 6, 30, 37, 43, 42, 46], at = 27;
     var frames = clip(60).map(function (f, i) {
       var gone = i >= at + turn.length, th = rad(i < at ? -62 : gone ? 46 : turn[i - at]), w = f.world.slice();
@@ -640,7 +667,7 @@
   // 다른 실제 투구(2026-12-12): 빠르게 도는 사이 앞 · 뒤 칸(-133 · 5°)이 튀어 처음 계산이 뺐다.
   //  그 사이 프레임을 바로 옆 두 칸의 가운데 값으로 바꾸면 튄 값끼리의 가운데(-64°)가 들어가 실제 회전이 지워졌다 → 가까운 깨끗한 프레임 사이 값으로
   test('흔들림 폭(±): 바꿔 볼 프레임의 양옆이 모두 튄 프레임이면 그 너머 깨끗한 프레임으로 채운다', async function () {
-    var SP = await import('/js/motion/spread.js?v=33');
+    var SP = await import('/js/motion/spread.js?v=34');
     var turn = [-89, -87, -133, -47, 5, 30, 32, 42, 42, 46], at = 26;
     var frames = clip(60).map(function (f, i) {
       var gone = i >= at + turn.length, th = rad(i < at ? -62 : gone ? 46 : turn[i - at]), w = f.world.slice();
@@ -690,7 +717,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=33');
+    var SP = await import('/js/motion/spread.js?v=34');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다

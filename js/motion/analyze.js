@@ -6,6 +6,7 @@
 import { LM, sides, visible, squatting } from './landmarks.js?v=5';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
+import { BOOST, smoothPeaks } from './boost.js?v=1';
 import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN, GRIP_GAP, GRIP_SHARE } from './rules.js?v=12';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
 
@@ -29,9 +30,10 @@ import { timeAxis, asAxis } from './timeaxis.js?v=1';
 //  · 11: 초당 50프레임 미만 타격은 회전 방향을 임팩트 뒤까지 보고 · 타격 임팩트 후보가 둘이면 몸통이 더 돈 쪽(swingImpact)
 //        (2026-12-13) — 타격만 달라진다. 투구는 10 이면 예전 계산이 아니다(PITCH_CALC_V)
 //  · 12: 타격 임팩트 — 0.6배까지 느린 손 봉우리도 몸통이 SWING_TURN_MIN 이상 돌았으면 후보(2026-12-14). 타격만 달라진다
-export const ANALYSIS_V = 12;
-const BAT_CALC_V = 12;           // 타격 숫자가 마지막으로 달라진 판
-const PITCH_CALC_V = 10;         // 투구 숫자가 마지막으로 달라진 판
+//  · 13: 선수를 크게 보고 다시 읽고 · 회전의 꼭대기를 덜 깎게 다듬는다(boost.js, 2026-12-16) — 투구 · 타격 모두
+export const ANALYSIS_V = 13;
+const BAT_CALC_V = 13;           // 타격 숫자가 마지막으로 달라진 판
+const PITCH_CALC_V = 13;         // 투구 숫자가 마지막으로 달라진 판
 // entry = 저장한 기록(mode) 또는 남긴 처방(motion_type)
 const isBat = (entry) => entry.mode === 'bat' || entry.motion_type === 'batting';
 export const oldCalc = (entry) => (entry.calc || 1) < (isBat(entry) ? BAT_CALC_V : PITCH_CALC_V);
@@ -99,6 +101,10 @@ export function fixedReadRange(t, { slow = 1, duration = Infinity, maxLen = Infi
 }
 
 const median = (xs) => { const s = xs.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+// 골반 · 몸통 회전의 평활: ③ 살살 다듬기(boost.js)가 켜져 있으면 꼭대기를 덜 깎는 쪽
+//  · 손 · 앞발은 예전 평활(smoothSeries)을 쓴다 — 릴리스 · 던지는 손을 고르는 기준값이 그 모양에 맞춰져 있다.
+//    손까지 바꾸면 정답이 있는 투구 읽기 129개에서 던지는 손 109 → 100개 · 릴리스 0.035초 안 81 → 63개로 나빠졌다(2026-12-16)
+const soften = (values, sigma) => (BOOST.gentle ? smoothPeaks(values, sigma) : smooth(values, sigma));
 const fail = (reason, extra = {}) => ({ ok: false, reason, ...extra });
 
 // 프레임마다 값을 뽑아(없으면 null) 빈 곳을 잇고 평활한 시계열. 값이 하나도 없으면 null
@@ -203,7 +209,7 @@ export function dropJumps(values, axisOrFps) {
 function rotationSeries(frames, sigma, axis, keep = null) {
   const raw = (a, b) => frames.map((f) => (visible(f.world, a, b) ? yawDeg(f.world[a], f.world[b]) : null));
   const yaw = (a, b, mask) => (mask ? keepOut(raw(a, b), mask) : dropJumps(raw(a, b), axis));
-  const tidy = (values) => { const filled = fillGaps(unwrapGaps(values)); return filled && smooth(filled, sigma); };
+  const tidy = (values) => { const filled = fillGaps(unwrapGaps(values)); return filled && soften(filled, sigma); };
   const pelvis = yaw(LM.L_HIP, LM.R_HIP, keep && keep.pelvis), trunk = yaw(LM.L_SHOULDER, LM.R_SHOULDER, keep && keep.trunk);
   const pelvisYaw = tidy(pelvis.values), trunkYaw = tidy(trunk.values);
   if (!pelvisYaw || !trunkYaw) return null;

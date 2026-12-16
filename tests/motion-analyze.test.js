@@ -42,7 +42,7 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=37'); G = await import('/js/motion/geometry.js?v=3'); S = await import('/js/motion/signal.js?v=6');
+    A = await import('/js/motion/analyze.js?v=38'); G = await import('/js/motion/geometry.js?v=3'); S = await import('/js/motion/signal.js?v=6');
     M = await import('/js/motion/metrics.js?v=23'); ST = await import('/js/motion/store.js?v=4');
     TA = await import('/js/motion/timeaxis.js?v=1');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog && TA.timeAxis, '모듈 로드');
@@ -179,6 +179,14 @@
     [0.9, 1, 1.4].forEach(function (size) {
       eq(bothHands(0.50, size), [false, true], '글러브 팔 ' + size + '배: 우투는 그대로 · 좌투로 고르면 알린다');
     });
+  });
+
+  test('살살 다듬기(boost.js)는 회전에만 쓴다 — 켜고 꺼도 손 속도 · 릴리스는 같고 회전 피크만 달라진다', async function () {
+    var B = (await import('/js/motion/boost.js?v=1')).BOOST, on = run({ fps: 60 }), off;
+    B.gentle = false;
+    try { off = run({ fps: 60 }); } finally { B.gentle = true; }
+    eq([on.events.main, on.series.handSpeed], [off.events.main, off.series.handSpeed], '손은 그대로');
+    ok(on.metrics.trunkPeak > off.metrics.trunkPeak, '회전 꼭대기는 덜 깎는다: ' + [on.metrics.trunkPeak, off.metrics.trunkPeak]);
   });
 
   test('순서로 모를 때는 빠르기로 가린다: 두 손이 같은 때 · 한 손이 훨씬 빠름 · 0.5초 넘게 떨어짐', async function () {
@@ -494,11 +502,11 @@
     near(r.events.main / fps, 0.60, 0.05, '임팩트는 스윙(0.60초)');
   });
 
-  test('예전 계산: 투구 · 타격 모두 판 5 부터(분리각 고침) · 타격도 판 9 부터(옆이 아닌 영상)', async function () {
+  test('예전 계산: 투구 · 타격 모두 판 13 부터(읽는 방법 · 다듬기가 바뀜)', async function () {
     var old = function (e) { return A.oldCalc(e); };
-    eq([old({ mode: 'pitch', calc: 9 }), old({ mode: 'pitch', calc: 10 }), old({ mode: 'pitch', calc: A.ANALYSIS_V })], [true, false, false], '투구 기록 — 판 11 · 12 는 타격만 바뀌었다');
-    eq([old({ mode: 'bat', calc: 5 }), old({ mode: 'bat', calc: 11 }), old({ mode: 'bat', calc: 12 }), old({ mode: 'bat' })], [true, true, false, true], '타격 기록');
-    eq([old({ motion_type: 'pitching', calc: 5 }), old({ motion_type: 'batting', calc: 5 }), old({ motion_type: 'batting', calc: 12 })], [true, true, false], '남긴 처방');
+    eq([old({ mode: 'pitch', calc: 10 }), old({ mode: 'pitch', calc: 13 }), old({ mode: 'pitch', calc: A.ANALYSIS_V })], [true, false, false], '투구 기록');
+    eq([old({ mode: 'bat', calc: 5 }), old({ mode: 'bat', calc: 12 }), old({ mode: 'bat', calc: 13 }), old({ mode: 'bat' })], [true, true, false, true], '타격 기록');
+    eq([old({ motion_type: 'pitching', calc: 5 }), old({ motion_type: 'batting', calc: 5 }), old({ motion_type: 'batting', calc: 13 })], [true, true, false], '남긴 처방');
   });
   test('어깨 좌우를 오래 바꿔 잡아 분리각이 90° 를 넘는 프레임이 구간에 있으면 최대 분리각은 잴 수 없음(null)', async function () {
     var clean = run({ fps: 120 });
@@ -622,7 +630,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=34');
+    var SP = await import('/js/motion/spread.js?v=35');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -644,7 +652,7 @@
   // 실제 투구(2026-12-12)의 골반선(°): 빨리 돌며 한 번 뒤집혔고, 피크 바로 뒤로 골반이 안 보인다.
   //  피크 프레임을 비워 다시 재면 빈칸 너머 두 칸(-54 → 30°)이 「뒤집힘」으로 걸려 실제 회전까지 지워졌다 → 가운데 값으로 바꿔 잰다
   test('흔들림 폭(±): 피크 프레임을 빼 볼 때 빠른 실제 회전을 뒤집힘으로 지우지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=34');
+    var SP = await import('/js/motion/spread.js?v=35');
     var turn = [-63, -101, -99, -146, -54, 6, 30, 37, 43, 42, 46], at = 27;
     var frames = clip(60).map(function (f, i) {
       var gone = i >= at + turn.length, th = rad(i < at ? -62 : gone ? 46 : turn[i - at]), w = f.world.slice();
@@ -667,7 +675,7 @@
   // 다른 실제 투구(2026-12-12): 빠르게 도는 사이 앞 · 뒤 칸(-133 · 5°)이 튀어 처음 계산이 뺐다.
   //  그 사이 프레임을 바로 옆 두 칸의 가운데 값으로 바꾸면 튄 값끼리의 가운데(-64°)가 들어가 실제 회전이 지워졌다 → 가까운 깨끗한 프레임 사이 값으로
   test('흔들림 폭(±): 바꿔 볼 프레임의 양옆이 모두 튄 프레임이면 그 너머 깨끗한 프레임으로 채운다', async function () {
-    var SP = await import('/js/motion/spread.js?v=34');
+    var SP = await import('/js/motion/spread.js?v=35');
     var turn = [-89, -87, -133, -47, 5, 30, 32, 42, 42, 46], at = 26;
     var frames = clip(60).map(function (f, i) {
       var gone = i >= at + turn.length, th = rad(i < at ? -62 : gone ? 46 : turn[i - at]), w = f.world.slice();
@@ -717,7 +725,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=34');
+    var SP = await import('/js/motion/spread.js?v=35');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다

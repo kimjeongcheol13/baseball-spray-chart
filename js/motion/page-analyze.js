@@ -2,9 +2,9 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=37';
-import { estimateSpread, spreadQuality } from './spread.js?v=34';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES, MID_TILES } from './pose.js?v=34';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=38';
+import { estimateSpread, spreadQuality } from './spread.js?v=35';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES, MID_TILES } from './pose.js?v=35';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
 import { autoRegion, notBatter, batterRegion, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=11';
 import { FAIL_TEXT } from './metrics.js?v=23';
@@ -13,7 +13,7 @@ import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=33';
 import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=35';
-import { renderResult, clearViews } from './page-results.js?v=49';
+import { renderResult, clearViews } from './page-results.js?v=50';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
@@ -348,16 +348,19 @@ function remember(keyOf, range, read) {
 }
 
 // 엔진으로 구간의 포즈를 읽는다 → { clip(setClip 에 넣을 것), range(장면이 바뀌어 줄인 구간 · 아니면 null), sure, press }, 중단했으면 null
-//  · sure = 모든 칸을 제때 옮겨 읽었는지. 느린 기기에서 옮기기가 늦어 엉뚱한 그림을 읽었으면 기억하지 않는다(다시 누르면 새로 읽게)
+//  · sure = 모든 칸을 제때 옮겨 읽었고 도중에 깨진 것도 없는지. 느린 기기에서 옮기기가 늦어 엉뚱한 그림을 읽었으면 기억하지 않는다(다시 누르면 새로 읽게)
 async function readPoses(opt, range, hz) {
   setStatus(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
   const landmarker = await loadLandmarker(opt.model);
   setStatus('동작을 읽는 중…');
+  const label = readLabel;
   const sampled = await samplePoses(el.video, landmarker, {
     start: range.start, end: range.end, hz, region: state.region, blob: state.file && state.file.blob, onProgress,
+    onZoom: () => { readLabel = '선수를 크게 보고 한 번 더 읽는 중…'; },
     onRetry: () => setStatus('네모 안의 다른 사람이 잡혔어요. 감싼 선수를 다시 찾는 중…'),
     shouldStop: () => state.stopping,
   });
+  readLabel = label;
   if (sampled.stopped) return null;
   // 구간 안에서 화면이 바뀌었으면 가장 긴 장면만 남기고, 구간 표시도 그 장면으로 줄인다
   const shot = sampled.shot || { from: 0, to: sampled.frames.length - 1 };
@@ -370,7 +373,7 @@ async function readPoses(opt, range, hz) {
     missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped,
     others: sampled.others || 0, cuts: sampled.cuts || 0,
   };
-  return { clip, range: shotRange, sure: !sampled.late, press };
+  return { clip, range: shotRange, sure: !sampled.late && !sampled.degraded, press };
 }
 
 // 고른 장면의 프레임 → { frames, times(칸마다의 시각 · 초), hz(실제 초당 장 수), repeats(뺀 칸 수) }

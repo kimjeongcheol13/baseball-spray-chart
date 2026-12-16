@@ -2,8 +2,8 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { roundFraming } from './framing.js?v=15';
 import { track } from './usage.js?v=1';
-import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=37';
-import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=34';
+import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=38';
+import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=35';
 import { drawOverlay } from './overlay.js?v=14';
 import { eventName, formatValue, entryLine, entrySequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=23';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
@@ -19,7 +19,7 @@ import { createDuel } from './duel.js?v=16';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend, filledMetric } from './trend.js?v=11';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=10';
 import { renderGames } from './page-games.js?v=27';
-import { renderGroups } from './page-group.js?v=21';
+import { renderGroups } from './page-group.js?v=22';
 import { openFolder, reveal } from './folders.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
@@ -27,7 +27,7 @@ import {
   fileRef, useVideo, dropVideo, setRange,
 } from './page.js?v=33';
 import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=35';
-import { compute, clearResult, markHandPicked } from './page-analyze.js?v=58';
+import { compute, clearResult, markHandPicked } from './page-analyze.js?v=59';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));

@@ -101,7 +101,9 @@ export function fixedReadRange(t, { slow = 1, duration = Infinity, maxLen = Infi
 }
 
 const median = (xs) => { const s = xs.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
-// 시계열 평활: ③ 살살 다듬기(boost.js)가 켜져 있으면 꼭대기를 덜 깎는 쪽
+// 골반 · 몸통 회전의 평활: ③ 살살 다듬기(boost.js)가 켜져 있으면 꼭대기를 덜 깎는 쪽
+//  · 손 · 앞발은 예전 평활(smoothSeries)을 쓴다 — 릴리스 · 던지는 손을 고르는 기준값이 그 모양에 맞춰져 있다.
+//    손까지 바꾸면 정답이 있는 투구 읽기 129개에서 던지는 손 109 → 100개 · 릴리스 0.035초 안 81 → 63개로 나빠졌다(2026-12-16)
 const soften = (values, sigma) => (BOOST.gentle ? smoothPeaks(values, sigma) : smooth(values, sigma));
 const fail = (reason, extra = {}) => ({ ok: false, reason, ...extra });
 
@@ -109,7 +111,7 @@ const fail = (reason, extra = {}) => ({ ok: false, reason, ...extra });
 function smoothSeries(frames, pick, sigma, unwrap = false) {
   const raw = frames.map(pick), filled = fillGaps(unwrap ? unwrapGaps(raw) : raw);   // 각도는 먼저 이어 붙이고 메운다(signal.js unwrapGaps)
   if (!filled) return null;
-  return soften(filled, sigma);
+  return smooth(filled, sigma);
 }
 
 // a · b 프레임 사이 각도가 사람 몸이 돌 수 없을 만큼(MAX_TURN) 빨리 바뀌었는지 — 튐을 가르는 규칙은 여기 하나

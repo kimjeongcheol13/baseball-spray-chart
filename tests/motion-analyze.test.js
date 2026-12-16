@@ -181,6 +181,14 @@
     });
   });
 
+  test('살살 다듬기(boost.js)는 회전에만 쓴다 — 켜고 꺼도 손 속도 · 릴리스는 같고 회전 피크만 달라진다', async function () {
+    var B = (await import('/js/motion/boost.js?v=1')).BOOST, on = run({ fps: 60 }), off;
+    B.gentle = false;
+    try { off = run({ fps: 60 }); } finally { B.gentle = true; }
+    eq([on.events.main, on.series.handSpeed], [off.events.main, off.series.handSpeed], '손은 그대로');
+    ok(on.metrics.trunkPeak > off.metrics.trunkPeak, '회전 꼭대기는 덜 깎는다: ' + [on.metrics.trunkPeak, off.metrics.trunkPeak]);
+  });
+
   test('순서로 모를 때는 빠르기로 가린다: 두 손이 같은 때 · 한 손이 훨씬 빠름 · 0.5초 넘게 떨어짐', async function () {
     [60, 120].forEach(function (fps) {
       eq(gloveWarns(0.62, 0.8, 'R', fps), false, fps + 'fps: 거의 같은 때(0.02초)면 글러브가 조금 늦어도 경고 없음');
@@ -394,7 +402,7 @@
     var m = run({ fps: 120 }).events.main, f = clip(120);
     flickWrist(f, 24, 1.3);
     var r = A.analyzeMotion({ frames: f, mode: 'pitch', hand: 'R', fps: 120 }), h = r.series.handSpeed;
-    var early = A.handPeaks(h).filter(function (k) { return Math.abs(k - 24) <= 5; })[0];
+    var early = A.handPeaks(h).filter(function (k) { return Math.abs(k - 24) <= 4; })[0];
     ok(early !== undefined && h[early] > h[m] && h[m] >= 0.8 * h[early], '준비: 앞 봉우리가 조금 더 빠르다 — ' + [early, h[early], m, h[m]].join(' / '));
     eq(r.events.main, m, '투구는 뒤 봉우리 = 릴리스');
     var bat = A.analyzeMotion({ frames: f, mode: 'bat', hand: 'R', fps: 120 });
@@ -403,7 +411,7 @@
     eq(bat.metrics.sequence.proximalToDistal, true, '순서는 골반 › 몸통 › 손');
     var late = clip(120); flickWrist(late, 110, 1.15);                  // 스윙보다 조금 느린 손목 튐이 몸통이 멈춘 뒤 0.3초 넘어
     var lr = A.analyzeMotion({ frames: late, mode: 'bat', hand: 'R', fps: 120 });
-    near(A.rivalOf(lr.series.handSpeed, lr.events.main, 120), 110, 5, '준비: 뒤 손목 튐이 겨루는 후보');
+    near(A.rivalOf(lr.series.handSpeed, lr.events.main, 120), 110, 4, '준비: 뒤 손목 튐이 겨루는 후보');
     near(lr.events.main, m, 1, '겨루는 후보가 있어도 몸통이 돈 스윙을 그대로 둔다');
   });
 

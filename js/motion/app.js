@@ -25,7 +25,7 @@ import { findMoments_ } from './page-find.js?v=50';
 import { loadLog } from './store.js?v=4';
 import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=69';
 import { exportJson } from './page-export.js?v=48';
-import { startCoach } from './page-coach.js?v=83';
+import { startCoach } from './page-coach.js?v=84';
 import { startMirrorStill } from './mirror-still.js?v=35';
 import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=27';
@@ -173,7 +173,7 @@ function bindResize() {
 // 폴더 탭(folders.js) — 다른 것을 잇고 난 뒤에 부른다
 function bindFolders() {
   startFolders();
-  document.getElementById('tabAi').hidden = document.getElementById('aiCheck').hidden;   // 검증 모드에서만(page-coach.js startDeviceCheck)
+  document.getElementById('tabAi').hidden = document.getElementById('aiCheck').hidden;   // 보일지는 page-coach.js startCoach 가 정한다
   document.getElementById('expBox').addEventListener('toggle', draw);   // 「실험 측정」에 들어가고 나올 때 영상 위 숫자 카드를 감추고 되돌린다(page-core.js draw)
   // 「그리기」 칸을 떠나면 켜 둔 도구를 끈다 — 눌린 버튼이 안 보이는데 영상을 누르면 선이 그려지지 않게
   document.getElementById('foldDraw').addEventListener('folderclose', () => {

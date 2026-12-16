@@ -1,10 +1,10 @@
 // 동작 분석 화면 — 「훈련 방향 받기」(AI 훈련 코치 · 베타): 버튼 · 동의 창 · 결과 카드 · 과정 보기 · 그림 저장 · 검증 모드
 //  · 계산은 coach.js(4단계), AI 는 coach-llm.js(기기 안 web-llm), 스냅숏은 page-export.js currentExport 를 그대로 쓴다
-//  · 공개 범위: 카드는 다 쓰고, 승인 전 카드를 쓴 결과에는 「초안」을 붙인다(coach.js draftCard). ?mode=verify 는 지도자 확인 · 선수 응답 · 기기 점검 칸을 더 보인다
+//  · 공개 범위: 카드는 다 쓰고, 승인 전 카드를 쓴 결과에는 「초안」을 붙인다(coach.js draftCard). ?mode=verify 는 지도자 확인 · 선수 응답 칸을 더 보인다
 //  · 카드마다 「근거 자세히」, 결과 화면에 「이 앱이 참고한 연구」 — 글은 전부 assets/motion/evidence.json(evidence.js)
 //  · 결과는 sl_motion_coach, 처방(0단계가 다음에 확인할 카드 · 숫자)은 sl_motion_plan, 검증 기록은 sl_motion_verify(localStorage)에만 둔다.
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
-//  · 검증 모드에는 「이 기기에서 AI 점검」(영상 없이 가상 기록으로 AI 가 도는지 · 걸린 시간)도 보인다
+//  · 「AI 점검」 탭에는 「이 기기에서 AI 점검」(영상 없이 가상 기록으로 AI 가 도는지 · 걸린 시간)이 있다
 import { summarize } from './metrics.js?v=23';
 import { COACH_RULES, runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, draftCard, DRAFT_NOTE, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=30';
 import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=4';
@@ -375,7 +375,7 @@ function savePng(saved) {
   c.toBlob((blob) => { if (blob) download(blob, `spraylab-coach_${ymd(new Date())}.png`); }, 'image/png');
 }
 
-// ── 기기 점검(검증 모드): 영상 없이, 넣어 둔 가상 타격 기록(DEVICE_SAMPLE)으로 이 기기에서 AI 가 도는지 본다
+// ── 기기 점검: 영상 없이, 넣어 둔 가상 타격 기록(DEVICE_SAMPLE)으로 이 기기에서 AI 가 도는지 본다
 //  · 실제 runCoach 를 AI 로 한 번 돌린다. 결과는 sl_motion_coach · sl_motion_plan · sl_motion_verify 어디에도 저장하지 않는다
 const MODEL_TEXT = { cached: '이미 있음', downloaded: '새로 받음' };
 let checkText = '', checking = false;
@@ -464,7 +464,8 @@ export function startCoach() {
   // 예전 「견주기」로 묶었던 이름을 같은 선수 묶음으로 옮긴다(처음 한 번). app.js 가 기록 목록 · 추이보다 먼저 부른다
   migrateOldLinks(Object.values(read(RESULT_KEY, {})), loadLog());
   btn.addEventListener('click', () => runCoachNow());
-  if (verifyMode()) { document.body.dataset.verify = '1'; startDeviceCheck(); }
+  if (verifyMode()) document.body.dataset.verify = '1';
+  startDeviceCheck();   // 대회(2026-12-17) 동안은 평소 주소에서도 보인다. 되돌리려면 위 if 안으로 옮긴다
   // 결과 화면(숫자 칸)이 새로 그려질 때마다 버튼 · 지난 결과 · 「이 앱이 참고한 연구」를 맞춘다 — page-results.js 를 고치지 않고 따라간다
   new MutationObserver(() => { refreshCoach(); mountReferences($('refNote'), state.result && state.result.mode); }).observe($('tiles'), { childList: true });
 }

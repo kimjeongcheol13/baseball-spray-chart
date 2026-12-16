@@ -11,9 +11,9 @@ import { openFolder, reveal } from './folders.js?v=1';
 import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
 import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=32';
-import { setRegion } from './page-core.js?v=33';
-import { analyze, measure, clearResult, markHandPicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=56';
-import { foundMoments } from './page-find.js?v=47';
+import { setRegion } from './page-core.js?v=34';
+import { analyze, measure, clearResult, markHandPicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=57';
+import { foundMoments } from './page-find.js?v=48';
 import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=20';
 
 // ── 차례로 재기 ─────────────────────────────────────────────

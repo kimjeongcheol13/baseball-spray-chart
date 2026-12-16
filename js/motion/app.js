@@ -13,30 +13,31 @@ import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { canCapture } from './capture.js?v=1';
 import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=32';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=64';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=65';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
-} from './page-core.js?v=33';
-import { analyze, compute, markHandPicked } from './page-analyze.js?v=56';
-import { setView3d, startAudience } from './page-results.js?v=47';
+} from './page-core.js?v=34';
+import { analyze, compute, markHandPicked } from './page-analyze.js?v=57';
+import { setView3d, startAudience } from './page-results.js?v=48';
 import { initStrip } from './release-strip.js?v=17';
-import { findMoments_ } from './page-find.js?v=47';
-import { save, attachVideo, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=66';
+import { findMoments_ } from './page-find.js?v=48';
+import { loadLog } from './store.js?v=4';
+import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=67';
 import { exportJson } from './page-export.js?v=46';
-import { startCoach } from './page-coach.js?v=80';
-import { startMirrorStill } from './mirror-still.js?v=33';
+import { startCoach } from './page-coach.js?v=81';
+import { startMirrorStill } from './mirror-still.js?v=34';
 import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=26';
 import { startFolders, reveal } from './folders.js?v=1';
-import { saveReport } from './page-report.js?v=41';
-import { startBatch } from './page-batch.js?v=27';
+import { saveReport } from './page-report.js?v=42';
+import { startBatch } from './page-batch.js?v=28';
 import { startGroups } from './page-group.js?v=20';
-import { startExperiments } from './page-experiments.js?v=41';
-import { startMarks } from './page-marks.js?v=4';
-import { startClipSave } from './page-clipsave.js?v=4';
-import { startKino } from './page-kino.js?v=4';
-import { startDelay } from './page-delay.js?v=6';
+import { startExperiments } from './page-experiments.js?v=42';
+import { startMarks } from './page-marks.js?v=5';
+import { startClipSave } from './page-clipsave.js?v=5';
+import { startKino } from './page-kino.js?v=5';
+import { startDelay } from './page-delay.js?v=7';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다
@@ -173,6 +174,7 @@ function bindResize() {
 function bindFolders() {
   startFolders();
   document.getElementById('tabAi').hidden = document.getElementById('aiCheck').hidden;   // 검증 모드에서만(page-coach.js startDeviceCheck)
+  document.getElementById('expBox').addEventListener('toggle', draw);   // 「실험 측정」에 들어가고 나올 때 영상 위 숫자 카드를 감추고 되돌린다(page-core.js draw)
   // 「그리기」 칸을 떠나면 켜 둔 도구를 끈다 — 눌린 버튼이 안 보이는데 영상을 누르면 선이 그려지지 않게
   document.getElementById('foldDraw').addEventListener('folderclose', () => {
     const on = document.querySelector('#markBar [aria-pressed="true"]');
@@ -204,8 +206,23 @@ function bind() {
   bindFolders();
 }
 
+// 2대 촬영 화면(page-pc.js)의 「두 영상 비교하러 가기」: #compare=기록,기록 으로 들어오면 그 둘을 「비교」 칸에 올린다
+//  · 다른 기기에서 온 기록과 그 영상은 로그인 연결 · 맞추기(startSync)가 끝나야 열린다 → 그 뒤에 부른다
+function openAsked() {
+  const asked = /^#compare=(\d+),(\d+)$/.exec(location.hash);
+  if (!asked) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const ids = asked.slice(1).map(Number), log = loadLog();
+  if (ids.every((id) => log.some((e) => e.id === id))) {
+    for (const id of ids) toggleCompare(id, true);
+    return;
+  }
+  el.logMsg.textContent = '비교할 기록을 찾지 못했어요. 인터넷 연결과 로그인을 확인해 주세요.';
+  reveal(el.logMsg);
+}
+
 startUsage();
 bind();
 renderLog();
 // 로그인했으면 다른 기기와 기록을 맞추고(page-sync.js), 그다음 예전 규칙으로 계산한 기록을 다시 계산한다(받아 온 기록까지)
-startSync({ renderLog, pruneLibrary }).then(refreshOldEntries).catch((err) => console.warn('[motion] 예전 기록 다시 계산 실패', err));
+startSync({ renderLog, pruneLibrary }).then(openAsked).then(refreshOldEntries).catch((err) => console.warn('[motion] 예전 기록 다시 계산 실패', err));

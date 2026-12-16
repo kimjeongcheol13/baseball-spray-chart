@@ -90,7 +90,7 @@
     } };
   }
   async function sample(video, engine, opts) {
-    var P = await import('/js/motion/pose.js?v=34'), raf = window.requestAnimationFrame;
+    var P = await import('/js/motion/pose.js?v=35'), raf = window.requestAnimationFrame;
     window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 4); };
     try { return await P.samplePoses(video, engine, Object.assign({ start: 0, end: 0.35, hz: 30, loadTwin: async function () { return null; } }, opts)); } finally { window.requestAnimationFrame = raf; }
   }

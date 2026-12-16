@@ -7,7 +7,7 @@ import { readPlayers, samePerson } from './players.js?v=1';
 import { accountVideos, localVideos, openSaved } from './saved.js?v=1';
 import { setSlow } from './slow.js?v=1';
 import { hasSession } from './sync.js?v=7';
-import { measurePair, nearest, readView } from './twocam-run.js?v=2';
+import { measurePair, nearest, readView } from './twocam-run.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const STEP_S = 1 / 60;            // ◀ ▶ 한 번에 옮기는 시간(영상 초)

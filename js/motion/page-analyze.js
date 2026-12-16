@@ -422,12 +422,12 @@ const onlyOthers = (result, clip, region) => result.reason === 'noPose' && Boole
 export function markHandPicked() { state.handPicked = true; }
 export function resetHandPicked() { state.handPicked = false; }   // 새 영상 = 새 선수일 수 있다(page-input.js openVideo)
 
-// 다시 읽은 것(read)에서 던지는 손보다 반대 손이 더 빨랐고(otherHand) 사용자가 이 영상에서 우 · 좌를 고른 적이 없으면 → 반대 손('L' | 'R') | null
+// 다시 읽은 것(read)에서 반대 손이 던진 것으로 보이고(otherHand) 사용자가 이 영상에서 우 · 좌를 고른 적이 없으면 → 반대 손('L' | 'R') | null
 //  · 반대 손으로 계산해 그 경고가 없을 때만 바꾼다. 고르는 칸은 analyze() 가 끝까지 읽은 뒤 바꾼다(저장 · 다시 계산이 그 값을 쓴다)
 //  · 바꾸면 처음 읽은 것에서 다시 읽기(settle)를 한 번 더 한다 — 다시 읽을 구간이 릴리스로 정해져,
 //    읽은 것만 반대 손으로 계산하면 처음부터 좌투로 고른 것과 숫자가 달랐다(2026-12-13). 처음 읽은 것에서는 이 경고가 안 뜨기도 했다
 //  · 투수 등 쪽(중계) 영상은 엔진이 좌우를 바꿔 잡아도 이 경고가 난다 — 그래서 상태 글로 알리고 고르는 칸으로 되돌릴 수 있게 한다
-//  · 타격은 두 손이 함께 움직여 이 경고가 없다(analyze.js otherHandFaster) — 좌타는 사용자가 골라야 한다
+//  · 타격은 두 손이 함께 움직여 이 경고가 없다(analyze.js isGloveHand) — 좌타는 사용자가 골라야 한다
 function otherHand(opt, read) {
   if (state.handPicked || opt.mode !== 'pitch') return null;
   const warned = (hand) => { const r = analyzeMotion(inputOf(read.read.clip, { ...opt, hand }, null)); return !r.ok || r.quality.notes.includes('otherHand'); };

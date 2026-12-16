@@ -153,7 +153,7 @@
     ok(Math.min.apply(null, b.series.pelvisVel) > -30, '타깃 쪽 회전이 + 여야 한다');
   });
 
-  test('반대 손(글러브)이 던지는 손보다 빠르면 좌우가 바뀐 것 — 신뢰도 「낮음」 + otherHand (투구만)', async function () {
+  test('한 손이 거의 안 움직이면 빠르기로 가린다: 안 움직인 손을 골랐으면 좌우가 바뀐 것 — 신뢰도 「낮음」 + otherHand (투구만)', async function () {
     var right = run({ fps: 120 });
     ok(right.quality.notes.indexOf('otherHand') < 0, '바르게 고르면 안 붙는다 ' + JSON.stringify(right.quality));
     // 좌투 골격을 우투로 분석 = 중견수 화면에서 엔진이 좌우를 바꿔 잡은 것과 같다
@@ -162,6 +162,33 @@
     var bat = A.analyzeMotion({ frames: clip(120, 'L'), mode: 'bat', hand: 'R', fps: 120, aspect: 1 });
     ok(bat.quality.notes.indexOf('otherHand') < 0, '타격은 보지 않는다');
     ok(M.NOTE_TEXT.otherHand && M.NOTE_TEXT.wobbly, '안내 문장이 있다');
+  });
+
+  // 우투(던지는 손 0.60초)의 글러브 손목(15)을 mid 초에 size 배 크기로 휘두른다(from = 시작 각도, -90 이면 아래 → 위) → hand 로 골랐을 때 otherHand 경고가 붙나
+  var gloveWarns = function (mid, size, hand, fps, from) {
+    var frames = clip(fps || 60).map(function (f, i) {
+      var a = rad((from || 0) + 180 * step((i + 0.5) / (fps || 60), mid, 0.12)), w = f.world.slice();
+      w[15] = { x: 0.6 * size * Math.cos(a), y: -0.5 - 0.6 * size * Math.sin(a), z: -0.1, visibility: 1 };
+      return { world: w, image: f.image };
+    });
+    return A.analyzeMotion({ frames: frames, mode: 'pitch', hand: hand, fps: fps || 60, aspect: 1 }).quality.notes.indexOf('otherHand') >= 0;
+  };
+  var bothHands = function (mid, size, fps) { return [gloveWarns(mid, size, 'R', fps), gloveWarns(mid, size, 'L', fps)]; };
+
+  test('던지는 손은 빠르기가 아니라 순서로 가린다 — 글러브 팔이 더 빨라도 먼저 움직였으면 바르게 고른 것', async function () {
+    [0.9, 1, 1.4].forEach(function (size) {
+      eq(bothHands(0.50, size), [false, true], '글러브 팔 ' + size + '배: 우투는 그대로 · 좌투로 고르면 알린다');
+    });
+  });
+
+  test('순서로 모를 때는 빠르기로 가린다: 두 손이 같은 때 · 한 손이 훨씬 빠름 · 0.5초 넘게 떨어짐', async function () {
+    [60, 120].forEach(function (fps) {
+      eq(gloveWarns(0.62, 0.8, 'R', fps), false, fps + 'fps: 거의 같은 때(0.02초)면 글러브가 조금 늦어도 경고 없음');
+      eq(gloveWarns(0.70, 0.6, 'R', fps), false, fps + 'fps: 던지는 손이 훨씬 빠르면 글러브가 늦게 움직여도 경고 없음');
+    });
+    eq(bothHands(0.60, 1.4), [true, false], '같은 때인데 글러브 손이 1.4배 빠르면 좌우가 바뀐 것');
+    eq(gloveWarns(0.75, 1, 'R', 60, -90), false, '공을 놓은 뒤 글러브를 위로 들면 늦어도 경고 없음');
+    eq(gloveWarns(1.20, 0.9, 'R'), false, '글러브가 0.6초 뒤에 움직인 것은 다른 동작');
   });
 
   test('30fps: 회전 속도는 비우고(실제보다 낮게 나온다) 순서는 유지 · 「느린 영상」 안내가 붙는다', async function () {

@@ -580,20 +580,27 @@ function sequenceOf(ev, axis) {
   };
 }
 
-// 투구에서 던지는 손보다 반대 손(글러브)이 더 빨랐나 — 그러면 엔진이 왼쪽 · 오른쪽을 바꿔 잡았거나 좌투 · 우투를 잘못 고른 것이다
-//  · 투수 등 쪽(중견수 중계 화면)에서는 엔진이 정면으로 보고 좌우를 바꿔 잡았다(뒷팔꿈치 이름이 글러브 팔에 붙음, 2026-12-03)
-//  · 던지는 손은 릴리스 무렵 글러브 손보다 훨씬 빠르다. 타격은 두 손이 함께 움직여 보지 않는다
-//  · 구간 전체에서 견준다 — 좌우가 바뀌면 릴리스 자체를 글러브 손으로 골라 앞뒤 창이 엉뚱한 곳에 놓인다
-//  · 릴리스 고르기와 같이 몸통을 찾은 프레임 · 양 끝 2칸을 뺀 곳만 본다 — 손목이 가려 이어 붙인 자리는 속도가 튄다
-//  · 글러브 손이 OTHER_HAND_MARGIN 배 넘게 빨라야 바뀐 것으로 본다 — 작은 튐 하나로 좋은 영상을 「낮음」으로 떨어뜨리지 않게
-const OTHER_HAND_MARGIN = 1.2;
-function otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid) {
-  if (mode !== 'pitch') return false;
-  const glove = handSpeedSeries(frames, mode, { rear: side.lead, lead: side.rear }, sigma, axis);
-  if (!glove) return false;
+// 투구에서 고른 손(hand)이 글러브 손인가 — 그러면 엔진이 왼쪽 · 오른쪽을 바꿔 잡았거나 좌투 · 우투를 잘못 고른 것이다
+//  · 투수는 글러브 팔을 먼저 당기고 던지는 팔이 뒤따른다 → 두 손을 각각 던지는 손으로 보고 릴리스를 찾아, 더 늦은 쪽이 던지는 손이다
+//  · 순서로 모를 때는 글러브 손이 훨씬 빠른지 본다: 두 릴리스 사이가 HANDS_ORDER_S 안(같은 때로 본다 — 칸 수로 재면 60 · 120fps 판단이 갈린다) ·
+//    HANDS_APART_S 넘게 떨어짐(한 손을 놓쳤거나 다른 동작) · 느린 손이 빠른 손의 HANDS_ALIKE 배도 안 됨(거의 가만히 있는 손의 떨림) ·
+//    늦은 손이 이른 손보다 LATE_RISE 넘게 위로 움직임(공을 놓은 뒤 글러브를 드는 투수 — 던진 팔은 떨어진다)
+//  · 투구 읽기 102개(우투 74 · 좌투 28)로 정했다: 우투는 옛 규칙 71 → 72개, 좌투(대부분 한 투수)는 3 → 19개를 맞힌다. 0.05초 · 0.7배 · 0.5~0.7 에서 결과가 같다(2026-12-16)
+//  · 사용자가 릴리스를 직접 정해도 앱이 찾은 순간(auto)끼리 견준다 — 두 손을 같은 방법으로 찾은 값이라야 순서가 뜻이 있다
+//  · 빠르기만 보면 안 되는 까닭: 같은 왼손 투수 영상에서 두 손 차이가 노트북 1.28배 · 폰 1.14배라 폰만 우투로 봤고(갤럭시 S22),
+//    글러브 손이 더 빠르게 잡힌 우투를 좌투로 바꾼 영상도 있었다(2026-12-16)
+//  · 타격은 두 손이 함께 움직여 보지 않는다
+const HANDS_ORDER_S = 0.04, HANDS_APART_S = 0.5, HANDS_ALIKE = 0.7, LATE_RISE = 0.6, OTHER_HAND_MARGIN = 1.2;
+function isGloveHand(hand, other, valid, axis) {
+  // 몸통을 찾은 프레임 · 양 끝 2칸을 뺀 곳만 본다 — 손목이 가려 이어 붙인 자리는 속도가 튄다
   const usable = (v, i) => valid[i] && i >= 2 && i <= valid.length - 3 && Number.isFinite(v);
-  const peak = (s) => Math.max(0, ...s.filter(usable));
-  return peak(glove) > OTHER_HAND_MARGIN * peak(handSpeed);
+  const peak = (h) => Math.max(0, ...h.speed.filter(usable));
+  const mine = peak(hand), theirs = peak(other);
+  const [early, late] = hand.auto < other.auto ? [hand, other] : [other, hand];
+  const apart = early.auto >= 0 ? axis.span(early.auto, late.auto) : 0;
+  const ordered = apart >= HANDS_ORDER_S && apart <= HANDS_APART_S && late.rise[late.peak] - early.rise[early.peak] <= LATE_RISE;
+  if (ordered && Math.min(mine, theirs) >= HANDS_ALIKE * Math.max(mine, theirs)) return late === other;
+  return theirs > OTHER_HAND_MARGIN * mine;
 }
 
 // 구간 [from, to] 에서 쪼그려 앉은 프레임의 비율(사람을 찾은 프레임만 센다) — 이게 절반을 넘으면 타자 · 투수 대신 포수를 읽은 것이다
@@ -659,6 +666,17 @@ function swappedIn(separation, from, to) {
   return separation.slice(from, to + 1).some((v) => Math.abs(v) > MAX_SEPARATION);
 }
 
+// 한 손(side)으로 찾은 임팩트 · 릴리스 → { speed(손 속도), rise(투구: 위쪽 몫 · 타격 null), first(가장 빠른 칸), peak(고른 봉우리), auto(고른 순간) } | null(손목을 못 찾음)
+function handEvent(frames, mode, side, sigma, axis, valid, rot) {
+  const speed = handSpeedSeries(frames, mode, side, sigma, axis);
+  if (!speed) return null;
+  const shaky = shakyHandMask(frames, mode, side, axis), calm = (k) => valid[k] && !shaky[k];
+  const first = autoMain(speed, valid, shaky, speed.length);
+  const rise = mode === 'pitch' ? handRiseSeries(frames, mode, side, sigma, axis, speed) : null;
+  const peak = rise ? pitchRelease(speed, rise, first, axis, calm) : swingImpact(speed, rot, first, axis, calm);
+  return { speed, rise, first, peak, auto: rise ? backToTop(rise, peak, axis) : peak };
+}
+
 // mode = 'bat' | 'pitch' · hand = 'R' | 'L' · aspect = 영상 가로/세로 · eventIndex = 임팩트 · 릴리스 프레임을 직접 정할 때
 //  · smoothScale: 평활 폭에 곱하는 배수(기본 1) · jumps: 앞선 계산 결과의 jumps(튀어서 뺀 프레임). 둘 다 흔들림 폭을 잴 때(spread.js)만 준다
 export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 1, eventIndex = null, smoothScale = 1, jumps = null }) {
@@ -672,16 +690,11 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   //   잡음을 거르는 폭이라 속도 · 시간 계산에는 영향이 없다. 문제되면 시간 단위 커널로 바꿀 것
   const sigma = Math.max(1, SMOOTH_S * axis.fps) * smoothScale;
   const rot = rotationSeries(frames, sigma, axis, jumps);
-  const handSpeed = handSpeedSeries(frames, mode, side, sigma, axis);
-  if (!rot || !handSpeed) return fail('noPose');
+  const handOf = (s) => rot && handEvent(frames, mode, s, sigma, axis, valid, rot);
+  const thrower = handOf(side);
+  if (!thrower) return fail('noPose');
 
-  const shaky = shakyHandMask(frames, mode, side, axis);
-  const first = autoMain(handSpeed, valid, shaky, n), calm = (k) => valid[k] && !shaky[k];
-  const rise = mode === 'pitch' ? handRiseSeries(frames, mode, side, sigma, axis, handSpeed) : null;
-  const handPeak = rise
-    ? pitchRelease(handSpeed, rise, first, axis, calm)
-    : swingImpact(handSpeed, rot, first, axis, calm);
-  const auto = rise ? backToTop(rise, handPeak, axis) : handPeak;
+  const { speed: handSpeed, rise, first, peak: handPeak, auto } = thrower;
   const main = eventIndex === null ? auto : Math.max(0, Math.min(n - 1, eventIndex));
   const win = { from: Math.max(0, main - axis.steps(WINDOW_BEFORE_S)), to: Math.min(n - 1, main + axis.steps(WINDOW_AFTER_S)) };
   const dir = rotationDirection(rot, win, main, mode === 'bat' && axis.fps < MIN_FPS);
@@ -706,7 +719,8 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
     sequence: sequenceOf(events, axis),
     ...postureMetrics(frames, mode, side, events, win, aspect, axis),
   };
-  const otherHand = otherHandFaster(frames, mode, side, sigma, axis, handSpeed, valid);
+  const glove = mode === 'pitch' ? handOf({ rear: side.lead, lead: side.rear }) : null;
+  const otherHand = Boolean(glove) && isGloveHand(thrower, glove, valid, axis);
   const raising = Boolean(rise) && rise[main] >= RAISE_SURE;   // 투구: 릴리스로 고른 곳에서 손이 크게 올라가는 중
   const quality = assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand);   // 회전이 있었는지는 비우기 전 값으로 본다
   const { view, oblique } = cameraView(frames, main, axis, aspect);

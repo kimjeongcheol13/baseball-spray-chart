@@ -2,18 +2,18 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=36';
-import { estimateSpread, spreadQuality } from './spread.js?v=33';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=37';
+import { estimateSpread, spreadQuality } from './spread.js?v=34';
 import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES, MID_TILES } from './pose.js?v=34';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
 import { autoRegion, notBatter, batterRegion, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=11';
-import { FAIL_TEXT } from './metrics.js?v=22';
+import { FAIL_TEXT } from './metrics.js?v=23';
 import { dropStrays } from './track.js?v=7';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=32';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=34';
-import { renderResult, clearViews } from './page-results.js?v=48';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=33';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=35';
+import { renderResult, clearViews } from './page-results.js?v=49';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
@@ -422,12 +422,12 @@ const onlyOthers = (result, clip, region) => result.reason === 'noPose' && Boole
 export function markHandPicked() { state.handPicked = true; }
 export function resetHandPicked() { state.handPicked = false; }   // 새 영상 = 새 선수일 수 있다(page-input.js openVideo)
 
-// 다시 읽은 것(read)에서 던지는 손보다 반대 손이 더 빨랐고(otherHand) 사용자가 이 영상에서 우 · 좌를 고른 적이 없으면 → 반대 손('L' | 'R') | null
+// 다시 읽은 것(read)에서 반대 손이 던진 것으로 보이고(otherHand) 사용자가 이 영상에서 우 · 좌를 고른 적이 없으면 → 반대 손('L' | 'R') | null
 //  · 반대 손으로 계산해 그 경고가 없을 때만 바꾼다. 고르는 칸은 analyze() 가 끝까지 읽은 뒤 바꾼다(저장 · 다시 계산이 그 값을 쓴다)
 //  · 바꾸면 처음 읽은 것에서 다시 읽기(settle)를 한 번 더 한다 — 다시 읽을 구간이 릴리스로 정해져,
 //    읽은 것만 반대 손으로 계산하면 처음부터 좌투로 고른 것과 숫자가 달랐다(2026-12-13). 처음 읽은 것에서는 이 경고가 안 뜨기도 했다
 //  · 투수 등 쪽(중계) 영상은 엔진이 좌우를 바꿔 잡아도 이 경고가 난다 — 그래서 상태 글로 알리고 고르는 칸으로 되돌릴 수 있게 한다
-//  · 타격은 두 손이 함께 움직여 이 경고가 없다(analyze.js otherHandFaster) — 좌타는 사용자가 골라야 한다
+//  · 타격은 두 손이 함께 움직여 이 경고가 없다(analyze.js isGloveHand) — 좌타는 사용자가 골라야 한다
 function otherHand(opt, read) {
   if (state.handPicked || opt.mode !== 'pitch') return null;
   const warned = (hand) => { const r = analyzeMotion(inputOf(read.read.clip, { ...opt, hand }, null)); return !r.ok || r.quality.notes.includes('otherHand'); };

@@ -4,7 +4,7 @@
 //  · source = { video, blob, url, region(사용자가 감싼 네모 | null), slow(몇 배 느린 영상) } · 시각은 모두 영상 초
 //  · opt = { mode, hand } · hooks = { say(글자), onProgress(읽은 장, 전체, 프레임), shouldStop() }
 //  · 그만두면 null 을 돌려준다
-//  · 던지는 손을 바꿔 읽기 · 타석에 늦게 들어온 타자 찾기(page-analyze.js)는 하지 않는다 → 사용자가 손을 고르고 선수를 감싼다
+//  · 던지는 손을 바꿔 읽기 · 타석에 늦게 들어온 타자 · 멀리 찍힌 작은 타자(farBatter) 찾기(page-analyze.js)는 하지 않는다 → 사용자가 손을 고르고 선수를 감싼다
 import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=39';
 import { autoRegion, batterRegion, lookTimes, notBatter, pickMover, readAutoBox, shotFromFar } from './autopick.js?v=12';
 import { BIG_TILES, FPS_CAP, MID_TILES, SMALL_TILES, TINY_TILES, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=37';

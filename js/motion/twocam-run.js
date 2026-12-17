@@ -1,5 +1,5 @@
 // 동작 분석(컴퓨터) — 영상 두 개를 읽고(pose.js) 3D 로 합쳐(twocam.js) 지표를 낸다. 화면은 모른다
-import { analyzeMotion, fixedReadRange } from './analyze.js?v=39';
+import { analyzeMotion } from './analyze.js?v=39';
 import { armGapCm, measureArms } from './arm3d.js?v=1';
 import { dropSame } from './doubles.js?v=3';
 import { sides } from './landmarks.js?v=5';
@@ -8,21 +8,21 @@ import { meanRate, risingTimes } from './timeaxis.js?v=1';
 import { dropStrays } from './track.js?v=7';
 import { solveTwoCams } from './twocam.js?v=1';
 
-const MAX_RANGE_S = 24;   // 한 영상에서 읽는 최대 길이(영상 시간) — 8배 슬로모션도 동작 앞뒤가 들어간다
+export const MAX_RANGE_S = 24;   // 한 번에 읽는 최대 길이(영상 시간) — 8배 슬로모션도 동작 앞뒤가 들어간다
 
-// 영상 하나에서 멈춘 순간 앞뒤의 관절을 읽는다 → { frames, times(실제 초), aspect } | null(그만두기)
-//  · source = { video, blob, region(선수를 감싼 네모 | null), mark(멈춘 시각 · 영상 초), slow(몇 배 느린 영상) }
+// 영상 하나에서 구간 range({ start, end } · 영상 초)의 관절을 읽는다 · range.maxHz = 초당 이만큼까지만 읽는다(없으면 영상 그대로)
+//  → { frames, times(실제 초), aspect, others(사람은 있었지만 감싼 선수가 아니었던 장 수) } | null(그만두기)
+//  · source = { video, blob, region(선수를 감싼 네모 | null), slow(몇 배 느린 영상) }
 //  · 엔진이 시각을 이어서 쓰므로 두 영상은 하나씩 차례로 읽는다
-export async function readView(source, { onProgress, shouldStop }) {
-  const { video, blob, region, mark, slow } = source;
-  const landmarker = await loadLandmarker('full'), hz = await estimateFps(video, blob);
-  const range = fixedReadRange(mark, { slow, duration: video.duration, maxLen: MAX_RANGE_S });
-  const read = await samplePoses(video, landmarker, { ...range, hz, region, blob, onProgress, shouldStop });
+export async function readView(source, { start, end, maxHz = Infinity }, { onProgress, shouldStop }) {
+  const { video, blob, region, slow } = source;
+  const landmarker = await loadLandmarker('full'), hz = Math.min(maxHz, await estimateFps(video, blob));
+  const read = await samplePoses(video, landmarker, { start, end, hz, region, blob, onProgress, shouldStop });
   if (read.stopped) return null;
   const aspect = video.videoWidth / video.videoHeight;
-  const shown = risingTimes(read.shownAt, read.frames.length) || read.frames.map((_, i) => range.start + i / hz);
+  const shown = risingTimes(read.shownAt, read.frames.length) || read.frames.map((_, i) => start + i / hz);
   const one = dropSame(dropStrays(read.frames, aspect).frames, shown, read.repeat);
-  return { frames: one.frames, times: one.times.map((t) => t / slow), aspect };
+  return { frames: one.frames, times: one.times.map((t) => t / slow), aspect, others: read.others || 0 };
 }
 
 // 시각 t 에 가장 가까운 프레임 번호

@@ -99,7 +99,8 @@ async function runFile(file) {
   // (터치 화면이 달린 노트북에서는 아무것도 주지 않아도 any-pointer: coarse 다 — 리눅스와 결과가 갈린다)
   const ptr = src.match(/^\/\/ @pointer (coarse|fine)\s*$/m);
   const POINTER = { coarse: 'primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1', fine: 'primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2' };
-  const args = ['--headless=new', ...(win ? [`--window-size=${win[1]},${win[2]}`] : []), ...(ptr ? [`--blink-settings=${POINTER[ptr[1]]}`] : []), '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`,
+  // --enable-unsafe-swiftshader: 그래픽카드가 없는 CI 에서도 3D(WebGL)를 소프트웨어로 그린다 — 없으면 GitHub 의 2026-12-14 이미지에서 pa-replay 3D 테스트가 늘 깨졌다
+  const args = ['--headless=new', ...(win ? [`--window-size=${win[1]},${win[2]}`] : []), ...(ptr ? [`--blink-settings=${POINTER[ptr[1]]}`] : []), '--disable-gpu', '--enable-unsafe-swiftshader', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`,
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', `--virtual-time-budget=${BUDGET_MS}`, '--enable-logging=stderr', '--v=0',
     ...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : []), '--dump-dom', `http://127.0.0.1:${port}/?f=${encodeURIComponent(file)}`];
   const child = spawn(chrome, args);

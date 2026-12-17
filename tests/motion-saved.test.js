@@ -7,7 +7,7 @@
   var cloud = function (path, size) { return { path: path, size: size || 50000 }; };
 
   test('저장한 영상: 다른 기기 기록을 더하고 · 지운 기록을 빼고 · 최신이 앞에 온다', async function () {
-    var S = await import('/js/motion/saved.js?v=1');
+    var S = await import('/js/motion/saved.js?v=2');
     var log = [entry(5), entry(2), entry(1)];
     var list = S.mergeRows(log, [row(5), row(2, { cloudVideo: cloud('me/2.mp4') }), row(1, {}, true), row(4, { cloudVideo: cloud('me/4.mp4') })]);
     eq(ids(list), [5, 4, 2], '1 은 지움 · 4 는 새로 옴');
@@ -16,7 +16,7 @@
   });
 
   test('저장한 영상: 이 기기에 있거나 계정에서 받을 수 있는 것만 · 빈 파일은 뺀다', async function () {
-    var S = await import('/js/motion/saved.js?v=1');
+    var S = await import('/js/motion/saved.js?v=2');
     var here = entry(1, { video: { sig: 'a', size: 50000 } }), gone = entry(2, { video: { sig: 'b', size: 50000 } });
     var sent = entry(3, { cloudVideo: cloud('me/3.mp4') }), empty = entry(4, { cloudVideo: cloud('me/4.webm', 110) });
     var blank = entry(6, { video: { sig: 'c', size: 110 } }), list = [here, gone, sent, empty, blank, entry(5)];

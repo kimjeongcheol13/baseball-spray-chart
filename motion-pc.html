@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/motion.css?v=37">
-<link rel="stylesheet" href="css/motion-pc.css?v=3">
+<link rel="stylesheet" href="css/motion-pc.css?v=4">
 </head>
 <body>
 <header class="mo-top pc-top">
@@ -55,6 +55,8 @@
             <li>한 대는 선수 <b>옆</b>, 한 대는 선수 <b>뒤</b>에 세워요. 두 폰이 선수를 보는 방향이 90° 가까이 벌어질수록 잘 맞아요.</li>
             <li>두 폰 모두 고정하고 <b>수평</b>을 맞춰요. 확대(줌)하지 말고, 온몸이 처음부터 끝까지 보이게 찍어요.</li>
             <li>두 폰으로 <b>같은 공 하나</b>를 찍어요. 녹화는 따로 시작해도 돼요. 시작한 시각 차이는 알아서 맞춰요.</li>
+            <li>여러 개를 이어서 찍을 때는 <b>소리도 함께</b> 녹음해 주세요. 두 영상의 소리를 견줘 같은 공을 찾아요.</li>
+            <li>앞뒤를 잘라 내는 것은 괜찮지만, 여러 장면을 <b>이어 붙인 영상</b>은 순간을 잘못 찾을 수 있어요.</li>
             <li>초당 60프레임 이상이나 슬로모션으로 찍어요.</li>
           </ul>
         </details>
@@ -79,6 +81,11 @@
             <button type="button" class="mo-btn mo-icon" data-step="1" aria-label="다음 장면">▶</button>
             <output>0.00초</output>
           </div>
+          <div class="mo-transport pc-mark">
+            <span data-mark></span>
+            <button type="button" class="mo-btn" data-auto hidden>자동으로 찾기</button>
+            <button type="button" class="mo-btn" data-pick>이 장면으로 정하기</button>
+          </div>
         </section>
         <section class="mo-card pc-cam" id="camB">
           <h2>3. 영상 2 (뒤에서)</h2>
@@ -94,13 +101,18 @@
             <button type="button" class="mo-btn mo-icon" data-step="1" aria-label="다음 장면">▶</button>
             <output>0.00초</output>
           </div>
+          <div class="mo-transport pc-mark">
+            <span data-mark></span>
+            <button type="button" class="mo-btn" data-auto hidden>자동으로 찾기</button>
+            <button type="button" class="mo-btn" data-pick>이 장면으로 정하기</button>
+          </div>
         </section>
       </div>
     </div>
 
     <section class="mo-card">
       <h2>4. 분석</h2>
-      <p class="mo-hint">두 영상을 모두 <b data-event></b>에 멈춘 다음 눌러 주세요. 조금 어긋나도 알아서 맞춰요. 화면에 다른 사람도 있으면 영상 위를 끌어 선수를 네모로 감싸 주세요.</p>
+      <p class="mo-hint">영상 두 개를 고르고 눌러 주세요. <b data-event></b>과 선수는 알아서 찾아요. 잘못 찾았으면 영상을 그 순간에 멈추고 「이 장면으로 정하기」를 누르거나, 영상 위를 끌어 선수를 네모로 감싼 뒤 다시 눌러 주세요.</p>
       <div class="pc-run mo-run">
         <button type="submit" class="mo-btn primary" id="pcRun">3D 로 분석</button>
         <p class="mo-status" id="pcMsg" role="status" aria-live="polite"></p>
@@ -145,7 +157,7 @@
 function showStuck() { const note = document.getElementById('pcStuck'); if (note) note.hidden = false; }
 setTimeout(showStuck, 15000);
 </script>
-<script type="module" src="js/motion/page-pc.js?v=7" onerror="showStuck()"></script>
+<script type="module" src="js/motion/page-pc.js?v=8" onerror="showStuck()"></script>
 <script src="js/swwarm.js?v=1"></script>
 </body>
 </html>

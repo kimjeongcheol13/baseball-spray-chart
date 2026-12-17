@@ -10,6 +10,7 @@
     ['인스타 · 페북이 붙이는 fbclid → 그대로 넘김', '?fbclid=abc', '', {}, 'landing.html?fbclid=abc'],
     ['랜딩 버튼: 게임원 기록 가져오기 (?go=1)', '?go=1', '', {}, null],
     ['랜딩 버튼: 앱 바로 열기 (?app=1)', '?app=1', '', {}, null],
+    ['동작 분석: 앱에서 로그인하기 (?app=login)', '?app=login', '', {}, null],
     ['공유 경기 링크 ?game=', '?game=bxyz', '', {}, null],
     ['공유 짧은 링크 ?gid=', '?gid=abc', '', {}, null],
     ['팀 링크 ?team=', '?team=z123', '', {}, null],

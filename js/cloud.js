@@ -1268,6 +1268,11 @@
     var db = _client();
     if (db) _initAuthListener();
     setTimeout(_startupSync, 1500);
+    // 동작 분석의 「앱에서 로그인하기」(js/motion/page-sync.js) → 로그인 창을 바로 연다. 새로고침할 때마다 다시 뜨지 않게 주소에서 지운다
+    if (/[?&]app=login\b/.test(location.search)) {
+      history.replaceState(history.state, '', location.pathname);
+      _ensureAuth().then(function () { window.openLoginModal(); });
+    }
   });
 
 })();

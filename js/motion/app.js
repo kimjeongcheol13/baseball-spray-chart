@@ -8,12 +8,12 @@
 //      (서로 부르면 ?v= 가 줄줄이 오른다 — tests/motion-imports.test.js 가 막는다). 여기는 버튼을 잇고 시작만 한다
 //  · 화면의 칸(폴더 탭)은 folders.js 가 열고 닫는다 — 다른 파일이 닫힌 칸 안을 보여 주려면 reveal 을 부른다
 //  · 모듈 파일을 고치면 그 파일을 부르는 import 의 ?v= 와 motion.html 의 app.js?v= 를 함께 올린다
-import { startSync, rememberSendVideo } from './page-sync.js?v=38';
+import { startSync, rememberSendVideo } from './page-sync.js?v=39';
 import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { canCapture } from './capture.js?v=1';
 import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=34';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=68';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=69';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
@@ -23,9 +23,9 @@ import { setView3d, startAudience } from './page-results.js?v=51';
 import { initStrip } from './release-strip.js?v=19';
 import { findMoments_ } from './page-find.js?v=51';
 import { loadLog } from './store.js?v=4';
-import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=70';
+import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=71';
 import { exportJson } from './page-export.js?v=49';
-import { startCoach } from './page-coach.js?v=85';
+import { startCoach } from './page-coach.js?v=86';
 import { startMirrorStill } from './mirror-still.js?v=36';
 import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=28';
@@ -37,7 +37,7 @@ import { startExperiments } from './page-experiments.js?v=45';
 import { startMarks } from './page-marks.js?v=7';
 import { startClipSave } from './page-clipsave.js?v=7';
 import { startKino } from './page-kino.js?v=7';
-import { startDelay } from './page-delay.js?v=10';
+import { startDelay } from './page-delay.js?v=11';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다
@@ -173,7 +173,7 @@ function bindResize() {
 // 폴더 탭(folders.js) — 다른 것을 잇고 난 뒤에 부른다
 function bindFolders() {
   startFolders();
-  document.getElementById('tabAi').hidden = document.getElementById('aiCheck').hidden;   // 보일지는 page-coach.js startCoach 가 정한다
+  document.getElementById('tabAi').hidden = document.getElementById('aiCheck').hidden;   // 검증 모드에서만(page-coach.js startDeviceCheck)
   document.getElementById('expBox').addEventListener('toggle', draw);   // 「실험 측정」에 들어가고 나올 때 영상 위 숫자 카드를 감추고 되돌린다(page-core.js draw)
   // 「그리기」 칸을 떠나면 켜 둔 도구를 끈다 — 눌린 버튼이 안 보이는데 영상을 누르면 선이 그려지지 않게
   document.getElementById('foldDraw').addEventListener('folderclose', () => {

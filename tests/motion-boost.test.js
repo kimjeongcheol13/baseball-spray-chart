@@ -101,6 +101,19 @@
     ok(zooming, '확대 읽기를 시작했다'); eq(out.stopped, true, '중단');
   });
 
+  test('선수 찾기: 조각마다 따로(IMAGE) 보고 화면 전체 자리로 되돌린다 · 뒤에 넘기는 시각은 그만큼 앞선다', async function () {
+    var P = await import('/js/motion/pose.js?v=35'), video = fakeVideo(9), modes = [], shots = 0, seen = [], raf = window.requestAnimationFrame;
+    var engine = { setOptions: async function (o) { modes.push(o.runningMode); }, detect: function () { shots++; return answer(person(0.5, 0.6, 0.55)); },
+      detectForVideo: function (img, ts) { seen.push(ts); return { landmarks: [], worldLandmarks: [] }; } };
+    window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 4); };
+    var read = function () { return P.samplePoses(video, engine, { start: 0, end: 0.1, hz: 30, loadTwin: async function () { return null; } }); };
+    var people;
+    try { await read(); var before = seen[seen.length - 1]; seen = []; people = await P.findPeople(video, engine, 0, P.TINY_TILES); await read(); } finally { window.requestAnimationFrame = raf; }
+    eq([shots, P.TINY_TILES.length, people.length], [25, 25, 25], '조각 수만큼'); eq(modes, ['VIDEO', 'IMAGE', 'VIDEO'], '읽을 때는 다시 VIDEO');
+    ok(seen[0] >= before + 25, '찾기에 쓴 시각 뒤부터: ' + before + ' → ' + seen[0]);
+    var first = P.TINY_TILES[0]; ok(Math.abs(people[0][23].y - (first.y + 0.6 * first.h)) < 0.02, '첫 조각 자리: ' + people[0][23].y);
+  });
+
   test('읽기: 확대 읽기가 실패해도 처음 읽은 것을 쓰고, 기억하지 않게 표시한다', async function () {
     var video = fakeVideo(9), out = await sample(video, fakeEngine(video, function (n, img) { if (img !== video) throw new Error('엔진 깨짐'); }));
     eq([out.stopped, out.missing, out.degraded], [false, 0, true], '처음 읽은 것');

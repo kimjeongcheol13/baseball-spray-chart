@@ -84,16 +84,18 @@ function mirrorMaker() {
 }
 
 function dropOnError(lm, drop) {
-  const detect = lm.detectForVideo.bind(lm);
-  lm.detectForVideo = (...args) => {
-    try {
-      return detect(...args);
-    } catch (e) {
-      drop();
-      try { lm.close(); } catch (_) { /* 이미 깨진 엔진 */ }   // GPU 자원을 놓는다(폰에서 쌓이지 않게)
-      throw e;
-    }
-  };
+  for (const name of ['detectForVideo', 'detect']) {   // 읽기 · 선수 찾기
+    const detect = lm[name].bind(lm);
+    lm[name] = (...args) => {
+      try {
+        return detect(...args);
+      } catch (e) {
+        drop();
+        try { lm.close(); } catch (_) { /* 이미 깨진 엔진 */ }   // GPU 자원을 놓는다(폰에서 쌓이지 않게)
+        throw e;
+      }
+    };
+  }
   return lm;
 }
 
@@ -335,7 +337,7 @@ async function sampleIn(video, landmarker, { start, end, hz, region = null, blob
     const shownAt = new Array(total).fill(null);   // 칸마다 실제로 쓰인 프레임의 시각(차례대로 풀어 읽을 때만)
     const mirror = poses === 1 ? twin : null;
     let done = 0;
-    await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: poses });   // 후보 확인(probeWindows)이 IMAGE 로 바꿔 두었을 수 있다
+    await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: poses });   // 선수 찾기(findPeople)가 IMAGE 로 바꿔 두었을 수 있다
     if (mirror) await mirror.setOptions({ runningMode: 'VIDEO', numPoses: 1 });
     // 거울 엔진에게 묻는다. 깨지면 본 엔진까지 멈추지 않고 이번 읽기만 그만둔다(ctx.shouldStop → readBest 가 거울 없이 다시 읽는다)
     const askTwin = (image) => {
@@ -424,27 +426,29 @@ async function sampleIn(video, landmarker, { start, end, hz, region = null, blob
 // 영상 시각 t 의 한 프레임에서 사람을 여럿 찾는다 → 조각마다 찾은 관절 목록들(화면 전체 비율 좌표 · 같은 사람이 여러 번 나올 수 있다)
 //  · 화면 전체만 보면 작게 찍힌 사람(중계 화면의 타자 · 포수)은 못 찾는다 → 화면을 조각으로도 나눠 키워서 찾는다
 //    (Ryu 투구 영상: 화면 전체로는 투수 한 명 → 조각으로 뒤쪽 야수 · 심판까지, 2026-12-03)
-//  · 타격 = 3 × 3 조각(SMALL_TILES). 투구 = 2 × 2 조각(BIG_TILES · 멀리서 찍은 영상이면 작은 조각도): 중계 투수는 키가 화면의 0.4 쯤이라 작은 조각(0.4)에선 잘려 빠졌다
+//  · 타격 = 3 × 3 조각(SMALL_TILES). 투구 = 2 × 2 조각(BIG_TILES · 멀리서 찍은 영상이면 아주 작은 조각도): 중계 투수는 키가 화면의 0.4 쯤이라 작은 조각(0.4)에선 잘려 빠졌다
 //    개발용 투구 27개에서 투수를 고른 수: 작은 조각 24~25 · 큰 조각 27, 엔진을 부르는 수는 절반(20 → 10번). 2026-12-07
 //  · 조각에 걸친 사람은 뺀다(autopick.js wholeIn) — 크게 찍힌 사람은 화면 전체로 찾은 쪽이 있다
-//  · 조각마다 빈 화면을 먼저 넣어 앞의 추적을 끊는다 — 같은 프레임은 언제 찾아도 같은 사람들이 나오게
+//  · 조각마다 따로 찾는 IMAGE 모드로 본다(앞 조각의 추적이 안 섞인다) — 같은 프레임은 언제 찾아도 같은 사람들이 나온다.
+//    예전엔 VIDEO 모드로 조각마다 빈 화면을 먼저 넣어 추적을 끊었다. 찾은 사람은 같고 시간은 40% 짧다(2026-12-16)
 const SCENE_POSES = 4;   // 중계 화면의 투수 · 타자 · 포수 · 심판
 // 화면 전체(null) + size 크기 조각들. at = 조각이 놓이는 자리 · 모두 화면 비율 · 서로 겹친다
 const tilesOf = (size, at) => [null, ...at.flatMap((y) => at.map((x) => ({ x, y, w: size, h: size })))];
 export const SMALL_TILES = tilesOf(0.4, [0, 0.3, 0.6]), BIG_TILES = tilesOf(0.6, [0, 0.4]);
+// 투구를 멀리서 찍은 영상 = 아주 작은 조각(0.3, 5 × 5, 화면 전체 없이). 키가 화면의 0.15 쯤인 투수는 작은 조각(0.4)에서도 작아
+//  대부분 못 찾았다(2026-12-16)
+export const TINY_TILES = tilesOf(0.3, [0, 0.175, 0.35, 0.525, 0.7]).slice(1);
 // 타격 다시 보기 = 중간 조각(0.6, 3 × 3, 화면 전체 없이). 옆에서 찍은 폰 영상의 타자는 키가 화면의 0.45 쯤이라 작은 조각엔 다 안 들어가고,
 //  화면 전체로는 앞의 심판만 잡혀 심판을 분석했다(소프트볼 영상 12.33초, 신뢰도 「높음」) → 중간 조각에서 방망이를 쥔 타자가 잡혔다(2026-12-15)
 export const MID_TILES = tilesOf(0.6, [0, 0.2, 0.4]).slice(1);
 export async function findPeople(video, landmarker, t, tiles) {
-  await landmarker.setOptions({ runningMode: 'VIDEO', numPoses: SCENE_POSES });
+  await landmarker.setOptions({ runningMode: 'IMAGE', numPoses: SCENE_POSES });
   video.pause();
   if (!(await seekTo(video, t))) await seekTo(video, t);
   const people = [];
   for (const tile of tiles) {
-    lastTimestamp += 1;
-    landmarker.detectForVideo(BLANK, lastTimestamp);
-    lastTimestamp += 1;
-    const found = landmarker.detectForVideo(makeSource(video, tile)(), lastTimestamp).landmarks || [];
+    lastTimestamp += 1;   // IMAGE 모드도 엔진 안의 시각을 한 칸씩 쓴다 — 뒤의 VIDEO 읽기가 그보다 앞선 시각을 넘기면 엔진이 깨진다
+    const found = landmarker.detect(makeSource(video, tile)()).landmarks || [];
     people.push(...found.filter((lm) => !tile || wholeIn(lm)).map((lm) => mapToFrame(lm, tile)));
   }
   return people;

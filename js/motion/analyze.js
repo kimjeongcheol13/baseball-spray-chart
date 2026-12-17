@@ -9,6 +9,7 @@ import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=
 import { BOOST, smoothPeaks } from './boost.js?v=1';
 import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN, GRIP_GAP, GRIP_SHARE } from './rules.js?v=12';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
+import { framingOf, FRAMING_RULES } from './framing.js?v=15';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
 //  · 9: 앞 · 뒤에서 찍은 영상(투수 뒤 중계 · 타자 정면)은 최대 분리각 · 보폭 · 앞 거리를 비움(cameraView, 2026-12-13) — 투구 · 타격 모두
@@ -651,6 +652,9 @@ function playerDoubt(frames, mode, win, main, aspect) {
   return mode === 'bat' && ankleSeen(frames, win.from, main) < LEGS_SEEN ? 'legsHidden' : null;
 }
 
+// 선수가 작아 순간을 잘못 짚기 쉬운가. 세로로 찍은 영상은 높이가 길어 작아 보인다 → 짧은 변과 견준다
+const tooTiny = (frames, aspect) => framingOf(frames, aspect)?.size / Math.min(1, aspect) < FRAMING_RULES.tiny;
+
 function assessQuality(valid, jump, win, fps, metrics, otherHand = false) {
   const inWin = valid.slice(win.from, win.to + 1);
   const windowValid = inWin.filter(Boolean).length / inWin.length;
@@ -733,6 +737,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   if (oblique) quality.notes.push('oblique');   // 안내만 — 신뢰도는 그대로
   const doubt = playerDoubt(frames, mode, win, main, aspect);
   if (doubt) { quality.notes.push(doubt); quality.level = 'low'; }
+  if (eventIndex === null && tooTiny(frames, aspect)) { quality.notes.push('tiny'); quality.level = 'low'; }   // 순간을 직접 정했으면 붙이지 않는다
   return { ok: true, raising, mode, hand, fps: axis.fps, view, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, jumps: rot.jumps, events, metrics: hideDepth(hideSpin(metrics, axis.fps), view), quality };
 }
 

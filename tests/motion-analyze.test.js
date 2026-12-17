@@ -223,6 +223,24 @@
     eq(A.analyzeMotion({ frames: clip(120).slice(0, 5), mode: 'pitch', hand: 'R', fps: 120 }).reason, 'short', '너무 짧음');
   });
 
+  test('선수가 너무 작게 찍혔으면 숫자는 그대로 · 신뢰도 「낮음」 + tiny — 세로 영상은 짧은 변으로 · 순간을 직접 정하면 안 붙는다', async function () {
+    var shrink = function (k) {
+      return clip(120).map(function (f) {
+        return { world: f.world, image: f.image.map(function (p) { return Object.assign({}, p, { x: 0.5 + (p.x - 0.5) * k, y: 0.5 + (p.y - 0.5) * k }); }) };
+      });
+    };
+    var of = function (k, more) { return A.analyzeMotion(Object.assign({ frames: shrink(k), mode: 'pitch', hand: 'R', fps: 120, aspect: 1 }, more)); };
+    var tiny = function (r) { return r.quality.notes.indexOf('tiny') >= 0; };
+    var big = of(1), far = of(0.3);   // 몸통 길이 = 화면 높이의 0.15 · 0.045
+    eq([big, of(0.5), far].map(tiny), [false, false, true], '몸통 0.15 · 0.075 · 0.045');
+    eq([big.quality.level, far.quality.level], ['high', 'low'], '신뢰도');
+    eq(far.metrics.trunkPeak, big.metrics.trunkPeak, '숫자는 그대로');
+    ok(tiny(of(0.3, { mode: 'bat' })), '타격도');
+    eq(tiny(of(0.3, { aspect: 9 / 16 })), false, '세로 영상: 같은 화소 크기면 안 붙는다');
+    eq(tiny(of(0.3, { eventIndex: far.events.main })), false, '직접 정한 순간');
+    ok(M.NOTE_TEXT.tiny, '안내 문구');
+  });
+
   test('쪼그려 앉은 사람(포수)을 읽었으면 숫자는 그대로 · 신뢰도 「낮음」 + squat (타격 · 투구 모두, 한쪽 다리만 들면 아니다)', async function () {
     var lift = function (knees) { return clip(120).map(function (f) { var im = f.image.map(function (p) { return Object.assign({}, p); }); knees.forEach(function (k) { im[k].y = im[k - 2].y + 0.02; }); return { world: f.world, image: im }; }); };
     var bat = function (frames, mode) { return A.analyzeMotion({ frames: frames, mode: mode || 'bat', hand: 'R', fps: 120, aspect: 1 }); };

@@ -4,7 +4,7 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=38';
 import { estimateSpread, spreadQuality } from './spread.js?v=35';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES, MID_TILES } from './pose.js?v=35';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES, MID_TILES, TINY_TILES } from './pose.js?v=35';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
 import { autoRegion, notBatter, batterRegion, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=11';
 import { FAIL_TEXT } from './metrics.js?v=23';
@@ -306,12 +306,12 @@ async function findLargest(opt, t) {
 }
 
 // 투구: 구간을 여러 번 보고 크게 움직인 사람(autopick.js pickMover)
-//  · 큰 조각으로 못 골랐고 멀리서 찍은 영상이면 작은 조각으로도 보고 합쳐서 고른다(느려서 그때만)
+//  · 큰 조각으로 못 골랐고 멀리서 찍은 영상이면 아주 작은 조각으로도 보고 합쳐서 고른다(느려서 그때만)
 async function findMover(opt, range, hz) {
   const aspect = videoAspect(), looks = await lookAround(opt, range, hz, BIG_TILES);
   const found = pickMover(looks, aspect);
   if (found || !shotFromFar(looks, aspect)) return found;
-  const closer = await lookAround(opt, range, hz, SMALL_TILES);
+  const closer = await lookAround(opt, range, hz, TINY_TILES);
   return pickMover(closer.map((people, i) => [...people, ...looks[i]]), aspect);
 }
 

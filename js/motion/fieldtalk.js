@@ -104,7 +104,7 @@ const VIDEO = {
   low: { tone: 'warn', text: '영상 상태가 좋지 않아 참고만 해 주세요.' },
 };
 // 다시 찍을 때 하나만 고치라면(앞에 있는 것부터)
-const RETAKE = [['lowVisibility', '선수 전신이 계속 보이게'], ['lowFps', '초당 60프레임 이상으로'], ['jumpy', '흔들리지 않게 세워 두고']];
+const RETAKE = [['tiny', '더 가까이에서 선수가 크게 나오게'], ['lowVisibility', '선수 전신이 계속 보이게'], ['lowFps', '초당 60프레임 이상으로'], ['jumpy', '흔들리지 않게 세워 두고']];
 
 function videoRow(r, caution) {
   const base = VIDEO[r.quality.level] || VIDEO.mid, tip = RETAKE.find(([k]) => r.quality.notes.includes(k));

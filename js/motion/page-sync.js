@@ -24,7 +24,7 @@ const TEXT = {
 function showSync(text, withLink = false) {
   el.syncMsg.replaceChildren(text);
   if (!withLink) return;
-  const a = Object.assign(document.createElement('a'), { href: 'index.html', textContent: ' 앱에서 로그인하기 →' });
+  const a = Object.assign(document.createElement('a'), { href: 'index.html?app=login', textContent: ' 앱에서 로그인하기 →' });
   el.syncMsg.append(a);
 }
 

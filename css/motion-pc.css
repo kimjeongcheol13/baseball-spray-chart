@@ -11,6 +11,7 @@
 .pc-cam .mo-stage { margin-top: 12px; width: min(100%, calc(56vh * var(--ar, 1.7778))); }
 .pc-cam .mo-stage canvas { pointer-events: auto; cursor: crosshair; }
 .pc-cam:not(.ready) :is(.mo-stage, .mo-transport) { display: none; }
+.pc-mark span { flex: 1 1 200px; font-size: 14px; color: var(--mo-ink2); }
 .pc-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; margin-top: 12px; }
 .pc-saved { grid-column: 1 / -1; }
 .pc-saved select { width: 100%; }

@@ -7,8 +7,8 @@ import { canCut, outputSize, bitrateFor, MIN_VIDEO_BYTES } from './cut.js?v=2';
 import { chooseMime } from './capture.js?v=1';
 import { drawMarks } from './marks-draw.js?v=3';
 import { download, canSend, send, stampName, extOf, shareMime } from './fileout.js?v=1';
-import { marksScene, focusSpan } from './page-marks.js?v=6';
-import { $, el, EXPORT_MAX_WIDTH } from './page.js?v=33';
+import { marksScene, focusSpan } from './page-marks.js?v=7';
+import { $, el, EXPORT_MAX_WIDTH } from './page.js?v=34';
 import { track } from './usage.js?v=1';
 
 const ui = { save: $('btnClipSave'), send: $('btnClipSend'), msg: $('markMsg') };

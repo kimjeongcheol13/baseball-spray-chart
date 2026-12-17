@@ -129,7 +129,7 @@
 
   async function load() {
     LA = await import('/js/motion/linalg.js?v=1'); LM_ = await import('/js/motion/landmarks.js?v=5');
-    TC = await import('/js/motion/twocam.js?v=1'); AR = await import('/js/motion/arm3d.js?v=1'); AN = await import('/js/motion/analyze.js?v=38');
+    TC = await import('/js/motion/twocam.js?v=1'); AR = await import('/js/motion/arm3d.js?v=1'); AN = await import('/js/motion/analyze.js?v=39');
   }
   test('(준비) 두 대 촬영 모듈을 불러온다', async function () { await load(); ok(TC.solveTwoCams && AR.measureArms && AN.analyzeMotion, '모듈 로드'); });
   // 팔 값이 정답에서 tol(°) 안인지 — 손목 속도만 km/h

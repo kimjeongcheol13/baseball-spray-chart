@@ -21,7 +21,7 @@ export const COACH_RULES = {
 };
 const RATE_KEYS = ['pelvis_peak_velocity', 'trunk_peak_velocity', 'pelvis_to_trunk_peak_gap'];
 export const SEQUENCE_KEY = 'rotation_sequence';
-export const RETAKE = '폰을 고정하고, 선수 전신이 처음부터 끝까지 보이게, 초당 60프레임 이상(또는 슬로모션)으로 다시 찍어 주세요.';
+export const RETAKE = '폰을 고정하고, 선수 전신이 처음부터 끝까지 크게 보이게, 초당 60프레임 이상(또는 슬로모션)으로 다시 찍어 주세요.';
 const PHASE_TEXT = { foot_strike: '앞발 착지', contact: '임팩트', ball_release: '릴리스', pelvis_peak: '골반 피크', trunk_peak: '몸통 피크', hand_peak: '손 피크' };
 const UNIT_TEXT = { 'deg/s': '°/s', deg: '°', pct_leg_length: '%', ms: 'ms' };
 // 프롬프트에 쓰는 방향 낱말 — 화면 낱말(IS_TEXT)보다 짧게 쓴다(글자 수 한도) · 「지난 기록보다」는 예시 문장이 보여 준다

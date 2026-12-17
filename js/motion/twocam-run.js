@@ -1,9 +1,9 @@
 // 동작 분석(컴퓨터) — 영상 두 개를 읽고(pose.js) 3D 로 합쳐(twocam.js) 지표를 낸다. 화면은 모른다
-import { analyzeMotion, fixedReadRange } from './analyze.js?v=38';
+import { analyzeMotion, fixedReadRange } from './analyze.js?v=39';
 import { armGapCm, measureArms } from './arm3d.js?v=1';
 import { dropSame } from './doubles.js?v=3';
 import { sides } from './landmarks.js?v=5';
-import { estimateFps, loadLandmarker, samplePoses } from './pose.js?v=35';
+import { estimateFps, loadLandmarker, samplePoses } from './pose.js?v=36';
 import { meanRate, risingTimes } from './timeaxis.js?v=1';
 import { dropStrays } from './track.js?v=7';
 import { solveTwoCams } from './twocam.js?v=1';

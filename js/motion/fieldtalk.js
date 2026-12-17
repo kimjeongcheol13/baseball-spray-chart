@@ -3,8 +3,8 @@
 //  · 좋다 · 나쁘다 판정은 하지 않는다(insight.js 와 같은 까닭: 휴대폰 한 대로 잰 값의 정확도를 검증하지 못했다)
 //  · 순서 · 꼬임 · 빠르기는 전력분석용 풀이(insight.js)와 같은 경계값 · 같은 비교를 쓴다 — 두 화면이 같은 결과를 다르게 말하지 않게
 //  · 몸 모양을 말로 나누는 경계값은 여기에만 둔다. 말을 고르기 위한 가정값이다(평가 기준이 아니다)
-import { SEP_SMALL, SEP_LARGE, RATIO_SAME, depthText } from './insight.js?v=21';
-import { orderDoubt } from './metrics.js?v=23';
+import { SEP_SMALL, SEP_LARGE, RATIO_SAME, depthText } from './insight.js?v=22';
+import { orderDoubt } from './metrics.js?v=24';
 import { MIN_FPS, SEQ_MIN_FPS } from './rules.js?v=12';
 
 // 팔 각도(포수 쪽에서 본 어깨 → 손목 선의 각, analyze.js armSlot) → 현장 이름. 위에서부터 처음 맞는 줄을 쓴다
@@ -104,7 +104,7 @@ const VIDEO = {
   low: { tone: 'warn', text: '영상 상태가 좋지 않아 참고만 해 주세요.' },
 };
 // 다시 찍을 때 하나만 고치라면(앞에 있는 것부터)
-const RETAKE = [['lowVisibility', '선수 전신이 계속 보이게'], ['lowFps', '초당 60프레임 이상으로'], ['jumpy', '흔들리지 않게 세워 두고']];
+const RETAKE = [['tiny', '더 가까이에서 선수가 크게 나오게'], ['lowVisibility', '선수 전신이 계속 보이게'], ['lowFps', '초당 60프레임 이상으로'], ['jumpy', '흔들리지 않게 세워 두고']];
 
 function videoRow(r, caution) {
   const base = VIDEO[r.quality.level] || VIDEO.mid, tip = RETAKE.find(([k]) => r.quality.notes.includes(k));

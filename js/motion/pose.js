@@ -7,7 +7,7 @@
 import { DEFAULT_FPS, fpsFromMediaTimes, snapFps } from './signal.js?v=6';
 import { mapToFrame, cropBox } from './view.js?v=7';
 import { BOOST, blendResults, clampTo, worthZoom, keepZoomed } from './boost.js?v=1';
-import { wholeIn } from './autopick.js?v=11';
+import { wholeIn } from './autopick.js?v=12';
 import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=7';
 import { decodeAt, fileFps } from './decode.js?v=6';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
@@ -435,7 +435,7 @@ const SCENE_POSES = 4;   // 중계 화면의 투수 · 타자 · 포수 · 심�
 // 화면 전체(null) + size 크기 조각들. at = 조각이 놓이는 자리 · 모두 화면 비율 · 서로 겹친다
 const tilesOf = (size, at) => [null, ...at.flatMap((y) => at.map((x) => ({ x, y, w: size, h: size })))];
 export const SMALL_TILES = tilesOf(0.4, [0, 0.3, 0.6]), BIG_TILES = tilesOf(0.6, [0, 0.4]);
-// 투구를 멀리서 찍은 영상 = 아주 작은 조각(0.3, 5 × 5, 화면 전체 없이). 키가 화면의 0.15 쯤인 투수는 작은 조각(0.4)에서도 작아
+// 멀리서 찍은 영상(투구 · 타격) = 아주 작은 조각(0.3, 5 × 5, 화면 전체 없이). 키가 화면의 0.15 쯤인 투수는 작은 조각(0.4)에서도 작아
 //  대부분 못 찾았다(2026-12-16)
 export const TINY_TILES = tilesOf(0.3, [0, 0.175, 0.35, 0.525, 0.7]).slice(1);
 // 타격 다시 보기 = 중간 조각(0.6, 3 × 3, 화면 전체 없이). 옆에서 찍은 폰 영상의 타자는 키가 화면의 0.45 쯤이라 작은 조각엔 다 안 들어가고,

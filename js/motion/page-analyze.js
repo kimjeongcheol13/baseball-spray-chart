@@ -4,9 +4,9 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=39';
 import { estimateSpread, spreadQuality } from './spread.js?v=36';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES, MID_TILES, TINY_TILES } from './pose.js?v=36';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES, MID_TILES, TINY_TILES } from './pose.js?v=37';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { autoRegion, notBatter, batterRegion, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=11';
+import { autoRegion, notBatter, batterRegion, farBatter, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=12';
 import { FAIL_TEXT } from './metrics.js?v=24';
 import { dropStrays } from './track.js?v=7';
 import { dropSame } from './doubles.js?v=3';
@@ -172,9 +172,13 @@ async function readIn(opt, range, hz, src, picked) {
 }
 
 // 자동으로 고른 네모 안에 사람은 있었지만 네모 가운데의 선수는 없었다 → 화면 전체로 다시 읽는다(autopick.js readAutoBox)
+//  · 타격은 네모 안에 아무도 없었어도: 첫 프레임에서 손을 모은 먼 투수에게 네모를 정해 놓칠 수 있다(farBatter)
 //  · wholeOnly: 한 번 놓치면 그 분석(readSettled)의 다시 읽기도 화면 전체로
 let wholeOnly = false;
-const missedInBox = ({ read: { clip }, region }, opt) => onlyOthers(analyzeMotion(inputOf(clip, opt, null)), clip, region);
+const missedInBox = ({ read: { clip }, region }, opt) => {
+  const result = analyzeMotion(inputOf(clip, opt, null));
+  return onlyOthers(result, clip, region) || (opt.mode === 'bat' && result.reason === 'noPose');
+};
 
 // 화면이 바뀌어 한 장면만 남긴 읽기(whole): 그 장면만 보고 투수를 다시 골라 읽는다 → readRange 와 같은 모양 | null(중단)
 //  · 바뀌기 전 장면(1루 수비)의 사람까지 섞어 골라, 남은 장면에서 투수 대신 타자를 읽었다(2026-12-09)
@@ -263,7 +267,7 @@ function showRead({ read, range, region, regionAuto }) {
 }
 
 // 네모를 직접 고르지 않았으면(또는 앞서 자동으로 골랐으면) 구간에서 선수를 골라 네모로 둔다 → 골랐으면 true
-//  · 한 사람뿐이거나 못 고르면 네모 없이(화면 전체) 읽는다. 사용자가 네모를 지웠으면 하지 않는다
+//  · 한 사람뿐이거나(멀리서 찍은 타격은 빼고) 못 고르면 네모 없이(화면 전체) 읽는다. 사용자가 네모를 지웠으면 하지 않는다
 //  · 자동 고르기가 실패해도 분석은 화면 전체로 이어 간다
 //  · 구간만으로 정해진다 — 같은 구간을 다시 읽으면 같은 사람이다(장면이 바뀌어 줄인 구간은 결과에 쓴 네모 그대로 — keepPick)
 async function pickAuto(opt, range, hz) {
@@ -298,11 +302,15 @@ const videoAspect = () => el.video.videoWidth / el.video.videoHeight;
 
 // 타격: 구간 첫 프레임에서 가장 크게 찍힌 사람. 구간이 다른 장면(클로즈업 · 다시 보기)으로 시작하면 그 장면에서 고른다 → 그럴 땐 「선수 고르기」로 직접 감싼다
 //  · 고른 사람(한 사람뿐이면 그 사람)이 방망이를 안 쥐었으면(심판 · 코치) 중간 조각으로 다시 보고, 그와 다른 자리에 방망이를 쥔 사람이 잡히면 그 사람(autopick.js notBatter)
+//  · 멀리서 찍은 영상이면 작은 타자에게도 네모를 정한다(farBatter). 고를 사람이 없을 때만 아주 작은 조각으로 다시 본다
 async function findLargest(opt, t) {
   const aspect = videoAspect(), people = await peopleAt(opt, t, SMALL_TILES);
   const found = autoRegion(people, aspect), first = notBatter(people, aspect);
-  if (!first || state.stopping) return found;
-  return batterRegion(await peopleAt(opt, t, MID_TILES), aspect, first) || found;
+  if ((found && !first) || state.stopping) return found;
+  const again = first ? await peopleAt(opt, t, MID_TILES) : [];
+  const batter = first && batterRegion(again, aspect, first);
+  if (batter || state.stopping || !shotFromFar([[...people, ...again]], aspect)) return batter || found;
+  return farBatter(people, aspect) || found || farBatter(await peopleAt(opt, t, TINY_TILES), aspect);
 }
 
 // 투구: 구간을 여러 번 보고 크게 움직인 사람(autopick.js pickMover)

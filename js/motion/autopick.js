@@ -3,7 +3,7 @@
 //  · 네모가 없으면 엔진이 프레임마다 가장 크게 잡히는 사람을 따로 골라, 여러 사람이 나오는 영상에서는 프레임마다 다른 사람이 섞였다
 //    → 고른 사람 둘레로 네모를 정해 끝까지 그 사람만 따라간다(pose.js samplePoses · track.js selectTrack)
 //  · people = 한 프레임에서 찾은 사람들의 관절 목록(화면 전체 비율 0~1 · 같은 사람이 여러 번 있어도 된다 — pose.js findPeople). aspect = 화면 가로/세로
-//  · 한 사람뿐이면 고르지 않는다(-1) — 네모 없이 읽던 그대로
+//  · 한 사람뿐이면 고르지 않는다(-1) — 네모 없이 읽던 그대로. 멀리서 찍은 타격 영상만 혼자여도 고른다(farBatter)
 //  · 역할(투수 · 타자)로 고르지 않는 까닭: 「포수 = 쪼그려 앉은 사람 → 그 옆이 타자, 무리 밖이 투수」 규칙을 실제 영상 10개로 재 보니
 //    다리를 든 · 내딛은 투수도 쪼그렸다고 잡혀 투수 모드에서 옆 구경꾼을 고른 영상이 있었다(2026-12-03). 그래서 역할은 안 본다
 import { pickRegion } from './view.js?v=7';
@@ -130,6 +130,18 @@ export function autoRegion(people, aspect) {
   const i = pickPlayer(people, aspect);
   const region = i >= 0 ? regionAround(people[i], aspect) : null;
   return region ? { region, index: i } : null;
+}
+
+// 타격 · 멀리서 찍은 영상(shotFromFar): 작게 찍힌 사람들 중 방망이를 쥔 가장 큰 사람 둘레 네모 { region, index } | null
+//  · 한 사람뿐이어도 네모를 정한다 — 화면 전체로 읽으면 작은 타자는 찾아 놓고도 놓쳐 「사람을 찾지 못했어요」가 나왔다(2026-12-17)
+//  · PLAYER_MIN 은 안 보고, 대신 서 있고 다리까지 보이며 가장 큰 사람의 NEAR_FIRST 배는 되는 사람만(더 멀리 선 투수 · 야수를 뺀다)
+//  · 안 쥔 사람은 안 고른다 — 타자가 들어오기 전 장면에서 먼 투수를 타자로 읽었다(2026-12-18)
+export function farBatter(people, aspect) {
+  const bodies = people.map((lm) => bodyOf(lm, aspect));
+  const tall = Math.max(TOO_SMALL, NEAR_FIRST * Math.max(0, ...bodies.map((b) => (b ? b.height : 0))));
+  const fits = (i) => bodies[i] && bodies[i].height >= tall && legsIn(people[i]) && standing(people[i]) && holdsBat(people[i], aspect);
+  const [index] = people.map((lm, i) => i).filter(fits).sort((a, b) => bodies[b].height - bodies[a].height);
+  return index === undefined ? null : { region: regionAround(people[index], aspect), index };
 }
 
 // ── 투구: 구간을 여러 번 보고 크게 움직인 사람 ─────────────────────

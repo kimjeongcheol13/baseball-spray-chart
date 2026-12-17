@@ -27,7 +27,7 @@
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=11');
+    A = await import('/js/motion/autopick.js?v=12');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 
@@ -89,6 +89,22 @@
     eq(A.batterRegion([person(0.4, 0.3, 0.35, { handsDown: true })], ASPECT, umpire), null, '손 내림');
     eq(A.batterRegion([person(0.4, 0.3, 0.15)], ASPECT, umpire), null, '작은 사람(먼 야수)');
     eq(A.batterRegion([person(0.4, 0.3, 0.22)], ASPECT, person(0.7, 0.25, 0.6, { handsDown: true })), null, '두 손 모은 투수(처음 사람 키의 0.37배)');
+  });
+
+  test('멀리서 찍은 타격 영상: 방망이를 쥔 작은 타자는 혼자여도 네모 · 안 쥔 사람 · 앉은 포수 · 더 먼 사람은 안 고른다', async function () {
+    var batter = person(0.4, 0.4, 0.17), umpire = person(0.6, 0.38, 0.2, { handsDown: true });
+    var index = function (people) { var got = A.farBatter(people, ASPECT); return got && got.index; };
+    eq(index([batter]), 0, '혼자 — pickPlayer 는 안 고른다');
+    ok(A.farBatter([batter], ASPECT).region.h < 0.5, '네모가 화면보다 훨씬 작다');
+    eq(index([umpire, person(0.2, 0.4, 0.12), batter]), 2, '큰 심판보다 방망이 쥔 타자 · 쥔 사람 중 큰 쪽');
+    eq([index([]), index([umpire])], [null, null], '아무도 없음 · 안 쥔 사람뿐');
+    eq(index([person(0.4, 0.4, 0.07)]), null, '너무 작음');
+    eq(index([umpire, person(0.4, 0.82, 0.17)]), null, '발이 화면 아래로 잘림');
+    eq(index([person(0.6, 0.3, 0.28, { handsDown: true }), person(0.2, 0.4, 0.105)]), null, '가장 큰 사람의 0.4배보다 작은 먼 투수');
+    var kneel = person(0.5, 0.4, 0.17);   // 꿇어앉은 포수: 골반이 내려오고 발목이 무릎 높이
+    kneel[23].y = kneel[24].y = 0.4 + 0.62 * 0.17;
+    kneel[27].y = kneel[28].y = kneel[25].y;
+    eq(index([kneel]), null, '꿇어앉은 포수');
   });
 
   test('앞뒤로 겹쳐 선 두 사람(가운데 · 발이 같아도 머리 높이가 다름)은 한 사람으로 합치지 않는다', async function () {

@@ -2,8 +2,8 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=39';
-import { estimateSpread, spreadQuality } from './spread.js?v=36';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=40';
+import { estimateSpread, spreadQuality } from './spread.js?v=37';
 import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, BIG_TILES, MID_TILES, TINY_TILES } from './pose.js?v=37';
 import { findBatter } from './findbatter.js?v=1';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
@@ -14,7 +14,7 @@ import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=34';
 import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=36';
-import { renderResult, clearViews } from './page-results.js?v=51';
+import { renderResult, clearViews } from './page-results.js?v=52';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 

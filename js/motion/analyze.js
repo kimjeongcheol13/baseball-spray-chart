@@ -32,6 +32,7 @@ import { framingOf, FRAMING_RULES } from './framing.js?v=16';
 //        (2026-12-13) — 타격만 달라진다. 투구는 10 이면 예전 계산이 아니다(PITCH_CALC_V)
 //  · 12: 타격 임팩트 — 0.6배까지 느린 손 봉우리도 몸통이 SWING_TURN_MIN 이상 돌았으면 후보(2026-12-14). 타격만 달라진다
 //  · 13: 선수를 크게 보고 다시 읽고 · 회전의 꼭대기를 덜 깎게 다듬는다(boost.js, 2026-12-16) — 투구 · 타격 모두
+//    (2026-12-18 손목을 놓친 스윙은 몸통이 가장 빨리 돈 순간을 임팩트로(swingByTrunk) — 타격 영상 104개 중 1개만 달라져 판은 그대로 둠)
 export const ANALYSIS_V = 13;
 const BAT_CALC_V = 13;           // 타격 숫자가 마지막으로 달라진 판
 const PITCH_CALC_V = 13;         // 투구 숫자가 마지막으로 달라진 판
@@ -45,6 +46,8 @@ const IMPACT_TURN_S = 0.1;     // 타격 임팩트 후보 둘 중 고를 때 몸
 const SLOW_RIVAL_RATIO = 0.6;  // 이 비율까지 느린 손 봉우리도 임팩트 후보로 본다 — 몸통이 SWING_TURN_MIN 이상 돌았을 때만
 const SWING_TURN_MIN = 60;     // 스윙이라고 볼 몸통 회전(°, 앞뒤 IMPACT_TURN_S) — 옆 스윙 84 · 133°, 흔들린 앞 · 뒤 영상 27 · 32°
 //  · 실제 영상 3개로만 정한 값이다. 몸통이 42~59° 만 도는 스윙이면 마무리 손을 그대로 고른다(가짜 영상으로 확인)
+const STILL_TRUNK = 300;       // 고른 손 봉우리 앞뒤 IMPACT_TURN_S 동안 몸통이 이보다(°/s) 느리면 스윙이 아니다(손목을 잘못 읽어 튄 것) — swingByTrunk
+const SWING_TRUNK = 900;       // 그때 이만큼(°/s) 빨리 돈 곳이 있으면 그 순간을 임팩트로 — 철망 너머 스윙 1,181. 600 이면 스윙 없는 영상 셋이 바뀌었다
 const STRIDE_LOOKBACK_S = 1.0;  // 앞발 착지는 이 구간 안에서 찾는다
 const SMOOTH_S = 0.02;          // 평활 폭(실제 시간 초)
 const MIN_FRAMES = 8;
@@ -275,13 +278,34 @@ function autoMain(handSpeed, valid, shaky, n) {
 //  · 후보 기준은 rules.js RIVAL_RATIO · RIVAL_GAP_S(투구 릴리스 · 「후보가 둘」 알림과 같은 값)
 //  · 그보다 느린 후보(SLOW_RIVAL_RATIO 이상)는 몸통이 SWING_TURN_MIN 이상 돌았을 때만 — 스윙 뒤 마무리 손이 스윙보다
 //    빨랐다(스윙이 0.76배, 몸통 84° vs 29°). 그물 너머 앞 · 뒤 영상의 느린 후보는 27 · 32° 라 그대로 둔다(2026-12-14)
-function swingImpact(h, rot, main, axis, ok) {
+function swingImpact(h, rot, main, axis, ok, valid) {
+  return swingByTrunk(rot, swingByRival(h, rot, main, axis, ok), axis, ok, valid);
+}
+
+function swingByRival(h, rot, main, axis, ok) {
   const rival = rivalOf(h, main, axis, ok, SLOW_RIVAL_RATIO);
   if (rival < 0) return main;
   const turn = trunkTurn(rot, axis, h.length);
   const rivalTurn = turn(rival);
   const strong = h[rival] >= RIVAL_RATIO * h[main] || rivalTurn >= SWING_TURN_MIN;
   return strong && rivalTurn > turn(main) ? rival : main;
+}
+
+// 고른 손 봉우리에서 몸통이 거의 안 돌았으면(STILL_TRUNK) 몸통이 가장 빨리 돈 곳(SWING_TRUNK 이상)으로 옮긴다
+//  · 철망 너머 30fps 스윙: 스윙 0.3초 전 한쪽 손목이 허리로 튀어 손 5.7, 진짜 스윙은 손목을 놓쳐 2.0 → 0.4초 일찍 골랐다.
+//    그때 몸통은 54°/s, 진짜 임팩트(2.77초)에서 1,181°/s(2026-12-18). 손목을 놓친 칸도 보아야 해서 몸통이 보인 칸(valid)만 거른다
+//  · 그 앞뒤에서 손목을 놓쳤을(ok 가 아닌 칸) 때만 옮긴다 — 손목이 다 보였으면 손 봉우리를 믿는다
+//  · 타격 영상 104개(확대 사본 포함) 중 바뀐 것은 이 영상과 스윙 없는 영상 하나뿐 → 계산 판(ANALYSIS_V)은 올리지 않았다(위 판 2 와 같은 까닭)
+// ponytail: 30fps 는 몸통 꼭대기가 깎여(같은 스윙 120fps 1,027 → 30fps 730) 빠른 타자만 건진다. 느린 타자도 건지려면 fps 별 문턱으로
+function swingByTrunk(rot, pick, axis, ok, valid) {
+  const turn = rot.trunkVel.map(Math.abs), near = (k) => [axis.before(k, IMPACT_TURN_S), axis.after(k, IMPACT_TURN_S)];
+  const still = argMax(turn, ...near(pick));
+  if (still >= 0 && turn[still] >= STILL_TRUNK) return pick;
+  const fastest = argMax(turn.map((v, i) => (valid[i] ? v : null)), 2, turn.length - 3);
+  if (fastest < 0 || turn[fastest] < SWING_TRUNK) return pick;
+  const [from, to] = near(fastest);
+  const handsLost = turn.some((_, i) => i >= from && i <= to && !ok(i));
+  return handsLost ? fastest : pick;
 }
 
 // k 앞뒤 IMPACT_TURN_S 동안 몸통이 돈 각도(°)를 재는 함수
@@ -683,7 +707,7 @@ function handEvent(frames, mode, side, sigma, axis, valid, rot) {
   const shaky = shakyHandMask(frames, mode, side, axis), calm = (k) => valid[k] && !shaky[k];
   const first = autoMain(speed, valid, shaky, speed.length);
   const rise = mode === 'pitch' ? handRiseSeries(frames, mode, side, sigma, axis, speed) : null;
-  const peak = rise ? pitchRelease(speed, rise, first, axis, calm) : swingImpact(speed, rot, first, axis, calm);
+  const peak = rise ? pitchRelease(speed, rise, first, axis, calm) : swingImpact(speed, rot, first, axis, calm, valid);
   return { speed, rise, first, peak, auto: rise ? backToTop(rise, peak, axis) : peak };
 }
 
@@ -719,6 +743,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
     pelvisPeak: peakIn(pelvisVel, win), trunkPeak: peakIn(trunkVel, win),
     // 투구 자동 릴리스는 손 봉우리 가운데서 골랐다 → 그대로 쓴다(창 안의 가장 빠른 곳을 다시 찾으면 버린 팔 올리기 봉우리가 잡힌다)
     // 타격에서 swingImpact 가 다른 봉우리로 옮겼으면 그 봉우리가 손 피크다 — 구간 최댓값을 쓰면 앞의 손목 튐이 잡혀 「손이 먼저」가 됐다
+    //  · 몸통으로 옮겼으면(swingByTrunk) 손목을 놓친 자리라 손 피크도 그 순간으로 둔다(회전 순서는 120fps 미만이면 어차피 안 보인다)
     handPeak: (rise || handPeak !== first) && main === auto ? handPeak : argMax(handSpeed, win.from, win.to),
   };
   const sepPeak = swappedIn(separation, win.from, main) ? -1 : argMax(separation, win.from, main);

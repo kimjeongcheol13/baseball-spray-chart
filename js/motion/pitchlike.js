@@ -8,8 +8,10 @@
 //  · WIDE: 두 손목이 몸통 길이의 WIDE_GAP 배 넘게 벌어진 칸이 WIDE_SHARE 넘게 — 던지는 팔을 뒤로 뺀 자세(투구 3.8~34%, 가까운 타자 1.7% 이하)
 //    투수로 읽은 것에서도: 멀리 찍힌 투수 4.9~20%, 타격 영상에서 잡힌 사람 1.3% 이하
 //  · APART: 타격으로 찾은 임팩트 앞 GRIP_WINDOW_S 에 두 손이 모인(GRIP_GAP) 칸이 GRIP_SHARE_MAX 미만 — 타자는 치기 직전까지 방망이를 두 손으로 쥔다
+//  · near: 발이 화면 밖인 칸이 FEET_OUT_SHARE 넘으면 투구로 보지 않는다(둘 다) — 카메라 바로 앞 심판 · 포수다(rules.js)
 //  · squat(투수로 계산한 경고): 쪼그려 앉은 사람 = 포수 — 뒤에서 찍은 타격 영상에서 공을 돌려주는 포수는 손이 크게 벌어진다(48%)
-import { GRIP_GAP } from './rules.js?v=13';
+import { GRIP_GAP, FEET_OUT_SHARE } from './rules.js?v=14';
+import { feetOut } from './landmarks.js?v=7';
 
 const MIN_HEIGHT = 0.35;
 const WIDE_GAP = 1.8, WIDE_SHARE = 0.03;
@@ -39,7 +41,7 @@ function gripShare(clip, at, steady) {
   return gaps.length ? gaps.filter((g) => g < GRIP_GAP).length / gaps.length : null;
 }
 
-// 사람 크기 · 손 벌림 · 임팩트 앞 손 모음 | null(볼 칸이 없음)
+// 사람 크기 · 손 벌림 · 발이 화면 밖인 칸 · 임팩트 앞 손 모음 | null(볼 칸이 없음)
 function featuresOf(clip, bat) {
   const steady = steadyTest(clip.frames);
   if (!steady) return null;
@@ -47,6 +49,7 @@ function featuresOf(clip, bat) {
   return {
     height: mid(poses.map(heightOf)),
     wide: poses.filter((l) => gapOf(l, clip.aspect) > WIDE_GAP).length / poses.length,
+    near: poses.filter(feetOut).length / poses.length > FEET_OUT_SHARE,
     grip: bat ? gripShare(clip, clip.times[bat.events.main], steady) : null,
   };
 }
@@ -58,12 +61,12 @@ export function pitchClue(clip, bat) {
   if (!bat || !bat.ok) return bat && bat.reason === 'short' ? 'no' : 'maybe';   // 읽은 칸이 너무 적으면 투수로 읽어도 같다
   const f = featuresOf(clip, bat);
   if (!f) return 'maybe';
-  if (!(f.wide > WIDE_SHARE && f.grip !== null && f.grip < GRIP_SHARE_MAX)) return 'no';
+  if (f.near || !(f.wide > WIDE_SHARE && f.grip !== null && f.grip < GRIP_SHARE_MAX)) return 'no';
   return f.height >= MIN_HEIGHT ? 'yes' : 'maybe';
 }
 
-// 'maybe' 영상을 투수로 읽은 것(clip)과 그 계산(pitch)이 투구인가 — 계산이 되고, 팔을 뒤로 뺀 칸이 있고, 포수가 아니다
+// 'maybe' 영상을 투수로 읽은 것(clip)과 그 계산(pitch)이 투구인가 — 계산이 되고, 팔을 뒤로 뺀 칸이 있고, 카메라 앞 심판 · 포수가 아니다
 export function confirmsPitch(clip, pitch) {
   const f = pitch && pitch.ok ? featuresOf(clip, null) : null;
-  return Boolean(f) && f.wide > WIDE_SHARE && !pitch.quality.notes.includes('squat');
+  return Boolean(f) && f.wide > WIDE_SHARE && !f.near && !pitch.quality.notes.includes('squat');
 }

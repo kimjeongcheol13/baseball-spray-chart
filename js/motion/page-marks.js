@@ -2,12 +2,12 @@
 //  · 분석하지 않은 영상(자동 분석이 거절한 30fps 폰 영상 등)에도 쓴다 — 영상만 열면 된다
 //  · 표시는 영상마다 이 기기에 기억한다(localStorage sl_motion_marks · 영상 열쇠 = 파일 이름 · 크기 · 수정 시각)
 //  · 그리기는 marks-draw.js, 계산은 marks.js. 「선 그린 영상 저장」 · 「연속 사진 한 장」은 marksScene 으로 같은 그림을 얻는다
-import { TOOL_POINTS, addPathPoint, handTrail, keyMoments, momentText, putSite, cleanMarks } from './marks.js?v=4';
-import { drawMarks } from './marks-draw.js?v=4';
-import { loopRange } from './view.js?v=8';
+import { TOOL_POINTS, addPathPoint, handTrail, keyMoments, momentText, putSite, cleanMarks } from './marks.js?v=5';
+import { drawMarks } from './marks-draw.js?v=5';
+import { loopRange } from './view.js?v=9';
 import { frameCell } from './timeaxis.js?v=1';
-import { currentIndex, stagePoint } from './page-core.js?v=38';
-import { $, el, state, options, node } from './page.js?v=36';
+import { currentIndex, stagePoint } from './page-core.js?v=39';
+import { $, el, state, options, node } from './page.js?v=37';
 import { track } from './usage.js?v=1';
 
 const STORE_KEY = 'sl_motion_marks';

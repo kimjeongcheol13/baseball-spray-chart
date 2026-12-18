@@ -24,9 +24,14 @@
   }
   var batAt = function (t) { return { ok: true, events: { main: Math.round(t * HZ) } }; };
   var throwing = function (t) { return t > 0.4 && t < 0.75 ? 2.5 : 0.3; };   // 팔을 뒤로 뺐다가 던진다
+  // 칸 몫(share)만큼 발목이 화면 아래로 나갔다 — 카메라 바로 앞 심판 · 포수
+  function feetCut(clip, share) {
+    clip.frames.slice(0, Math.round(share * clip.frames.length)).forEach(function (f) { f.image[27].y = f.image[28].y = 1.05; });
+    return clip;
+  }
 
   test('(준비) 모듈을 불러온다', async function () {
-    P = await import('/js/motion/pitchlike.js?v=2');
+    P = await import('/js/motion/pitchlike.js?v=3');
   });
 
   test('가까이 찍은 투수 — 임팩트 앞에 두 손이 벌어졌다 → 투구', function () {
@@ -43,6 +48,12 @@
     var c = clipOf(0.6, function () { return 0.3; });
     [12, 13, 14, 15, 16, 17, 18, 19].forEach(function (i) { c.frames[i].image = pose(0.15, 6); });   // 임팩트 앞 칸마다 몸통이 작게 튀며 손이 벌어졌다
     ok(P.pitchClue(c, batAt(0.7)) === 'no', '타자 그대로');
+  });
+
+  test('발이 화면 밖인 칸이 절반 넘는 사람(카메라 앞 심판) → 그대로 · 가끔 잘린 가까운 투수는 투구', function () {
+    ok(P.pitchClue(feetCut(clipOf(0.6, throwing), 0.64), batAt(0.7)) === 'no', '심판(64%)');
+    ok(P.pitchClue(feetCut(clipOf(0.6, throwing), 0.33), batAt(0.7)) === 'yes', '가까이 찍은 투수(33%)');
+    ok(!P.confirmsPitch(feetCut(clipOf(0.6, throwing), 0.9), { ok: true, quality: { notes: [] } }), '투수로 읽어도 심판');
   });
 
   test('작게 잡힌 사람 · 타격으로 못 잰 영상 → 투수로 읽어 본다(maybe) · 시각이 없으면 그대로', function () {

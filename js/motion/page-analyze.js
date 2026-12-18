@@ -2,22 +2,22 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=41';
-import { estimateSpread, spreadQuality } from './spread.js?v=38';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, BIG_TILES, MID_TILES, TINY_TILES } from './pose.js?v=38';
-import { findBatter } from './findbatter.js?v=2';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=42';
+import { estimateSpread, spreadQuality } from './spread.js?v=39';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, BIG_TILES, MID_TILES, LARGE_TILES, TINY_TILES } from './pose.js?v=39';
+import { findBatter } from './findbatter.js?v=3';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { batterRegion, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=13';
-import { FAIL_TEXT } from './metrics.js?v=25';
-import { dropStrays } from './track.js?v=8';
+import { batterRegion, farBatter, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=14';
+import { FAIL_TEXT } from './metrics.js?v=26';
+import { dropStrays } from './track.js?v=9';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=36';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=38';
-import { renderResult, clearViews } from './page-results.js?v=54';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=37';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=39';
+import { renderResult, clearViews } from './page-results.js?v=55';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
-import { pitchClue, confirmsPitch } from './pitchlike.js?v=2';
+import { pitchClue, confirmsPitch } from './pitchlike.js?v=3';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 let seen = new Map();                        // 영상 시각마다 찾은 사람들(같은 시각 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
@@ -90,7 +90,7 @@ async function readSettled(opt, range, hz, autoHand = false) {
     let last = await settleWith(opt);
     const hand = autoHand && last ? otherHand(opt, last) : null;
     if (hand) last = await settleWith({ ...opt, hand });
-    const later = last && await fromLaterBatter(opt, last, range, hz);
+    const later = last && await fromLaterBatter(opt, last, first.range, hz);   // 화면이 바뀌었으면 남긴 장면 안에서만 찾는다
     return last && !state.stopping ? { first, last: later || last, hand, later: Boolean(later) } : null;
   } finally {
     readLabel = '동작을 읽는 중…';
@@ -166,11 +166,22 @@ async function readRange(opt, range, hz) {
   // whole 이면 readShot 이 자동 네모를 되돌려 놓았어도 화면 전체로 읽는다(사용자는 분석 중 네모를 못 그린다)
   const got = await readAutoBox({
     whole: wholeOnly, pick: () => pickAuto(opt, range, hz), read: (p) => readIn(opt, range, hz, src, p),
+    repick: opt.mode === 'bat' ? () => repickBatter(opt, range) : null,
     missed: (out) => missedInBox(out, opt), clear: () => setRegion(null, null), stopped: () => state.stopping,
   });
   wholeOnly = got.whole;
   const { out, picked } = got;
   return out && picked && out.read.range && opt.mode === 'pitch' ? readShot(opt, out, hz) : out;
+}
+
+// 타격: 자동 네모로 타자를 놓쳤을 때(readAutoBox) 중간 · 큰 조각으로 다시 보고 서서 방망이를 쥔 사람에게 네모를 다시 정한다 → 정했나
+//  · 크게 찍힌 포수 뒤 타자(화면 높이 0.67)는 작은 조각에서 허리 위만 반쪽 뼈대로 잡혀, 그 작은 네모로 읽다 놓치고 화면 전체로 읽어 심판을 분석했다(back_55, 2026-12-19)
+//  · 처음 고르기(findBatter)를 바꾸면 중계 화면 89장면이 다시 보게 돼 → 놓쳤을 때만 한다
+async function repickBatter(opt, range) {
+  const found = farBatter(await peopleAt(opt, range.start, [...MID_TILES, ...LARGE_TILES]), videoAspect());
+  if (!found || state.stopping) return false;
+  setRegion(found.region, true);
+  return true;
 }
 
 // 지금 네모(state.region)로 구간을 읽는다(같은 구간 · 같은 네모면 아까 읽은 것을 다시 쓴다) → readRange 와 같은 모양 | null(중단)
@@ -482,7 +493,7 @@ async function retryAsPitch(opt, got, hz) {
 //  · 바꾸면 처음 읽은 것에서 다시 읽기(settle)를 한 번 더 한다 — 다시 읽을 구간이 릴리스로 정해져,
 //    읽은 것만 반대 손으로 계산하면 처음부터 좌투로 고른 것과 숫자가 달랐다(2026-12-13). 처음 읽은 것에서는 이 경고가 안 뜨기도 했다
 //  · 투수 등 쪽(중계) 영상은 엔진이 좌우를 바꿔 잡아도 이 경고가 난다 — 그래서 상태 글로 알리고 고르는 칸으로 되돌릴 수 있게 한다
-//  · 타격은 옆에서 찍은 영상만 준비 자세의 손 위치로 본다(analyze.js batSide · 안내 otherSide) — 앞 · 뒤 영상의 좌타는 사용자가 골라야 한다
+//  · 타격은 준비 자세의 손 위치로 본다(analyze.js batSide · 안내 otherSide) — 옆 · 포수 뒤 영상만. 투수 쪽(앞) 영상의 좌타는 사용자가 골라야 한다
 function otherHand(opt, read) {
   if (state.handPicked) return null;
   const warned = (hand) => { const r = analyzeMotion(inputOf(read.read.clip, { ...opt, hand }, null)); return !r.ok || r.quality.notes.some((k) => SWAP_NOTES.includes(k)); };
@@ -493,7 +504,7 @@ let swappedTo = null;   // analyze() 가 바꾼 손 — 바로 다음 compute()(
 const SWAP_NOTES = ['otherHand', 'otherSide'];
 const HAND_SWAP_TEXT = {
   pitch: { L: '던지는 손이 반대쪽으로 보여 좌투로', R: '던지는 손이 반대쪽으로 보여 우투로' },
-  bat: { L: '준비 자세에서 방망이가 왼 어깨 쪽에 있어 좌타로', R: '준비 자세에서 방망이가 오른 어깨 쪽에 있어 우타로' },
+  bat: { L: '준비 자세가 좌타로 보여 좌타로', R: '준비 자세가 우타로 보여 우타로' },
 };
 
 // 뽑아 둔 포즈로 지표를 계산해 화면에 올린다. eventIndex = 임팩트 · 릴리스를 직접 정한 프레임(null 이면 자동)
@@ -511,7 +522,8 @@ export function compute(eventIndex) {
   state.spread = spread;
   const strays = c.strays ? ` · 선수와 떨어진 곳에 잡힌 ${c.strays}프레임은 뺐어요` : '';
   // 선수를 고르지 않고 분석하면 화면에서 가장 크게 보이는 사람이 잡힌다 → 다른 사람이 잡혔을 때 할 일을 알려 준다
-  const who = state.region ? (c.others ? ` · 네모 안의 다른 사람이 잡힌 ${c.others}프레임은 뺐어요` : '') : ' · 다른 사람이 분석됐으면 「선수 고르기」로 감싼 뒤 다시 분석해 주세요';
+  const blocked = result.quality.notes.includes('blocked');   // 감싸도 못 읽는다 — 찍는 법은 안내 칸에
+  const who = blocked ? '' : state.region ? (c.others ? ` · 네모 안의 다른 사람이 잡힌 ${c.others}프레임은 뺐어요` : '') : ' · 다른 사람이 분석됐으면 「선수 고르기」로 감싼 뒤 다시 분석해 주세요';
   // 구간 안에서 화면이 바뀌었으면(카메라 전환) 가장 긴 장면만 분석했다고 알린다
   const cut = c.cuts ? ` · 구간 안에서 화면이 ${c.cuts}번 바뀌어 가장 긴 장면만 분석했어요(구간도 그 장면으로 줄였어요)` : '';
   const two = c.doubled ? ` · 같은 그림을 쓴 칸은 빼고 초당 ${Math.round(c.hz)}프레임으로 계산했어요(「60fps」로 늘린 30fps 영상 등)` : '';

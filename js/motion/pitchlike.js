@@ -1,10 +1,14 @@
 // 「타자」로 둔 채 분석한 영상이 투구 영상인가 — page-analyze.js 가 투수로 바꿔 다시 읽는다
-//  · 셋 다일 때만 투구로 본다. 하나라도 아니면 그대로 둔다(타격 영상을 투수로 바꾸는 쪽이 더 나쁘다)
+//  · pitchClue: 타격으로 읽은 것에서 셋(MIN_HEIGHT · WIDE · APART)이 다 맞으면 'yes'. WIDE · APART 중 하나라도 아니면 'no'(타격 영상을 투수로 바꾸는 쪽이 더 나쁘다)
 //    타격으로 계산된 투구 영상(불펜 · 시연 폰 4 · 슬로 17) 21개 중 20개 투구, 타격 116개(아마추어 · 시연 · 멀리 · 옆) 0개 (2026-12-18)
 //    중계 8개 중 3개도 투구 — 타격으로 읽었을 때 이미 앞의 투수를 잡은 영상이다
-//  · MIN_HEIGHT: 가까이 찍은 한 사람 — 타격 영상에서 심판 · 포수를 잡은 장면(화면 높이 0.26~0.31)은 손이 벌어져도 뺀다. 가까이 찍은 투수는 0.40 넘는다
+//  · 멀리 찍힌 투수: 작게 잡혔거나(WIDE · APART 는 맞음) 타자를 찾다 사람을 못 읽으면 'maybe' → 투수로 한 번 더 읽어 confirmsPitch 로 본다
+//    멀리 찍힌 투구 12개 중 8개 투구(전 0개), 위험한 타격 24개(작게 잡힌 심판 · 포수 3 · 타자를 못 읽은 21) 0개 (2026-12-18)
+//  · MIN_HEIGHT: 가까이 찍은 한 사람 — 타격 영상에서 심판 · 포수를 잡은 장면(화면 높이 0.26~0.31)은 손이 벌어져도 바로 바꾸지 않는다. 가까이 찍은 투수는 0.40 넘는다
 //  · WIDE: 두 손목이 몸통 길이의 WIDE_GAP 배 넘게 벌어진 칸이 WIDE_SHARE 넘게 — 던지는 팔을 뒤로 뺀 자세(투구 3.8~34%, 가까운 타자 1.7% 이하)
+//    투수로 읽은 것에서도: 멀리 찍힌 투수 4.9~20%, 타격 영상에서 잡힌 사람 1.3% 이하
 //  · APART: 타격으로 찾은 임팩트 앞 GRIP_WINDOW_S 에 두 손이 모인(GRIP_GAP) 칸이 GRIP_SHARE_MAX 미만 — 타자는 치기 직전까지 방망이를 두 손으로 쥔다
+//  · squat(투수로 계산한 경고): 쪼그려 앉은 사람 = 포수 — 뒤에서 찍은 타격 영상에서 공을 돌려주는 포수는 손이 크게 벌어진다(48%)
 import { GRIP_GAP } from './rules.js?v=13';
 
 const MIN_HEIGHT = 0.35;
@@ -35,14 +39,31 @@ function gripShare(clip, at, steady) {
   return gaps.length ? gaps.filter((g) => g < GRIP_GAP).length / gaps.length : null;
 }
 
-// clip = 읽은 포즈 { frames, times(초), aspect } · bat = 같은 포즈를 타격으로 계산한 analyzeMotion 결과
-export function looksLikePitch(clip, bat) {
-  if (!bat || !bat.ok || !clip.times) return false;
+// 사람 크기 · 손 벌림 · 임팩트 앞 손 모음 | null(볼 칸이 없음)
+function featuresOf(clip, bat) {
   const steady = steadyTest(clip.frames);
-  if (!steady) return false;
+  if (!steady) return null;
   const poses = clip.frames.map((f) => f && f.image).filter(steady);
-  if (mid(poses.map(heightOf)) < MIN_HEIGHT) return false;
-  const wide = poses.filter((l) => gapOf(l, clip.aspect) > WIDE_GAP).length / poses.length;
-  const grip = gripShare(clip, clip.times[bat.events.main], steady);
-  return wide > WIDE_SHARE && grip !== null && grip < GRIP_SHARE_MAX;
+  return {
+    height: mid(poses.map(heightOf)),
+    wide: poses.filter((l) => gapOf(l, clip.aspect) > WIDE_GAP).length / poses.length,
+    grip: bat ? gripShare(clip, clip.times[bat.events.main], steady) : null,
+  };
+}
+
+// clip = 읽은 포즈 { frames, times(초), aspect } · bat = 같은 포즈를 타격으로 계산한 analyzeMotion 결과
+//  → 'yes'(투구) · 'maybe'(작게 찍혔거나 사람을 못 읽음 — 투수로 읽어 confirmsPitch 로 본다) · 'no'
+export function pitchClue(clip, bat) {
+  if (!clip.times) return 'no';
+  if (!bat || !bat.ok) return bat && bat.reason === 'short' ? 'no' : 'maybe';   // 읽은 칸이 너무 적으면 투수로 읽어도 같다
+  const f = featuresOf(clip, bat);
+  if (!f) return 'maybe';
+  if (!(f.wide > WIDE_SHARE && f.grip !== null && f.grip < GRIP_SHARE_MAX)) return 'no';
+  return f.height >= MIN_HEIGHT ? 'yes' : 'maybe';
+}
+
+// 'maybe' 영상을 투수로 읽은 것(clip)과 그 계산(pitch)이 투구인가 — 계산이 되고, 팔을 뒤로 뺀 칸이 있고, 포수가 아니다
+export function confirmsPitch(clip, pitch) {
+  const f = pitch && pitch.ok ? featuresOf(clip, null) : null;
+  return Boolean(f) && f.wide > WIDE_SHARE && !pitch.quality.notes.includes('squat');
 }

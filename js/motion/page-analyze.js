@@ -17,7 +17,7 @@ import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from
 import { renderResult, clearViews } from './page-results.js?v=54';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
-import { looksLikePitch } from './pitchlike.js?v=1';
+import { pitchClue, confirmsPitch } from './pitchlike.js?v=2';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 let seen = new Map();                        // 영상 시각마다 찾은 사람들(같은 시각 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
@@ -25,6 +25,8 @@ let laters = new Map();                      // 타격: 뒤에 나온 타자를 
 let picks = new Map();                       // 투구: 장면이 바뀌어 줄인 구간 → 그 결과에 쓴 네모(keepPick)
 const REUSED_TEXT = ' · 같은 구간이라 아까 읽은 동작을 다시 썼어요';
 const FIXED_TEXT = ' · 같은 영상이면 같은 숫자가 나오게 릴리스 · 임팩트 앞뒤만 다시 읽었어요(구간도 그렇게 바꿨어요)';
+const PITCH_READ_TEXT = '투구 영상으로 보여 투수로 다시 읽는 중…';
+const PITCH_TRY_TEXT = '투구 영상인지 보려고 투수로 한 번 더 읽는 중…';
 const PITCH_TEXT = '공을 던지는 영상으로 보여 「투수 (투구)」로 바꿔 분석했어요(타격 영상이면 위에서 「타자 (타격)」를 고르고 다시 분석해 주세요) · ';
 const LATER_TEXT = ' · 처음 읽은 사람이 타자가 아닌 것 같아, 뒤에 나온 타자를 찾아 그때부터 분석했어요(구간도 그렇게 바꿨어요)';
 const SWING_ROOM_S = 0.7;   // 타자를 다시 찾을 때: 구간 끝까지 이만큼(실제 시간 초)은 남아야 스윙이 들어간다
@@ -37,7 +39,7 @@ export const ENGINE_FAIL_TEXT = '분석 엔진을 불러오거나 실행하지 �
 
 export async function analyze() {
   if (state.busy || !el.video.videoWidth) return;
-  let opt = options(), pitched = false;
+  let opt = options(), retry = null;
   clearResult();
   setBusy(true);
   press++;
@@ -46,13 +48,9 @@ export async function analyze() {
     setStatus('준비하는 중…');
     const hz = await estimateFps(el.video, state.file && state.file.blob);
     got = await readSettled(opt, { ...state.range }, hz, true);
-    if (got && pitchInstead(opt, got.last)) {
-      opt = { ...opt, mode: 'pitch' };
-      pitched = true;
-      readLabel = '투구 영상으로 보여 투수로 다시 읽는 중…';
-      got = await readSettled(opt, { ...state.range }, hz, true);
-    }
-    if (!got) { setStatus('분석을 중단했어요.'); return; }
+    retry = got && await retryAsPitch(opt, got, hz);
+    if (!retry) { setStatus('분석을 중단했어요.'); return; }
+    got = retry.got;
   } catch (e) {
     console.error('[motion] 분석 실패', e);
     setStatus(ENGINE_FAIL_TEXT, true);
@@ -60,7 +58,8 @@ export async function analyze() {
   } finally {
     setBusy(false);
   }
-  const { first, last, hand, later } = got;
+  const { first, last, hand, later } = got, { pitched, tried } = retry;
+  if (pitched) opt = { ...opt, mode: 'pitch' };
   if (pitched) setMode('pitch', true);   // 끝까지 읽었을 때만 바꾼다 — 계산하는 compute() 가 고르는 칸(options())을 본다
   if (hand) { el.setup.elements.hand.value = hand; swappedTo = hand; }   // 끝까지 읽었을 때만 바꾼다(중단하면 그대로)
   showRead(last);
@@ -73,7 +72,7 @@ export async function analyze() {
   if (r && fixed) setStatus(el.status.textContent + (later ? LATER_TEXT : FIXED_TEXT));
   // 결과는 영상 카드 아래에 생긴다 → 폰에서는 화면 두 장 넘게 아래라 끝난 줄 모르기 쉽다. 새로 분석했을 때만 결과로 내려간다(기록 불러오기 · 좌우 바꾸기는 그대로)
   if (r) reveal(el.results);
-  if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), auto: picked, fps: Math.round(r.fps), reused, pitched });
+  if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), auto: picked, fps: Math.round(r.fps), reused, pitched, pitchTried: tried });
 }
 
 // 구간을 읽고 릴리스 · 임팩트 앞뒤를 다시 읽는다 → { first(처음 읽은 것), last(쓸 것), hand(바꾼 손 'L' | 'R' | null), later(뒤에 나온 타자를 읽었나) } | null(중단)
@@ -446,13 +445,36 @@ function setMode(mode, auto) {
   el.setup.dispatchEvent(new Event('change'));
 }
 
-// 「타자」로 읽은 것(read)이 공을 던지는 사람이고 사용자가 이 영상에서 투수 · 타자를 고른 적이 없으면 → true(투수로 다시 읽는다)
+// 「타자」로 읽은 것(read)이 공을 던지는 사람인가 → 'yes' | 'maybe'(투수로 읽어 pitchConfirmed 로 본다) | 'no'
+//  · 사용자가 이 영상에서 투수 · 타자를 고른 적이 있으면 'no'
 //  · 타자를 다시 찾아 본 뒤(fromLaterBatter)의 것으로 판단한다 — 타자에게 공을 던져 주는 사람을 먼저 잡은 타격 영상도 타자를 찾으면 그대로 둔다
 //  · 기본이 「타자」라 투구 영상만 잘못 들어온다 → 반대(타격 영상을 투수로 둔 채)는 보지 않는다
-function pitchInstead(opt, read) {
-  if (state.modePicked || opt.mode !== 'bat') return false;
+function pitchClueOf(opt, read) {
+  if (state.modePicked || opt.mode !== 'bat') return 'no';
   const input = inputOf(read.read.clip, opt, null);
-  return looksLikePitch(input, analyzeMotion(input));
+  return pitchClue(input, analyzeMotion(input));
+}
+
+// 'maybe' 영상을 투수로 읽은 것(read)이 투구인가
+function pitchConfirmed(opt, read) {
+  const input = inputOf(read.read.clip, opt, null);
+  return confirmsPitch(input, analyzeMotion(input));
+}
+
+// 「타자」로 읽은 것(got)이 투구 영상으로 보이면 투수로 다시 읽는다
+//  → { got(쓸 읽기), pitched(투수로 바꿨나), tried(투구인지 보려고 투수로 읽어 봤나) } | null(중단)
+//  · 'maybe' 는 투수로 읽은 것이 pitchConfirmed 일 때만 바꾼다 — 그 읽기가 반대 손으로 바꿨으면(otherHand) 그 손으로 본다
+//  · 바꾸지 않으면 투수로 읽을 때 고른 네모를 타격 것으로 되돌린다(중단하면 showRead 가 불리지 않아 그대로 남는다)
+async function retryAsPitch(opt, got, hz) {
+  const clue = pitchClueOf(opt, got.last);
+  if (clue === 'no') return { got, pitched: false, tried: false };
+  const asPitch = { ...opt, mode: 'pitch' };
+  readLabel = clue === 'yes' ? PITCH_READ_TEXT : PITCH_TRY_TEXT;
+  const read = await readSettled(asPitch, { ...state.range }, hz, true);
+  const sure = Boolean(read) && (clue === 'yes' || pitchConfirmed({ ...asPitch, hand: read.hand || asPitch.hand }, read.last));
+  if (sure) return { got: read, pitched: true, tried: clue === 'maybe' };
+  setRegion(got.last.region, got.last.regionAuto);
+  return read ? { got, pitched: false, tried: true } : null;
 }
 
 // 다시 읽은 것(read)에서 반대 손이 던진 것으로 보이고(otherHand) 사용자가 이 영상에서 우 · 좌를 고른 적이 없으면 → 반대 손('L' | 'R') | null

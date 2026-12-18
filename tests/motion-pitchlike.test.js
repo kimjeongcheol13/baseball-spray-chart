@@ -26,27 +26,40 @@
   var throwing = function (t) { return t > 0.4 && t < 0.75 ? 2.5 : 0.3; };   // 팔을 뒤로 뺐다가 던진다
 
   test('(준비) 모듈을 불러온다', async function () {
-    P = await import('/js/motion/pitchlike.js?v=1');
+    P = await import('/js/motion/pitchlike.js?v=2');
   });
 
   test('가까이 찍은 투수 — 임팩트 앞에 두 손이 벌어졌다 → 투구', function () {
-    ok(P.looksLikePitch(clipOf(0.6, throwing), batAt(0.7)), '투구');
+    ok(P.pitchClue(clipOf(0.6, throwing), batAt(0.7)) === 'yes', '투구');
   });
 
   test('방망이를 쥔 타자 · 친 뒤에만 손을 놓은 타자 → 그대로', function () {
-    ok(!P.looksLikePitch(clipOf(0.6, function () { return 0.3; }), batAt(0.7)), '두 손이 늘 모임');
-    ok(!P.looksLikePitch(clipOf(0.6, function (t) { return t > 0.75 ? 2.5 : 0.3; }), batAt(0.7)), '친 뒤에 한 손을 놓음');
-    ok(!P.looksLikePitch(clipOf(0.6, function () { return 1; }), batAt(0.7)), '두 손이 조금 벌어진 채(번트 · 한 손 미끄러짐) — 크게 벌린 적 없음');
+    ok(P.pitchClue(clipOf(0.6, function () { return 0.3; }), batAt(0.7)) === 'no', '두 손이 늘 모임');
+    ok(P.pitchClue(clipOf(0.6, function (t) { return t > 0.75 ? 2.5 : 0.3; }), batAt(0.7)) === 'no', '친 뒤에 한 손을 놓음');
+    ok(P.pitchClue(clipOf(0.6, function () { return 1; }), batAt(0.7)) === 'no', '두 손이 조금 벌어진 채(번트 · 한 손 미끄러짐) — 크게 벌린 적 없음');
   });
 
   test('관절이 튄 칸은 세지 않는다', function () {
     var c = clipOf(0.6, function () { return 0.3; });
     [12, 13, 14, 15, 16, 17, 18, 19].forEach(function (i) { c.frames[i].image = pose(0.15, 6); });   // 임팩트 앞 칸마다 몸통이 작게 튀며 손이 벌어졌다
-    ok(!P.looksLikePitch(c, batAt(0.7)), '타자 그대로');
+    ok(P.pitchClue(c, batAt(0.7)) === 'no', '타자 그대로');
   });
 
-  test('멀리 작게 잡힌 사람 · 타격으로 못 잰 영상 → 그대로', function () {
-    ok(!P.looksLikePitch(clipOf(0.28, throwing), batAt(0.7)), '작게 잡힌 사람(심판 · 포수)');
-    ok(!P.looksLikePitch(clipOf(0.6, throwing), { ok: false }), '타격 계산 실패');
+  test('작게 잡힌 사람 · 타격으로 못 잰 영상 → 투수로 읽어 본다(maybe) · 시각이 없으면 그대로', function () {
+    ok(P.pitchClue(clipOf(0.28, throwing), batAt(0.7)) === 'maybe', '작게 잡힌 사람(멀리 찍힌 투수 · 심판 · 포수)');
+    ok(P.pitchClue(clipOf(0.28, function () { return 0.3; }), batAt(0.7)) === 'no', '작게 잡힌 타자');
+    ok(P.pitchClue(clipOf(0.6, throwing), { ok: false }) === 'maybe', '타격 계산 실패');
+    ok(P.pitchClue({ frames: [], times: null }, { ok: false }) === 'no', '읽은 시각 없음');
+    ok(P.pitchClue(clipOf(0.6, throwing), { ok: false, reason: 'short' }) === 'no', '읽은 칸이 너무 적음 — 투수로 읽어도 같다');
+    ok(P.pitchClue({ frames: [{ image: null }], times: [0], aspect: ASPECT }, batAt(0)) === 'maybe', '잡힌 사람이 없음');
+  });
+
+  test('투수로 읽어 본 것 — 팔을 뒤로 뺐고 포수가 아니면 투구', function () {
+    var pitch = function (notes) { return { ok: true, quality: { notes: notes } }; };
+    ok(P.confirmsPitch(clipOf(0.2, throwing), pitch(['tiny'])), '멀리 찍힌 투수');
+    ok(!P.confirmsPitch(clipOf(0.2, function () { return 0.3; }), pitch([])), '손을 크게 벌린 적 없음');
+    ok(!P.confirmsPitch(clipOf(0.2, throwing), pitch(['squat'])), '쪼그려 앉은 포수');
+    ok(!P.confirmsPitch(clipOf(0.2, throwing), { ok: false }), '투수로도 못 잼');
+    ok(!P.confirmsPitch({ frames: [{ image: null }], times: [0], aspect: ASPECT }, pitch([])), '잡힌 사람이 없음');
   });
 })();

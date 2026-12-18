@@ -66,7 +66,7 @@
     eq(pick([wide, batter]), 1, '가슴 높이로 크게 벌린 손(높지만 멂)도 쥔 것 아님');
   });
 
-  // 처음 볼 때 심판만 잡히면(타자가 작은 조각엔 안 들어감) 중간 조각으로 다시 본다(page-analyze findLargest)
+  // 처음 볼 때 심판만 잡히면(타자가 작은 조각엔 안 들어감) 중간 조각으로 다시 본다(findbatter.js)
   test('다시 보기: 주인공(고른 사람 · 한 사람뿐이면 그 사람)이 방망이를 안 쥐었을 때만 · 아무도 없거나 쥐었으면 안 본다', async function () {
     var umpire = person(0.7, 0.25, 0.6, { handsDown: true }), batter = person(0.4, 0.3, 0.35);
     eq(A.notBatter([umpire], ASPECT), umpire, '심판 한 명뿐');
@@ -105,6 +105,23 @@
     kneel[23].y = kneel[24].y = 0.4 + 0.62 * 0.17;
     kneel[27].y = kneel[28].y = kneel[25].y;
     eq(index([kneel]), null, '꿇어앉은 포수');
+  });
+
+  test('타자 찾는 차례: 크게 찍힌 타자는 한 번만 · 멀리 찍혔으면 작은 조각까지 · 그만두면 더 보지 않는다', async function () {
+    var F = await import('/js/motion/findbatter.js?v=1'), P = await import('/js/motion/pose.js?v=37');
+    var run = async function (seen, stopped) {   // seen = 작은 · 중간 · 아주 작은 조각에서 잡히는 사람들 → [고른 사람의 자리, 본 횟수]
+      var looks = 0, tiles = [P.SMALL_TILES, P.MID_TILES, P.TINY_TILES];
+      var got = await F.findBatter(async function (t) { looks++; return seen[tiles.indexOf(t)] || []; }, ASPECT, function () { return Boolean(stopped); });
+      return [got && got.index, looks];
+    };
+    var big = person(0.4, 0.3, 0.45), small = person(0.4, 0.4, 0.17), umpire = person(0.7, 0.3, 0.4, { handsDown: true }), fielder = person(0.2, 0.4, 0.2, { handsDown: true });
+    eq(await run([[big, umpire]]), [0, 1], '방망이 쥔 타자가 크게 보이면 한 번만 본다');
+    eq(await run([[umpire], [big]]), [0, 2], '심판뿐이면 중간 조각에서 타자');
+    eq(await run([[umpire], []]), [null, 2], '크게 찍힌 사람이 있으면 멀리서 찍은 영상이 아니다');
+    eq(await run([[small]]), [0, 1], '멀리 혼자 선 타자');
+    eq(await run([[], [], [small]]), [0, 2], '아무도 없으면 아주 작은 조각으로');
+    eq(await run([[fielder], [], [fielder, small]]), [1, 3], '안 쥔 사람뿐이면 아주 작은 조각에서 쥔 사람');
+    eq(await run([[], [], [small]], true), [null, 1], '그만두기');
   });
 
   test('앞뒤로 겹쳐 선 두 사람(가운데 · 발이 같아도 머리 높이가 다름)은 한 사람으로 합치지 않는다', async function () {

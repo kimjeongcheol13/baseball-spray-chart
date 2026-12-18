@@ -1,13 +1,14 @@
 // 동작 분석(컴퓨터) — 영상 하나에서 공을 놓는(맞히는) 순간과 선수를 스스로 찾아 읽는다. 화면은 모른다
 //  · 고르는 규칙은 모두 scan.js(순간) · autopick.js(선수) · analyze.js(릴리스 · 임팩트)의 것이다. 여기서는 차례만 정한다
-//  · 동작 분석 화면(page-analyze.js findMover · findLargest)과 같은 차례다. 그쪽은 화면 상태(page.js)에 묶여 있어 부를 수 없다
+//  · 동작 분석 화면(page-analyze.js)과 같은 차례다. 타자는 같은 것(findbatter.js)을 쓰고, 투수는 그쪽(findMover)이 화면 상태(page.js)에 묶여 있어 따로 적는다
 //  · source = { video, blob, url, region(사용자가 감싼 네모 | null), slow(몇 배 느린 영상) } · 시각은 모두 영상 초
 //  · opt = { mode, hand } · hooks = { say(글자), onProgress(읽은 장, 전체, 프레임), shouldStop() }
 //  · 그만두면 null 을 돌려준다
-//  · 던지는 손을 바꿔 읽기 · 타석에 늦게 들어온 타자 · 멀리 찍힌 작은 타자(farBatter) 찾기(page-analyze.js)는 하지 않는다 → 사용자가 손을 고르고 선수를 감싼다
+//  · 던지는 손을 바꿔 읽기 · 타석에 늦게 들어온 타자 찾기(page-analyze.js)는 하지 않는다 → 사용자가 손을 고르고 선수를 감싼다
 import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=39';
-import { autoRegion, batterRegion, lookTimes, notBatter, pickMover, readAutoBox, shotFromFar } from './autopick.js?v=12';
-import { BIG_TILES, FPS_CAP, MID_TILES, SMALL_TILES, TINY_TILES, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=37';
+import { lookTimes, pickMover, readAutoBox, shotFromFar } from './autopick.js?v=12';
+import { BIG_TILES, FPS_CAP, TINY_TILES, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=37';
+import { findBatter } from './findbatter.js?v=1';
 import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=15';
 import { meanRate } from './timeaxis.js?v=1';
 import { MAX_RANGE_S, readView } from './twocam-run.js?v=6';
@@ -98,7 +99,7 @@ async function readPlayer(source, opt, range, hooks) {
     whole: false,
     pick: async () => { region = await findPlayer(source, opt, range, hooks); return Boolean(region); },
     read: () => read(region),
-    missed: (got) => got.others > 0 && !eventIn(got, opt, source.slow),
+    missed: (got) => !eventIn(got, opt, source.slow) && (opt.mode === 'bat' || got.others > 0),   // 타격: 먼 투수를 감싸 놓쳤을 수 있다
     clear: () => { region = null; },
     stopped: hooks.shouldStop,
   });
@@ -121,7 +122,8 @@ async function pickPlayer(source, { mode }, range, hooks) {
   const inFrame = (t) => (Math.floor(t * hz + 1e-6) + 0.4) / hz;   // 프레임 경계면 볼 때마다 앞뒤 그림이 바뀐다(page-analyze.js inFrame)
   const look = (t, tiles) => findPeople(video, landmarker, inFrame(t), tiles);
   const aspect = video.videoWidth / video.videoHeight;
-  const found = mode === 'pitch' ? await findPitcher(look, lookTimes(range), aspect, hooks) : await findBatter(look, range.start, aspect);
+  const found = mode === 'pitch' ? await findPitcher(look, lookTimes(range), aspect, hooks)
+    : await findBatter((tiles) => look(range.start, tiles), aspect, hooks.shouldStop);
   return found && found.region;
 }
 
@@ -136,11 +138,4 @@ async function findPitcher(look, times, aspect, { shouldStop }) {
   if (found || !shotFromFar(looks, aspect)) return found;
   const closer = await lookAll(TINY_TILES);
   return pickMover(closer.map((people, i) => [...people, ...(looks[i] || [])]), aspect);
-}
-
-// 타자 = 방망이를 쥔 사람 → 없으면 가장 크게 찍힌 사람
-async function findBatter(look, t, aspect) {
-  const people = await look(t, SMALL_TILES), first = notBatter(people, aspect);
-  const other = first && batterRegion(await look(t, MID_TILES), aspect, first);
-  return other || autoRegion(people, aspect);
 }

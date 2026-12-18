@@ -1,0 +1,52 @@
+// 동작 분석 — 「타자」로 둔 투구 영상 알아보기 (js/motion/pitchlike.js)
+(function () {
+  var T = window.__T, ok = T.ok, test = T.test;
+  var P, ASPECT = 16 / 9, HZ = 30;
+  // 관절 33개(화면 비율). h = 키(화면 높이 비율) · gap = 두 손목 사이(몸통 길이 배)
+  function pose(h, gap) {
+    var top = 0.5 - h / 2, torso = 0.3 * h, lm = [], i;
+    for (i = 0; i < 33; i++) lm.push({ x: 0.5, y: top + 0.18 * h, z: 0, visibility: 1 });
+    lm[0] = { x: 0.5, y: top, z: 0, visibility: 1 };
+    [[11, 12, 0.18], [23, 24, 0.48], [25, 26, 0.74], [27, 28, 1]].forEach(function (p) {
+      lm[p[0]] = { x: 0.48, y: top + p[2] * h, z: 0, visibility: 1 };
+      lm[p[1]] = { x: 0.52, y: top + p[2] * h, z: 0, visibility: 1 };
+    });
+    var half = gap * torso / 2 / ASPECT;
+    lm[15] = { x: 0.5 - half, y: top + 0.25 * h, z: 0, visibility: 1 };
+    lm[16] = { x: 0.5 + half, y: top + 0.25 * h, z: 0, visibility: 1 };
+    return lm;
+  }
+  // 1초 영상 · impact = 타격으로 찾은 임팩트(초) · gapAt(t) = 그때 두 손 사이
+  function clipOf(h, gapAt) {
+    var frames = [], times = [], i;
+    for (i = 0; i < HZ; i++) { times.push(i / HZ); frames.push({ image: pose(h, gapAt(i / HZ)), world: [] }); }
+    return { frames: frames, times: times, aspect: ASPECT };
+  }
+  var batAt = function (t) { return { ok: true, events: { main: Math.round(t * HZ) } }; };
+  var throwing = function (t) { return t > 0.4 && t < 0.75 ? 2.5 : 0.3; };   // 팔을 뒤로 뺐다가 던진다
+
+  test('(준비) 모듈을 불러온다', async function () {
+    P = await import('/js/motion/pitchlike.js?v=1');
+  });
+
+  test('가까이 찍은 투수 — 임팩트 앞에 두 손이 벌어졌다 → 투구', function () {
+    ok(P.looksLikePitch(clipOf(0.6, throwing), batAt(0.7)), '투구');
+  });
+
+  test('방망이를 쥔 타자 · 친 뒤에만 손을 놓은 타자 → 그대로', function () {
+    ok(!P.looksLikePitch(clipOf(0.6, function () { return 0.3; }), batAt(0.7)), '두 손이 늘 모임');
+    ok(!P.looksLikePitch(clipOf(0.6, function (t) { return t > 0.75 ? 2.5 : 0.3; }), batAt(0.7)), '친 뒤에 한 손을 놓음');
+    ok(!P.looksLikePitch(clipOf(0.6, function () { return 1; }), batAt(0.7)), '두 손이 조금 벌어진 채(번트 · 한 손 미끄러짐) — 크게 벌린 적 없음');
+  });
+
+  test('관절이 튄 칸은 세지 않는다', function () {
+    var c = clipOf(0.6, function () { return 0.3; });
+    [12, 13, 14, 15, 16, 17, 18, 19].forEach(function (i) { c.frames[i].image = pose(0.15, 6); });   // 임팩트 앞 칸마다 몸통이 작게 튀며 손이 벌어졌다
+    ok(!P.looksLikePitch(c, batAt(0.7)), '타자 그대로');
+  });
+
+  test('멀리 작게 잡힌 사람 · 타격으로 못 잰 영상 → 그대로', function () {
+    ok(!P.looksLikePitch(clipOf(0.28, throwing), batAt(0.7)), '작게 잡힌 사람(심판 · 포수)');
+    ok(!P.looksLikePitch(clipOf(0.6, throwing), { ok: false }), '타격 계산 실패');
+  });
+})();

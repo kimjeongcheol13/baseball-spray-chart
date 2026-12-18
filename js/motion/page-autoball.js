@@ -7,8 +7,8 @@ import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, s
 import { SANE } from './experiments.js?v=4';
 import { decodeAt } from './decode.js?v=6';
 import { frameCell } from './timeaxis.js?v=1';
-import { seekHidden, withHiddenVideo } from './page-kino.js?v=8';
-import { $, el, state, options } from './page.js?v=35';
+import { seekHidden, withHiddenVideo } from './page-kino.js?v=9';
+import { $, el, state, options } from './page.js?v=36';
 
 const HEIGHT_KEY = 'sl_motion_height';
 const HEIGHT_CM = [80, 230];

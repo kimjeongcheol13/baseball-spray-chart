@@ -8,36 +8,36 @@
 //      (서로 부르면 ?v= 가 줄줄이 오른다 — tests/motion-imports.test.js 가 막는다). 여기는 버튼을 잇고 시작만 한다
 //  · 화면의 칸(폴더 탭)은 folders.js 가 열고 닫는다 — 다른 파일이 닫힌 칸 안을 보여 주려면 reveal 을 부른다
 //  · 모듈 파일을 고치면 그 파일을 부르는 import 의 ?v= 와 motion.html 의 app.js?v= 를 함께 올린다
-import { startSync, rememberSendVideo } from './page-sync.js?v=40';
+import { startSync, rememberSendVideo } from './page-sync.js?v=41';
 import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { canCapture } from './capture.js?v=1';
-import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=35';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=73';
+import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=36';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=74';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
-} from './page-core.js?v=37';
-import { analyze, compute, markHandPicked } from './page-analyze.js?v=64';
-import { setView3d, startAudience } from './page-results.js?v=53';
-import { initStrip } from './release-strip.js?v=20';
-import { findMoments_ } from './page-find.js?v=53';
+} from './page-core.js?v=38';
+import { analyze, compute, markHandPicked, markModePicked } from './page-analyze.js?v=65';
+import { setView3d, startAudience } from './page-results.js?v=54';
+import { initStrip } from './release-strip.js?v=21';
+import { findMoments_ } from './page-find.js?v=54';
 import { loadLog } from './store.js?v=4';
-import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=75';
-import { exportJson } from './page-export.js?v=51';
-import { startCoach } from './page-coach.js?v=90';
-import { startMirrorStill } from './mirror-still.js?v=37';
+import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=76';
+import { exportJson } from './page-export.js?v=52';
+import { startCoach } from './page-coach.js?v=91';
+import { startMirrorStill } from './mirror-still.js?v=38';
 import { startTileFold } from './tile-fold.js?v=1';
-import { renderGames } from './page-games.js?v=29';
+import { renderGames } from './page-games.js?v=30';
 import { startFolders, reveal } from './folders.js?v=1';
-import { saveReport } from './page-report.js?v=47';
-import { startBatch } from './page-batch.js?v=35';
-import { startGroups } from './page-group.js?v=25';
-import { startExperiments } from './page-experiments.js?v=48';
-import { startMarks } from './page-marks.js?v=8';
-import { startClipSave } from './page-clipsave.js?v=8';
-import { startKino } from './page-kino.js?v=8';
-import { startDelay } from './page-delay.js?v=15';
+import { saveReport } from './page-report.js?v=48';
+import { startBatch } from './page-batch.js?v=36';
+import { startGroups } from './page-group.js?v=26';
+import { startExperiments } from './page-experiments.js?v=49';
+import { startMarks } from './page-marks.js?v=9';
+import { startClipSave } from './page-clipsave.js?v=9';
+import { startKino } from './page-kino.js?v=9';
+import { startDelay } from './page-delay.js?v=16';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다
@@ -45,6 +45,7 @@ import { startDelay } from './page-delay.js?v=15';
 function changesResult(target) {
   if (!state.clip) return false;
   if (target === el.file) return false;
+  if (target === el.setup) return false;   // 코드가 칸을 바꾸고 폼에서 보낸 알림(page-analyze.js setMode) — 이미 계산했다
   if (!target.name || target.name === 'model') return false;
   return true;
 }
@@ -65,6 +66,7 @@ function bindInput() {
   el.setup.addEventListener('submit', (e) => e.preventDefault());
   el.setup.addEventListener('change', (e) => {
     if (e.target.name === 'hand') markHandPicked();
+    if (e.target.name === 'mode') markModePicked();
     if (changesResult(e.target)) compute(null); else draw();
   });
 }

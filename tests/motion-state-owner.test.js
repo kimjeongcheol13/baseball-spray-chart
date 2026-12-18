@@ -15,7 +15,7 @@
     capture: 'page-input.js', autoRun: 'page-input.js',
     region: 'page-core.js', regionAuto: 'page-core.js', picking: 'page-core.js', drag: 'page-core.js', clip: 'page-core.js', still: 'page-core.js',
     loop: 'page-core.js',
-    result: 'page-analyze.js', spread: 'page-analyze.js', readStart: 'page-analyze.js', handPicked: 'page-analyze.js',
+    result: 'page-analyze.js', spread: 'page-analyze.js', readStart: 'page-analyze.js', handPicked: 'page-analyze.js', modePicked: 'page-analyze.js', modeAuto: 'page-analyze.js',
     busy: 'page.js', stopping: 'page.js', liveFrame: 'page.js',
     chart: 'page-results.js', view3d: 'page-results.js', framing: 'page-results.js',
     restore: 'page-records.js', loadedId: 'page-records.js', attaching: 'page-records.js', compare: 'page-records.js',

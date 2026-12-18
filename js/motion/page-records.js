@@ -7,7 +7,7 @@ import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=38';
 import { drawOverlay } from './overlay.js?v=15';
 import { eventName, formatValue, entryLine, entrySequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=25';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=40';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=41';
 import { shiftRange } from './cut.js?v=2';
 import { clipRange, meanRate } from './timeaxis.js?v=1';
 import { dropSame, repeatBySamePose } from './doubles.js?v=3';
@@ -18,16 +18,16 @@ import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeByt
 import { createDuel } from './duel.js?v=17';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend, filledMetric } from './trend.js?v=12';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=11';
-import { renderGames } from './page-games.js?v=29';
-import { renderGroups } from './page-group.js?v=25';
+import { renderGames } from './page-games.js?v=30';
+import { renderGroups } from './page-group.js?v=26';
 import { openFolder, reveal } from './folders.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=35';
-import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=37';
-import { compute, clearResult, markHandPicked } from './page-analyze.js?v=64';
+} from './page.js?v=36';
+import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=38';
+import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=65';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -122,7 +122,7 @@ export async function loadEntry(e) {
   clearResult();
   el.momentList.replaceChildren();
   setRegion(null);   // 앞 영상에서 그린 선수 네모 · 찾은 순간은 이 기록의 영상과 맞지 않는다
-  el.setup.elements.mode.value = e.mode; el.setup.elements.hand.value = e.hand; markHandPicked(); setSlow(el.setup.elements.slow, slowOf(clip.slow));
+  el.setup.elements.mode.value = e.mode; el.setup.elements.hand.value = e.hand; markHandPicked(); markModePicked(); setSlow(el.setup.elements.slow, slowOf(clip.slow));
   const frames = unpackFrames(clip), offset = video ? video.offset : 0;   // 다른 기기에서 받은 영상은 분석 구간만 담겨 있어 시간을 그만큼 당긴다
   setClip({ frames, start: clip.start - offset, times: shiftTimes(clip.times, offset), hz: clip.hz, aspect: clip.aspect, missing: frames.filter((f) => !f.world).length });
   state.restore = { range: shiftRange(e.range, offset), eventIndex: clip.eventIndex, name: e.name };

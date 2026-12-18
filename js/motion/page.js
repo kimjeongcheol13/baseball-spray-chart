@@ -90,6 +90,8 @@ export const state = {
   result: null,        // analyzeMotion 결과
   spread: null,        // 흔들림 폭(±)
   readStart: 0,
+  modePicked: false,
+  modeAuto: false,     // 투구 영상으로 보여 저절로 「투수」로 바꿨다 → 새 영상을 열면 「타자」로 되돌린다(page-analyze.js resetHandPicked)   // 사용자가 투수 · 타자를 직접 골랐거나 기록 · 표에서 왔다 → 투구 영상으로 보여도 투수로 바꾸지 않는다(page-analyze.js pitchInstead · 새 영상이면 다시 false)
   handPicked: false,   // 사용자가 우 · 좌를 직접 골랐거나 기록을 불러왔다 → 이 영상에서는 자동으로 바꾸지 않는다(page-analyze.js otherHand · 새 영상이면 다시 false)
   // page.js — 바쁨 표시
   busy: false, stopping: false,

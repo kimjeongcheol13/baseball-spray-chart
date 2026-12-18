@@ -10,11 +10,11 @@ import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, t
 import { openFolder, reveal } from './folders.js?v=1';
 import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
-import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=35';
-import { setRegion } from './page-core.js?v=37';
-import { analyze, measure, clearResult, markHandPicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=64';
-import { foundMoments } from './page-find.js?v=53';
-import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=25';
+import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=36';
+import { setRegion } from './page-core.js?v=38';
+import { analyze, measure, clearResult, markHandPicked, markModePicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=65';
+import { foundMoments } from './page-find.js?v=54';
+import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=26';
 
 // ── 차례로 재기 ─────────────────────────────────────────────
 export async function runBatch() {
@@ -221,7 +221,7 @@ function showRow(set, r) {
   say('');
   const f = el.setup.elements;
   f.mode.value = set.mode; f.hand.value = set.hand; f.model.value = set.model; setSlow(f.slow, set.slow);
-  markHandPicked();   // 표와 같은 손으로 잰다(자동으로 바꾸면 표 숫자와 달라진다)
+  markHandPicked(); markModePicked();   // 표와 같은 손 · 투수/타자로 잰다(자동으로 바꾸면 표 숫자와 달라진다)
   el.player.value = set.name;
   setRegion(set.region, set.auto);
   setRange(r.range);

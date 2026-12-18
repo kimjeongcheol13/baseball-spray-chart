@@ -6,8 +6,8 @@
 //  · 한 사람뿐이면 고르지 않는다(-1) — 네모 없이 읽던 그대로. 멀리서 찍은 타격 영상만 혼자여도 고른다(farBatter)
 //  · 역할(투수 · 타자)로 고르지 않는 까닭: 「포수 = 쪼그려 앉은 사람 → 그 옆이 타자, 무리 밖이 투수」 규칙을 실제 영상 10개로 재 보니
 //    다리를 든 · 내딛은 투수도 쪼그렸다고 잡혀 투수 모드에서 옆 구경꾼을 고른 영상이 있었다(2026-12-03). 그래서 역할은 안 본다
-import { pickRegion } from './view.js?v=8';
-import { GRIP_GAP } from './rules.js?v=13';
+import { pickRegion } from './view.js?v=9';
+import { GRIP_GAP } from './rules.js?v=14';
 
 const BODY_JOINTS = [0, 11, 12, 23, 24, 25, 26, 27, 28];   // 코 · 어깨 · 골반 · 무릎 · 발목 (track.js 와 같다)
 const CORE_JOINTS = [11, 12, 23, 24];                      // 이 관절이 보여야 사람으로 친다
@@ -19,6 +19,8 @@ const GRIP_HIGH = 0.3;       // 타격: 방망이를 쥔 손 = 두 손목이 모
 const STAND_LEGS = 0.8;      //  · 다시 볼 때는 선 사람만: 골반 → 발목 높이가 몸통(어깨 → 골반)의 이 배수 넘게 — 쥔 타자 1.1~1.5, 꿇어앉은 포수 0.45 · 잘못 잡힌 조각 0.07
 const NEAR_FIRST = 0.4;      //  · 키가 처음 본 주인공의 이 배수 넘게 — 제대로 바뀐 타자 3명 0.45~0.92, 두 손을 모으고 선 먼 투수는 0.37 (2026-12-15)
 const PLAYER_MIN = 0.2;      // 타격: 다리가 화면 안인 사람을 고를 최소 키(화면 높이 비율) — 그보다 작은 먼 투수 · 야수는 안 고른다. 타자는 0.28~0.33 이었다
+const NEAR_CAMERA = 0.9;     // batterRegion: 발이 화면 높이의 이 아래면 카메라 바로 앞 사람
+const BEHIND_SIZE = 0.6;     // behind: 앞사람 키가 뒷사람의 이 배수 넘을 때만 앞사람으로 친다
 const BOX_SIZE = 1.4;        // 네모 높이 = 고른 사람 키의 이 배수(투구 · 스윙 중 팔다리가 나가도 남게)
 const BOX_WIDE = 2;          // 네모 너비 = 네모 높이의 이 배수(같은 화소 길이로) — 앞으로 내딛는 발 · 팔이 들어가게
 
@@ -61,13 +63,17 @@ function distinct(list, bodies) {
 //      이 규칙만으로는 타격 영상 172장면 중 이 영상만 바뀌었다(시연 · 옆 · 60fps · 폰 영상)
 //    → 그중 방망이를 쥔 손(holdsBat)인 사람이 있으면 그 사람 — 3루 쪽 폰 영상에서 타자보다 크게 찍힌 심판을 4곳 모두, 코치 · 어른을 2곳 피했다(타격 172장면 중 바뀐 곳 7, 2026-12-14)
 //    다 잘렸거나 작으면 예전처럼 가장 큰 사람
+//  · 쥔 사람이 없을 때는 다른 사람 머리보다 발이 위인 사람(behind)을 안 고른다 — 포수 뒤 영상에서 다리가 잘린 심판 대신 먼 투수를 골랐다(2026-12-18)
+//    쥔 사람을 고를 때는 보지 않는다: 중견수 쪽 중계에서는 타자가 앞의 투수보다 뒤(위)에 서 있다
 export function pickPlayer(people, aspect) {
   const bodies = people.map((lm) => bodyOf(lm, aspect));
   const found = distinct(bodies.map((b, i) => i).filter((i) => bodies[i]), bodies);
   if (found.length < 2) return -1;
   const inFrame = found.filter((i) => legsIn(people[i]) && bodies[i].height >= PLAYER_MIN);
   const gripping = inFrame.filter((i) => holdsBat(people[i], aspect));
-  return gripping.length ? gripping[0] : inFrame.length ? inFrame[0] : found[0];
+  if (gripping.length) return gripping[0];
+  const front = (list) => list.filter((i) => !behind(bodies[i], bodies));
+  return front(inFrame)[0] ?? front(found)[0];
 }
 
 // 타격: 처음 본 사람들의 주인공(pickPlayer 가 고른 사람 · 한 사람뿐이면 그 사람)이 방망이를 안 쥐었으면 그 관절 → 다시 본다. 쥐었거나 아무도 없으면 null
@@ -82,18 +88,27 @@ export function notBatter(people, aspect) {
 // 다시 본 사람들(people) 중 다리가 화면 안 · 키가 PLAYER_MIN · 처음 주인공의 NEAR_FIRST 배 넘고 방망이를 쥔 사람 중 가장 큰 사람의 둘레 네모 → 없으면 null
 //  · first = 처음 본 주인공의 관절(notBatter). 그 사람과 같은 자리(가운데 x 가 몸통 길이 안)면 null — 같은 사람을 다르게 잡은 것이라 처음 네모를 그대로 쓴다
 //    (막지 않으면 시연 영상 타자2 처럼 같은 타자의 네모만 조금 바뀌어 숫자가 달라졌다)
+//  · 카메라 바로 앞 사람(발이 화면 맨 아래 NEAR_CAMERA — 포수 뒤 영상의 심판 · 포수)의 머리보다 발이 위인 사람은 안 고른다(behind)
+//    손을 가슴에 모은 세트 자세 투수를 타자로 다시 읽었다(2026-12-18). 중계 화면 3,700여 장면에는 그런 사람 뒤에서 쥔 사람이 없었다
+//    (중견수 쪽은 타자가 앞의 투수 뒤에 서지만 투수 발은 화면 맨 아래가 아니다 — 맨 아래 15% 로 넓히면 중계 타자 4곳이 빠졌다)
 export function batterRegion(people, aspect, first) {
   const bodies = people.map((lm) => bodyOf(lm, aspect)), was = bodyOf(first, aspect);
   if (!was) return null;
   const apart = (b) => Math.abs(b.x - was.x) > Math.max(b.torso, was.torso);
   const tall = Math.max(PLAYER_MIN, NEAR_FIRST * was.height);
   const fits = (i) => bodies[i].height >= tall && legsIn(people[i]) && standing(people[i]) && holdsBat(people[i], aspect);
-  const ok = bodies.map((b, i) => i).filter((i) => bodies[i] && apart(bodies[i]) && fits(i));
+  const front = [was, ...bodies].filter((b) => b && b.feet > NEAR_CAMERA);   // 카메라 바로 앞 심판 · 포수
+  const ok = bodies.map((b, i) => i).filter((i) => bodies[i] && apart(bodies[i]) && !behind(bodies[i], front) && fits(i));
   if (!ok.length) return null;
   const best = ok.reduce((a, b) => (bodies[b].height > bodies[a].height ? b : a));
   const region = regionAround(people[best], aspect);
   return region ? { region, index: best } : null;
 }
+
+// 다른 사람의 머리보다 발이 위에 있다 = 그 사람 뒤 멀리 서 있다(포수 뒤 영상의 투수 · 야수). 타자는 포수 · 심판 옆에 서 발이 그들 머리보다 아래다
+//  · 쓰는 곳: 쥔 사람이 없을 때 고르기(pickPlayer) · 다리 잘린 심판 뒤에서 다시 찾기(batterRegion) — 백네트 뒤 영상 3개에서 먼 투수를 타자로 골랐다
+//  · 앞사람은 키가 BEHIND_SIZE 배는 돼야 친다: 화면 아래에 작게 잘못 잡힌 뼈대 때문에 타자를 빼지 않게. 가려진 타자는 먼 투수보다 작게(0.20 · 0.25) 잡혔고, 화면 아래 잘못 잡힌 뼈대는 0.5 배였다
+const behind = (b, bodies) => bodies.some((o) => o && o.height > BEHIND_SIZE * b.height && b.feet < o.top);
 
 // 서 있다: 골반 → 발목 높이가 몸통 길이의 STAND_LEGS 배 넘게(다리를 접은 포수 · 머리에 잘못 잡힌 작은 뼈대는 아니다)
 function standing(lm) {
@@ -257,14 +272,19 @@ const offMiddle = (xs) => { const m = middle(xs); return avgOf(xs.map((x) => Mat
 // 자동으로 고른 네모로 읽고, 네모 가운데의 선수를 놓쳤으면 화면 전체로 다시 읽는다(page-analyze readRange)
 //  · 포수 뒤에서 찍은 영상: 카메라 앞 심판을 골라 네모 가운데가 비었고, 사용자가 그리지도 않은 네모를 「다시 감싸 주세요」라며 멈췄다(2026-12-14)
 //  · whole = 이 분석에서 이미 놓쳤다 → 고르지 않고 화면 전체로 읽는다(매번 고르고 놓치고 다시 읽어 88초 걸렸다)
+//  · repick() → 놓쳤을 때 네모를 한 번 다시 골랐나(없어도 된다) — 다시 고른 네모로도 놓치면 화면 전체로
 //  · pick() → 네모를 골랐나 · read(picked) → 읽은 것 | null · missed(읽은 것) → 네모 안에 다른 사람만 있었나 · clear() → 네모 지우기
 //  → { out(읽은 것 | null), picked(자동 네모로 읽었나), whole(다음 읽기도 화면 전체로) }
-export async function readAutoBox({ whole, pick, read, missed, clear, stopped }) {
+export async function readAutoBox({ whole, pick, repick, read, missed, clear, stopped }) {
   if (whole) clear();
   const picked = !whole && await pick();
   if (stopped()) return { out: null, picked: false, whole };   // 찾다 그만뒀으면 아까 읽은 것이 있어도 쓰지 않는다
   const out = await read(picked);
   if (!out || !picked || !missed(out)) return { out, picked, whole };
+  const again = repick && await repick();
+  if (stopped()) return { out: null, picked: false, whole };
+  const retry = again && await read(true);
+  if (retry && !missed(retry)) return { out: retry, picked: true, whole };
   clear();
   return { out: await read(false), picked: false, whole: true };
 }

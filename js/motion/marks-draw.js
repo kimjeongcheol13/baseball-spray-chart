@@ -1,7 +1,7 @@
 // 동작 분석 — 손으로 그은 표시 · 자동 손 자취를 캔버스에 그린다
 //  · 화면(영상 위 겹 캔버스)과 「선 그린 영상 저장」 · 「연속 사진 한 장」이 같은 함수를 쓴다
 //  · 계산은 marks.js(순수 함수)에서 하고, 여기서는 그리기만 한다
-import { markAlpha, angleAt, lineTilt, lineLength, cmOf, refOf, chronoSeconds, chronoText, pathUntil, memosAt, trailPieces } from './marks.js?v=4';
+import { markAlpha, angleAt, lineTilt, lineLength, cmOf, refOf, chronoSeconds, chronoText, pathUntil, memosAt, trailPieces } from './marks.js?v=5';
 
 export const MARK_COLOR = { line: '#FF5A36', angle: '#2dd4a0', path: '#c084fc', trail: '#facc15', draft: '#ffffff' };
 const FONT = "-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif";

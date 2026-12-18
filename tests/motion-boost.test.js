@@ -90,7 +90,7 @@
     } };
   }
   async function sample(video, engine, opts) {
-    var P = await import('/js/motion/pose.js?v=38'), raf = window.requestAnimationFrame;
+    var P = await import('/js/motion/pose.js?v=39'), raf = window.requestAnimationFrame;
     window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 4); };
     try { return await P.samplePoses(video, engine, Object.assign({ start: 0, end: 0.35, hz: 30, loadTwin: async function () { return null; } }, opts)); } finally { window.requestAnimationFrame = raf; }
   }
@@ -102,7 +102,7 @@
   });
 
   test('선수 찾기: 조각마다 따로(IMAGE) 보고 화면 전체 자리로 되돌린다 · 뒤에 넘기는 시각은 그만큼 앞선다', async function () {
-    var P = await import('/js/motion/pose.js?v=38'), video = fakeVideo(9), modes = [], shots = 0, seen = [], raf = window.requestAnimationFrame;
+    var P = await import('/js/motion/pose.js?v=39'), video = fakeVideo(9), modes = [], shots = 0, seen = [], raf = window.requestAnimationFrame;
     var engine = { setOptions: async function (o) { modes.push(o.runningMode); }, detect: function () { shots++; return answer(person(0.5, 0.6, 0.55)); },
       detectForVideo: function (img, ts) { seen.push(ts); return { landmarks: [], worldLandmarks: [] }; } };
     window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 4); };

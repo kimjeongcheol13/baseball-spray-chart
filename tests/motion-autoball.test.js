@@ -32,7 +32,7 @@
   var numbers = function (found, heightM) { return A.battedNumbers(found, { staturePx: TALL, heightM: heightM, forward: -1 }); };
 
   test('(준비) 타구 자동 측정 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autoball.js?v=3');
+    A = await import('/js/motion/autoball.js?v=4');
     ok(A.ballWatch && A.battedNumbers && A.staturePx && A.lookFrames, '모듈 로드');
   });
 

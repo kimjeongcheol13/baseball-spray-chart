@@ -7,8 +7,8 @@
   test('(준비) 모듈을 불러온다', async function () {
     D = await import('/js/motion/doubles.js?v=3');
     X = await import('/js/motion/experiments.js?v=4');
-    S = await import('/js/motion/spread.js?v=38');
-    F = await import('/js/motion/framing.js?v=17');
+    S = await import('/js/motion/spread.js?v=39');
+    F = await import('/js/motion/framing.js?v=18');
     W = await import('/js/motion/slow.js?v=1');
     TA = await import('/js/motion/timeaxis.js?v=1');
     ok(D.repeatMask && D.doubledParity && X.slowFromKnown && S.spreadQuality && F.framingGap && W.setSlow, '모듈 로드');

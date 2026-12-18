@@ -5,7 +5,7 @@
   var at = function (frame, fps) { return (frame + 0.5) / fps; };   // 화면이 찍는 시각 = 프레임 가운데
 
   test('(준비) 실험 측정 모듈을 불러온다', async function () {
-    X = await import('/js/motion/experiments.js?v=4');
+    X = await import('/js/motion/experiments.js?v=5');
     ok(X.pitchSpeed && X.spinRate && X.launch && X.span, '모듈 로드');
     eq(X.DEFAULT_FLIGHT_M, 16.94, '기본 날아간 거리 = 18.44 − 1.5');
   });
@@ -135,6 +135,21 @@
     var big = { p: v.plate.p, q: { x: v.plate.p.x + 2 * (v.plate.q.x - v.plate.p.x), y: v.plate.p.y } };
     eq(X.cameraFromRubber({ plate: v.plate, rubber: big, league: 'pro', size: size }), null, '홈플레이트보다 가깝게 보이는 투수판(잘못 찍음)');
     eq([X.flightFor('pro'), X.flightFor('little')], [16.94, 12.52], '리그별 기본 날아간 거리');
+  });
+
+  test('투수 뒤 폰: 홈플레이트가 보이면 두 크기로 거리를 재고, 아니면 걸음 수 · 거리 없이 기본값을 쓰지 않는다', async function () {
+    var W = 1280, H = 720, f = 1000, size = { width: W, height: H }, gap = 18.44 - 0.432;
+    var shot = function (X0, z) { return { x: (W / 2 + f * X0 / z) / W, y: (H / 2 + f * 1.2 / z) / H }; };
+    var rubber = { p: shot(-0.305, 4), q: shot(0.305, 4) }, plate = { p: shot(-0.216, 4 + gap), q: shot(0.216, 4 + gap) };
+    var cam = X.cameraFromRubber({ plate: plate, rubber: rubber, league: 'pro', size: size, view: 'center' });
+    eq([cam.m, cam.low < cam.m, cam.high > cam.m], [22, true, true], '투수판 4m 뒤 폰 → 홈까지 22m, 홈플레이트 ±1px 범위 ' + cam.low + '~' + cam.high);
+    eq(X.cameraFromRubber({ plate: rubber, rubber: plate, league: 'pro', size: size, view: 'center' }), null, '홈플레이트가 투수판보다 크게 보이면(잘못 찍음) 못 잰다');
+    var st = X.cameraFromSteps(10, 'pro');
+    eq([Math.round(st.m * 10) / 10, st.errM], [25.5, 1], '10걸음 → 홈까지 25.5m ±1m');
+    eq([X.cameraFromSteps(0, 'pro'), X.cameraFromSteps(NaN, 'pro')], [null, null], '걸음을 안 적으면 없음');
+    eq(X.moveGeo({ view: 'center', rubber: rubber, league: 'pro', size: size, broadcast: false }), null, '투수 뒤 폰인데 거리를 모르면 중계 기본값(135m)을 쓰지 않는다');
+    eq(X.moveGeo({ view: 'center', rubber: rubber, league: 'pro', size: size, broadcast: false, cameraM: 22 }).geo.cameraM, 22, '거리를 알면 잰다');
+    eq(X.moveGeo({ view: 'center', rubber: rubber, league: 'pro', size: size }).geo.cameraM, 135, '중계 화면은 거리를 비우면 그대로 기본값');
   });
 
   test('무브먼트: 투수판으로 잰 카메라 거리 흔들림(cameraErrM)을 범위에 넣는다', async function () {

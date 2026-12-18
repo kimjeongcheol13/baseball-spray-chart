@@ -5,7 +5,7 @@
 //    → 사람이 적은 거리를 쓰고, 없으면 폰 기본 카메라(1배)로 어림한다. 어림한 것은 범위에 넣고 화면에 늘 알린다
 //  · 카메라가 내려다본 각도는 타자 발이 화면 어디 있나와 폰을 든 높이로 어림한다
 //  · 공을 찾는 것은 autoball.js, 화면은 page-autoball.js
-import { GRAVITY } from './experiments.js?v=4';
+import { GRAVITY } from './experiments.js?v=5';
 
 const MS_TO_KMH = 3.6, DEG = 180 / Math.PI;
 const PHONE_FOCAL = 0.8;         // 폰 기본 카메라(1배) 초점 거리 ÷ 영상 긴 변 — 화각 65° 안팎(흔들림 보정으로 조금 잘린 화면)

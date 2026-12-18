@@ -9,10 +9,11 @@ import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
   cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo, SANE,
-} from './experiments.js?v=4';
+  cameraFromSteps,
+} from './experiments.js?v=5';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=36';
-import { showStuff, startStuff } from './page-stuff.js?v=31';
+import { showStuff, startStuff } from './page-stuff.js?v=32';
 import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto } from './page-autoball.js?v=7';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
@@ -63,7 +64,7 @@ const KINDS = {
   move: {
     mode: 'pitch', label: '무브먼트',
     steps: [
-      { key: 'p', text: '홈플레이트 한쪽 끝 (포수 뒤 화면)', tap: true, place: true }, { key: 'q', text: '홈플레이트 다른 쪽 끝', tap: true, place: true },
+      { key: 'p', text: '홈플레이트 한쪽 끝 (포수 뒤 화면은 꼭 · 투수 뒤 화면은 보이면 찍어요 — 카메라 거리를 저절로 재요)', tap: true, place: true }, { key: 'q', text: '홈플레이트 다른 쪽 끝', tap: true, place: true },
       { key: 'rp', text: '투수판 한쪽 끝 (투수 뒤 화면은 꼭 · 포수 뒤 화면은 카메라 거리를 저절로 재요 · 안 보이면 건너뛰어요)', tap: true, place: true },
       { key: 'rq', text: '투수판 다른 쪽 끝', tap: true, place: true },
       { key: 'start', text: '공을 놓은 순간의 공 (구속을 넣었으면 처음 보인 공)', tap: true, ball: true },
@@ -71,15 +72,17 @@ const KINDS = {
       { key: 'mid', text: '그 사이 공 (3번 이상 · 잘못 찍은 공을 잡아내요)', tap: true, multi: true, ball: true },
     ],
     inputs: [
-      { key: 'view', label: '카메라 자리', value: 'catcher', choices: [['catcher', '포수 뒤 (백네트 뒤)'], ['center', '투수 뒤 (중계 중견수 화면)']] },
+      { key: 'view', label: '카메라 자리', value: 'catcher', choices: [['catcher', '포수 뒤 (백네트 뒤)'], ['phone', '투수 뒤 · 폰 (불펜 · 연습)'], ['center', '투수 뒤 · 중계 중견수 화면']] },
       { key: 'league', label: '투구 거리', value: 'pro', choices: [['pro', '정식 18.44m'], ['little', '리틀 14.02m']] },
-      { key: 'camera', label: '카메라 ~ 홈플레이트 거리 (m) — 투수판 두 끝을 찍으면 저절로 들어가요 · 투수 뒤 화면은 비워도 돼요', value: '', step: '0.1' },
+      { key: 'camera', label: '카메라 ~ 홈플레이트 거리 (m) — 홈플레이트 · 투수판 두 끝을 다 찍으면 저절로 들어가요 · 중계 화면은 비워도 돼요', value: '', step: '0.1' },
+      { key: 'steps', label: '폰이 투수판 뒤 몇 걸음에 있었나요 (어른 걸음 · 위 거리가 비었을 때 써요)', value: '', step: '1', phoneOnly: true },
       { key: 'flight', label: '공이 날아간 거리 (m)', value: DEFAULT_FLIGHT_M, step: '0.01' },
       { key: 'kmh', label: '구속 (km/h) — 구속계로 쟀으면 넣어요 · 없으면 비워요', value: '', step: '1' },
     ],
     ready: (m) => !!(m.start && m.end && (m.mid || []).length),
     fail: '홈플레이트 두 끝을 찍고 카메라 거리를 넣어 주세요(투수판 두 끝을 찍거나 줄자로 재서).',
     failCenter: '투수판 두 끝을 찍어 주세요(투수 뒤 화면은 투수판 폭으로 크기를 재요).',
+    nearPhone: '투수 뒤 폰은 카메라 거리를 알아야 해요. 홈플레이트가 보이면 두 끝을 찍거나(저절로 재요), 「투수판 뒤 몇 걸음」을 넣어 주세요. 그 전에 손으로 찍은 공(빨간 점)은 다시 눌러 주세요. 다음엔 투수판에서 10걸음 넘게 뒤에서 찍으면 걸음 수가 조금 틀려도 휨이 거의 안 바뀌어요.',
     outside: '사이 공은 놓는 순간과 홈에 닿는 순간 사이 프레임에서 찍어 주세요. 「마지막 지우기」로 방금 찍은 공을 지울 수 있어요.',
     lost: '놓는 순간 · 홈에 닿는 순간 · 사이 공 3개 이상을 영상에서 찾아야 계산해요. 빨간 점은 공을 못 찾은 자리예요 — 공 위를 다시 눌러 주세요. 공이 흰 유니폼 · 배경과 겹쳐 안 보이는 영상으로는 잴 수 없어요.',
     autoEnd: '자동으로 찾은 마지막 공이 홈에 닿기 전이라(투수 다리 · 그물 · 배경에 가려 놓침) 평균 구속이 너무 빠르게 나와 숫자를 보여 주지 않아요. 영상을 공이 미트에 닿는 프레임으로 넘기고 「홈에 닿는 순간의 공」을 눌러 공을 찍어 주세요. 그 순간 공이 가려져 안 보이는 영상으로는 잴 수 없어요.',
@@ -91,7 +94,8 @@ const KINDS = {
       '홈플레이트 두 끝과 카메라 거리를 먼저 넣고 공을 눌러요. 그 둘레에서 이 순간 공 크기의 둥근 덩어리를 찾아 가운데로 맞춰요(점이 공 위에 오는지 보세요). 못 찾으면 빨간 점이 되고 계산에 안 써요.',
       '공을 놓은 순간과 홈에 닿는 순간을 꼭 그 프레임에서 찍어요(거리를 이 두 순간으로 나눠요). 흰 공이 흰 유니폼에 가려 놓는 순간이 안 보이면 구속을 먼저 넣고(공 크기를 맞추는 데 써요) 처음 보인 공부터 찍어요.',
       '카메라 거리가 틀리면 휨이 크게 틀려요. 리그를 고르고 투수판 두 끝을 찍으면 저절로 재요. 투수판이 가려지거나 너무 작게 보이면 줄자로 재 주세요.',
-      '중계 중견수 화면(투수 뒤)은 「카메라 자리」를 투수 뒤로 두고 투수판 두 끝을 찍어요. 홈플레이트는 포수 · 타자에 가려도 되고, 카메라 거리는 몰라도 돼요(비우면 100~170m 로 보고 범위에 넣어요). 중계는 초당 30장이라 범위가 넓게 나와요.',
+      '폰으로 투수 뒤에서 찍을 땐 투수판에서 10걸음 넘게 뒤에서 찍어요. 2~5m 뒤에서 찍으면 거리가 1m만 틀려도 휨이 1m 넘게 바뀌어요. 「카메라 자리」를 「투수 뒤 · 폰」으로 두고, 홈플레이트가 보이면 두 끝을 찍으면 거리를 저절로 재고, 안 보이면 「투수판 뒤 몇 걸음」을 넣어요.',
+      '중계 중견수 화면(투수 뒤)은 「카메라 자리」를 「투수 뒤 · 중계 중견수 화면」으로 두고 투수판 두 끝을 찍어요. 홈플레이트는 포수 · 타자에 가려도 되고, 카메라 거리는 몰라도 돼요(비우면 100~170m 로 보고 범위에 넣어요). 중계는 초당 30장이라 범위가 넓게 나와요.',
       '휨 = 회전으로 휜 거리예요. 놓는 순간의 방향 그대로 곧게 갔을 때보다 홈에서 비켜 간 거리에서 공기 저항 몫을 빼요(Statcast · 랩소도와 같은 뜻). 떠오름은 중력으로 떨어진 만큼도 뺀 값이에요.',
     ],
   },
@@ -231,6 +235,7 @@ function snapNote(mark) {
 
 function ballNote(mark) {
   if (mark.snapped) return ' 공을 찾아 가운데로 맞췄어요.';
+  if (mark.needSetup && needsDistance()) return ' ' + KINDS.move.nearPhone;
   if (mark.needSetup && isCenter()) return ' 공을 찾으려면 투수판 두 끝을 먼저 찍고 다시 눌러 주세요(빨간 점).';
   if (mark.needSetup) return ' 공을 찾으려면 홈플레이트 두 끝과 카메라 거리를 먼저 넣고 다시 눌러 주세요(빨간 점).';
   return ' 여기서 공을 찾지 못했어요(빨간 점) — 공 위를 다시 눌러 주세요.';
@@ -323,22 +328,29 @@ function onRubberMark(mark, q, box, video) {
   return { ...mark, x: (box.x0 + q.x) / video.width, y: (box.y0 + q.y) / video.height, onRubber: true };
 }
 
-const isCenter = () => exp.kind === 'move' && inputOf('view').value === 'center';
+// 카메라 자리: 포수 뒤 | 투수 뒤 폰 | 투수 뒤 중계 — 계산(experiments.js)엔 투수 뒤 둘 다 'center', 폰은 중계 기본 거리를 안 쓴다
+const viewPick = () => inputOf('view').value;
+const isCenter = () => exp.kind === 'move' && viewPick() !== 'catcher';
+const isPhone = () => exp.kind === 'move' && viewPick() === 'phone';
+const calcView = () => (isCenter() ? 'center' : 'catcher');
+// 투수 뒤 폰인데 카메라 거리를 아직 모른다(적지도 · 재지도 · 걸음 수도 없음)
+const needsDistance = () => isPhone() && !(cameraOf().cameraM > 0);
 
-// 투수 뒤 화면은 투수판이 홈보다 가까워 이 계산(포수 뒤 전제)이 맞지 않는다 — 거리는 비워 두면 중계 기본값으로 본다
+// 홈플레이트 · 투수판 두 끝을 다 찍었으면 둘의 크기 비율로 카메라 거리를 잰다(포수 뒤 · 투수 뒤 모두 — experiments.js cameraFromRubber)
 function fillCamera() {
   const m = exp.marks;
-  if (exp.kind !== 'move' || isCenter() || !(m.p && m.q && m.rp && m.rq)) return;
-  const pair = (a, b) => ({ p: steady(a), q: steady(b) });
+  if (exp.kind !== 'move' || !(m.p && m.q && m.rp && m.rq)) return;
+  const pair = (a, b) => ({ p: steady(a), q: steady(b) }), view = calcView();
+  const fitted = view !== 'center' && bothOnRubber(m);   // 먼 쪽 끝을 흰 띠로 맞췄나(투수 뒤면 먼 쪽은 손가락으로 찍은 홈플레이트)
   const cam = cameraFromRubber({
-    plate: pair(m.p, m.q), rubber: pair(m.rp, m.rq), league: inputOf('league').value, size: videoSize(),
-    tapPx: bothOnRubber(m) ? Math.min(RUBBER_FIT_PX, rubberTapPx()) : rubberTapPx(),
+    plate: pair(m.p, m.q), rubber: pair(m.rp, m.rq), league: inputOf('league').value, size: videoSize(), view,
+    tapPx: fitted ? Math.min(RUBBER_FIT_PX, rubberTapPx()) : rubberTapPx(),
   });
   if (!cam) { dropRubberCamera(bothOnRubber(m)); return; }
   inputOf('camera').value = String(cam.m);
   exp.cameraErr = (cam.high - cam.low) / 2;
   const found = bothOnRubber(m) ? '투수판 흰 띠를 찾아 두 끝을 맞췄어요. ' : '';
-  setStatus(`${found}투수판으로 잰 카메라 ~ 홈플레이트 거리 ${cam.m}m(${cam.low}~${cam.high})를 넣었어요. 결과 범위에 이 흔들림을 넣어요.`);
+  setStatus(`${found}홈플레이트 · 투수판 크기로 잰 카메라 ~ 홈플레이트 거리 ${cam.m}m(${cam.low}~${cam.high})를 넣었어요. 결과 범위에 이 흔들림을 넣어요.`);
 }
 
 // 못 쟀으면 앞서 투수판으로 넣은 거리를 지운다(틀린 거리가 남아 계산에 쓰이지 않게)
@@ -346,6 +358,7 @@ function dropRubberCamera(found) {
   if (exp.cameraErr > 0) inputOf('camera').value = '';
   exp.cameraErr = 0;
   const why = found ? '' : '투수판 흰 띠를 찾아 맞추지 못했어요(두 끝은 같은 프레임에서 찍어요). ';
+  if (isCenter()) { setStatus('홈플레이트가 화면에서 너무 작거나 투수판보다 크게 찍혀 카메라 거리를 못 재요. 큰 화면에서 홈플레이트 끝을 다시 찍거나 「투수판 뒤 몇 걸음」을 넣어 주세요.'); return; }
   setStatus(why + '투수판이 화면에서 너무 작거나 홈플레이트보다 크게 찍혀 카메라 거리를 못 재요. 폰을 가로로 돌리거나 컴퓨터처럼 큰 화면에서 투수판 끝을 다시 찍거나, 줄자로 재서 넣어 주세요.');
 }
 
@@ -364,9 +377,15 @@ function aheadOf(key, t) {
 function moveSetup() {
   const m = exp.marks, pair = (a, b) => (a && b ? { p: steady(a), q: steady(b) } : null);
   return {
-    view: inputOf('view').value, league: inputOf('league').value, plate: pair(m.p, m.q), rubber: pair(m.rp, m.rq),
-    cameraM: inputValue('camera'), cameraErrM: exp.cameraErr, size: videoSize(),
+    view: calcView(), broadcast: !isPhone(), league: inputOf('league').value, plate: pair(m.p, m.q), rubber: pair(m.rp, m.rq),
+    ...cameraOf(), size: videoSize(),
   };
+}
+
+// 카메라 거리: 적었거나 저절로 잰 거리 → 아니면 투수 뒤 화면은 걸음 수로 → 아니면 비움(중계 기본값 · experiments.js)
+function cameraOf() {
+  const typed = inputValue('camera'), steps = isPhone() && !(typed > 0) && cameraFromSteps(inputValue('steps'), inputOf('league').value);
+  return steps ? { cameraM: steps.m, cameraErrM: steps.errM } : { cameraM: typed, cameraErrM: exp.cameraErr };
 }
 
 // 지금 차례에 공이 보일 반지름 범위(영상 px) | null(기준 두 끝 · 거리를 아직 안 넣음)
@@ -589,7 +608,8 @@ function resultText(r) {
 }
 
 // 계산이 안 된 까닭: 무브먼트는 사이 공이 범위 밖인지 먼저 본다
-const failText = () => (exp.kind === 'move' && moveProblem(exp.marks)) || (isCenter() ? KINDS.move.failCenter : kind().fail);
+const failText = () => (needsDistance() && KINDS.move.nearPhone) || (exp.kind === 'move' && moveProblem(exp.marks))
+  || (isCenter() ? KINDS.move.failCenter : kind().fail);
 
 function renderResult(r) {
   const out = $('expResult');
@@ -655,6 +675,12 @@ function renderInputs() {
     label.append(node('span', '', f.label), input);
     return label;
   }));
+  showViewInputs();
+}
+
+// 투수 뒤 폰에만 쓰는 칸(걸음 수)은 그때만 보인다
+function showViewInputs() {
+  kind().inputs.filter((f) => f.phoneOnly).forEach((f) => { inputOf(f.key).closest('label').hidden = !isPhone(); });
 }
 
 function numberInput(f) {
@@ -676,6 +702,7 @@ function onInput(key) {
   if (key === 'view') {   // 카메라 자리가 바뀌면 거리도 다른 뜻이다(포수 뒤 ~4m · 중계 ~135m) — 사람이 쓴 값도 지우고, 포수 뒤면 투수판으로 다시 잰다
     inputOf('camera').value = '';
     exp.cameraErr = 0;
+    showViewInputs();
     fillCamera();
   }
   if (key === 'league') {

@@ -7,8 +7,8 @@
 //  · 프레임 꺼내기 · 화면은 page-autoball.js, 손으로 찍어 재는 계산은 experiments.js
 import { LM, sides, visible } from './landmarks.js?v=6';
 import { frameCell } from './timeaxis.js?v=1';
-import { BALL_RADIUS_M, GRAVITY, SANE, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=4';
-import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=1';
+import { BALL_RADIUS_M, GRAVITY, SANE, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=5';
+import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=2';
 
 const MS_TO_KMH = 3.6, DEG = 180 / Math.PI;
 const NOMINAL_HEIGHT_M = 1.7;   // 키를 안 적었을 때 공 크기 · 빠르기 거르기에만 쓴다(숫자로는 보여 주지 않는다)

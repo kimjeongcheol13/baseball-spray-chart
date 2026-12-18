@@ -164,7 +164,7 @@
   });
 
   test('포수 뒤 영상: 카메라 거리를 적으면 그 거리로 계산한다', async function () {
-    var B = await import('/js/motion/balldepth.js?v=1');
+    var B = await import('/js/motion/balldepth.js?v=2');
     var balls = [1, 2, 3, 4, 5].map(function (k) { var t = k / 60, p = backPx(backBall(t, { kmh: 120, deg: 20, side: 0 })); return { t: t, x: p.x, y: p.y }; });
     var setup = { size: BACK, pxPerM: BACK.f / 6, feet: backPx([0, 1.3 - 0.08, 6]) };
     var meet = { t: 0, p: backPx(hitAt()) };

@@ -258,16 +258,25 @@ function saneMove({ roll, hb, ivb, avgKmh, startAlong }) {
 //    카메라가 멀어 이 거리는 휨을 조금만 바꾼다(100 ~ 170m 사이면 홈 쪽 크기가 ±5% 안)
 export const BROADCAST_CAMERA_M = 135, BROADCAST_CAMERA_ERR_M = 35;
 
-// 투수 뒤 화면인데 카메라 거리가 비었으면 중계 기본값과 그 흔들림
-function cameraFor(view, cameraM, cameraErrM) {
-  if (view === 'center' && !(cameraM > 0)) return { cameraM: BROADCAST_CAMERA_M, cameraErrM: BROADCAST_CAMERA_ERR_M };
+// 투수 뒤에서 폰으로 찍을 때: 폰이 투수판 뒤 몇 걸음에 있었나 → 카메라 ~ 홈 거리 { m, errM } | null(안 적음)
+//  · 투수판이 가까우면(2~5m) 1m 틀려도 휨이 1m 넘게 바뀐다 → 10걸음(7m 남짓) 넘게 떨어져 찍으라고 안내한다(page-experiments.js)
+const STEP_M = 0.75, STEP_ERR_M = 0.1;   // 어른 한 걸음과 그 틀림(걸음마다 쌓인다)
+export function cameraFromSteps(steps, league) {
+  if (!(steps > 0) || !PITCH_DISTANCE[league]) return null;
+  return { m: PITCH_DISTANCE[league] - PLATE_DEPTH_M + steps * STEP_M, errM: steps * STEP_ERR_M };
+}
+
+// 투수 뒤 중계 화면인데 카메라 거리가 비었으면 중계 기본값과 그 흔들림
+//  · broadcast = false(투수 뒤에 둔 폰 — 사람이 고른다)면 기본값이 없다: 거리를 모르면 못 잰다(투수판 2~10m 뒤라 135m 로 보면 휨이 엉뚱하다)
+function cameraFor(view, cameraM, cameraErrM, broadcast) {
+  if (view === 'center' && broadcast && !(cameraM > 0)) return { cameraM: BROADCAST_CAMERA_M, cameraErrM: BROADCAST_CAMERA_ERR_M };
   return { cameraM, cameraErrM };
 }
 
 // 크기 · 기울기 기준 → { ref(두 끝), geo, cameraErrM } | null(기준을 안 찍음 · 거리가 말이 안 됨)
 //  · view = 'catcher'(포수 뒤, 홈플레이트) | 'center'(투수 뒤, 투수판) · league = 'pro' | 'little'(투수판 폭 · 거리)
-export function moveGeo({ view = 'catcher', plate = null, rubber = null, league = 'pro', cameraM, cameraErrM = 0, size }) {
-  const cam = cameraFor(view, cameraM, cameraErrM);
+export function moveGeo({ view = 'catcher', plate = null, rubber = null, league = 'pro', cameraM, cameraErrM = 0, size, broadcast = true }) {
+  const cam = cameraFor(view, cameraM, cameraErrM, broadcast);
   if (view !== 'center') {
     const px = platePixels(plate, size);
     if (!px || !(cam.cameraM > 0)) return null;
@@ -286,8 +295,8 @@ const mirrorX = (b) => ({ ...b, x: 1 - b.x });
 //  · cameraErrM = 카메라 거리가 틀렸을 수 있는 정도(m, 투수판으로 쟀을 때 — cameraFromRubber 의 범위) — 범위에 넣는다
 //  → { hb(화면 오른쪽 +), ivb(떠오름, 위 +): 각 { cm, low, high } · dropCm(떨어진 양 = 중력 처짐 − 회전 떠오름, 아래 +) · avgKmh · flightS · balls
 //      · offPath(한 공이 다른 공들의 길에서 벗어남 — 잘못 찍은 공 · 시각이 틀어진 영상) · sane } | null
-export function movement({ balls, plate, rubber = null, view = 'catcher', league = 'pro', cameraM, flightM, size, fps, slow, kmh = 0, cameraErrM = 0 }) {
-  const g = moveGeo({ view, plate, rubber, league, cameraM, cameraErrM, size });
+export function movement({ balls, plate, rubber = null, view = 'catcher', league = 'pro', cameraM, flightM, size, fps, slow, kmh = 0, cameraErrM = 0, broadcast = true }) {
+  const g = moveGeo({ view, plate, rubber, league, cameraM, cameraErrM, size, broadcast });
   if (balls.length < MIN_BALLS || !g || !(flightM > 0) || !(fps > 0) || !(slow > 0)) return null;
   const roll = rollOf(g.ref, size), level = balls.map(leveler(roll, size));
   const list = (view === 'center' ? level.map(mirrorX) : level).sort((a, b) => a.t - b.t);
@@ -334,22 +343,28 @@ export const platePixels = (plate, size) => (plate ? length(delta(plate.p, plate
 // 폭을 아는 둘이 멀수록 작게 보인다: (투수판 px ÷ 폭) ÷ (홈 px ÷ 폭) = 카메라 거리 ÷ (카메라 거리 + 홈 앞 모서리 ~ 투수판)
 export const RUBBER_WIDTH_M = { pro: 0.61, little: 0.457 };   // 투수판 앞 모서리 폭(정식 24인치 · 리틀 18인치)
 const PLATE_DEPTH_M = 0.432;   // 홈플레이트 뒤 꼭짓점 ~ 앞 모서리(17인치) — 투구 거리는 뒤 꼭짓점까지 잰다
-const MIN_RUBBER_PX = 8;       // 투수판이 이보다 작게 보이면 한 px 틀림이 거리를 12% 넘게 바꾼다 — 계산하지 않는다
+const MIN_RUBBER_PX = 8;       // 먼 쪽(포수 뒤 = 투수판 · 투수 뒤 = 홈플레이트)이 이보다 작게 보이면 한 px 틀림이 거리를 12% 넘게 바꾼다 — 계산하지 않는다
 const MAX_CAMERA_ERR = 0.3;    // 찍은 자리 흔들림으로 거리가 이 비율 넘게 흔들리면(투수판이 화면에서 너무 작다) 계산하지 않는다
 
-// 투수판이 rubberPx 로 보일 때 카메라 거리(m) | null(투수판이 홈플레이트보다 크게 보임 — 잘못 찍음)
-function cameraAt(rubberPx, platePx, league) {
-  const k = (rubberPx / RUBBER_WIDTH_M[league]) / (platePx / PLATE_WIDTH_M), gap = PITCH_DISTANCE[league] - PLATE_DEPTH_M;
-  return k > 0 && k < 1 ? k * gap / (1 - k) : null;
+// 투수판이 rubberPx 로 보일 때 카메라 ~ 홈 거리(m) | null(먼 쪽이 가까운 쪽보다 크게 보임 — 잘못 찍음)
+//  · 크기 비율 k = 가까운 것까지 거리 ÷ 먼 것까지 거리. 포수 뒤: 홈이 가깝다 → 홈까지 = k·gap/(1−k)
+//  · 투수 뒤(center): 투수판이 가깝다 → 투수판까지 k·gap/(1−k), 홈까지는 거기에 gap 을 더한 gap/(1−k)
+function cameraAt(rubberPx, platePx, league, view = 'catcher') {
+  const rubber = rubberPx / RUBBER_WIDTH_M[league], plate = platePx / PLATE_WIDTH_M, gap = PITCH_DISTANCE[league] - PLATE_DEPTH_M;
+  const k = view === 'center' ? plate / rubber : rubber / plate;
+  if (!(k > 0 && k < 1)) return null;
+  return view === 'center' ? gap / (1 - k) : k * gap / (1 - k);
 }
 
-// plate · rubber = { p, q } 두 끝(화면 비율) · league = 'pro' | 'little' · tapPx = 투수판 끝을 찍은 자리가 틀렸을 수 있는 정도(영상 px)
+// plate · rubber = { p, q } 두 끝(화면 비율) · league = 'pro' | 'little' · tapPx = 먼 쪽 끝을 찍은 자리가 틀렸을 수 있는 정도(영상 px)
+//  · view = 'catcher'(포수 뒤, 먼 쪽 = 투수판) | 'center'(투수 뒤, 먼 쪽 = 홈플레이트 — 포수에 안 가렸을 때만 찍을 수 있다)
 //  → { m, low, high }(카메라 ~ 홈플레이트 거리 m, 0.1 단위 — 투수판 길이 ±tapPx 일 때) | null
 //  · 투수판은 화면에서 작아(폰 화면 8px 안팎) 한 끝이 틀리면 거리가 그대로 따라 틀린다 → 범위를 함께 넘겨 무브먼트 범위에 넣는다
-export function cameraFromRubber({ plate, rubber, league, size, tapPx = 1 }) {
-  const platePx = platePixels(plate, size), rubberPx = platePixels(rubber, size);
-  if (!platePx || !RUBBER_WIDTH_M[league] || rubberPx < MIN_RUBBER_PX) return null;
-  const [m, low, high] = [0, -tapPx, tapPx].map((d) => cameraAt(rubberPx + d, platePx, league));
+export function cameraFromRubber({ plate, rubber, league, size, tapPx = 1, view = 'catcher' }) {
+  const platePx = platePixels(plate, size), rubberPx = platePixels(rubber, size), center = view === 'center';
+  if (!platePx || !rubberPx || !RUBBER_WIDTH_M[league] || (center ? platePx : rubberPx) < MIN_RUBBER_PX) return null;
+  const at = (d) => (center ? cameraAt(rubberPx, platePx + d, league, view) : cameraAt(rubberPx + d, platePx, league));
+  const [m, low, high] = [0, -tapPx, tapPx].map(at);
   if (m === null || low === null || high === null || (high - low) / 2 > MAX_CAMERA_ERR * m) return null;
   const tenth = (v) => Math.round(v * 10) / 10;
   return { m: tenth(m), low: tenth(low), high: tenth(high) };

@@ -17,7 +17,7 @@ import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from
 import { renderResult, clearViews } from './page-results.js?v=54';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
-import { looksLikePitch } from './pitchlike.js?v=1';
+import { looksLikePitch } from './pitchlike.js?v=3';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 let seen = new Map();                        // 영상 시각마다 찾은 사람들(같은 시각 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다

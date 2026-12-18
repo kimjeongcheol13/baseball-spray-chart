@@ -26,7 +26,7 @@
   var throwing = function (t) { return t > 0.4 && t < 0.75 ? 2.5 : 0.3; };   // 팔을 뒤로 뺐다가 던진다
 
   test('(준비) 모듈을 불러온다', async function () {
-    P = await import('/js/motion/pitchlike.js?v=1');
+    P = await import('/js/motion/pitchlike.js?v=3');
   });
 
   test('가까이 찍은 투수 — 임팩트 앞에 두 손이 벌어졌다 → 투구', function () {

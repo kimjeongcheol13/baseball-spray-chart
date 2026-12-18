@@ -8,7 +8,7 @@ import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, s
 import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=1';
 import { THROW_LOOK, findThrow, throwMarks, throwScene } from './automove.js?v=1';
 import { spinOf } from './page-autospin.js?v=1';
-import { SANE } from './experiments.js?v=4';
+import { SANE } from './experiments.js?v=5';
 import { decodeAt, fileFps } from './decode.js?v=6';
 import { frameCell } from './timeaxis.js?v=1';
 import { seekHidden, withHiddenVideo } from './page-kino.js?v=9';

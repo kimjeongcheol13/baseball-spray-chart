@@ -242,8 +242,8 @@
         <div class="subt" id="sb${i}"></div></div>`).join('')}
       <div class="sc" id="sZ">
         <div class="abs big" id="z1" style="left:90px;right:150px;top:520px;font-size:100px">${item.endHtml}</div>
-        <div class="abs" id="z2" style="left:90px;top:930px">${K.mark(100)}<div style="margin-top:30px;font:600 42px/1.35 Oswald;color:var(--tx)">kimjeongcheol13.github.io<br>/baseball-spray-chart</div>
-          <div style="margin-top:20px;font:500 40px/1.3 'Noto Sans KR';color:var(--tx2)">기본 무료 · 설치 없이 웹에서 바로</div></div></div>
+        <div class="abs" id="z2" style="left:90px;top:930px">${item.endFoot || `${K.mark(100)}<div style="margin-top:30px;font:600 42px/1.35 Oswald;color:var(--tx)">kimjeongcheol13.github.io<br>/baseball-spray-chart</div>
+          <div style="margin-top:20px;font:500 40px/1.3 'Noto Sans KR';color:var(--tx2)">기본 무료 · 설치 없이 웹에서 바로</div>`}</div></div>
       ${item.tag ? `<div class="tag rtag">${item.tag}</div>` : ''}`;
     function seek(t) {
       t = Math.min(t, END - .001);

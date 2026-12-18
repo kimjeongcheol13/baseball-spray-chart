@@ -6,8 +6,8 @@
 //  · 한 사람뿐이면 고르지 않는다(-1) — 네모 없이 읽던 그대로. 멀리서 찍은 타격 영상만 혼자여도 고른다(farBatter)
 //  · 역할(투수 · 타자)로 고르지 않는 까닭: 「포수 = 쪼그려 앉은 사람 → 그 옆이 타자, 무리 밖이 투수」 규칙을 실제 영상 10개로 재 보니
 //    다리를 든 · 내딛은 투수도 쪼그렸다고 잡혀 투수 모드에서 옆 구경꾼을 고른 영상이 있었다(2026-12-03). 그래서 역할은 안 본다
-import { pickRegion } from './view.js?v=7';
-import { GRIP_GAP } from './rules.js?v=12';
+import { pickRegion } from './view.js?v=8';
+import { GRIP_GAP } from './rules.js?v=13';
 
 const BODY_JOINTS = [0, 11, 12, 23, 24, 25, 26, 27, 28];   // 코 · 어깨 · 골반 · 무릎 · 발목 (track.js 와 같다)
 const CORE_JOINTS = [11, 12, 23, 24];                      // 이 관절이 보여야 사람으로 친다

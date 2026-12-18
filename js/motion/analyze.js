@@ -3,13 +3,13 @@
 //  · fps = 실제 시간 기준 초당 표본 수 (슬로모션 영상이면 표본 수 × 배속)
 //  · times = 프레임마다의 실제 시각(초). 주면 간격이 고르지 않아도 맞게 잰다(timeaxis.js) — 없으면 fps 로 고른 간격
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
-import { LM, sides, visible, squatting } from './landmarks.js?v=5';
+import { LM, sides, visible, squatting } from './landmarks.js?v=6';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
 import { BOOST, smoothPeaks } from './boost.js?v=1';
-import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN, GRIP_GAP, GRIP_SHARE } from './rules.js?v=12';
+import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN, GRIP_GAP, GRIP_SHARE, BAT_SIDE_GAP, BAT_STANCE_S, BAT_SWING_S } from './rules.js?v=13';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
-import { framingOf, FRAMING_RULES } from './framing.js?v=16';
+import { framingOf, FRAMING_RULES } from './framing.js?v=17';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
 //  · 9: 앞 · 뒤에서 찍은 영상(투수 뒤 중계 · 타자 정면)은 최대 분리각 · 보폭 · 앞 거리를 비움(cameraView, 2026-12-13) — 투구 · 타격 모두
@@ -634,6 +634,22 @@ function isGloveHand(hand, other, valid, axis) {
   return theirs > OTHER_HAND_MARGIN * mine;
 }
 
+// 타격: 옆에서 찍은 영상이면 준비 자세(읽기 시작 → 임팩트 BAT_SWING_S 전)에서 두 손이 가까운 어깨 = 뒤 어깨로 좌 · 우를 본다 → 'R' | 'L' | null(모름)
+//  · 앞 · 뒤에서 찍은 영상(view !== 'side')은 깊이가 흐려 반대로도 나와 보지 않는다(rules.js BAT_SIDE_GAP)
+function batSide(frames, main, axis, view) {
+  const to = axis.before(main, BAT_SWING_S);
+  if (view !== 'side' || to < 0 || axis.span(0, to) < BAT_STANCE_S) return null;
+  const gaps = [];
+  for (let i = 0; i <= to; i++) {
+    const w = frames[i].world;
+    if (!visible(w, LM.L_SHOULDER, LM.R_SHOULDER, LM.L_WRIST, LM.R_WRIST)) continue;
+    const grip = mid(w[LM.L_WRIST], w[LM.R_WRIST]), width = dist(w[LM.L_SHOULDER], w[LM.R_SHOULDER]);
+    if (width > 0) gaps.push((dist(grip, w[LM.L_SHOULDER]) - dist(grip, w[LM.R_SHOULDER])) / width);
+  }
+  const gap = median(gaps);
+  return gap === null || Math.abs(gap) < BAT_SIDE_GAP ? null : gap > 0 ? 'R' : 'L';
+}
+
 // 구간 [from, to] 에서 쪼그려 앉은 프레임의 비율(사람을 찾은 프레임만 센다) — 이게 절반을 넘으면 타자 · 투수 대신 포수를 읽은 것이다
 //  · 포수 뒤 폰 영상: 엔진이 카메라 앞 포수를 잡아 몸통 1,566°/s · 신뢰도 「높음」이 나왔다(2026-12-14)
 function squatShare(frames, from, to) {
@@ -760,6 +776,8 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const quality = assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand);   // 회전이 있었는지는 비우기 전 값으로 본다
   const { view, oblique } = cameraView(frames, main, axis, aspect);
   if (oblique) quality.notes.push('oblique');   // 안내만 — 신뢰도는 그대로
+  const batHand = mode === 'bat' ? batSide(frames, main, axis, view) : null;
+  if (batHand && batHand !== hand) { quality.notes.push('otherSide'); quality.level = 'low'; }   // 앞다리 숫자가 반대 다리 것이다
   const doubt = playerDoubt(frames, mode, win, main, aspect);
   if (doubt) { quality.notes.push(doubt); quality.level = 'low'; }
   if (eventIndex === null && tooTiny(frames, aspect)) { quality.notes.push('tiny'); quality.level = 'low'; }   // 순간을 직접 정했으면 붙이지 않는다

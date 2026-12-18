@@ -2,19 +2,19 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=40';
-import { estimateSpread, spreadQuality } from './spread.js?v=37';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, BIG_TILES, MID_TILES, TINY_TILES } from './pose.js?v=37';
-import { findBatter } from './findbatter.js?v=1';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=41';
+import { estimateSpread, spreadQuality } from './spread.js?v=38';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, BIG_TILES, MID_TILES, TINY_TILES } from './pose.js?v=38';
+import { findBatter } from './findbatter.js?v=2';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { batterRegion, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=12';
-import { FAIL_TEXT } from './metrics.js?v=24';
-import { dropStrays } from './track.js?v=7';
+import { batterRegion, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=13';
+import { FAIL_TEXT } from './metrics.js?v=25';
+import { dropStrays } from './track.js?v=8';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=34';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=36';
-import { renderResult, clearViews } from './page-results.js?v=52';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=35';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=37';
+import { renderResult, clearViews } from './page-results.js?v=53';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 
@@ -427,15 +427,19 @@ export function resetHandPicked() { state.handPicked = false; }   // 새 영상 
 //  · 바꾸면 처음 읽은 것에서 다시 읽기(settle)를 한 번 더 한다 — 다시 읽을 구간이 릴리스로 정해져,
 //    읽은 것만 반대 손으로 계산하면 처음부터 좌투로 고른 것과 숫자가 달랐다(2026-12-13). 처음 읽은 것에서는 이 경고가 안 뜨기도 했다
 //  · 투수 등 쪽(중계) 영상은 엔진이 좌우를 바꿔 잡아도 이 경고가 난다 — 그래서 상태 글로 알리고 고르는 칸으로 되돌릴 수 있게 한다
-//  · 타격은 두 손이 함께 움직여 이 경고가 없다(analyze.js isGloveHand) — 좌타는 사용자가 골라야 한다
+//  · 타격은 옆에서 찍은 영상만 준비 자세의 손 위치로 본다(analyze.js batSide · 안내 otherSide) — 앞 · 뒤 영상의 좌타는 사용자가 골라야 한다
 function otherHand(opt, read) {
-  if (state.handPicked || opt.mode !== 'pitch') return null;
-  const warned = (hand) => { const r = analyzeMotion(inputOf(read.read.clip, { ...opt, hand }, null)); return !r.ok || r.quality.notes.includes('otherHand'); };
+  if (state.handPicked) return null;
+  const warned = (hand) => { const r = analyzeMotion(inputOf(read.read.clip, { ...opt, hand }, null)); return !r.ok || r.quality.notes.some((k) => SWAP_NOTES.includes(k)); };
   const other = opt.hand === 'L' ? 'R' : 'L';
   return warned(opt.hand) && !warned(other) ? other : null;
 }
 let swappedTo = null;   // analyze() 가 바꾼 손 — 바로 다음 compute()(showRead) 상태 글에 한 번 적고 지운다
-const HAND_SWAP_TEXT = { L: '좌투', R: '우투' };
+const SWAP_NOTES = ['otherHand', 'otherSide'];
+const HAND_SWAP_TEXT = {
+  pitch: { L: '던지는 손이 반대쪽으로 보여 좌투로', R: '던지는 손이 반대쪽으로 보여 우투로' },
+  bat: { L: '준비 자세에서 방망이가 왼 어깨 쪽에 있어 좌타로', R: '준비 자세에서 방망이가 오른 어깨 쪽에 있어 우타로' },
+};
 
 // 뽑아 둔 포즈로 지표를 계산해 화면에 올린다. eventIndex = 임팩트 · 릴리스를 직접 정한 프레임(null 이면 자동)
 export function compute(eventIndex) {
@@ -456,7 +460,7 @@ export function compute(eventIndex) {
   // 구간 안에서 화면이 바뀌었으면(카메라 전환) 가장 긴 장면만 분석했다고 알린다
   const cut = c.cuts ? ` · 구간 안에서 화면이 ${c.cuts}번 바뀌어 가장 긴 장면만 분석했어요(구간도 그 장면으로 줄였어요)` : '';
   const two = c.doubled ? ` · 같은 그림을 쓴 칸은 빼고 초당 ${Math.round(c.hz)}프레임으로 계산했어요(「60fps」로 늘린 30fps 영상 등)` : '';
-  const flip = flipTo ? ` · 던지는 손이 반대쪽으로 보여 ${HAND_SWAP_TEXT[flipTo]}로 바꿔 계산했어요(틀렸으면 위에서 다시 골라 주세요)` : '';
+  const flip = flipTo ? ` · ${HAND_SWAP_TEXT[opt.mode][flipTo]} 바꿔 계산했어요(틀렸으면 위에서 다시 골라 주세요)` : '';
   setStatus(`분석 끝 · ${c.frames.length} 프레임 중 ${c.frames.length - c.missing}프레임에서 선수를 찾았어요${flip}${strays}${who}${cut}${two}`);
   renderResult();
   seekToFrame(result.events.main);

@@ -1,8 +1,8 @@
 // 동작 분석 — 릴리스 지점 · 컨택 포인트 흩어짐: 같은 선수 · 같은 종류 기록의 손 위치(앞 거리 · 높이)를 한 그림에 찍는다 (SVG)
 //  · 투수는 매번 같은 자리에서 놓는지(릴리스 지점이 일정한지), 타자는 어디서 맞히는지 · 얼마나 들쭉날쭉한지를 본다
 //  · 값은 다리 길이 대비 %(analyze.js handSpot). 가로 · 세로를 같은 눈금으로 그려야 흩어진 모양이 그대로 보인다
-import { COLOR } from './overlay.js?v=14';
-import { groupKey, niceTicks } from './trend.js?v=11';
+import { COLOR } from './overlay.js?v=15';
+import { groupKey, niceTicks } from './trend.js?v=12';
 
 const NS = 'http://www.w3.org/2000/svg';
 const H = 240, MIN_W = 280, DEFAULT_W = 640, PAD = { l: 44, r: 14, t: 28, b: 34 };

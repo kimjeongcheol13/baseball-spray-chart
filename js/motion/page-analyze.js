@@ -4,9 +4,10 @@
 import { track } from './usage.js?v=1';
 import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=39';
 import { estimateSpread, spreadQuality } from './spread.js?v=36';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, SMALL_TILES, BIG_TILES, MID_TILES, TINY_TILES } from './pose.js?v=37';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, BIG_TILES, MID_TILES, TINY_TILES } from './pose.js?v=37';
+import { findBatter } from './findbatter.js?v=1';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { autoRegion, notBatter, batterRegion, farBatter, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=12';
+import { batterRegion, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=12';
 import { FAIL_TEXT } from './metrics.js?v=24';
 import { dropStrays } from './track.js?v=7';
 import { dropSame } from './doubles.js?v=3';
@@ -290,7 +291,8 @@ function keepPick(opt, { read, range, region }) {
 
 async function findRegion(opt, range, hz) {
   try {
-    const found = opt.mode === 'pitch' ? await findMover(opt, range, hz) : await findLargest(opt, range.start);
+    const look = (tiles) => peopleAt(opt, range.start, tiles);
+    const found = opt.mode === 'pitch' ? await findMover(opt, range, hz) : await findBatter(look, videoAspect(), () => state.stopping);
     return found && found.region;
   } catch (e) {
     console.warn('[motion] 자동 선수 고르기 실패 — 화면 전체로 읽는다', e);
@@ -299,19 +301,6 @@ async function findRegion(opt, range, hz) {
 }
 
 const videoAspect = () => el.video.videoWidth / el.video.videoHeight;
-
-// 타격: 구간 첫 프레임에서 가장 크게 찍힌 사람. 구간이 다른 장면(클로즈업 · 다시 보기)으로 시작하면 그 장면에서 고른다 → 그럴 땐 「선수 고르기」로 직접 감싼다
-//  · 고른 사람(한 사람뿐이면 그 사람)이 방망이를 안 쥐었으면(심판 · 코치) 중간 조각으로 다시 보고, 그와 다른 자리에 방망이를 쥔 사람이 잡히면 그 사람(autopick.js notBatter)
-//  · 멀리서 찍은 영상이면 작은 타자에게도 네모를 정한다(farBatter). 고를 사람이 없을 때만 아주 작은 조각으로 다시 본다
-async function findLargest(opt, t) {
-  const aspect = videoAspect(), people = await peopleAt(opt, t, SMALL_TILES);
-  const found = autoRegion(people, aspect), first = notBatter(people, aspect);
-  if ((found && !first) || state.stopping) return found;
-  const again = first ? await peopleAt(opt, t, MID_TILES) : [];
-  const batter = first && batterRegion(again, aspect, first);
-  if (batter || state.stopping || !shotFromFar([[...people, ...again]], aspect)) return batter || found;
-  return farBatter(people, aspect) || found || farBatter(await peopleAt(opt, t, TINY_TILES), aspect);
-}
 
 // 투구: 구간을 여러 번 보고 크게 움직인 사람(autopick.js pickMover)
 //  · 큰 조각으로 못 골랐고 멀리서 찍은 영상이면 아주 작은 조각으로도 보고 합쳐서 고른다(느려서 그때만)

@@ -3,10 +3,12 @@
 //  · 공 찾기: 흔들림을 맞춘 뒤, 앞 · 뒤 프레임 둘 다와 다른 자리(움직인 것) 중 공 크기의 덩어리를 프레임마다 잇는다
 //    들어오는 공 길과 나가는 공 길이 배트 닿는 곳에서 만나야 타구로 본다(그림자 · 다리 · 관중은 이 조건을 못 지킨다)
 //  · 못 찾으면 숫자를 만들지 않는다(null)
+//  · 앞 · 뒤에서 찍은 영상(forward = 0)은 들어오는 공 길 없이 나가는 공만 잇고, 숫자는 입체로 푼다(balldepth.js)
 //  · 프레임 꺼내기 · 화면은 page-autoball.js, 손으로 찍어 재는 계산은 experiments.js
 import { LM, sides, visible } from './landmarks.js?v=5';
 import { frameCell } from './timeaxis.js?v=1';
 import { BALL_RADIUS_M, GRAVITY, SANE, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=4';
+import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=1';
 
 const MS_TO_KMH = 3.6, DEG = 180 / Math.PI;
 const NOMINAL_HEIGHT_M = 1.7;   // 키를 안 적었을 때 공 크기 · 빠르기 거르기에만 쓴다(숫자로는 보여 주지 않는다)
@@ -167,11 +169,13 @@ function follow(pair, shots, { drop, ballPx }) {
 }
 
 // 잇달은 두 프레임의 덩어리 짝 중 dir 쪽(+1 투수 쪽 | -1 포수 쪽)으로 kmh 빠르기인 것들
+//  · 앞 · 뒤 영상(forward = 0)은 쪽을 안 따지고, 공이 카메라 쪽으로 가며 화면에서 덜 움직이니 느린 쪽 끝은 공 반 개만큼만 본다
 function pairs(shots, { pxPerM, forward, ballPx }, dir, [minKmh, maxKmh]) {
+  const way = (a, b) => !forward || (b.x - a.x) * forward * dir > 0;
   return shots.slice(1).flatMap((shot, k) => {
-    const perKmh = pxPerM * (shot.t - shots[k].t) / MS_TO_KMH, near = Math.max(minKmh * perKmh, ballPx / 2);
+    const perKmh = pxPerM * (shot.t - shots[k].t) / MS_TO_KMH, near = forward ? Math.max(minKmh * perKmh, ballPx / 2) : ballPx / 2;
     return shots[k].blobs.flatMap((a) => shot.blobs
-      .filter((b) => (b.x - a.x) * forward * dir > 0 && dist(a, b) >= near && dist(a, b) <= maxKmh * perKmh)
+      .filter((b) => way(a, b) && dist(a, b) >= near && dist(a, b) <= maxKmh * perKmh)
       .map((b) => [a, b]));
   });
 }
@@ -227,13 +231,39 @@ function metBy(out, ins, scene) {
   return best;
 }
 
+// 들어온 길 없이 믿을 만큼 나가는 공이 길고 매끈한가
+const longAlone = ({ balls, path }, scene) =>
+  balls.length >= ALONE.balls + scene.extra && path.t1 - path.t0 >= ALONE.s && path.rms <= ALONE.rms * scene.ballPx;
+
 // 들어온 공 없이(티 배팅): 거꾸로 이은 길이 배트 닿는 곳을 지나나 → { balls: 0, gap: 0, t, p } | null
 function fromBat(out, scene) {
   const { path } = out, p0 = path.at(path.t0), { hands } = scene;
-  if (out.balls.length < ALONE.balls + scene.extra || path.t1 - path.t0 < ALONE.s || path.rms > ALONE.rms * scene.ballPx) return null;
+  if (!longAlone(out, scene)) return null;
   const back = ((p0.x - hands.x) * path.dir.x + (p0.y - hands.y) * path.dir.y) / path.speed(path.t0);
   const t = path.t0 - Math.min((MAX_MISS + 2) * scene.stepS, Math.max(0, back)), p = path.at(t);
   return canHit(t, p, scene) ? { balls: 0, gap: 0, t, p } : null;
+}
+
+// 앞 · 뒤 영상: 입체로 거꾸로 이어 손을 지나는 때가 맞은 순간 → { balls: 0, gap: 0, t, p: 손 } | null
+const CONTACT_BACK_S = 0.15;   // 첫 공보다 이만큼 앞까지 거슬러 본다
+function fromBatDepth(out, shots, scene) {
+  if (!longAlone(out, scene)) return null;
+  const cam = cameraOf({ ...scene.camera, pxPerM: scene.pxPerM });
+  const earliest = Math.max(scene.tMain + START_S[0], out.path.t0 - CONTACT_BACK_S);
+  const hit = contactTime(out.balls, scene.hands, cam, earliest);
+  if (!hit || hit.gap > CONTACT_REACH_M || !canHit(hit.t, scene.hands, scene) || passedThrough(hit, shots, scene)) return null;
+  return { balls: 0, gap: 0, t: hit.t, p: scene.hands };
+}
+
+// 맞기 전에도 같은 길 위에 공이 보였나 — 그러면 맞은 공이 아니라 손 곁을 지나간 투구(헛스윙 · 지켜본 공)다
+//  · 진짜 타구는 맞기 전 공(투구)이 다른 쪽에서 왔다. 맞기 바로 앞 몇 장은 어느 길이든 맞은 자리 곁이라 뺀다
+const THROUGH_SKIP = 2;          // 맞기 바로 앞 이만큼의 프레임은 안 본다
+const THROUGH_OF_BALL = 0.75;    // 길 위 자리에서 이 안(공 지름 비율)에 덩어리가 있으면 그 길 위의 공
+const THROUGH_BALLS = 2;         // 이만큼 보이면 지나간 투구
+function passedThrough(hit, shots, { stepS, ballPx }) {
+  const before = shots.filter((s) => s.t >= hit.t - CONTACT_BACK_S && s.t < hit.t - THROUGH_SKIP * stepS);
+  const onPath = (s) => s.blobs.some((b) => dist(b, hit.at(s.t)) <= THROUGH_OF_BALL * ballPx);
+  return before.filter(onPath).length >= THROUGH_BALLS;
 }
 
 // 두 길의 공을 합쳐 많은 것, 같으면 어긋남이 작은 것
@@ -247,7 +277,9 @@ const TWO_BALL_ERR = 0.2; // 공이 둘뿐이면 느려짐을 못 본다 — 맞
 
 // 찾은 타구 → { deg, kmh · low · high(키를 모르면 null) } · heightM = 타자 키(m)
 //  · 속도는 맞은 순간 값. 범위 = 크기 자 흔들림 + 공이 셋 이하면 느려짐을 덜 · 더 본 몫
-export function battedNumbers({ balls, path, meet }, { staturePx: tall, heightM, forward }) {
+//  · 앞 · 뒤 영상(forward = 0)은 depthNumbers — 발사각 범위(degLow · degHigh)와 계산에 쓴 카메라 거리까지 낸다. camera = { size, feet, distanceM(적었으면) }
+export function battedNumbers({ balls, path, meet }, { staturePx: tall, heightM, forward, camera }) {
+  if (!forward) return depthOf({ balls, meet }, tall, heightM, camera);
   const deg = degOf(path, forward), drop = GRAVITY * tall / NOMINAL_HEIGHT_M;
   if (!(heightM > 0)) return { deg, kmh: null, low: null, high: null };
   const kmhAt = (slowing) => fitPath(balls, drop, slowing).speed(meet.t) * heightM / tall * MS_TO_KMH;
@@ -256,19 +288,48 @@ export function battedNumbers({ balls, path, meet }, { staturePx: tall, heightM,
   return { deg, kmh, low: Math.min(flat, kmh) * (1 - SCALE_ERR), high: Math.max(flat, top) * (1 + SCALE_ERR) };
 }
 
+// 앞 · 뒤 영상 → battedNumbers 와 같은 모양 + { degLow, degHigh, distanceM, guessed } | null. 키를 모르면 보통 키로 발사각만 낸다
+function depthOf(found, tall, heightM, camera) {
+  const known = heightM > 0, n = depthNumbers(found, { ...camera, pxPerM: tall / (known ? heightM : NOMINAL_HEIGHT_M) });
+  if (!n || !known) return n && { ...n, kmh: null, low: null, high: null };
+  return { ...n, low: n.low * (1 - SCALE_ERR), high: n.high * (1 + SCALE_ERR) };
+}
+
+// 앞 · 뒤 영상의 나가는 길이 타구다운가: 보통 키 · 폰 1배로 풀어 빠르기 · 각이 말이 되고 적어도 MIN_OUT_M 은 갔나
+function likeFlight({ balls, meet }, { pxPerM, camera }) {
+  const n = flightOf(balls, meet, cameraOf({ ...camera, pxPerM }));
+  if (!n || n.kmh < MIN_KMH || n.kmh > MAX_KMH || n.deg < MIN_DEG || n.deg > MAX_DEG) return false;
+  return n.kmh / MS_TO_KMH * (balls[balls.length - 1].t - meet.t) >= MIN_OUT_M;
+}
+
+// 앞 · 뒤 영상의 나가는 길이 맞은 공다운가
+//  · 손에서 멀어져야 한다 — 손으로 다가오는 길은 투구다(투수 쪽에서 찍으면 투구가 카메라에서 멀어져 맞은 공처럼 보인다)
+//  · 첫 공이 맞기 전 날아오던 공(화면에서 거의 제자리)이 아니어야 한다 — 붙이면 맞은 시각이 일러져 속도가 낮게 나온다
+//    날아가는 공의 화면 빠르기는 고르게 줄거나(멀어짐) 는다(다가옴) → 둘째 · 셋째 걸음으로 첫 걸음을 어림해 훨씬 짧으면 날아오던 공
+const ARRIVING_STEP = 0.75;
+const PACE_TREND = [0.5, 2];   // 걸음마다 빠르기가 바뀌는 정도로 믿을 만큼(그 밖은 흔들림)
+function flowsFromHit({ balls }, { hands }) {
+  if (dist(balls[balls.length - 1], hands) <= dist(balls[0], hands)) return false;
+  if (balls.length < 4) return true;
+  const pace = (i) => dist(balls[i], balls[i + 1]) / (balls[i + 1].t - balls[i].t);
+  const trend = Math.min(PACE_TREND[1], Math.max(PACE_TREND[0], pace(1) / pace(2)));
+  return pace(0) >= ARRIVING_STEP * pace(1) * trend;
+}
+
 // 어지러운 영상일수록 더 봐야 하는 공 수
 const extraBalls = (shots) => Math.max(0, Math.ceil((mean(shots.map((s) => s.blobs.length)) - QUIET_BLOBS) / BLOBS_PER_BALL));
 
 // shots = 프레임마다 { t(실제 초), blobs: [{ t, k, x, y }] } → 타구 { balls, path, meet(맞은 순간 { t, p, balls: 들어온 공 수 }) } | null
+//  · 앞 · 뒤 영상(where.forward = 0)은 들어오는 공이 화면에서 거의 안 움직여 못 잇는다 → 나가는 공만(fromBat), 입체로 풀어 거른다(likeFlight)
 export function findPath(shots, where) {
-  const scene = { ...where, extra: extraBalls(shots) };
-  const ins = trails(shots, scene, -1, IN_KMH, MIN_IN);
+  const scene = { ...where, extra: extraBalls(shots) }, side = Boolean(scene.forward);
+  const ins = side ? trails(shots, scene, -1, IN_KMH, MIN_IN) : [];
   let best = null;
   for (const out of trails(shots, scene, 1, SANE.exitKmh, MIN_OUT)) {
-    if (!likeBatted(out, scene)) continue;
-    const meet = metBy(out, ins, scene) || fromBat(out, scene);
+    if (side ? !likeBatted(out, scene) : !flowsFromHit(out, scene)) continue;
+    const meet = side ? metBy(out, ins, scene) || fromBat(out, scene) : fromBatDepth(out, shots, scene);
     const found = meet && { ...out, meet };
-    if (found && better(found, best)) best = found;
+    if (found && (side || likeFlight(found, scene)) && better(found, best)) best = found;
   }
   return best;
 }
@@ -276,13 +337,14 @@ export function findPath(shots, where) {
 // ── 한 번에 ──────────────────────────────────────────────────
 export const LOOK_S = [-0.4, 0.35];   // 임팩트 앞뒤로 공을 찾을 구간(실제 초)
 export const LOOK_STEP_S = 1 / 70;     // 프레임 사이는 적어도 이만큼(120 · 240fps 는 건너뛴다 — 공이 제 크기만큼은 움직여야 보인다)
+export const LOOK_STEP_DEPTH_S = 1 / 35;   // 앞 · 뒤 영상은 멀어지는 공이 화면에서 덜 움직여 더 벌려 본다(60fps 는 두 장에 하나) — 한 장 사이로는 0.1초 뒤 공이 제 크기만큼도 안 움직였다
 
 const IN_CELL = 0.4;   // 칸의 어디를 볼까 — 한가운데는 같은 그림이 두 장씩 든 영상에서 두 장의 경계라 앞 · 뒤 장이 오락가락한다
 
 // 클립에서 공을 찾을 프레임들 → { times(그 그림이 보이는 영상 시각), at(실제 초 · 그 그림이 나오기 시작하는 때), stepS(프레임 사이 · 실제 초), tMain(임팩트 · 실제 초) }
 //  · 분석 구간이 임팩트 바로 뒤에서 끝났으면 같은 간격으로 영상 끝(duration)까지 이어 간다 · slow = 촬영 속도 배수
-export function lookFrames(clip, main, { slow, duration }) {
-  const last = clip.frames.length - 1, skip = Math.max(1, Math.ceil(LOOK_STEP_S * clip.hz * slow - 1e-6));
+export function lookFrames(clip, main, { slow, duration, step = LOOK_STEP_S }) {
+  const last = clip.frames.length - 1, skip = Math.max(1, Math.ceil(step * clip.hz * slow - 1e-6));
   const cell = (i) => {   // [나오는 시각, 넘어가는 시각] — 클립 밖은 고른 간격으로 잇는다
     const inside = Math.max(0, Math.min(last, i)), [from, to] = frameCell(clip, inside), off = (i - inside) / clip.hz;
     return [from + off, to + off];
@@ -301,12 +363,14 @@ const MAX_BLOBS = 30;                  // 프레임마다 공다운 것부터 �
 const MAX_BUSY = 1.6;                  // 같은 자리가 이보다 여러 프레임에서 움직였으면 공이 아니다(몸 · 그림자 · 나뭇잎 · 관중) — 공은 한 번 스쳐 간다
 
 // 뼈대에서 임팩트 때 두 손 자리(px) · 투수 쪽 방향(+1 오른쪽 | -1 왼쪽)
-export function batterScene({ frames, main, hand, size }) {
+//  · depth = 앞 · 뒤에서 찍었다 → 투수 쪽이 화면 앞뒤라 forward = 0, 카메라 기울기를 볼 두 발목 가운데(feet)까지
+export function batterScene({ frames, main, hand, size, depth = false }) {
   const image = frames[main] && frames[main].image;
   if (!image) return null;
-  const p = toPx(image, size), { lead, rear } = sides(hand);
+  const p = toPx(image, size), { lead, rear } = sides(hand), hands = mid(p[LM.L_WRIST], p[LM.R_WRIST]);
+  if (depth) return { hands, forward: 0, feet: mid(p[LM.L_ANKLE], p[LM.R_ANKLE]) };
   const dx = p[lead.ankle].x - p[rear.ankle].x;
-  return dx ? { hands: mid(p[LM.L_WRIST], p[LM.R_WRIST]), forward: Math.sign(dx) } : null;
+  return dx ? { hands, forward: Math.sign(dx) } : null;
 }
 
 // 밝기 그림을 (dx, dy)px 만큼 되밀어 기준 화면에 맞춘다(소수점까지). 화면 밖에서 들어온 칸은 NaN — 움직임으로 세지 않는다
@@ -350,10 +414,10 @@ function shakeMeter() {
 
 // 프레임(ImageData)을 차례로 넣으면(add) 움직인 덩어리만 남기고, 다 넣은 뒤 find 로 타구를 찾는다 — 그림은 세 장만 들고 있는다(폰 메모리)
 //  · size = 그림 크기 · stepS = 프레임 사이(실제 초) · scene = { hands, forward(size 기준 px), staturePx, tMain }
-//  · 찾은 공의 x, y 는 흔들림을 맞춘 화면(첫 프레임) 자리, on 은 그 프레임 화면 그대로의 자리
-export function ballWatch(size, stepS, { staturePx: tall, hands, ...where }) {
+//  · 찾은 공의 x, y 는 흔들림을 맞춘 화면(첫 프레임) 자리, on 은 그 프레임 화면 그대로의 자리. feet(주었으면)도 같은 화면 자리로 돌려준다
+export function ballWatch(size, stepS, { staturePx: tall, hands, feet, ...where }) {
   const pxPerM = tall / NOMINAL_HEIGHT_M, ballPx = 2 * BALL_RADIUS_M * pxPerM, reachPx = MAX_KMH / MS_TO_KMH * stepS * pxPerM;
-  const scene = { ...where, stepS, pxPerM, ballPx, reachPx, drop: GRAVITY * pxPerM };
+  const scene = { ...where, stepS, pxPerM, ballPx, reachPx, drop: GRAVITY * pxPerM, camera: feet && { size, feet } };
   const busy = new Uint8Array(size.width * size.height), last = [], shots = [], shake = shakeMeter();
   const look = ([prev, cur, next]) => {
     const v = moved(prev.lum, cur.lum, next.lum), cut = Math.max(MIN_DIFF, NOISE_K * medianAbs(v));
@@ -375,7 +439,9 @@ export function ballWatch(size, stepS, { staturePx: tall, hands, ...where }) {
       const likeBall = (blob) => Math.abs(Math.log(blob.thick / ballPx));
       const pick = (blobs) => blobs.filter(once).sort((a, b) => likeBall(a) - likeBall(b)).slice(0, MAX_BLOBS);
       const clean = shots.map((shot, k) => ({ t: shot.t, blobs: pick(shot.blobs).map(place(shot, k)) }));
-      return findPath(clean, { ...scene, hands: { x: hands.x - off.dx, y: hands.y - off.dy } });
+      const steady = (p) => ({ x: p.x - off.dx, y: p.y - off.dy });
+      const camera = feet && { size, feet: steady(feet) }, found = findPath(clean, { ...scene, camera, hands: steady(hands) });
+      return found && { ...found, feet: camera && camera.feet };
     },
   };
 }

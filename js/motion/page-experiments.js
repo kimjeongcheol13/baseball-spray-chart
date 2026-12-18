@@ -13,7 +13,7 @@ import {
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=34';
 import { showStuff, startStuff } from './page-stuff.js?v=29';
-import { startAutoBall, showAutoBall, autoLaunch, autoPoints, dropAuto } from './page-autoball.js?v=3';
+import { startAutoBall, showAutoBall, autoLaunch, autoPoints, dropAuto } from './page-autoball.js?v=4';
 
 // 잴 것 — steps: 찍을 차례(tap = 영상에서 공 · 끝점을 누른다, 아니면 지금 프레임 시각만 · place = 자리만 쓰고 시각은 안 쓴다
 //   · multi = 여러 번 찍어 목록으로 모은다 · ball = 누른 곳 둘레에서 공을 찾아 가운데로 맞춘다), inputs: 같이 적을 숫자 칸, ready: 계산해 볼 만큼 찍었나, fail: 그런데도 계산이 안 될 때 안내
@@ -88,7 +88,7 @@ const KINDS = {
     inputs: [{ key: 'cm', label: '두 끝 사이 실제 길이 (cm) — 예: 선수 키, 배트 길이', value: '', step: '1' }],
     ready: PAIR, fail: PAIR_FAIL,
     notes: [
-      '공이 날아가는 방향의 옆에서, 폰을 수평으로 고정해 찍어야 맞아요. 공이 카메라 쪽이나 먼 쪽으로 가면 각도도 속도도 작게 나와요.',
+      '직접 찍을 때: 공이 날아가는 방향의 옆에서, 폰을 수평으로 고정해 찍어야 맞아요. 공이 카메라 쪽이나 먼 쪽으로 가면 각도도 속도도 작게 나와요.',
       '직접 찍을 때: 길이를 아는 것은 공과 비슷한 거리에 있는 것으로 골라요(타자 키 · 배트). 안 찍으면 발사각만 나와요.',
     ],
   },
@@ -480,14 +480,18 @@ function knownSlow(r) {
 // 저절로 잰 타구(page-autoball.js autoLaunch)
 function autoText(r) {
   const speed = r.kmh === null ? '타구 속도는 위에 선수 키를 적으면 나와요' : `타구 속도 약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)})`;
-  return `발사각 약 ${r.deg}° · ${speed}${slowText()}`;
+  const degRange = r.distanceM ? ` (범위 ${r.degLow}~${r.degHigh}°)` : '';   // 앞 · 뒤 영상은 카메라 거리 · 기울기 어림까지 범위에 넣는다
+  return `발사각 약 ${r.deg}°${degRange} · ${speed}${slowText()}`;
 }
 
 // 저절로 잰 타구의 주의: 키는 앞 선수 것이 남아 있을 수 있어 무엇으로 계산했는지 늘 알린다
 function autoWarnings(r) {
-  if (r.kmh === null) return [];
+  const camera = r.distanceM && (r.guessed
+    ? `앞 · 뒤에서 찍은 영상이라 카메라와 타자 사이를 약 ${fmt(r.distanceM)}m(폰 기본 카메라 1배)로 어림해 계산했어요. 줌을 썼거나 실제 거리가 다르면 위 칸에 적어 주세요.`
+    : `카메라와 타자 사이 ${fmt(r.distanceM)}m로 계산했어요.`);
+  if (r.kmh === null) return [camera].filter(Boolean);
   const height = `선수 키 ${r.cm}cm로 계산했어요. 다른 선수면 위에서 키를 고쳐 주세요.`;
-  return r.sane ? [height] : [slowCheck() || '타구 속도가 이상해요.', height];
+  return (r.sane ? [height] : [slowCheck() || '타구 속도가 이상해요.', height]).concat(camera || []);
 }
 
 // 결과 → [본문, 덧붙일 주의들]

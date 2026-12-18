@@ -1,0 +1,71 @@
+// 무브먼트 공 자동 찾기(js/motion/automove.js): 투수 뒤에서 그려 낸 영상(공이 멀어지며 작아진다)에서 던진 공을 홈까지 찾는다
+(function () {
+  var T = window.__T, ok = T.ok, test = T.test;
+  var A, B;
+  var SIZE = { width: 960, height: 540 }, TALL = 400, F = 900, CAM_H = 1.5, FPS = 30;
+  var HAND = { x: 0.3, y: 1.8, z: 3 }, GLOVE = { x: -0.4, y: 1.3, z: 3.2 };   // 카메라 3m 앞에서 놓는다(m)
+  var screen = function (p) { return { x: SIZE.width / 2 + F * p.x / p.z, y: SIZE.height / 2 - F * (p.y - CAM_H) / p.z }; };
+
+  // 놓은 뒤 t초 공(m): 앞(z)으로 130km/h, 조금 아래로 · 중력
+  function ballAt(t) {
+    if (t < 0 || t > 0.5) return null;
+    return { x: HAND.x - 0.4 * t, y: HAND.y - 1 * t - 4.9 * t * t, z: HAND.z + 36 * t };
+  }
+
+  // 한 장: 얼룩 배경 + 투수 몸(움직임) + 공(멀수록 작다)
+  function paint(t, withBall) {
+    var c = document.createElement('canvas'); c.width = SIZE.width; c.height = SIZE.height;
+    var g = c.getContext('2d');
+    g.fillStyle = '#3d5a3a'; g.fillRect(0, 0, SIZE.width, SIZE.height);
+    for (var i = 0; i < 260; i++) { g.fillStyle = 'rgb(' + (50 + i * 37 % 60) + ',' + (70 + i * 53 % 50) + ',55)'; g.fillRect(i * 97 % 1000 - 30, i * 61 % 560 - 10, 22, 14); }
+    g.fillStyle = '#2a3a8a'; g.fillRect(600 + 200 * t, 300, 160, 240);   // 투수 등(공 길 옆)
+    var b = withBall && ballAt(t);
+    if (b) { var p = screen(b); g.fillStyle = '#f6f6f0'; g.beginPath(); g.arc(p.x, p.y, Math.max(1.2, F * 0.0365 / b.z), 0, 7); g.fill(); }
+    return g.getImageData(0, 0, SIZE.width, SIZE.height);
+  }
+
+  // 뼈대 한 장(손목 둘만) — throwScene 이 읽는 모양
+  function poseFrames() {
+    var image = new Array(33).fill(null), toUnit = function (p) { var s = screen(p); return { x: s.x / SIZE.width, y: s.y / SIZE.height }; };
+    image[15] = toUnit(GLOVE); image[16] = toUnit(HAND);
+    return [{ image: image }];
+  }
+
+  function find(withBall) {
+    var scene = A.throwScene({ frames: poseFrames(), at: [0], main: 0, size: SIZE });
+    var watch = B.ballWatch(SIZE, 1 / FPS, Object.assign({}, scene, { staturePx: TALL, tMain: 0 }), A.findThrow);
+    for (var k = -4; k <= 0.7 * FPS; k++) watch.add((k + 0.4) / FPS, paint((k + 0.4) / FPS, withBall));
+    return watch.find();
+  }
+
+  test('(준비) 무브먼트 공 찾기 모듈을 불러온다', async function () {
+    A = await import('/js/motion/automove.js?v=1');
+    B = await import('/js/motion/autoball.js?v=4');
+    ok(A.findThrow && A.throwMarks && A.throwScene, '모듈 로드');
+  });
+
+  test('투수 뒤 30fps: 손에서 나와 작아지며 멀어지는 공을 홈 가까이까지 잇는다', async function () {
+    var found = find(true);
+    ok(found, '던진 공을 찾는다');
+    if (!found) return;
+    ok(found.balls.length >= 10, '공 ' + found.balls.length + '개(0.5초 · 30fps 면 15장 가까이)');
+    var last = found.balls[found.balls.length - 1].t;
+    ok(last >= 0.4, '마지막 공 ' + last.toFixed(2) + '초(홈 0.5초 가까이)');
+    ok(Math.abs(found.meet.t) <= 1 / FPS + 0.01, '놓는 순간 ' + found.meet.t.toFixed(3) + '초');
+  });
+
+  test('찾은 공 → 찍는 칸(놓는 순간 · 사이 공 · 마지막 공): 시각 차례 · 화면 비율 · 공 찾음 표시', async function () {
+    var found = find(true);
+    if (!found) { ok(false, '공을 못 찾아 칸을 못 만든다'); return; }
+    var m = A.throwMarks(found, { size: SIZE, slow: 2 });
+    ok(m.mid.length >= 3, '사이 공 ' + m.mid.length + '개(계산에 셋 이상)');
+    ok(m.mid.every(function (b) { return b.t > m.start.t && b.t < m.end.t; }), '사이 공은 두 순간 사이');
+    ok([m.start, m.end].concat(m.mid).every(function (b) { return b.snapped && b.x > 0 && b.x < 1 && b.y > 0 && b.y < 1; }), '모두 찾은 공 · 화면 안');
+    ok(Math.abs(m.end.t - 2 * found.balls[found.balls.length - 1].t) < 1e-9, '슬로모션 배수만큼 영상 시각');
+    ok(m.ref && m.ref.image && m.ref.image.width > 0 && Math.abs(m.ref.t - 2 * found.ref.t) < 1e-9, '흔들림 기준 프레임(그림 · 영상 시각)을 함께 넘긴다');
+  });
+
+  test('공 없이 몸만 움직이면 아무것도 찾지 않는다', async function () {
+    ok(!find(false), '빈 영상에서 공을 지어내지 않는다');
+  });
+})();

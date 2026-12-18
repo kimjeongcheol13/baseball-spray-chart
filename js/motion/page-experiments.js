@@ -8,12 +8,27 @@ import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=38';
 import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
-  cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo,
+  cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo, SANE,
 } from './experiments.js?v=4';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=36';
 import { showStuff, startStuff } from './page-stuff.js?v=31';
-import { startAutoBall, showAutoBall, autoLaunch, autoPoints, dropAuto } from './page-autoball.js?v=6';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto } from './page-autoball.js?v=7';
+
+// 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
+const AUTO = { launch: autoLaunch, speed: autoSpeed, spin: autoSpin };
+const isAuto = () => exp.kind in AUTO;
+const autoResult = () => (isAuto() ? AUTO[exp.kind]() : null);
+// 공만 저절로 찾아 찍는 칸에 채우는 것(무브먼트) — 기준 끝(홈플레이트 · 투수판)은 코치가 찍는다
+const fillsBalls = () => exp.kind === 'move';
+
+// 회전수를 저절로 못 잰 까닭(autospin.js why)
+const SPIN_WHY = {
+  small: '공이 작게 찍혀 실밥이 안 보여 회전수는 자동으로 못 재요. 공이 크게 보이게(투수 가까이 · 줌) 240fps 로 찍어 주세요.',
+  slow: '회전수는 120fps 이상 슬로모션이어야 자동으로 재요. 일반 영상은 한 장 사이에 공이 여러 바퀴 돌아요.',
+  short: '공이 보인 장 수가 모자라 회전수를 자동으로 못 쟀어요. 공이 더 오래 화면에 보이게 찍어 주세요.',
+  unclear: '공 모양이 다시 보이는 간격을 찾지 못해 회전수를 자동으로 못 쟀어요(흐림 · 실밥이 잘 안 보임). 아래 「직접 찍어서 재기」로 재 주세요.',
+};
 
 // 잴 것 — steps: 찍을 차례(tap = 영상에서 공 · 끝점을 누른다, 아니면 지금 프레임 시각만 · place = 자리만 쓰고 시각은 안 쓴다
 //   · multi = 여러 번 찍어 목록으로 모은다 · ball = 누른 곳 둘레에서 공을 찾아 가운데로 맞춘다), inputs: 같이 적을 숫자 칸, ready: 계산해 볼 만큼 찍었나, fail: 그런데도 계산이 안 될 때 안내
@@ -67,6 +82,7 @@ const KINDS = {
     failCenter: '투수판 두 끝을 찍어 주세요(투수 뒤 화면은 투수판 폭으로 크기를 재요).',
     outside: '사이 공은 놓는 순간과 홈에 닿는 순간 사이 프레임에서 찍어 주세요. 「마지막 지우기」로 방금 찍은 공을 지울 수 있어요.',
     lost: '놓는 순간 · 홈에 닿는 순간 · 사이 공 3개 이상을 영상에서 찾아야 계산해요. 빨간 점은 공을 못 찾은 자리예요 — 공 위를 다시 눌러 주세요. 공이 흰 유니폼 · 배경과 겹쳐 안 보이는 영상으로는 잴 수 없어요.',
+    autoEnd: '자동으로 찾은 마지막 공이 홈에 닿기 전이라(투수 다리 · 그물 · 배경에 가려 놓침) 평균 구속이 너무 빠르게 나와 숫자를 보여 주지 않아요. 영상을 공이 미트에 닿는 프레임으로 넘기고 「홈에 닿는 순간의 공」을 눌러 공을 찍어 주세요. 그 순간 공이 가려져 안 보이는 영상으로는 잴 수 없어요.',
     insane: '계산한 휨이나 평균 구속이 실제 공이 날 수 있는 범위를 벗어나 숫자를 보여 주지 않아요. 홈플레이트(투수 뒤 화면은 투수판) 끝 · 카메라 거리 · 놓는 순간과 홈에 닿는 순간 프레임 · 넣은 구속을 확인해 주세요. 카톡 · SNS 로 받거나 화면 녹화한 영상이면 시간이 틀어져 있어요 — 폰에 찍힌 원본을 넣어 주세요.',
     notes: [
       '포수 뒤(백네트 뒤) 가운데에서 투수를 정면으로 찍어요. 홈플레이트 양 끝이 보여야 해요. 폰은 삼각대 · 펜스에 기대 고정하는 게 가장 좋고, 조금 기울거나 흔들린 것은 홈플레이트 · 배경으로 맞춰요.',
@@ -198,7 +214,7 @@ function onTap(e) {
   const mark = stepOf(exp.armed).ball ? snapToBall(plain, r) : plain;
   if (stepOf(exp.armed).multi) { addToList(exp.armed, mark); render(); return; }
   const placed = stepOf(exp.armed).place;
-  dropAuto();   // 손으로 찍기 시작하면 저절로 찾은 공은 쓰지 않는다
+  if (!placed) dropAuto();   // 공을 손으로 찍기 시작하면 저절로 찾은 공은 쓰지 않는다(기준 끝은 공 찾기와 따로라 찍어도 된다)
   exp.marks[exp.armed] = mark;
   exp.armed = null;
   setStatus(`찍었어요.${snapNote(mark)} 아래 「실험 측정」에서 다음 차례를 이어 가요.`);
@@ -239,14 +255,23 @@ function framePatch(x0, y0, w, h) {
 //  · 못 재면(무늬 없음 · 가림 · 그물 무늬) 안 흔들렸다고 보고(삼각대 영상은 그게 맞다) shakeLost 로 경고만 붙인다
 let shakeCanvas = null;
 
-function shrunkFrame() {
+function shrunkFrame(source = el.video) {
   const v = el.video, k = Math.min(1, SHAKE_WIDTH / v.videoWidth);
   const w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
   shakeCanvas = shakeCanvas || document.createElement('canvas');
   Object.assign(shakeCanvas, { width: w, height: h });
   const g = shakeCanvas.getContext('2d', { willReadFrequently: true });
-  g.drawImage(v, 0, 0, w, h);
+  g.drawImage(source, 0, 0, w, h);
   return g.getImageData(0, 0, w, h);
+}
+
+// 그림(ImageData 모양, 크기 아무거나)을 영상 프레임과 같은 크기로 줄인다 — 저절로 찾을 때의 기준 프레임
+function shrunkImage({ data, width, height }) {
+  const c = Object.assign(document.createElement('canvas'), { width, height });
+  const rgba = new Uint8ClampedArray(data);
+  for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;   // 줄인 그림은 알파를 안 채웠다(autoball.js halved)
+  c.getContext('2d').putImageData(new ImageData(rgba, width, height), 0, 0);
+  return shrunkFrame(c);
 }
 
 function withShake(mark) {
@@ -386,11 +411,46 @@ function resetMarks() {
   exp.marks = {};
   exp.shakeRef = null;
   exp.armed = null;
+  exp.autoFrom = null;
 }
 
 function clearMarks() {
   resetMarks();
   render();
+}
+
+// 기준 끝(홈플레이트 · 투수판 · 길이 자 — place 차례)만 남기고 지운다: 저절로 재기 시작할 때
+const placeKeys = () => kind().steps.filter((s) => s.place).map((s) => s.key);
+const hasTapped = () => Object.keys(exp.marks).some((k) => !placeKeys().includes(k));
+
+function clearTapped() {
+  const keep = placeKeys();
+  exp.marks = Object.fromEntries(Object.entries(exp.marks).filter(([k]) => keep.includes(k)));
+  if (!Object.keys(exp.marks).length) exp.shakeRef = null;
+  exp.armed = null;
+  render();
+}
+
+// 저절로 찾은 무브먼트 공을 찍는 칸에 한 번 채운다 — 그다음엔 손으로 찍은 공처럼 다시 눌러 고친다
+function fillAutoBalls() {
+  const got = fillsBalls() ? autoThrow() : null, m = exp.marks;
+  if (!got || exp.autoFrom === got.from || m.start || m.end || (m.mid || []).length) return;
+  exp.autoFrom = got.from;
+  const shake = autoShake(got.ref), fit = (b) => ({ ...b, sx: b.sx + shake.sx, sy: b.sy + shake.sy });
+  const onGrid = (b) => fit({ ...b, t: frameCenter(frameOf(b.t)) });   // 손으로 찍은 공과 같은 시각 칸 — 다시 찍으면 그 공을 바꾼다
+  Object.assign(m, { start: fit(got.start), mid: got.mid.map(onGrid), end: onGrid(got.end) });
+}
+
+// 찾은 공은 재기 첫 프레임을 기준으로 흔들림을 쟀다 → 손으로 찍는 기준(shakeRef)으로 옮길 양 { sx, sy }
+//  · 아직 기준이 없으면 그 첫 프레임을 기준으로 삼는다(뒤에 찍는 홈 · 투수판이 같은 기준을 쓴다)
+function autoShake(ref) {
+  const none = { sx: 0, sy: 0 };
+  if (!ref) return none;
+  let frame = null;
+  try { frame = shrunkImage(ref.image); } catch { return none; }
+  if (!exp.shakeRef) { exp.shakeRef = { t: ref.t, frame }; return none; }
+  const s = measureShake(exp.shakeRef.frame, frame);
+  return s ? { sx: s.dx / frame.width, sy: s.dy / frame.height } : none;
 }
 
 // ── 계산 · 글 ────────────────────────────────────────────────
@@ -402,6 +462,8 @@ const videoSize = () => ({ width: el.video.videoWidth, height: el.video.videoHei
 //  · 사이 공이 셋 이상(공 다섯)이어야 놓는 순간 공을 잘못 맞춘 것이 길 흩어짐으로 드러난다(셋이면 길이 공을 다 지나 못 잰다)
 const MIN_FOUND_MIDS = 3;
 const foundMids = (m) => (m.mid || []).filter((b) => b.snapped);
+// 저절로 찾은 마지막 공을 홈 도착으로 썼는데 평균 구속이 너무 빠르다 — 공을 홈에 닿기 전에 놓쳤다
+const endTooSoon = (r) => Boolean(exp.marks.end && exp.marks.end.auto) && r.avgKmh > SANE.pitchKmh[1];
 
 // 계산이 안 되는 까닭 | null. 사이 공이 두 순간 밖이면 안 된다(첫 · 마지막 공을 거리의 두 끝으로 쓰기 때문)
 function moveProblem(m) {
@@ -414,8 +476,7 @@ const pitchPath = (m) => [m.start, ...foundMids(m), m.end].map(steady);
 
 function compute() {
   const m = exp.marks, base = { fps: fps(), slow: options().slow };
-  if (exp.kind === 'launch' && autoLaunch()) return autoLaunch();
-  if (!kind().ready(m)) return null;
+  if (!kind().ready(m)) return autoResult();   // 손으로 다 찍었으면 그 값이 이긴다
   if (exp.kind === 'speed') return pitchSpeed({ ...base, t1: m.a.t, t2: m.b.t, distance: inputValue('flight') });
   if (exp.kind === 'spin') return spinRate({ ...base, t1: m.a.t, t2: m.b.t, turns: inputValue('turns') });
   const plate = m.p && m.q ? { p: m.p, q: m.q } : null;
@@ -494,9 +555,26 @@ function autoWarnings(r) {
   return (r.sane ? [height] : [slowCheck() || '타구 속도가 이상해요.', height]).concat(camera || []);
 }
 
+// 저절로 잰 구속(page-autoball.js autoSpeed) — 놓는 순간 빠르기라 구속계와 같은 뜻
+function autoSpeedText(r) {
+  if (r.kmh === null) return '구속은 위에 투수 키를 적으면 나와요';
+  return `놓는 순간 약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)}) · 공 ${r.balls}개로 잼${slowText()}`;
+}
+
+function autoSpeedWarnings(r) {
+  if (r.kmh === null) return [];
+  const height = `투수 키 ${r.cm}cm로 계산했어요. 다른 선수면 위에서 키를 고쳐 주세요.`;
+  return r.sane ? [height] : [slowCheck() || '구속이 이상해요.', height];
+}
+
 // 결과 → [본문, 덧붙일 주의들]
 function resultText(r) {
   const check = '찍은 프레임 · 거리 · 촬영 속도를 다시 확인해 주세요.';
+  if (exp.kind === 'speed' && r.auto) return [autoSpeedText(r), autoSpeedWarnings(r)];
+  if (exp.kind === 'spin' && r.auto) {
+    const half = '포심처럼 실밥이 반 바퀴마다 같아 보이는 공은 두 배로 나올 수 있어요. 구종에 비해 너무 높으면 반으로 보세요.';
+    return [`약 ${fmt(r.rpm)} rpm (범위 ${fmt(r.low)}~${fmt(r.high)}) · 한 바퀴 약 ${r.frames}장${slowText()}`, [r.sane ? half : slowCheck() || check]];
+  }
   if (exp.kind === 'speed') return [`약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)}) · ${r.frames}프레임 사이${slowText()}`, r.sane ? [] : [slowCheck() || check]];
   if (exp.kind === 'spin') {
     const warn = [r.tooFast && '한 바퀴가 4프레임도 안 걸려요. 이 영상으로는 실제 회전을 놓쳤을 수 있어요.', !r.sane && (slowCheck() || check)].filter(Boolean);
@@ -520,12 +598,16 @@ function renderResult(r) {
     return [];
   }
   if (exp.kind === 'move' && !r.sane) {   // 말이 안 되는 휨을 그럴듯한 숫자로 보여 주지 않는다
-    out.textContent = KINDS.move.insane;
+    out.textContent = endTooSoon(r) ? KINDS.move.autoEnd : KINDS.move.insane;
+    return [];
+  }
+  if (r.why) {   // 저절로 찾은 공으로 회전수는 못 잰 까닭(아래 손 칸으로 잰다)
+    out.textContent = SPIN_WHY[r.why];
     return [];
   }
   const [text, warn] = resultText(r);
   out.textContent = `추정 · ${text}`;
-  if (exp.kind === 'speed') out.append(...knownSlow(r));
+  if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r));
   if (!exp.tracked.has(exp.kind)) { exp.tracked.add(exp.kind); track('motion_experiment', { kind: exp.kind }); }
   return warn;
 }
@@ -554,9 +636,9 @@ function renderKinds() {
   box.hidden = list.length < 2;   // 잴 것이 하나면 고를 것이 없다
 }
 
-// 손으로 찍는 칸: 타구는 저절로 재니 결과 아래에 접어 두고, 나머지는 늘 펼친다(접는 제목도 숨긴다)
+// 손으로 찍는 칸: 저절로 재는 것(타구 · 구속 · 회전수)은 결과 아래에 접어 두고, 나머지는 늘 펼친다(접는 제목도 숨긴다)
 function foldHand() {
-  const folded = exp.kind === 'launch';
+  const folded = isAuto();
   $('expResult')[folded ? 'after' : 'before']($('expHand'));
   $('expHandTitle').hidden = !folded;
   $('expHand').open = !folded;
@@ -631,7 +713,7 @@ const RING = 14;   // 저절로 찾은 공에 치는 동그라미 반지름(화�
 
 // 찍은 점: 길이 기준(흰 점선) · 공(노란 선). 점은 길이 0 인 선에 둥근 끝(늘려 그려도 동그랗게)
 function renderMarks() {
-  const svg = $('expMarks'), m = exp.marks, parts = [], found = exp.kind === 'launch' ? autoPoints() : [];
+  const svg = $('expMarks'), m = exp.marks, parts = [], found = isAuto() ? autoPoints() : [];
   const pt = (p) => `x1="${p.x * 1000}" y1="${p.y * 1000}"`;
   const seg = (p, q, cls) => `<line class="${cls}" ${pt(p)} x2="${q.x * 1000}" y2="${q.y * 1000}"/>`;
   const dot = (p, cls) => `<line class="${cls} dot" ${pt(p)} x2="${p.x * 1000 + 0.01}" y2="${p.y * 1000}"/>`;   // 길이 0 은 옛 WebKit 이 안 그린다
@@ -654,6 +736,7 @@ function renderMarks() {
 // 찍을 차례 버튼까지 다시 그린다(찍은 것 · 차례 · 잴 것이 바뀔 때)
 function render() {
   if (!exp.kind) return;
+  fillAutoBalls();
   $('expSteps').replaceChildren(...kind().steps.map(stepRow));
   renderLive();
 }
@@ -662,7 +745,7 @@ function render() {
 function renderLive() {
   if (!exp.kind) return;
   const k = kind(), hasVideo = !!el.video.videoWidth;
-  showAutoBall(exp.kind === 'launch', $('expBox').open && !Object.keys(exp.marks).length);   // 손으로 찍은 것이 있으면 저절로 재서 지우지 않는다
+  showAutoBall(isAuto() || fillsBalls(), $('expBox').open && !hasTapped(), fillsBalls());   // 손으로 찍은 공이 있으면 저절로 재서 지우지 않는다
   $('expTime').textContent = hasVideo ? timeText(el.video.currentTime) : '영상이 있어야 잴 수 있어요';
   const r = hasVideo ? compute() : null, warn = hasVideo ? renderResult(r) : [];
   showStuff(exp.kind, r);   // 저장 버튼은 보여 준 결과로만 켠다
@@ -696,7 +779,7 @@ export function startExperiments() {
   $('expFps').value = '30';
   $('expFps').addEventListener('change', onFpsPicked);
   $('expClear').addEventListener('click', () => { dropAuto(); clearMarks(); });
-  startAutoBall({ onStart: clearMarks, onChange: render });
+  startAutoBall({ onStart: clearTapped, onChange: render });
   $('expMarks').addEventListener('pointerup', onTap);
   startStuff();
   el.setup.addEventListener('change', () => { renderKinds(); render(); });

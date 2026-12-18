@@ -1,0 +1,104 @@
+// 동작 분석 — 무브먼트 공 자동 찾기(베타): 투수 뒤 · 포수 뒤 영상에서 던진 공을 손을 떠날 때부터 끝까지 이어 찾는다 (순수 함수)
+//  · 손으로 찍던 「놓는 순간 · 사이 공 · 홈에 닿는 순간」을 대신 채운다. 휨 계산은 그대로 experiments.js movement
+//  · 공 찾기 · 흔들림 맞추기는 타구와 같다(autoball.js ballWatch · trails). 손을 떠난 순간은 투구와 같다(autopitch.js fromHand)
+//  · 앞 · 뒤 영상에서 공은 멀어지거나 다가오며 크기가 바뀌고 화면에서 덜 움직인다 → 작게 찍힌 공까지 보고, 손에서 멀어지는 길만
+//  · 못 찾으면 null — 손으로 찍는 칸을 쓴다
+import { better, fitPath, trails } from './autoball.js?v=4';
+import { wristTrack } from './autopitch.js?v=1';
+import { SNAP_ERR_PX } from './experiments.js?v=4';
+
+const THROW_KMH = [50, 175];     // 화면 위 빠르기 거르기(앞 · 뒤 영상은 화면에서 덜 움직여 윗값만 쓰인다)
+const LOOK_S = [-0.15, 0.8];     // 릴리스부터 홈까지(느린 공 100km/h 도 0.65초)
+const FAR_OF_BALL = 0.12;        // 멀어진 공은 작다 — 덩어리 두께가 투수 곁 공 지름의 이만큼까지 얇아도 공(18m 앞 · 카메라 2~4m 뒤면 1/6~1/8)
+const MIN_BALLS = 6;             // 홈까지 날아가는 공은 적어도 이만큼 이어져야 믿는다(30fps 0.4초 = 12장)
+const TAIL_TURN_DEG = 30;        // 끝 걸음이 앞 걸음보다 이만큼 넘게 꺾이면 뗀다 — 공이 가려진 뒤 다리 · 미트 얼룩으로 이어 간 것(실제 끝 걸음은 12° 안)
+const STRAIGHT = 0.85;           // 첫 공 ~ 끝 공 곧은 거리 ÷ 걸어온 거리 — 던진 공은 거의 곧게 가고, 무릎 · 팔꿈치는 오락가락한다(실제 0.66)
+const AWAY_STEPS = 0.8;          // 손에서 멀어지는 걸음이 이만큼(비율)은 되어야 한다(흔들림 · 가림 몫)
+const MIN_STEP_PX = 2;           // 멀어지는 공은 화면에서 한 걸음에 몇 px 만 간다(투수 뒤 60fps 실제 영상 2~3px)
+const MAX_FPS = 30;              // 이보다 촘촘하면 건너뛴다 — 한 장 사이로는 겹쳐 움직인 것으로 안 보인다
+const FIRST_S = [-0.05, 0.12];   // 첫 공은 뼈대로 고른 릴리스에서 이만큼 안(실제 초 — 몸에 가린 몇 장)
+const NEAR_HAND_S = 0.05;        // 첫 공과 견줄 손목은 이 시각 차 안의 뼈대 프레임
+const REACH_M = 0.35;            // 첫 공은 그 손목에서 이 안(공은 손가락 끝 · 손목보다 앞뒤로도 비켜 있다 — 실제 0.15m)
+const BACK_S = 0.05;             // 놓은 순간은 첫 공보다 이만큼까지 앞
+const MAX_BUSY = 3;              // 멀어지는 공은 화면에서 조금씩만 가 이웃 장의 공과 겹친다 — 같은 자리가 이만큼 움직여도 공(타구는 1.6)
+const DROPS = [0, 1];            // 화면에서 떨어지는 양(투수 크기 자로 잰 중력의 비율): 멀어지는 공(투수 뒤)은 작아져 거의 안 떨어지고,
+                                 //  다가오는 공(포수 뒤)은 커지며 그만큼은 떨어진다 → 둘 다로 잇고 공이 많이 이어진 길을 고른다
+
+export const THROW_LOOK = { look: LOOK_S, maxFps: MAX_FPS };   // autopitch.js pitchFrames 에 넘긴다
+
+// 앞 · 뒤 영상의 투수 장면: 두 손목 자리 · 작은 공까지 보기 | null
+export function throwScene({ frames, at, main, size }) {
+  const hands = wristTrack({ frames, at, main, size });
+  return hands.length ? { hands, forward: 0, thinOfBall: FAR_OF_BALL, minStepPx: MIN_STEP_PX, maxBusy: MAX_BUSY } : null;
+}
+
+// 첫 공이 릴리스 무렵 손목 곁에서 나왔나 → 놓은 순간 { t, p(첫 두 공 빠르기로 거꾸로 이은 자리), balls: 0, gap } | null
+//  · 앞 · 뒤 영상은 공이 손목보다 카메라 쪽 · 먼 쪽으로 비켜 있어 「거꾸로 이으면 손목을 지난다」(옆 영상 fromHand)가 안 맞는다
+//  · 놓은 순간 = 뼈대 릴리스(첫 공보다 BACK_S 안으로 자른다). 첫 공이 이미 그 뒤라면 첫 공 시각 그대로
+function fromHandDepth({ balls }, { hands, tMain, pxPerM }) {
+  const [a, b] = balls;
+  if (a.t < tMain + FIRST_S[0] || a.t > tMain + FIRST_S[1]) return null;
+  const gap = Math.min(...hands.filter((w) => Math.abs(w.t - a.t) <= NEAR_HAND_S).map((w) => Math.hypot(a.x - w.x, a.y - w.y)));
+  if (!(gap <= REACH_M * pxPerM)) return null;
+  const t = Math.min(a.t, Math.max(tMain, a.t - BACK_S)), u = (a.t - t) / (b.t - a.t);
+  return { t, p: { x: a.x - (b.x - a.x) * u, y: a.y - (b.y - a.y) * u }, balls: 0, gap };
+}
+
+// 공이 손을 떠난 자리에서 갈수록 멀어지나(화면 거리)
+function leavesHand({ balls }, from) {
+  const d = balls.map((b) => Math.hypot(b.x - from.x, b.y - from.y));
+  const away = d.slice(1).filter((x, i) => x > d[i]).length;
+  return away >= AWAY_STEPS * (d.length - 1);
+}
+
+// 세 공의 두 걸음이 꺾인 각(도)
+function turnDeg([a, b, c]) {
+  const d = Math.abs(Math.atan2(b.y - a.y, b.x - a.x) - Math.atan2(c.y - b.y, c.x - b.x)) * 180 / Math.PI;
+  return Math.min(d, 360 - d);
+}
+
+// 공이 가려진 뒤 엉뚱한 얼룩으로 이어 간 끝을 뗀다 → { balls, path }(MIN_BALLS 보다 줄이지는 않는다)
+function trimTail(out, { drop }) {
+  let { balls } = out;
+  while (balls.length > MIN_BALLS && turnDeg(balls.slice(-3)) > TAIL_TURN_DEG) balls = balls.slice(0, -1);
+  return balls === out.balls ? out : { balls, path: fitPath(balls, drop) };
+}
+
+// 거의 곧게 갔나(화면 거리)
+function straight({ balls }) {
+  const step = (b, i) => (i ? Math.hypot(b.x - balls[i - 1].x, b.y - balls[i - 1].y) : 0);
+  const walked = balls.reduce((sum, b, i) => sum + step(b, i), 0), last = balls[balls.length - 1];
+  return Math.hypot(last.x - balls[0].x, last.y - balls[0].y) >= STRAIGHT * walked;
+}
+
+// shots = 프레임마다 { t(실제 초), blobs } (autoball.js ballWatch 가 넘긴다) → { balls, path, meet(손을 떠난 때 { t, p }) } | null
+//  · 어지러운 영상이라고 공을 더 요구하지 않는다(타구의 extraBalls) — 멀어지는 공은 작아 덩어리가 많이 잡히지만, 첫 공이 손목 곁이어야 해서 엉뚱한 길은 빠진다
+export function findThrow(shots, where) {
+  const scene = { ...where, extra: 0 };
+  let best = null;
+  const outs = DROPS.flatMap((k) => {
+    const fall = { ...scene, drop: scene.drop * k };
+    return trails(shots, fall, 1, THROW_KMH, MIN_BALLS).map((out) => trimTail(out, fall));
+  });
+  for (const out of outs) {
+    const meet = straight(out) && fromHandDepth(out, scene), found = meet && leavesHand(out, meet.p) && { ...out, meet };
+    if (found && better(found, best)) best = found;
+  }
+  return best;
+}
+
+// 찾은 공 → 손으로 찍던 칸 모양 { start, mid: [], end } (page-experiments.js marks) — t = 영상 시각(초) · x, y = 그 프레임에 보인 자리(0~1)
+//  · sx, sy = 그 프레임이 흔들려 밀린 양(찾을 때 맞춘 것) — 계산은 뺀 자리로 한다(손으로 찍은 공과 같다)
+//  · start = 손을 떠난 순간(거꾸로 이은 자리) · end = 마지막으로 보인 공(홈 · 미트에 닿는 무렵 — 아니면 코치가 고친다) · 사이 공은 그 사이 모두
+//  · err = 공 덩어리 가운데라 손가락보다 작다 · auto = 저절로 찾은 공(다시 누르면 없어진다) · slow = 슬로모션 배수(실제 초 → 영상 시각)
+//  · ref = 흔들림 기준 프레임 { t(영상 시각), image } — page-experiments.js 가 손으로 찍는 기준에 맞춘다
+export function throwMarks({ balls, meet, ref }, { size, slow }) {
+  const shift = (b) => ({ x: b.on.x - b.x, y: b.on.y - b.y });
+  const mark = (t, p, s) => ({
+    t: t * slow, x: (p.x + s.x) / size.width, y: (p.y + s.y) / size.height,
+    sx: s.x / size.width, sy: s.y / size.height, snapped: true, err: SNAP_ERR_PX, auto: true,
+  });
+  const ball = (b) => mark(b.t, b, shift(b)), last = balls[balls.length - 1];
+  const mid = balls.slice(0, -1).filter((b) => b.t > meet.t).map(ball);
+  return { start: mark(meet.t, meet.p, shift(balls[0])), mid, end: ball(last), ref: ref && { t: ref.t * slow, image: ref.image } };
+}

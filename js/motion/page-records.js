@@ -27,7 +27,7 @@ import {
   fileRef, useVideo, dropVideo, setRange,
 } from './page.js?v=37';
 import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=39';
-import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=67';
+import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=68';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));

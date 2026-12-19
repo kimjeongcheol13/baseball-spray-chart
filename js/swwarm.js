@@ -9,7 +9,9 @@ if ('serviceWorker' in navigator) {
       if (!navigator.serviceWorker.controller || !window.caches) return;
       var page = location.href.split('#')[0];
       var urls = performance.getEntriesByType('resource').filter(function(r) {
-        return ['script', 'link', 'css', 'img'].indexOf(r.initiatorType) >= 0 && !/google(tagmanager|-analytics)\.com\//.test(r.name);
+        // vendor/(동작 분석 엔진 · 모델)는 fetch 로 받아 initiatorType 이 달라도 담는다 — SW 가 붙기 전에 분석한 첫 방문도 다음엔 인터넷 없이
+        var vendor = r.name.indexOf(new URL('vendor/', location.href).href) === 0;
+        return vendor || (['script', 'link', 'css', 'img'].indexOf(r.initiatorType) >= 0 && !/google(tagmanager|-analytics)\.com\//.test(r.name));
       }).map(function(r) { return r.name; });
       [page].concat(urls).forEach(function(u) {
         caches.match(u).then(function(hit) {

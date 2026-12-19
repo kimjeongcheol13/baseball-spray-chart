@@ -6,7 +6,7 @@
 //  · 앞 · 뒤에서 찍은 영상은 카메라 ~ 타자 거리 칸(#autoDistance)을 보인다 — 비우면 폰 1배로 어림하고 그 거리를 결과에 알린다(영상마다 달라 기억하지 않는다)
 import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=6';
 import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=1';
-import { THROW_LOOK, findThrow, throwMarks, throwScene } from './automove.js?v=1';
+import { THROW_LOOK, findThrow, throwMarks, throwScene } from './automove.js?v=2';
 import { spinOf } from './page-autospin.js?v=3';
 import { SANE } from './experiments.js?v=5';
 import { decodeAt, fileFps } from './decode.js?v=7';

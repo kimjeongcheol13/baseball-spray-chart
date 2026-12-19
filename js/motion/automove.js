@@ -13,6 +13,10 @@ const FAR_OF_BALL = 0.12;        // 멀어진 공은 작다 — 덩어리 두께
 const MIN_BALLS = 6;             // 홈까지 날아가는 공은 적어도 이만큼 이어져야 믿는다(30fps 0.4초 = 12장)
 const TAIL_TURN_DEG = 30;        // 끝 걸음이 앞 걸음보다 이만큼 넘게 꺾이면 뗀다 — 공이 가려진 뒤 다리 · 미트 얼룩으로 이어 간 것(실제 끝 걸음은 12° 안)
 const TAIL_OFF_K = 2;            // 끝 공이 앞 공들로 이은 길에서 최근 걸음의 이만큼 넘게 벗어나면 뗀다 — 미트에 잡힌 뒤 포수 몸 얼룩(그려 낸 영상 3.6 · 4.7걸음, 실제 bp2 끝 공 0.4걸음)
+const SIZE_JUMP = 2;             // 공 반지름이 바로 앞에 잰 공의 이만큼 넘게 커지면 공이 아니다 — 멀어지는 공은 작아지고, 다가오는 공(포수 뒤)도
+                                 //  한 장(1/30초 · 1.2m)에 1.6배 안. 시험 영상(투수 뒤 30m 확대): 홈 뒤 얼룩 8 → 21px 를 이어 휨 70cm(정답 39)로 틀렸다
+const FIRST_SLOW = 0.5;          // 첫 걸음(첫 공 → 둘째)이 다음 걸음 빠르기의 이만큼도 안 되면 첫 공을 뗀다 — 놓은 바로 뒤가 화면에서 가장 빠르다
+                                 //  (실제 bp2 첫 걸음 1.2배 · 시험 영상 4K: 손에 붙어 밀린 첫 공 0.2배)
 const TAIL_FIT_N = 6;            // 그 길은 끝 공 앞 이만큼으로 잇는다(멀어지는 공의 화면 길은 시각의 이차식과 조금씩 어긋나 가까운 공만)
 const STRAIGHT = 0.85;           // 첫 공 ~ 끝 공 곧은 거리 ÷ 걸어온 거리 — 던진 공은 거의 곧게 가고, 무릎 · 팔꿈치는 오락가락한다(실제 0.66)
 const AWAY_STEPS = 0.8;          // 손에서 멀어지는 걸음이 이만큼(비율)은 되어야 한다(흔들림 · 가림 몫)
@@ -95,15 +99,30 @@ function offTail(balls) {
   return Math.hypot(last.x - at(fx), last.y - at(fy)) > TAIL_OFF_K * median(gaps.map((g) => g.px)) * ahead;
 }
 
+// 끝 공이 바로 앞에 잰 공보다 SIZE_JUMP 배 넘게 큰가(반지름을 못 잰 공은 따지지 않는다)
+function grewTooBig(balls) {
+  const last = balls[balls.length - 1], before = balls.slice(0, -1).reverse().find((b) => b.r > 0);
+  return last.r > 0 && Boolean(before) && last.r > SIZE_JUMP * before.r;
+}
+
 // 길에서 처음 벗어난 공부터 뗀다 — 잡힌 뒤 얼룩은 둘 셋이 서로 한 줄로 이어져 끝 공 하나씩 보면 안 걸린다
 function cutOffPath(balls) {
-  const k = balls.findIndex((b, i) => i >= MIN_BALLS && offTail(balls.slice(0, i + 1)));
+  const bad = (head) => offTail(head) || grewTooBig(head);
+  const k = balls.findIndex((b, i) => i >= MIN_BALLS && bad(balls.slice(0, i + 1)));
   return k > 0 ? balls.slice(0, k) : balls;
 }
 
-// 공이 가려진 뒤 엉뚱한 얼룩으로 이어 간 끝을 뗀다 → { balls, path }(MIN_BALLS 보다 줄이지는 않는다)
+// 첫 공이 다음 걸음보다 FIRST_SLOW 배도 안 빠르게 움직였으면 뗀다 — 손에 붙은 공은 손가락 · 손목까지 한 덩어리로 잡혀 가운데가 밀린다.
+//  첫 공은 놓는 순간을 거꾸로 잇는 데 쓰여 한 점이 휨 범위를 크게 벌린다(시험 영상 4K: 떠오름 범위 −33~71)
+const speedPx = (a, b) => Math.hypot(b.x - a.x, b.y - a.y) / (b.t - a.t);
+export function dropOffFirst(balls) {
+  if (balls.length <= MIN_BALLS) return balls;
+  return speedPx(balls[0], balls[1]) < FIRST_SLOW * speedPx(balls[1], balls[2]) ? balls.slice(1) : balls;
+}
+
+// 공이 가려진 뒤 엉뚱한 얼룩으로 이어 간 끝을 뗀다 · 손에 붙어 밀린 첫 공을 뗀다 → { balls, path }(MIN_BALLS 보다 줄이지는 않는다)
 function trimTail(out, { drop }) {
-  let balls = cutOffPath(out.balls);
+  let balls = cutOffPath(dropOffFirst(out.balls));
   while (balls.length > MIN_BALLS && turnDeg(balls.slice(-3)) > TAIL_TURN_DEG) balls = balls.slice(0, -1);
   return balls === out.balls ? out : { balls, path: fitPath(balls, drop) };
 }

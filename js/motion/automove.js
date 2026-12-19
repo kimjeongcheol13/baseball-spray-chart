@@ -5,7 +5,7 @@
 //  · 못 찾으면 null — 손으로 찍는 칸을 쓴다
 import { better, fitPath, trails } from './autoball.js?v=4';
 import { wristTrack } from './autopitch.js?v=1';
-import { SNAP_ERR_PX } from './experiments.js?v=5';
+import { MIN_SIZE_PX, SNAP_ERR_PX } from './experiments.js?v=5';
 
 const THROW_KMH = [50, 175];     // 화면 위 빠르기 거르기(앞 · 뒤 영상은 화면에서 덜 움직여 윗값만 쓰인다)
 const LOOK_S = [-0.15, 0.8];     // 릴리스부터 홈까지(느린 공 100km/h 도 0.65초)
@@ -17,6 +17,9 @@ const AWAY_STEPS = 0.8;          // 손에서 멀어지는 걸음이 이만큼(�
 const MIN_STEP_PX = 2;           // 멀어지는 공은 화면에서 한 걸음에 몇 px 만 간다(투수 뒤 60fps 실제 영상 2~3px)
 const MAX_FPS = 30;              // 이보다 촘촘하면 건너뛴다 — 한 장 사이로는 겹쳐 움직인 것으로 안 보인다
 const FIRST_S = [-0.05, 0.12];   // 첫 공은 뼈대로 고른 릴리스에서 이만큼 안(실제 초 — 몸에 가린 몇 장)
+const SIZEABLE_K = 2.5;          // 손을 떠날 때 공 반지름(투수 키로 어림)이 잴 수 있는 가장 작은 공(MIN_SIZE_PX)의 이만큼 넘으면 공다운지 본다
+                                 //  (멀어지며 작아져도 여러 장은 재진다 — 실제 폰 투수 뒤 영상 반지름 9.5px, Wittman 6.7px · 작은 폰 영상 4.5px 는 안 본다)
+const ROUND_SHARE = 0.25;        // 그때 찾은 공 중 이만큼은 둥근 흰 공으로 재져야 공 길 — 실제 폰 영상 0.5~1, Wittman 팔 길 0 · 미트 길 1/13
 const NEAR_HAND_S = 0.05;        // 첫 공과 견줄 손목은 이 시각 차 안의 뼈대 프레임
 const REACH_M = 0.35;            // 첫 공은 그 손목에서 이 안(공은 손가락 끝 · 손목보다 앞뒤로도 비켜 있다 — 실제 0.15m)
 const BACK_S = 0.05;             // 놓은 순간은 첫 공보다 이만큼까지 앞
@@ -43,6 +46,21 @@ function fromHandDepth({ balls }, { hands, tMain, pxPerM }) {
   if (!(gap <= REACH_M * pxPerM)) return null;
   const t = Math.min(a.t, Math.max(tMain, a.t - BACK_S)), u = (a.t - t) / (b.t - a.t);
   return { t, p: { x: a.x - (b.x - a.x) * u, y: a.y - (b.y - a.y) * u }, balls: 0, gap };
+}
+
+// 공다운가: 공이 크게 찍힐 영상인데 둥근 흰 공(r)이 몇 장 안 되면(ROUND_SHARE) 팔 · 미트 · 몸이 움직인 길이다
+//  · 슬로모션에서는 공이 한 장에 몇 px 만 가 팔 · 미트가 오히려 공 길처럼 이어진다(Wittman 투수 뒤 영상)
+//  · ballPx = 투수 곁 공 지름(투수 키로 어림) — 작게 찍힌 영상(먼 카메라)은 크기를 못 재는 게 보통이라 따지지 않는다
+function roundBalls({ balls }, { ballPx }) {
+  if (!(ballPx / 2 >= SIZEABLE_K * MIN_SIZE_PX)) return true;
+  return balls.filter((b) => b.r > 0).length >= ROUND_SHARE * balls.length;
+}
+
+// 던진 공 길인가 → 놓은 순간(fromHandDepth) | null — 곧게 · 공답게 · 손목 곁에서 나와 · 손에서 멀어진다
+function throwMeet(out, scene) {
+  if (!straight(out) || !roundBalls(out, scene)) return null;
+  const meet = fromHandDepth(out, scene);
+  return meet && leavesHand(out, meet.p) ? meet : null;
 }
 
 // 공이 손을 떠난 자리에서 갈수록 멀어지나(화면 거리)
@@ -82,7 +100,7 @@ export function findThrow(shots, where) {
     return trails(shots, fall, 1, THROW_KMH, MIN_BALLS).map((out) => trimTail(out, fall));
   });
   for (const out of outs) {
-    const meet = straight(out) && fromHandDepth(out, scene), found = meet && leavesHand(out, meet.p) && { ...out, meet };
+    const meet = throwMeet(out, scene), found = meet && { ...out, meet };
     if (found && better(found, best)) best = found;
   }
   return best;

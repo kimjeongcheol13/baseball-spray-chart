@@ -377,7 +377,7 @@ export function cameraFromRubber({ plate, rubber, league, size, tapPx = 1, view 
 //    그 거리로 본 홈플레이트 폭이 실제와 5% 안
 const MIN_SIZED = 5;          // 크기를 잰 공이 이만큼은 있어야 한다
 const MIN_SIZE_SPAN = 0.4;    // 크기를 잰 공들이 날아간 거리의 이만큼은 걸쳐 있어야 한다(몰려 있으면 기울기를 못 믿는다)
-const MIN_SIZE_PX = 2;        // 반지름이 이보다 작으면(영상 px) 번짐 · 압축으로 10% 넘게 커 보여 쓰지 않는다
+export const MIN_SIZE_PX = 2;        // 반지름이 이보다 작으면(영상 px) 번짐 · 압축으로 10% 넘게 커 보여 쓰지 않는다
 const FLIGHT_ERR = 0.02;      // 날아간 거리(놓는 곳 ~ 홈)가 틀렸을 수 있는 비율(익스텐션 ±0.3m) — 거리도 같은 비율로 틀린다
 const SIZE_SIGMAS = 2;        // 범위 = 곧은 줄 맞춤 흔들림의 이 배 …
 const FEW_SIZED_K = 3.5;      //  … 에 공이 적을수록 더 넓힌다(+ 이 값 ÷ (공 수 − 2) — 공 5개면 3.2배, 스튜던트 t 95% 와 비슷)
@@ -436,6 +436,15 @@ export function blendCameras(list) {
   if (!got.length) return null;
   const w = got.map((c) => 1 / (c.errM * c.errM)), sw = w.reduce((acc, x) => acc + x, 0);
   return { m: weightedMean(got.map((c) => c.m), w, sw), errM: 1 / Math.sqrt(sw) };
+}
+
+// 투수 뒤 폰의 카메라 거리 { m, errM } → 투수판 앞쪽 몫을 잘라 낸 { m, errM } | null(범위가 모두 투수판 앞)
+//  · 폰은 투수판 뒤에 있다 — 공 크기 범위(±4m 쯤)의 아래쪽이 투수판 앞까지 내려오면 moveGeo 가 「말이 안 됨」으로 버린다
+const MIN_BEHIND_M = 0.5;   // 투수판에서 적어도 이만큼 뒤(투수 바로 뒤에 붙어 서도 반 걸음 넘게 떨어진다)
+export function behindRubber(cam, league) {
+  if (!cam || !PITCH_DISTANCE[league]) return cam;
+  const low = Math.max(cam.m - cam.errM, PITCH_DISTANCE[league] - PLATE_DEPTH_M + MIN_BEHIND_M), high = cam.m + cam.errM;
+  return high > low ? { m: (low + high) / 2, errM: (high - low) / 2 } : null;
 }
 
 // 볼 네모 { x0, y0, x1, y1 } — (x, y) 둘레 reach 만큼, 그림 안으로 자른다

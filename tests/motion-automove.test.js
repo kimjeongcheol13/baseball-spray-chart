@@ -13,6 +13,7 @@
   }
 
   // 한 장: 얼룩 배경 + 투수 몸(움직임) + 공(멀수록 작다)
+  // withBall: true = 흰 공 · 'dark' = 공 길 그대로 가는 어둡고 큰 덩어리(미트 · 팔처럼 공 아닌 것)
   function paint(t, withBall) {
     var c = document.createElement('canvas'); c.width = SIZE.width; c.height = SIZE.height;
     var g = c.getContext('2d');
@@ -20,7 +21,8 @@
     for (var i = 0; i < 260; i++) { g.fillStyle = 'rgb(' + (50 + i * 37 % 60) + ',' + (70 + i * 53 % 50) + ',55)'; g.fillRect(i * 97 % 1000 - 30, i * 61 % 560 - 10, 22, 14); }
     g.fillStyle = '#2a3a8a'; g.fillRect(600 + 200 * t, 300, 160, 240);   // 투수 등(공 길 옆)
     var b = withBall && ballAt(t);
-    if (b) { var p = screen(b); g.fillStyle = '#f6f6f0'; g.beginPath(); g.arc(p.x, p.y, Math.max(1.2, F * 0.0365 / b.z), 0, 7); g.fill(); }
+    var dark = withBall === 'dark', r = b && (dark ? 9 : Math.max(1.2, F * 0.0365 / b.z));
+    if (b) { var p = screen(b); g.fillStyle = dark ? '#151515' : '#f6f6f0'; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill(); }
     return g.getImageData(0, 0, SIZE.width, SIZE.height);
   }
 
@@ -75,6 +77,10 @@
     var cam = X.cameraFromBalls({ balls: sized, start: m.start, end: m.end, flightM: flightM, view: 'center' });
     ok(cam && cam.low <= zEnd && cam.high >= zEnd && Math.abs(cam.m - zEnd) < 2,
       '정답 ' + zEnd.toFixed(1) + 'm → ' + (cam ? cam.m + ' (' + cam.low + '~' + cam.high + ')' : '못 잼'));
+  });
+
+  test('공 길처럼 가도 둥근 흰 공이 아닌 큰 덩어리(미트 · 팔)는 공으로 잡지 않는다', async function () {
+    ok(!find('dark'), '어둡고 큰 덩어리 길을 공으로 고르지 않는다');
   });
 
   test('공 없이 몸만 움직이면 아무것도 찾지 않는다', async function () {

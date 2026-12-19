@@ -170,6 +170,9 @@
     var mix = X.blendCameras([{ m: wide.m, errM: (wide.high - wide.low) / 2 }, X.cameraFromSteps(8, 'pro'), null]);
     eq(mix.errM < Math.min((wide.high - wide.low) / 2, 0.8), true, '걸음 수(8걸음 ±0.8m)와 섞으면 둘보다 좁다: ±' + mix.errM.toFixed(2));
     eq(X.blendCameras([null, null]), null, '아무것도 없으면 없음');
+    var cut = X.behindRubber({ m: 21.2, errM: 4.4 }, 'pro');
+    eq([cut.m - cut.errM >= 18.4, Math.abs(cut.m + cut.errM - 25.6) < 0.01], [true, true], '투수판(18m) 앞쪽 범위는 잘라 낸다(실제 폰 영상 21.2±4.4m → ' + cut.m.toFixed(1) + '±' + cut.errM.toFixed(1) + ')');
+    eq(X.behindRubber({ m: 15, errM: 2 }, 'pro'), null, '범위가 모두 투수판 앞이면 없음');
     eq(X.cameraFromBalls({ balls: balls(24, 1000, -1, 12), start: start, end: end, flightM: F, view: 'catcher' }), null, '포수 뒤인데 공이 작아지면(카메라 자리를 잘못 고름) 못 잰다');
     eq(X.cameraFromBalls({ balls: balls(4, 1000, 1, 12), start: start, end: end, flightM: F, view: 'center' }), null, '투수 뒤인데 공이 커지면 못 잰다');
     var catcher = X.cameraFromBalls({ balls: balls(4, 1000, 1, 12), start: start, end: end, flightM: F, view: 'catcher' });

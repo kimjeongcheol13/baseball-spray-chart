@@ -9,7 +9,7 @@ import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
   cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo, SANE,
-  cameraFromSteps, cameraFromBalls, blendCameras,
+  cameraFromSteps, cameraFromBalls, blendCameras, behindRubber,
 } from './experiments.js?v=5';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=36';
@@ -83,6 +83,9 @@ const KINDS = {
     fail: '홈플레이트 두 끝을 찍고 카메라 거리를 넣어 주세요(투수판 두 끝을 찍거나 줄자로 재서).',
     failCenter: '투수판 두 끝을 찍어 주세요(투수 뒤 화면은 투수판 폭으로 크기를 재요).',
     noBallSize: '저절로 찾은 공이 작거나 번지거나 적어서 공 크기로 카메라 거리를 못 쟀어요.',
+    wideBallCamera: (c) => `공 크기로 잰 카메라 거리(약 ${c.cameraM}m ±${Math.round(c.cameraErrM * 10) / 10})가 넓어 휨을 못 정했어요 — 투수판 가까이서 찍으면 거리가 1m 만 틀려도 휨이 크게 바뀌어요. 「투수판 뒤 몇 걸음」을 넣어 주세요(공 크기와 섞어 좁혀요). 다음엔 투수판에서 10걸음 넘게 뒤에서, 줌 · 4K 로 찍으면 공 크기만으로도 좁아져요.`,
+    toCatcher: '저절로 찾은 공이 다가오며 커져요 — 포수 뒤(투수 앞)에서 찍은 영상이에요. 위 「카메라 자리」를 「포수 뒤」로 바꾸면 공 크기로 거리를 재요.',
+    toPhone: '저절로 찾은 공이 멀어지며 작아져요 — 투수 뒤에서 찍은 영상이에요. 위 「카메라 자리」를 「투수 뒤 · 폰」으로 바꾸면 공 크기로 거리를 재요.',
     nearPhone: '투수 뒤 폰은 카메라 거리를 알아야 해요. 홈플레이트가 보이면 두 끝을 찍거나(저절로 재요), 「투수판 뒤 몇 걸음」을 넣어 주세요. 그 전에 손으로 찍은 공(빨간 점)은 다시 눌러 주세요. 다음엔 투수판에서 10걸음 넘게 뒤에서 찍으면 걸음 수가 조금 틀려도 휨이 거의 안 바뀌어요.',
     outside: '사이 공은 놓는 순간과 홈에 닿는 순간 사이 프레임에서 찍어 주세요. 「마지막 지우기」로 방금 찍은 공을 지울 수 있어요.',
     lost: '놓는 순간 · 홈에 닿는 순간 · 사이 공 3개 이상을 영상에서 찾아야 계산해요. 빨간 점은 공을 못 찾은 자리예요 — 공 위를 다시 눌러 주세요. 공이 흰 유니폼 · 배경과 겹쳐 안 보이는 영상으로는 잴 수 없어요.',
@@ -390,7 +393,7 @@ function cameraOf() {
   const typed = inputValue('camera');
   if (typed > 0) return { cameraM: typed, cameraErrM: exp.cameraErr };
   const balls = ballCamera(), steps = isPhone() ? cameraFromSteps(inputValue('steps'), inputOf('league').value) : null;
-  const both = blendCameras([balls, steps]);
+  const mixed = blendCameras([balls, steps]), both = calcView() === 'center' ? behindRubber(mixed, inputOf('league').value) : mixed;
   if (!both) return { cameraM: typed, cameraErrM: exp.cameraErr };
   return { cameraM: Math.round(both.m * 10) / 10, cameraErrM: both.errM, from: balls && steps ? 'both' : balls ? 'balls' : 'steps' };
 }
@@ -402,14 +405,23 @@ function distanceHelp() {
 }
 
 // 저절로 찾은 공의 크기로 잰 카메라 거리 { m, errM } | null — 중계 중견수 화면만 빼고(멀어서 크기가 거의 안 바뀐다)
-function ballCamera() {
+//  · view = 계산 쪽 카메라 자리('center' 투수 뒤 | 'catcher' 포수 뒤) — 고른 자리와 반대로도 재 보아 잘못 고른 것을 알린다(viewHint)
+function ballCamera(view = calcView()) {
   const m = exp.marks;
   if (exp.kind !== 'move' || viewPick() === 'center' || !m.start || !m.end) return null;
   const cam = cameraFromBalls({
     balls: [...foundMids(m), m.end].filter((b) => b.rw > 0), start: m.start, end: m.end,
-    flightM: inputValue('flight'), kmh: inputValue('kmh'), slow: options().slow, view: calcView(),
+    flightM: inputValue('flight'), kmh: inputValue('kmh'), slow: options().slow, view,
   });
   return cam && { m: cam.m, errM: (cam.high - cam.low) / 2 };
+}
+
+// 공 크기가 고른 카메라 자리와 거꾸로 바뀌면(투수 뒤를 골랐는데 공이 커진다 · 그 반대) 바꾸라는 글 | ''
+function viewHint() {
+  if (exp.kind !== 'move' || viewPick() === 'center' || ballCamera()) return '';
+  const other = calcView() === 'center' ? 'catcher' : 'center';
+  if (!ballCamera(other)) return '';
+  return other === 'catcher' ? KINDS.move.toCatcher : KINDS.move.toPhone;
 }
 
 // 칸이 비어 공 크기 · 걸음 수로 잰 거리를 썼으면 그 글
@@ -639,8 +651,15 @@ function resultText(r) {
 }
 
 // 계산이 안 된 까닭: 무브먼트는 사이 공이 범위 밖인지 먼저 본다
-const failText = () => (needsDistance() && distanceHelp()) || (exp.kind === 'move' && moveProblem(exp.marks))
+const failText = () => viewHint() || (needsDistance() && distanceHelp()) || (exp.kind === 'move' && moveProblem(exp.marks))
   || (isCenter() ? KINDS.move.failCenter : kind().fail);
+
+// 휨이 말이 안 될 때 글: 마지막 공을 일찍 놓침 → 공 크기 거리만으로 범위가 넓음 → 그 밖(끝 · 거리 · 프레임 확인)
+function insaneText(r) {
+  if (endTooSoon(r)) return KINDS.move.autoEnd;
+  const cam = cameraOf();
+  return isCenter() && cam.from === 'balls' ? KINDS.move.wideBallCamera(cam) : KINDS.move.insane;
+}
 
 function renderResult(r) {
   const out = $('expResult');
@@ -649,7 +668,7 @@ function renderResult(r) {
     return [];
   }
   if (exp.kind === 'move' && !r.sane) {   // 말이 안 되는 휨을 그럴듯한 숫자로 보여 주지 않는다
-    out.textContent = endTooSoon(r) ? KINDS.move.autoEnd : KINDS.move.insane;
+    out.textContent = insaneText(r);
     return [];
   }
   if (r.why) {   // 저절로 찾은 공으로 회전수는 못 잰 까닭(아래 손 칸으로 잰다)

@@ -5,7 +5,7 @@
   var near = function (a, b, tol) { return Math.abs(a - b) <= (tol || 1e-6); };
 
   test('(준비) 모듈을 불러온다', async function () {
-    M = await import('/js/motion/marks.js?v=4');
+    M = await import('/js/motion/marks.js?v=6');
     K = await import('/js/motion/kinogram.js?v=1');
     D = await import('/js/motion/delaycam.js?v=1');
     F = await import('/js/motion/fileout.js?v=1');

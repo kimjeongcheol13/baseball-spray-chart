@@ -3,13 +3,14 @@
 //  · fps = 실제 시간 기준 초당 표본 수 (슬로모션 영상이면 표본 수 × 배속)
 //  · times = 프레임마다의 실제 시각(초). 주면 간격이 고르지 않아도 맞게 잰다(timeaxis.js) — 없으면 fps 로 고른 간격
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
-import { LM, sides, visible, squatting } from './landmarks.js?v=6';
+import { LM, sides, visible, squatting, feetOut, upsideDown } from './landmarks.js?v=8';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
 import { BOOST, smoothPeaks } from './boost.js?v=1';
-import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN, GRIP_GAP, GRIP_SHARE, BAT_SIDE_GAP, BAT_STANCE_S, BAT_SWING_S } from './rules.js?v=13';
+import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN, GRIP_GAP, GRIP_SHARE, BAT_SIDE_GAP, BAT_STANCE_S, BAT_SWING_S,
+  BAT_HELD_SHARE, BAT_HANDS_LOW, BAT_PLATE_GAP, BAT_BEHIND, FEET_OUT_SHARE, UPSIDE_SHARE } from './rules.js?v=15';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
-import { framingOf, FRAMING_RULES } from './framing.js?v=17';
+import { framingOf, FRAMING_RULES } from './framing.js?v=19';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
 //  · 9: 앞 · 뒤에서 찍은 영상(투수 뒤 중계 · 타자 정면)은 최대 분리각 · 보폭 · 앞 거리를 비움(cameraView, 2026-12-13) — 투구 · 타격 모두
@@ -634,11 +635,16 @@ function isGloveHand(hand, other, valid, axis) {
   return theirs > OTHER_HAND_MARGIN * mine;
 }
 
-// 타격: 옆에서 찍은 영상이면 준비 자세(읽기 시작 → 임팩트 BAT_SWING_S 전)에서 두 손이 가까운 어깨 = 뒤 어깨로 좌 · 우를 본다 → 'R' | 'L' | null(모름)
-//  · 앞 · 뒤에서 찍은 영상(view !== 'side')은 깊이가 흐려 반대로도 나와 보지 않는다(rules.js BAT_SIDE_GAP)
-function batSide(frames, main, axis, view) {
+// 타격 좌 · 우 → 'R' | 'L' | null(모름) — 준비 자세(읽기 시작 → 임팩트 BAT_SWING_S 전)만 본다
+function batSide(frames, main, axis, view, aspect) {
   const to = axis.before(main, BAT_SWING_S);
-  if (view !== 'side' || to < 0 || axis.span(0, to) < BAT_STANCE_S) return null;
+  if (to < 0 || axis.span(0, to) < BAT_STANCE_S) return null;
+  if (view === 'side') return sideBatSide(frames, to);
+  return view === 'depth' ? depthBatSide(frames, to, aspect) : null;
+}
+
+// 옆에서 찍은 영상: 두 손이 가까운 어깨 = 뒤 어깨(rules.js BAT_SIDE_GAP)
+function sideBatSide(frames, to) {
   const gaps = [];
   for (let i = 0; i <= to; i++) {
     const w = frames[i].world;
@@ -649,6 +655,38 @@ function batSide(frames, main, axis, view) {
   const gap = median(gaps);
   return gap === null || Math.abs(gap) < BAT_SIDE_GAP ? null : gap > 0 ? 'R' : 'L';
 }
+
+// 앞 · 뒤에서 찍은 영상: 엔진이 왼쪽 · 오른쪽 이름을 뒤바꿔 잡아 이름을 안 쓴다(rules.js BAT_PLATE_GAP · BAT_BEHIND)
+//  · 포수 뒤에서 찍은 게 분명할 때만 본다: 쥔 두 손이 골반보다 화면 오른쪽 = 홈플레이트가 오른쪽 = 우타
+//  · 투수 쪽(앞)에서 찍은 영상은 사용자가 고른 대로 둔다 — 얼굴로 앞을 가리면 작게 찍힌 포수 뒤 타자를 앞으로 잘못 봤다
+//  · 두 손을 모아 쥔 프레임만 본다. 손이 어깨보다 한참 낮으면(세트 자세 투수 · 심판) 타자가 아니라 보지 않는다
+function depthBatSide(frames, to, aspect) {
+  const poses = frames.slice(0, to + 1).map((f) => f.image).filter(Boolean);
+  const held = poses.filter((p) => gripping(p, aspect));
+  if (!held.length || held.length < BAT_HELD_SHARE * poses.length) return null;
+  const s = stanceShape(held, aspect);
+  if (s.handsLow > BAT_HANDS_LOW || Math.abs(s.plate) < BAT_PLATE_GAP) return null;
+  return behindCatcher(s) ? (s.plate > 0 ? 'R' : 'L') : null;
+}
+
+// 쥔 준비 자세들의 가운데 값(모두 몸통 길이로 나눈다) — plate: 손의 가로 자리(골반 기준) · handsLow: 손이 어깨보다 낮은 정도
+//  · faceZ: 코 − 두 귀 가운데의 깊이(음수 = 코가 카메라 쪽) · ears: 두 귀 사이 거리
+function stanceShape(poses, aspect) {
+  const rows = poses.map((p) => {
+    const at = (i) => imagePoint(p[i], aspect);
+    const shoulder = mid(at(LM.L_SHOULDER), at(LM.R_SHOULDER)), hip = mid(at(LM.L_HIP), at(LM.R_HIP));
+    const grip = mid(at(LM.L_WRIST), at(LM.R_WRIST)), torso = dist(shoulder, hip);
+    const earZ = ((p[LM.L_EAR].z || 0) + (p[LM.R_EAR].z || 0)) / 2;
+    return {
+      plate: (grip.x - hip.x) / torso, handsLow: (grip.y - shoulder.y) / torso,
+      faceZ: (((p[LM.NOSE].z || 0) - earZ) * aspect) / torso, ears: dist(at(LM.L_EAR), at(LM.R_EAR)) / torso,
+    };
+  });
+  return Object.fromEntries(['plate', 'handsLow', 'faceZ', 'ears'].map((k) => [k, median(rows.map((r) => r[k]))]));
+}
+
+// 포수 뒤에서 찍었나 — 타자는 투수를 봐 얼굴이 카메라 반대쪽이다(코가 귀보다 멀고 두 귀가 겹쳐 보인다)
+const behindCatcher = ({ faceZ, ears }) => faceZ >= BAT_BEHIND.sureFace || (faceZ >= BAT_BEHIND.face && ears <= BAT_BEHIND.ears);
 
 // 구간 [from, to] 에서 쪼그려 앉은 프레임의 비율(사람을 찾은 프레임만 센다) — 이게 절반을 넘으면 타자 · 투수 대신 포수를 읽은 것이다
 //  · 포수 뒤 폰 영상: 엔진이 카메라 앞 포수를 잡아 몸통 1,566°/s · 신뢰도 「높음」이 나왔다(2026-12-14)
@@ -671,6 +709,16 @@ function gripShare(frames, to, aspect) {
   return seen.length ? seen.filter((f) => gripping(f.image, aspect)).length / seen.length : 1;
 }
 
+// 읽은 프레임 중 test(뼈대) 가 맞는 프레임의 비율 — 사람을 못 찾은 프레임은 뺀다
+function shareOf(frames, test) {
+  const seen = frames.filter((f) => f.image);
+  return seen.length ? seen.filter((f) => test(f.image)).length / seen.length : 0;
+}
+
+// 카메라 바로 앞 사람(심판 · 포수)을 읽었거나 그 사람과 엉켰다: 발이 화면 밖 · 거꾸로 선 칸이 많다(rules.js FEET_OUT_SHARE · UPSIDE_SHARE)
+//  · 읽은 내내를 본다(pitchlike.js 와 같게) — 스윙 앞만 보면 심판 다리 · 타자 팔이 엉켜 잡힌 칸이 많아 back_20 을 놓쳤다
+const nearCamera = (frames) => shareOf(frames, feetOut) > FEET_OUT_SHARE || shareOf(frames, upsideDown) > UPSIDE_SHARE;
+
 // 두 손목 사이가 몸통(어깨 가운데 → 골반 가운데) 길이의 GRIP_GAP 배 안
 function gripping(p, aspect) {
   const at = (i) => imagePoint(p[i], aspect);
@@ -679,16 +727,17 @@ function gripping(p, aspect) {
 }
 
 // 타자가 아닌 사람을 읽었다고 보는 안내 — page-analyze 가 이때 구간 뒤쪽에서 타자를 다시 찾는다(legsHidden 은 다리가 가린 진짜 타자일 수도 있어 뺀다)
-export const NOT_BATTER = ['squat', 'noGrip'];
+export const NOT_BATTER = ['squat', 'noGrip', 'blocked'];
 
 // 고른 선수가 아닌 사람을 읽은 것 같으면 안내를 붙이고 신뢰도를 「낮음」으로(숫자는 그대로)
 //  · squat: 쪼그려 앉은 사람(포수) — 타격 · 투구 모두
 //  · noGrip: 타격인데 읽기 시작 → 스윙 직후(win.to)까지 방망이를 거의 안 쥐었다(옆 심판)
 //    임팩트 앞 0.5초만 보면 한 손 팔로스루를 임팩트로 고른 타자가 걸리고, 끝까지 보면 스윙이 영상 맨 앞인 타자(친 뒤 방망이를 놓고 뛴다)가 걸린다
+//  · blocked: noGrip 인데 카메라 바로 앞 심판 · 포수를 읽었거나 엉켰다(nearCamera) — 타자가 그 뒤에 가렸으면 감싸도 못 읽는다
 //  · legsHidden: 타격에서 스윙 전 다리가 가렸거나 화면 밖(일어선 포수 · 카메라 앞 심판) — 투구 중계는 다리가 늘 잘려 쓰지 않는다
 function playerDoubt(frames, mode, win, main, aspect) {
   if (squatShare(frames, win.from, main) > 0.5) return 'squat';
-  if (mode === 'bat' && gripShare(frames, win.to, aspect) < GRIP_SHARE) return 'noGrip';
+  if (mode === 'bat' && gripShare(frames, win.to, aspect) < GRIP_SHARE) return nearCamera(frames) ? 'blocked' : 'noGrip';
   return mode === 'bat' && ankleSeen(frames, win.from, main) < LEGS_SEEN ? 'legsHidden' : null;
 }
 
@@ -776,9 +825,9 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const quality = assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand);   // 회전이 있었는지는 비우기 전 값으로 본다
   const { view, oblique } = cameraView(frames, main, axis, aspect);
   if (oblique) quality.notes.push('oblique');   // 안내만 — 신뢰도는 그대로
-  const batHand = mode === 'bat' ? batSide(frames, main, axis, view) : null;
-  if (batHand && batHand !== hand) { quality.notes.push('otherSide'); quality.level = 'low'; }   // 앞다리 숫자가 반대 다리 것이다
   const doubt = playerDoubt(frames, mode, win, main, aspect);
+  const batHand = mode === 'bat' && !doubt ? batSide(frames, main, axis, view, aspect) : null;   // 포수 · 심판을 읽었으면 좌우를 보지 않는다
+  if (batHand && batHand !== hand) { quality.notes.push('otherSide'); quality.level = 'low'; }   // 앞다리 숫자가 반대 다리 것이다
   if (doubt) { quality.notes.push(doubt); quality.level = 'low'; }
   if (eventIndex === null && tooTiny(frames, aspect)) { quality.notes.push('tiny'); quality.level = 'low'; }   // 순간을 직접 정했으면 붙이지 않는다
   return { ok: true, raising, mode, hand, fps: axis.fps, view, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, jumps: rot.jumps, events, metrics: hideDepth(hideSpin(metrics, axis.fps), view), quality };

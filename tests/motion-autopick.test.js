@@ -27,7 +27,7 @@
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=13');
+    A = await import('/js/motion/autopick.js?v=15');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 
@@ -54,6 +54,22 @@
     eq(pick([umpire, catcher, batter, pitcher]), 2, '타자');
     eq(pick([umpire, catcher, pitcher]), 0, '타자가 가려 안 보이면 먼 투수(작음) 대신 예전처럼 가장 큰 사람');
     eq(pick([umpire, catcher]), 0, '둘 다 잘림');
+  });
+
+  // 백네트 뒤 영상: 타자가 심판에 가렸을 때 먼 투수(세트 자세 — 가슴 아래에 손을 모음)는 다리가 화면 안이어도 고르지 않는다(autopick.js behind)
+  test('포수 뒤 영상: 아무도 안 쥐었으면 남의 머리보다 발이 위인 먼 투수는 안 고른다 — 쥔 타자는 앞사람 뒤(중견수 쪽 중계)여도 고른다', async function () {
+    var umpire = person(0.42, 0.4, 0.75, { handsDown: true }), pitcher = person(0.66, 0.06, 0.24, { hands: [0.3, 0.6] });
+    eq(pick([umpire, pitcher]), 0, '타자가 가렸으면 투수 대신 심판(안 쥠 안내 · 뒤에서 타자 다시 찾기로 이어진다)');
+    var hidden = person(0.34, 0.42, 0.2, { hands: [4, 0] });
+    eq(pick([umpire, pitcher, hidden]), 2, '반쯤 가려 투수보다 작게 잡힌 타자');
+    var front = person(0.5, 0.3, 0.5, { handsDown: true }), batter = person(0.45, 0.05, 0.22);
+    eq(pick([front, batter]), 1, '중견수 쪽: 앞의 투수보다 뒤(위)에 선 쥔 타자');
+    eq(pick([person(0.4, 0.2, 0.6, { handsDown: true }), person(0.42, 0.85, 0.04)]), 0, '화면 아래 작게 잘못 잡힌 뼈대 때문에 빼지 않는다');
+    var reach = function (people, first) { var r = A.batterRegion(people, ASPECT, first); return r && r.index; };
+    var setHigh = person(0.66, 0.06, 0.24, { hands: [0.3, 0.2] }), standing = person(0.2, 0.3, 0.5);
+    eq(reach([setHigh], umpire), null, '다시 찾기: 다리 잘린 심판 뒤 먼 투수는 손을 가슴에 모아도 아니다');
+    eq(reach([setHigh, standing], umpire), 1, '다시 찾기: 그 옆에 선 쥔 타자');
+    eq(reach([person(0.25, 0.05, 0.22), front], front), 0, '다시 찾기: 앞사람(중견수 쪽 투수)의 발이 화면 맨 아래가 아니면 그 뒤에 선 쥔 타자도 고른다');
   });
 
   test('옆쪽에서 찍은 영상: 다리가 다 보이는 큰 심판 · 코치(손 내림)보다 방망이를 쥔 타자 · 아무도 안 쥐었으면 예전처럼 큰 사람', async function () {
@@ -108,15 +124,18 @@
   });
 
   test('타자 찾는 차례: 크게 찍힌 타자는 한 번만 · 멀리 찍혔으면 작은 조각까지 · 그만두면 더 보지 않는다', async function () {
-    var F = await import('/js/motion/findbatter.js?v=2'), P = await import('/js/motion/pose.js?v=38');
-    var run = async function (seen, stopped) {   // seen = 작은 · 중간 · 아주 작은 조각에서 잡히는 사람들 → [고른 사람의 자리, 본 횟수]
-      var looks = 0, tiles = [P.SMALL_TILES, P.MID_TILES, P.TINY_TILES];
-      var got = await F.findBatter(async function (t) { looks++; return seen[tiles.indexOf(t)] || []; }, ASPECT, function () { return Boolean(stopped); });
+    var F = await import('/js/motion/findbatter.js?v=4'), P = await import('/js/motion/pose.js?v=40');
+    var again = null;   // 다시 볼 때 쓴 조각들
+    var run = async function (seen, stopped) {   // seen = 작은 · 다시 보기(중간 + 큰) · 아주 작은 조각에서 잡히는 사람들 → [고른 사람의 자리, 본 횟수]
+      var looks = 0;
+      var which = function (t) { return t === P.SMALL_TILES ? 0 : t === P.TINY_TILES ? 2 : (again = t, 1); };
+      var got = await F.findBatter(async function (t) { looks++; return seen[which(t)] || []; }, ASPECT, function () { return Boolean(stopped); });
       return [got && got.index, looks];
     };
     var big = person(0.4, 0.3, 0.45), small = person(0.4, 0.4, 0.17), umpire = person(0.7, 0.3, 0.4, { handsDown: true }), fielder = person(0.2, 0.4, 0.2, { handsDown: true });
     eq(await run([[big, umpire]]), [0, 1], '방망이 쥔 타자가 크게 보이면 한 번만 본다');
-    eq(await run([[umpire], [big]]), [0, 2], '심판뿐이면 중간 조각에서 타자');
+    eq(await run([[umpire], [big]]), [0, 2], '심판뿐이면 중간 · 큰 조각에서 타자');
+    ok(P.MID_TILES.concat(P.LARGE_TILES).every(function (t) { return again.indexOf(t) >= 0; }), '다시 볼 때 큰 조각(0.8)도 본다 — 화면 높이 0.67 인 포수 뒤 타자(back_55)');
     eq(await run([[umpire], []]), [null, 2], '크게 찍힌 사람이 있으면 멀리서 찍은 영상이 아니다');
     eq(await run([[small]]), [0, 1], '멀리 혼자 선 타자');
     eq(await run([[], [], [small]]), [0, 2], '아무도 없으면 아주 작은 조각으로');
@@ -205,12 +224,13 @@
 
   // 자동 네모가 선수를 놓치면(포수 뒤 영상에서 심판을 고름) 멈추지 않고 화면 전체로 다시 읽는다(page-analyze readRange)
   function boxRun(o) {
-    var log = [];
+    var log = [], misses = 0;
     var arg = {
       whole: Boolean(o.whole),
       pick: function () { log.push('pick'); return Promise.resolve(o.pick !== false); },
+      repick: 'repick' in o ? function () { log.push('repick'); return Promise.resolve(o.repick); } : undefined,
       read: function (picked) { log.push(picked ? 'read-box' : 'read-whole'); return Promise.resolve(o.read === null ? null : { picked: picked }); },
-      missed: function (out) { log.push('missed?'); return Boolean(o.missed) && out.picked; },
+      missed: function (out) { log.push('missed?'); misses++; return Boolean(misses === 1 ? o.missed : o.missedAgain) && out.picked; },
       clear: function () { log.push('clear'); },
       stopped: function () { return Boolean(o.stopped); },
     };
@@ -221,6 +241,14 @@
     eq([g.log, g.picked, g.whole, g.out.picked], [['pick', 'read-box', 'missed?', 'clear', 'read-whole'], false, true, false], '놓침 → 화면 전체');
     g = await boxRun({ whole: true });
     eq([g.log, g.picked, g.whole], [['clear', 'read-whole'], false, true], '다시 읽기는 고르지 않고 화면 전체(되돌려 놓은 네모도 지움)');
+  });
+  test('자동 네모(타격): 놓치면 한 번 다시 골라 읽고(back_55 크게 찍힌 타자) · 또 놓치거나 못 고르면 화면 전체', async function () {
+    var g = await boxRun({ missed: true, repick: true });
+    eq([g.log, g.picked, g.whole], [['pick', 'read-box', 'missed?', 'repick', 'read-box', 'missed?'], true, false], '다시 고른 네모로 찾음');
+    g = await boxRun({ missed: true, repick: true, missedAgain: true });
+    eq([g.log, g.picked, g.whole], [['pick', 'read-box', 'missed?', 'repick', 'read-box', 'missed?', 'clear', 'read-whole'], false, true], '또 놓침 → 화면 전체');
+    g = await boxRun({ missed: true, repick: false });
+    eq([g.log, g.whole], [['pick', 'read-box', 'missed?', 'repick', 'clear', 'read-whole'], true], '못 고름 → 화면 전체');
   });
   test('자동 네모: 선수를 찾았거나 · 고르지 않았거나 · 중단 · 못 읽었으면 다시 읽지 않는다', async function () {
     var g = await boxRun({});

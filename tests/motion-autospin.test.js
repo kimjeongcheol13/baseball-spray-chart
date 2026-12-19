@@ -50,7 +50,8 @@
     eq(measure(2400, 240, 10, 40, 0).why, 'small', '공이 작다');
     eq(measure(2400, 60, 20, 40, 0).why, 'slow', '60장 영상');
     eq(measure(2400, 240, 20, 8, 0).why, 'short', '몇 장 안 보인 공');
-    var still = []; for (var k = 0; k < 30; k++) still.push(S.cropBall(frame(60, 60, 20, Math.random() * 7), W, H, 60, 60, 20));
+    var seed = 7, rand = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };   // 늘 같은 「아무렇게나」(Math.random 은 가끔 닮은 간격이 우연히 생긴다)
+    var still = []; for (var k = 0; k < 30; k++) still.push(S.cropBall(frame(60, 60, 20, rand() * 7), W, H, 60, 60, 20));
     eq(S.spinFromPatches(still, { rate: 240, ballPx: 20 }).why, 'unclear', '아무렇게나 도는 공(닮은 간격이 없음)');
   });
 })();

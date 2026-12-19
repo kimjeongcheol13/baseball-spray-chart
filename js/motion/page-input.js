@@ -6,7 +6,7 @@ import { track } from './usage.js?v=1';
 import { startCapture, settleDuration, clock, MAX_CAPTURE_S, MIN_CAPTURE_S } from './capture.js?v=1';
 import { openFolder, reveal } from './folders.js?v=1';
 import { parseLink } from './link.js?v=1';
-import { diagNewVideo, diagVideo, showDiag } from './diaglog.js?v=1';
+import { diagVideo, showDiag } from './diaglog.js?v=1';
 import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=39';
 import { fitCanvas, setRegion, clearClip } from './page-core.js?v=41';
 import { analyze, clearResult, resetHandPicked } from './page-analyze.js?v=70';
@@ -17,7 +17,6 @@ import { finishLoad, clearRestore } from './page-records.js?v=81';
 // 새 영상을 골랐다 — 앞의 분석은 지운다
 export function openVideo(file) {
   if (!file) return;
-  diagNewVideo(file);
   openFolder('foldWork');   // 다른 칸에 끌어다 놓았어도 「여는 중」 · 「열 수 없어요」가 보이게
   clearResult();
   clearClip();

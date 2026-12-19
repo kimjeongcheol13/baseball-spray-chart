@@ -11,11 +11,16 @@ let run = [];              // 이번 분석에 일어난 일(차례대로)
 let runStart = performance.now();
 
 // ── 적기 ───────────────────────────────────────────────────────
-// 새 영상을 열었다 — 앞 영상 · 앞 분석의 기록을 지운다
-export function diagNewVideo(file) {
+// 영상을 내렸다 — 앞 영상 · 앞 분석의 기록을 지운다
+export function diagClear() {
   video.clear();
   run = [];
-  diagVideo('file', { type: file.type || '(없음)', ext: extOf(file.name), mb: file.size / 1e6 });
+}
+
+// 새 영상을 올렸다 · ref = page.js fileRef 모양 { blob, name, size }
+export function diagNewVideo(ref) {
+  diagClear();
+  diagVideo('file', { type: ref.blob.type || '(없음)', ext: extOf(ref.name), mb: ref.size / 1e6 });
 }
 
 // 영상에 딸린 정보(같은 단계는 새 값으로 바꾼다 — 분석할 때마다 다시 재도 한 줄만 남는다)

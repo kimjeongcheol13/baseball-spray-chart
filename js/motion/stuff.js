@@ -48,11 +48,11 @@ export const STUFF_NOTE = {
   bat: '일본 학생들이 티 배팅을 10번 해서 가장 멀리 간 타구를 잰 평균이에요(살아 있는 공이 아니에요). 등급이 아니라 참고로 보고, 내 지난 숫자와 견줘 주세요.',
 };
 
-// ballValue 가 null 을 내는 까닭(진단 정보용) — 결과가 있을 때만. 규칙은 ballValue 와 같은 차례
+// ballValue 가 null 을 내는 까닭(진단 정보용) — 결과가 있을 때만. ballValue 를 고치면 여기도 같은 차례로 고친다
 export function ballBlocked(kind, r) {
   if (kind === 'launch') return '발사각이 범위 밖';
   if (!r.sane) return '값이 범위 밖';
-  if (kind === 'spin' && r.tooFast) return '한 바퀴가 4프레임 미만';
+  if (kind === 'spin' && r.tooFast) return '한 바퀴 프레임이 너무 적음(tooFast)';   // 기준은 experiments.js MIN_FRAMES_PER_TURN
   return '저장할 수 없는 값';
 }
 

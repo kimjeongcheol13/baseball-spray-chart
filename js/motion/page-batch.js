@@ -2,6 +2,7 @@
 //  · 재기는 page-analyze.js measure(「분석 시작」과 같은 계산), 줄 · 평균은 batch.js, 저장은 setbook.js
 //  · 표는 다 재면 바로 이 기기에 저장된다 — 이름 · 구종을 고치면 그때그때 저장한다(저장 단추가 따로 없다)
 import { track } from './usage.js?v=1';
+import { diagNewRun } from './diaglog.js?v=1';
 import { estimateFps } from './pose.js?v=41';
 import { ANALYSIS_V, oldCalc } from './analyze.js?v=44';
 import { metricList, formatValue, entrySequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=27';
@@ -24,6 +25,7 @@ export async function runBatch() {
   const set = newSet(opt, before);
   const book = keeper(set), leaveCands = moments.some((m) => m.sure);
   clearResult();
+  diagNewRun({ batch: moments.length, mode: opt.mode, hand: opt.hand, slow: opt.slow, model: opt.model });
   setBusy(true);
   $('batchCard').inert = true;   // 도는 동안 표를 고치면 다음 줄을 저장할 때 덮어쓴다
   let failed = false, stopped = false;

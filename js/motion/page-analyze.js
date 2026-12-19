@@ -45,18 +45,24 @@ export async function analyze() {
   clearResult();
   setBusy(true);
   press++;
-  diagNewRun({ mode: opt.mode, hand: opt.hand, slow: opt.slow, model: opt.model, start: state.range.start, end: state.range.end, boxed: Boolean(state.region) });
-  let got;
+  let got, step = 'start';   // step = 진단 정보에 남길 지금 단계
   try {
+    diagNewRun({
+      mode: opt.mode, hand: opt.hand, slow: opt.slow, model: opt.model,
+      start: state.range.start, end: state.range.end, boxed: Boolean(state.region),
+    });
     setStatus('준비하는 중…');
+    step = 'fps';
     const hz = await estimateFps(el.video, state.file && state.file.blob);
     diagNote('fps', { hz, slow: opt.slow, fps: hz * opt.slow });
+    step = 'read';
     got = await readSettled(opt, { ...state.range }, hz, true);
+    step = 'pitchRetry';
     retry = got && await retryAsPitch(opt, got, hz);
     if (!retry) { setStatus('분석을 중단했어요.'); return; }
     got = retry.got;
   } catch (e) {
-    diagError('analyzeFail', e, { at: el.status.textContent });   // at = 실패할 때의 상태 글(어느 단계였는지)
+    diagError('analyzeFail', e, { step });
     setStatus(ENGINE_FAIL_TEXT, true);
     showDiag('diagCopy', true);
     return;
@@ -546,7 +552,10 @@ export function compute(eventIndex) {
 
 // 계산하지 못했다 — 까닭과 몸통 · 손목이 보인 비율을 진단 정보에 남기고 복사 버튼을 띄운다
 function noteFail(result, c) {
-  diagNote('fail', { reason: result.reason, frames: c.frames.length, missing: c.missing, others: c.others, cuts: c.cuts, ...seenShare(c.frames) });
+  diagNote('fail', {
+    reason: result.reason, frames: c.frames.length, missing: c.missing, others: c.others, cuts: c.cuts,
+    ...seenShare(c.frames),
+  });
   showDiag('diagCopy', true);
 }
 

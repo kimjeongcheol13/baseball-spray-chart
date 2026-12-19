@@ -258,7 +258,10 @@ async function prepare(blob, video) {
   const turned = trak.tkhd.matrix && trak.tkhd.matrix.some((x, i) => x !== IDENTITY[i]);
   const { width, height } = track.video || {};
   const sameSize = width === video.videoWidth && height === video.videoHeight;
-  diagVideo('track', { codec: track.codec, coded: `${width}x${height}`, shown: `${video.videoWidth}x${video.videoHeight}`, rotated: Boolean(turned), samples: samples.length });
+  diagVideo('track', {
+    codec: track.codec, coded: `${width}x${height}`, shown: `${video.videoWidth}x${video.videoHeight}`,
+    rotated: Boolean(turned), samples: samples.length,
+  });
   if (!samples.length) return skip('프레임 위치표가 없음');
   if (turned) return skip('돌려 찍은 영상');
   if (!sameSize) return skip(`크기가 다름 ${width}x${height}`);

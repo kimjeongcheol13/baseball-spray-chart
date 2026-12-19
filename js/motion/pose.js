@@ -119,7 +119,7 @@ const fileFpsOf = new WeakMap();
 export async function estimateFps(video, blob = null) {
   const filed = await fileFpsOnce(blob);
   const fps = filed ? readFps(filed) : await playedFps(video);
-  diagVideo('fps', { file: filed || '(못 읽음)', read: fps, from: filed ? '파일' : '재생' });
+  if (blob) diagVideo('fps', { file: filed || '(못 읽음)', read: fps, from: filed ? '파일' : '재생' });
   return fps;
 }
 // 파일에 적힌 fps → 읽을 빠르기: 슬로모션(60 의 1.1배 초과)은 반올림해 READ_CAP 까지, 그 밖은 흔한 값(59.94 → 60 · 29.97 → 30)

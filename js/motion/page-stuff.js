@@ -39,12 +39,19 @@ export function showStuff(kind, r, diag = null) {
 //  · 프레임을 넘길 때마다 불리므로 같은 까닭 · 같은 결과는 한 번만 적는다
 let lastBlocked = '';
 function noteBlocked(kind, r, value, diag) {
-  const why = value || !diag ? null : r ? ballBlocked(kind, r) : diag.fail;
+  const why = blockedWhy(kind, r, value, diag);
   showDiag('stuffDiag', Boolean(why));
   const key = why ? kind + why + JSON.stringify(r) : '';
   if (key === lastBlocked) return;
   lastBlocked = key;
   if (why) diagNote('stuff', { kind, why, fps: diag.fps, slow: diag.slow, ...factsOf(r) });
+}
+
+// 저장 버튼이 꺼진 까닭 | null(켜졌음 · 아직 덜 찍음)
+function blockedWhy(kind, r, value, diag) {
+  if (value || !diag) return null;
+  if (r) return ballBlocked(kind, r);
+  return diag.fail;
 }
 
 // 결과에서 진단에 남길 숫자만(값 · 범위 · 프레임 수 · 판정)

@@ -152,6 +152,59 @@
     eq(X.moveGeo({ view: 'center', rubber: rubber, league: 'pro', size: size }).geo.cameraM, 135, '중계 화면은 거리를 비우면 그대로 기본값');
   });
 
+  test('공 크기로 카메라 거리: 공이 멀어지며 작아지는 정도로 잰다 · 공이 적거나 너무 멀면 못 잰다', async function () {
+    var W = 1280, F = 16.94, start = { t: 0 }, end = { t: 0.45 };
+    var noise = [0.3, -0.2, 0.1, -0.3, 0.2, 0, -0.1, 0.3, -0.2, 0.1, -0.3, 0.2];
+    var balls = function (D, f, dir, n) {
+      var out = [];
+      for (var i = 1; i <= n; i++) {
+        var t = end.t * i / n, ahead = X.aheadAt(t, start, end, F), r = f * X.BALL_RADIUS_M / (D + dir * ahead) + noise[i % noise.length];
+        out.push({ t: t, rw: r / W });
+      }
+      return out;
+    };
+    var wide = X.cameraFromBalls({ balls: balls(24, 1000, -1, 12), start: start, end: end, flightM: F, view: 'center' });
+    eq([wide.low < 24, wide.high > 24], [true, true], '폰 광각(홈 쪽 공 반지름 1.5px) 24m → ' + wide.m + ' (' + wide.low + '~' + wide.high + ') — 범위가 정답을 감싼다');
+    var zoom = X.cameraFromBalls({ balls: balls(24, 3000, -1, 12), start: start, end: end, flightM: F, view: 'center' });
+    eq([Math.abs(zoom.m - 24) < 0.7, zoom.low < 24, zoom.high > 24, zoom.high - zoom.low < wide.high - wide.low], [true, true, true, true], '3배 줌이면 공이 커서 좁다: ' + zoom.m + ' (' + zoom.low + '~' + zoom.high + ')');
+    var mix = X.blendCameras([{ m: wide.m, errM: (wide.high - wide.low) / 2 }, X.cameraFromSteps(8, 'pro'), null]);
+    eq(mix.errM < Math.min((wide.high - wide.low) / 2, 0.8), true, '걸음 수(8걸음 ±0.8m)와 섞으면 둘보다 좁다: ±' + mix.errM.toFixed(2));
+    eq(X.blendCameras([null, null]), null, '아무것도 없으면 없음');
+    eq(X.cameraFromBalls({ balls: balls(24, 1000, -1, 12), start: start, end: end, flightM: F, view: 'catcher' }), null, '포수 뒤인데 공이 작아지면(카메라 자리를 잘못 고름) 못 잰다');
+    eq(X.cameraFromBalls({ balls: balls(4, 1000, 1, 12), start: start, end: end, flightM: F, view: 'center' }), null, '투수 뒤인데 공이 커지면 못 잰다');
+    var catcher = X.cameraFromBalls({ balls: balls(4, 1000, 1, 12), start: start, end: end, flightM: F, view: 'catcher' });
+    eq(Math.abs(catcher.m - 4) < 0.5, true, '포수 뒤 4m → ' + catcher.m);
+    eq(X.cameraFromBalls({ balls: balls(24, 1000, -1, 4), start: start, end: end, flightM: F, view: 'center' }), null, '공 4개로는 못 잰다');
+    eq(X.cameraFromBalls({ balls: balls(24, 1000, -1, 12).slice(8), start: start, end: end, flightM: F, view: 'center' }), null, '홈 가까이 몰린 공으로는 못 잰다');
+    eq(X.cameraFromBalls({ balls: balls(135, 6000, -1, 12), start: start, end: end, flightM: F, view: 'center' }), null, '중계처럼 멀면 크기가 거의 안 바뀌어 못 잰다');
+  });
+
+  test('공 반지름 재기: 번진 공도 절반 밝기 자리로 잰다 · 다른 밝은 것과 붙으면 못 잰다', async function () {
+    var W = 120, H = 80;
+    var disk = function (cx, cy, r, extra) {
+      var lum = new Float32Array(W * H);
+      for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+        var cover = 0;
+        for (var sy = 0; sy < 4; sy++) for (var sx = 0; sx < 4; sx++) if (Math.hypot(x + (sx + 0.5) / 4 - cx, y + (sy + 0.5) / 4 - cy) <= r) cover++;
+        lum[y * W + x] = 60 + 140 * cover / 16 + (extra && extra(x, y) ? 140 : 0);
+      }
+      return lum;
+    };
+    [2.5, 4, 12].forEach(function (r) {
+      var got = X.ballRadiusAt(disk(50.3, 40.6, r), W, H, 50, 40, 2.5 * r);
+      eq(Math.abs(got - r) < 0.4, true, '반지름 ' + r + 'px → ' + (got && got.toFixed(2)));
+    });
+    var stuck = disk(50, 40, 6, function (x) { return x >= 56 && x < 70; });
+    eq(X.ballRadiusAt(stuck, W, H, 50, 40, 15), null, '흰 띠에 붙은 공');
+    var smear = new Float32Array(W * H), one = disk(40, 40, 4);
+    for (var k = 0; k < 16; k++) for (var i = 0; i < W * H; i++) { var x = i % W; smear[i] += (x - k >= 0 ? one[i - k] : 60) / 16; }
+    eq(X.ballRadiusAt(smear, W, H, 47.5, 40, 20), null, '공 지름의 두 배 넘게 길게 번진 공은 크기를 재지 않는다');
+    var edge = disk(50, 40, 4);
+    for (var j = 0; j < W * H; j++) if (j % W < 45) edge[j] = NaN;
+    var got = X.ballRadiusAt(edge, W, H, 50, 40, 10);
+    eq(Math.abs(got - 4) < 0.4, true, '흔들림을 맞춘 그림의 화면 밖(NaN) 칸이 둘레에 있어도 잰다: ' + (got && got.toFixed(2)));
+  });
+
   test('무브먼트: 투수판으로 잰 카메라 거리 흔들림(cameraErrM)을 범위에 넣는다', async function () {
     var v = catcherView(), balls = [0, 0.1125, 0.225, 0.3375, 0.45].map(v.ball).map(function (b) { return Object.assign({ err: 0.01 }, b); });
     var base = { balls: balls, plate: v.plate, flightM: 16.94, size: v.size, fps: 240, slow: 1 };

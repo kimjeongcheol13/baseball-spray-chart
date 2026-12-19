@@ -65,6 +65,18 @@
     ok(m.ref && m.ref.image && m.ref.image.width > 0 && Math.abs(m.ref.t - 2 * found.ref.t) < 1e-9, '흔들림 기준 프레임(그림 · 영상 시각)을 함께 넘긴다');
   });
 
+  test('찾은 공의 크기(rw)로 카메라 ~ 마지막 공 거리를 잰다 — 줄자 · 걸음 수 · 홈플레이트 없이', async function () {
+    var found = find(true);
+    if (!found) { ok(false, '공을 못 찾아 크기를 못 잰다'); return; }
+    var X = await import('/js/motion/experiments.js?v=5');
+    var m = A.throwMarks(found, { size: SIZE, slow: 1 }), sized = m.mid.concat([m.end]).filter(function (b) { return b.rw > 0; });
+    ok(sized.length >= 5, '크기를 잰 공 ' + sized.length + '개');
+    var zEnd = HAND.z + 36 * m.end.t, flightM = 36 * (m.end.t - m.start.t);
+    var cam = X.cameraFromBalls({ balls: sized, start: m.start, end: m.end, flightM: flightM, view: 'center' });
+    ok(cam && cam.low <= zEnd && cam.high >= zEnd && Math.abs(cam.m - zEnd) < 2,
+      '정답 ' + zEnd.toFixed(1) + 'm → ' + (cam ? cam.m + ' (' + cam.low + '~' + cam.high + ')' : '못 잼'));
+  });
+
   test('공 없이 몸만 움직이면 아무것도 찾지 않는다', async function () {
     ok(!find(false), '빈 영상에서 공을 지어내지 않는다');
   });

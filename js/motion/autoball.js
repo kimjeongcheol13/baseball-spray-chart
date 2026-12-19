@@ -7,7 +7,7 @@
 //  · 프레임 꺼내기 · 화면은 page-autoball.js, 손으로 찍어 재는 계산은 experiments.js
 import { LM, sides, visible } from './landmarks.js?v=6';
 import { frameCell } from './timeaxis.js?v=1';
-import { BALL_RADIUS_M, GRAVITY, SANE, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=5';
+import { BALL_RADIUS_M, GRAVITY, SANE, ballRadiusAt, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=5';
 import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=2';
 
 const MS_TO_KMH = 3.6, DEG = 180 / Math.PI;
@@ -361,6 +361,7 @@ export function lookFrames(clip, main, { slow, duration, step = LOOK_STEP_S }) {
 }
 
 const MAX_BLOBS = 30;                  // 프레임마다 공다운 것부터 이만큼만 잇는다(흔들린 영상 · 관중석에서 오래 걸리지 않게)
+const SIZE_REACH = 1.5, MIN_SIZE_REACH = 4;   // 공 크기를 잴 때 덩어리 가운데서 볼 만큼(덩어리 두께 · 길이 중 큰 쪽의 배 · 가장 작게 px)
 const MAX_BUSY = 1.6;                  // 같은 자리가 이보다 여러 프레임에서 움직였으면 공이 아니다(몸 · 그림자 · 나뭇잎 · 관중) — 공은 한 번 스쳐 간다
 
 // 뼈대에서 임팩트 때 두 손 자리(px) · 투수 쪽 방향(+1 오른쪽 | -1 왼쪽)
@@ -425,10 +426,19 @@ export function ballWatch(size, stepS, { staturePx: tall, hands, feet, ...where 
   const look = ([prev, cur, next]) => {
     const v = moved(prev.lum, cur.lum, next.lum), cut = Math.max(MIN_DIFF, NOISE_K * medianAbs(v));
     v.forEach((x, i) => { if (x > cut) busy[i]++; });
-    shots.push({ t: cur.t, off: cur.off, blobs: ballBlobs(v, cut, size, scene) });
+    const blobs = ballBlobs(v, cut, size, scene);
+    shots.push({ t: cur.t, off: cur.off, blobs: scene.sizeBalls ? blobs.map(sized(cur.lum)) : blobs });
+  };
+  // 덩어리 자리에서 이 프레임 그림으로 잰 공 반지름(px, r) — 투구 찾기(scene.sizeBalls)만, 타구는 안 쓴다
+  //  · 움직인 덩어리는 앞 · 뒤 공과 겹치면(느린 영상 · 멀어지는 공) 공 가장자리 한 조각뿐이라 두께 · 길이 중 큰 쪽으로 볼 만큼을 잡는다
+  //  · 투수 뒤 · 포수 뒤 폰은 이 크기로 카메라 거리를 잰다(experiments.js cameraFromBalls) — 못 재면 r 이 없다
+  const sized = (lum) => (blob) => {
+    const reach = Math.max(MIN_SIZE_REACH, SIZE_REACH * Math.max(blob.thick, blob.long));
+    const r = ballRadiusAt(lum, size.width, size.height, blob.x, blob.y, reach);
+    return r ? { ...blob, r } : blob;
   };
   const once = (blob) => mean(blob.cells.map((i) => busy[i])) <= (scene.maxBusy ?? MAX_BUSY);   // 앞 · 뒤 영상의 던진 공은 제자리 곁을 여러 장 지난다(automove.js)
-  const place = ({ t, off }, k) => ({ x, y }) => ({ t, k, x, y, on: { x: x + off.dx, y: y + off.dy } });
+  const place = ({ t, off }, k) => ({ x, y, r }) => ({ t, k, x, y, r, on: { x: x + off.dx, y: y + off.dy } });
   return {
     add(t, image) {
       const off = shake(image);

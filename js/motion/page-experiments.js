@@ -9,7 +9,7 @@ import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
   cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo, SANE,
-  cameraFromSteps,
+  cameraFromSteps, cameraFromBalls, blendCameras,
 } from './experiments.js?v=5';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=36';
@@ -82,6 +82,7 @@ const KINDS = {
     ready: (m) => !!(m.start && m.end && (m.mid || []).length),
     fail: '홈플레이트 두 끝을 찍고 카메라 거리를 넣어 주세요(투수판 두 끝을 찍거나 줄자로 재서).',
     failCenter: '투수판 두 끝을 찍어 주세요(투수 뒤 화면은 투수판 폭으로 크기를 재요).',
+    noBallSize: '저절로 찾은 공이 작거나 번지거나 적어서 공 크기로 카메라 거리를 못 쟀어요.',
     nearPhone: '투수 뒤 폰은 카메라 거리를 알아야 해요. 홈플레이트가 보이면 두 끝을 찍거나(저절로 재요), 「투수판 뒤 몇 걸음」을 넣어 주세요. 그 전에 손으로 찍은 공(빨간 점)은 다시 눌러 주세요. 다음엔 투수판에서 10걸음 넘게 뒤에서 찍으면 걸음 수가 조금 틀려도 휨이 거의 안 바뀌어요.',
     outside: '사이 공은 놓는 순간과 홈에 닿는 순간 사이 프레임에서 찍어 주세요. 「마지막 지우기」로 방금 찍은 공을 지울 수 있어요.',
     lost: '놓는 순간 · 홈에 닿는 순간 · 사이 공 3개 이상을 영상에서 찾아야 계산해요. 빨간 점은 공을 못 찾은 자리예요 — 공 위를 다시 눌러 주세요. 공이 흰 유니폼 · 배경과 겹쳐 안 보이는 영상으로는 잴 수 없어요.',
@@ -94,7 +95,7 @@ const KINDS = {
       '홈플레이트 두 끝과 카메라 거리를 먼저 넣고 공을 눌러요. 그 둘레에서 이 순간 공 크기의 둥근 덩어리를 찾아 가운데로 맞춰요(점이 공 위에 오는지 보세요). 못 찾으면 빨간 점이 되고 계산에 안 써요.',
       '공을 놓은 순간과 홈에 닿는 순간을 꼭 그 프레임에서 찍어요(거리를 이 두 순간으로 나눠요). 흰 공이 흰 유니폼에 가려 놓는 순간이 안 보이면 구속을 먼저 넣고(공 크기를 맞추는 데 써요) 처음 보인 공부터 찍어요.',
       '카메라 거리가 틀리면 휨이 크게 틀려요. 리그를 고르고 투수판 두 끝을 찍으면 저절로 재요. 투수판이 가려지거나 너무 작게 보이면 줄자로 재 주세요.',
-      '폰으로 투수 뒤에서 찍을 땐 투수판에서 10걸음 넘게 뒤에서 찍어요. 2~5m 뒤에서 찍으면 거리가 1m만 틀려도 휨이 1m 넘게 바뀌어요. 「카메라 자리」를 「투수 뒤 · 폰」으로 두고, 홈플레이트가 보이면 두 끝을 찍으면 거리를 저절로 재고, 안 보이면 「투수판 뒤 몇 걸음」을 넣어요.',
+      '폰으로 투수 뒤에서 찍을 땐 투수판에서 10걸음 넘게 뒤에서 찍어요. 2~5m 뒤에서 찍으면 거리가 1m만 틀려도 휨이 1m 넘게 바뀌어요. 「카메라 자리」를 「투수 뒤 · 폰」으로 두면 저절로 찾은 공들이 멀어지며 작아지는 정도로 거리를 재요(공이 크게 찍힐수록 정확 — 줌 · 4K 가 좋아요). 못 재면 홈플레이트 두 끝을 찍거나 「투수판 뒤 몇 걸음」을 넣어요. 걸음 수를 넣으면 공 크기와 섞어 더 좁혀요.',
       '중계 중견수 화면(투수 뒤)은 「카메라 자리」를 「투수 뒤 · 중계 중견수 화면」으로 두고 투수판 두 끝을 찍어요. 홈플레이트는 포수 · 타자에 가려도 되고, 카메라 거리는 몰라도 돼요(비우면 100~170m 로 보고 범위에 넣어요). 중계는 초당 30장이라 범위가 넓게 나와요.',
       '휨 = 회전으로 휜 거리예요. 놓는 순간의 방향 그대로 곧게 갔을 때보다 홈에서 비켜 간 거리에서 공기 저항 몫을 빼요(Statcast · 랩소도와 같은 뜻). 떠오름은 중력으로 떨어진 만큼도 뺀 값이에요.',
     ],
@@ -235,7 +236,7 @@ function snapNote(mark) {
 
 function ballNote(mark) {
   if (mark.snapped) return ' 공을 찾아 가운데로 맞췄어요.';
-  if (mark.needSetup && needsDistance()) return ' ' + KINDS.move.nearPhone;
+  if (mark.needSetup && needsDistance()) return ' ' + distanceHelp();
   if (mark.needSetup && isCenter()) return ' 공을 찾으려면 투수판 두 끝을 먼저 찍고 다시 눌러 주세요(빨간 점).';
   if (mark.needSetup) return ' 공을 찾으려면 홈플레이트 두 끝과 카메라 거리를 먼저 넣고 다시 눌러 주세요(빨간 점).';
   return ' 여기서 공을 찾지 못했어요(빨간 점) — 공 위를 다시 눌러 주세요.';
@@ -376,16 +377,46 @@ function aheadOf(key, t) {
 // 무브먼트 카메라 자리 · 기준 두 끝 · 거리(experiments.js moveGeo · movement 에 그대로 넘긴다)
 function moveSetup() {
   const m = exp.marks, pair = (a, b) => (a && b ? { p: steady(a), q: steady(b) } : null);
+  const cam = cameraOf();
   return {
     view: calcView(), broadcast: !isPhone(), league: inputOf('league').value, plate: pair(m.p, m.q), rubber: pair(m.rp, m.rq),
-    ...cameraOf(), size: videoSize(),
+    cameraM: cam.cameraM, cameraErrM: cam.cameraErrM, size: videoSize(),
   };
 }
 
-// 카메라 거리: 적었거나 저절로 잰 거리 → 아니면 투수 뒤 화면은 걸음 수로 → 아니면 비움(중계 기본값 · experiments.js)
+// 카메라 거리 { cameraM, cameraErrM, from }: 적었거나 홈플레이트 · 투수판으로 잰 거리 → 아니면 공 크기 · 걸음 수(둘 다 있으면 섞는다)
+//  → 아니면 비움(중계 기본값 · experiments.js). from = 'balls' | 'steps' | 'both' | undefined(칸의 거리)
 function cameraOf() {
-  const typed = inputValue('camera'), steps = isPhone() && !(typed > 0) && cameraFromSteps(inputValue('steps'), inputOf('league').value);
-  return steps ? { cameraM: steps.m, cameraErrM: steps.errM } : { cameraM: typed, cameraErrM: exp.cameraErr };
+  const typed = inputValue('camera');
+  if (typed > 0) return { cameraM: typed, cameraErrM: exp.cameraErr };
+  const balls = ballCamera(), steps = isPhone() ? cameraFromSteps(inputValue('steps'), inputOf('league').value) : null;
+  const both = blendCameras([balls, steps]);
+  if (!both) return { cameraM: typed, cameraErrM: exp.cameraErr };
+  return { cameraM: Math.round(both.m * 10) / 10, cameraErrM: both.errM, from: balls && steps ? 'both' : balls ? 'balls' : 'steps' };
+}
+
+// 거리를 몰라 계산을 못 할 때 안내 — 저절로 찾은 공이 있는데 크기로 못 잰 때만 그 까닭을 앞에 붙인다
+function distanceHelp() {
+  const triedBalls = !!(exp.marks.end && exp.marks.end.auto);
+  return (triedBalls ? KINDS.move.noBallSize + ' ' : '') + KINDS.move.nearPhone;
+}
+
+// 저절로 찾은 공의 크기로 잰 카메라 거리 { m, errM } | null — 중계 중견수 화면만 빼고(멀어서 크기가 거의 안 바뀐다)
+function ballCamera() {
+  const m = exp.marks;
+  if (exp.kind !== 'move' || viewPick() === 'center' || !m.start || !m.end) return null;
+  const cam = cameraFromBalls({
+    balls: [...foundMids(m), m.end].filter((b) => b.rw > 0), start: m.start, end: m.end,
+    flightM: inputValue('flight'), kmh: inputValue('kmh'), slow: options().slow, view: calcView(),
+  });
+  return cam && { m: cam.m, errM: (cam.high - cam.low) / 2 };
+}
+
+// 칸이 비어 공 크기 · 걸음 수로 잰 거리를 썼으면 그 글
+function cameraText() {
+  const c = cameraOf(), how = { balls: '공 크기로', steps: '걸음 수로', both: '공 크기 · 걸음 수로' }[c.from];
+  if (!how) return '';
+  return ` · 카메라 ~ 홈 거리 ${how} 잰 약 ${c.cameraM}m (±${(Math.round(c.cameraErrM * 10) / 10)})`;
 }
 
 // 지금 차례에 공이 보일 반지름 범위(영상 px) | null(기준 두 끝 · 거리를 아직 안 넣음)
@@ -519,7 +550,7 @@ function breakSideText(hb) {
 function moveText(r) {
   const ivb = `떠오름(중력 뺀) 약 ${r.ivb.cm} cm (범위 ${r.ivb.low}~${r.ivb.high})`;
   const avg = inputValue('kmh') > 0 ? '' : ` · 평균 약 ${r.avgKmh} km/h`;   // 구속을 넣었으면 넣은 값에서 센 것이라 안 보인다
-  return `${breakSideText(r.hb)} · ${ivb} · 실제로 떨어진 양 약 ${r.dropCm} cm${avg} · 공 ${r.balls}개 · ${r.flightS.toFixed(2)}초`;
+  return `${breakSideText(r.hb)} · ${ivb} · 실제로 떨어진 양 약 ${r.dropCm} cm${avg} · 공 ${r.balls}개 · ${r.flightS.toFixed(2)}초${cameraText()}`;
 }
 
 // 무브먼트 주의: 이상한 값 · 범위를 넓히는 두 까닭(느린 영상 · 놓는 순간 공을 못 찾음)
@@ -608,7 +639,7 @@ function resultText(r) {
 }
 
 // 계산이 안 된 까닭: 무브먼트는 사이 공이 범위 밖인지 먼저 본다
-const failText = () => (needsDistance() && KINDS.move.nearPhone) || (exp.kind === 'move' && moveProblem(exp.marks))
+const failText = () => (needsDistance() && distanceHelp()) || (exp.kind === 'move' && moveProblem(exp.marks))
   || (isCenter() ? KINDS.move.failCenter : kind().fail);
 
 function renderResult(r) {

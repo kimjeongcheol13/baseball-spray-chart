@@ -29,7 +29,8 @@ export const THROW_LOOK = { look: LOOK_S, maxFps: MAX_FPS };   // autopitch.js p
 // 앞 · 뒤 영상의 투수 장면: 두 손목 자리 · 작은 공까지 보기 | null
 export function throwScene({ frames, at, main, size }) {
   const hands = wristTrack({ frames, at, main, size });
-  return hands.length ? { hands, forward: 0, thinOfBall: FAR_OF_BALL, minStepPx: MIN_STEP_PX, maxBusy: MAX_BUSY } : null;
+  if (!hands.length) return null;
+  return { hands, forward: 0, thinOfBall: FAR_OF_BALL, minStepPx: MIN_STEP_PX, maxBusy: MAX_BUSY, sizeBalls: true };   // sizeBalls: 공 크기도 잰다(카메라 거리)
 }
 
 // 첫 공이 릴리스 무렵 손목 곁에서 나왔나 → 놓은 순간 { t, p(첫 두 공 빠르기로 거꾸로 이은 자리), balls: 0, gap } | null
@@ -87,18 +88,22 @@ export function findThrow(shots, where) {
   return best;
 }
 
+// 공 크기를 잰 공이면 rw(반지름 ÷ 영상 폭)를 붙인다 — 영상 크기가 달라도 같은 값(page-experiments.js 가 카메라 거리를 잰다)
+const withSize = (mark, r, size) => (r > 0 ? { ...mark, rw: r / size.width } : mark);
+
 // 찾은 공 → 손으로 찍던 칸 모양 { start, mid: [], end } (page-experiments.js marks) — t = 영상 시각(초) · x, y = 그 프레임에 보인 자리(0~1)
 //  · sx, sy = 그 프레임이 흔들려 밀린 양(찾을 때 맞춘 것) — 계산은 뺀 자리로 한다(손으로 찍은 공과 같다)
 //  · start = 손을 떠난 순간(거꾸로 이은 자리) · end = 마지막으로 보인 공(홈 · 미트에 닿는 무렵 — 아니면 코치가 고친다) · 사이 공은 그 사이 모두
 //  · err = 공 덩어리 가운데라 손가락보다 작다 · auto = 저절로 찾은 공(다시 누르면 없어진다) · slow = 슬로모션 배수(실제 초 → 영상 시각)
 //  · ref = 흔들림 기준 프레임 { t(영상 시각), image } — page-experiments.js 가 손으로 찍는 기준에 맞춘다
+//  · rw = 공 크기(사이 공 · 끝 공, 잰 것만) — 카메라 거리를 잰다
 export function throwMarks({ balls, meet, ref }, { size, slow }) {
   const shift = (b) => ({ x: b.on.x - b.x, y: b.on.y - b.y });
   const mark = (t, p, s) => ({
     t: t * slow, x: (p.x + s.x) / size.width, y: (p.y + s.y) / size.height,
     sx: s.x / size.width, sy: s.y / size.height, snapped: true, err: SNAP_ERR_PX, auto: true,
   });
-  const ball = (b) => mark(b.t, b, shift(b)), last = balls[balls.length - 1];
+  const ball = (b) => withSize(mark(b.t, b, shift(b)), b.r, size), last = balls[balls.length - 1];
   const mid = balls.slice(0, -1).filter((b) => b.t > meet.t).map(ball);
   return { start: mark(meet.t, meet.p, shift(balls[0])), mid, end: ball(last), ref: ref && { t: ref.t * slow, image: ref.image } };
 }

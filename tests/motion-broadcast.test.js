@@ -6,7 +6,7 @@
 
   test('(준비) 모듈을 불러온다', async function () {
     D = await import('/js/motion/doubles.js?v=3');
-    X = await import('/js/motion/experiments.js?v=4');
+    X = await import('/js/motion/experiments.js?v=5');
     S = await import('/js/motion/spread.js?v=40');
     F = await import('/js/motion/framing.js?v=19');
     W = await import('/js/motion/slow.js?v=1');

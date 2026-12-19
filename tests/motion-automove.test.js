@@ -13,16 +13,20 @@
   }
 
   // 한 장: 얼룩 배경 + 투수 몸(움직임) + 공(멀수록 작다)
-  // withBall: true = 흰 공 · 'dark' = 공 길 그대로 가는 어둡고 큰 덩어리(미트 · 팔처럼 공 아닌 것)
+  // withBall: true = 흰 공 · 'dark' = 공 길 그대로 가는 어둡고 큰 덩어리(미트 · 팔처럼 공 아닌 것) · 'tail' = 공 + 잡힌 뒤 뛰는 얼룩
   function paint(t, withBall) {
     var c = document.createElement('canvas'); c.width = SIZE.width; c.height = SIZE.height;
     var g = c.getContext('2d');
     g.fillStyle = '#3d5a3a'; g.fillRect(0, 0, SIZE.width, SIZE.height);
     for (var i = 0; i < 260; i++) { g.fillStyle = 'rgb(' + (50 + i * 37 % 60) + ',' + (70 + i * 53 % 50) + ',55)'; g.fillRect(i * 97 % 1000 - 30, i * 61 % 560 - 10, 22, 14); }
     g.fillStyle = '#2a3a8a'; g.fillRect(600 + 200 * t, 300, 160, 240);   // 투수 등(공 길 옆)
-    var b = withBall && ballAt(t);
+    var skipped = withBall === 'gap' && Math.abs(t - (9 + 0.4) / FPS) < 1e-6;   // 'gap' = 흰 공인데 한가운데 한 장만 안 그림
+    var b = withBall && !skipped && ballAt(t);
     var dark = withBall === 'dark', r = b && (dark ? 9 : Math.max(1.2, F * 0.0365 / b.z));
     if (b) { var p = screen(b); g.fillStyle = dark ? '#151515' : '#f6f6f0'; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill(); }
+    if (withBall === 'tail' && t > 0.5 && t < 0.62) {   // 잡힌 뒤 포수 몸 얼룩: 같은 쪽으로 공 걸음(끝 무렵 5px)의 4배 넘게 뛴다(실제 그려 낸 영상)
+      var e = screen(ballAt(0.5)); g.fillStyle = '#f6f6f0'; g.beginPath(); g.arc(e.x - 3 * (t - 0.5) * FPS, e.y + 22 * (t - 0.5) * FPS, 2, 0, 7); g.fill();
+    }
     return g.getImageData(0, 0, SIZE.width, SIZE.height);
   }
 
@@ -42,7 +46,7 @@
 
   test('(준비) 무브먼트 공 찾기 모듈을 불러온다', async function () {
     A = await import('/js/motion/automove.js?v=1');
-    B = await import('/js/motion/autoball.js?v=4');
+    B = await import('/js/motion/autoball.js?v=6');
     ok(A.findThrow && A.throwMarks && A.throwScene, '모듈 로드');
   });
 
@@ -81,6 +85,21 @@
 
   test('공 길처럼 가도 둥근 흰 공이 아닌 큰 덩어리(미트 · 팔)는 공으로 잡지 않는다', async function () {
     ok(!find('dark'), '어둡고 큰 덩어리 길을 공으로 고르지 않는다');
+  });
+
+  test('미트에 잡힌 뒤 크게 뛰는 얼룩은 공 길 끝에 붙이지 않는다', async function () {
+    var found = find('tail');
+    ok(found, '던진 공은 찾는다');
+    if (!found) return;
+    var last = found.balls[found.balls.length - 1].t;
+    ok(last <= 0.5 + 1 / FPS, '마지막 공 ' + last.toFixed(3) + '초(공은 0.5초에 잡힘 — 한 장 뒤 얼룩은 공 반 걸음 곁이라 괜찮다)');
+    ok(last >= 0.4, '마지막 공 ' + last.toFixed(3) + '초(너무 일찍 자르지 않는다)');
+  });
+
+  test('날아가는 중 한 장을 놓쳐도 공 길을 거기서 자르지 않는다', async function () {
+    var found = find('gap');
+    ok(found, '던진 공을 찾는다');
+    if (found) ok(found.balls[found.balls.length - 1].t >= 0.4, '마지막 공 ' + found.balls[found.balls.length - 1].t.toFixed(3) + '초(홈 0.5초 가까이)');
   });
 
   test('공 없이 몸만 움직이면 아무것도 찾지 않는다', async function () {

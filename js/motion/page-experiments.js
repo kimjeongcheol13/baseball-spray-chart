@@ -13,8 +13,8 @@ import {
 } from './experiments.js?v=5';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=38';
-import { showStuff, startStuff } from './page-stuff.js?v=33';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto } from './page-autoball.js?v=8';
+import { showStuff, startStuff } from './page-stuff.js?v=34';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto } from './page-autoball.js?v=9';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
 const AUTO = { launch: autoLaunch, speed: autoSpeed, spin: autoSpin };
@@ -525,7 +525,13 @@ const videoSize = () => ({ width: el.video.videoWidth, height: el.video.videoHei
 const MIN_FOUND_MIDS = 3;
 const foundMids = (m) => (m.mid || []).filter((b) => b.snapped);
 // 저절로 찾은 마지막 공을 홈 도착으로 썼는데 평균 구속이 너무 빠르다 — 공을 홈에 닿기 전에 놓쳤다
-const endTooSoon = (r) => Boolean(exp.marks.end && exp.marks.end.auto) && r.avgKmh > SANE.pitchKmh[1];
+//  · 평균 150 km/h = 놓을 때 약 157 — 거의 아무도 못 던진다. 정답 아는 시험 영상(135 km/h): 끝 0.1초를 투수 다리에 가려 놓치자
+//    평균 129 → 156 km/h · 떠오름 39 → 7 cm 로 틀렸다(손으로 홈 순간을 찍으면 34 cm · 범위 11~57)
+const AUTO_END_KMH = 150;
+const autoEnd = () => Boolean(exp.marks.end && exp.marks.end.auto);
+//  · 구속을 넣었으면 평균 구속은 넣은 값으로 계산돼 끝 공을 가늠하지 못한다 → 이 거르기는 안 하고 아래 확인 줄만 남는다
+//  · 157 km/h 넘게 던지는 투수는 자동 끝 공으로는 숨겨진다 — 미트 닿는 순간을 손으로 찍으면 나온다
+const endTooSoon = (r) => autoEnd() && !(inputValue('kmh') > 0) && r.avgKmh > AUTO_END_KMH;
 
 // 계산이 안 되는 까닭 | null. 사이 공이 두 순간 밖이면 안 된다(첫 · 마지막 공을 거리의 두 끝으로 쓰기 때문)
 function moveProblem(m) {
@@ -572,6 +578,7 @@ function moveWarnings(r) {
     foundMids(exp.marks).length < exp.marks.mid.length && '찾지 못한 사이 공(빨간 점)은 빼고 계산했어요.',
     r.offPath && '점 하나가 공이 날아간 길에서 벗어나 있어요. 점마다 공 위에 있는지 보고 다시 찍어 주세요. 다 맞는데도 그렇다면 카톡 · SNS · 화면 녹화로 시간이 틀어진 영상일 수 있어요.',
     usedMarks(exp.marks).some((b) => b.shakeLost) && '화면 흔들림을 재지 못한 프레임이 있어요. 폰을 고정해 찍었다면 괜찮고, 손에 들고 찍었다면 범위보다 틀릴 수 있어요.',
+    autoEnd() && '마지막 공은 자동으로 찾았어요. 그 공이 미트에 닿는 순간이 맞는지 영상에서 확인해 주세요 — 투수 몸에 가려 일찍 끊기면 떠오름이 크게 틀릴 수 있어요. 아니면 미트에 닿는 프레임에서 「홈에 닿는 순간의 공」을 다시 찍어 주세요.',
   ].filter(Boolean);
 }
 
@@ -667,7 +674,7 @@ function renderResult(r) {
     out.textContent = kind().ready(exp.marks) ? failText() : '';
     return [];
   }
-  if (exp.kind === 'move' && !r.sane) {   // 말이 안 되는 휨을 그럴듯한 숫자로 보여 주지 않는다
+  if (exp.kind === 'move' && (!r.sane || endTooSoon(r))) {   // 말이 안 되는 휨 · 일찍 끊긴 자동 끝 공을 그럴듯한 숫자로 보여 주지 않는다
     out.textContent = insaneText(r);
     return [];
   }

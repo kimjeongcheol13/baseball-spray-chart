@@ -124,9 +124,15 @@ export async function estimateFps(video, blob = null) {
 }
 // 파일에 적힌 fps → 읽을 빠르기: 슬로모션(60 의 1.1배 초과)은 반올림해 READ_CAP 까지, 그 밖은 흔한 값(59.94 → 60 · 29.97 → 30)
 export const readFps = (filed) => (filed > FPS_CAP * 1.1 ? Math.min(READ_CAP, Math.round(filed)) : snapFps(filed));
+// 같은 파일은 한 번만 읽는다(동시에 불러도 하나). 못 읽은 것(null)은 기억하지 않고 다음에 다시 읽는다
+//  · 바쁠 때 mp4box 받기가 시간을 넘겨 한 번 실패하면, 그 null 이 남아 240fps 파일을 끝까지 30 으로 읽었다(2026-12-19)
 const fileFpsOnce = (blob) => {
   if (!blob) return Promise.resolve(null);
-  if (!fileFpsOf.has(blob)) fileFpsOf.set(blob, fileFps(blob).catch(() => null));
+  if (!fileFpsOf.has(blob)) {
+    const read = fileFps(blob).catch(() => null);
+    fileFpsOf.set(blob, read);
+    read.then((fps) => { if (!fps) fileFpsOf.delete(blob); });
+  }
   return fileFpsOf.get(blob);
 };
 

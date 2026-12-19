@@ -35,7 +35,7 @@
   }
 
   test('(준비) 포즈 모듈을 불러온다', async function () {
-    P = await import('/js/motion/pose.js?v=42');
+    P = await import('/js/motion/pose.js?v=43');
     ok(P.samplePoses, '모듈 로드');
   });
 
@@ -135,5 +135,22 @@
     var webm = new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 0x42, 0xf7, 0x81, 0x01, 0x42, 0xf2, 0x81])]);
     eq(await P.estimateFps(video, webm), 30, 'webm 은 재생으로 잰 값');
     eq(plays, 1, '재생해서 쟀다');
+  });
+
+  // 파일을 한 번 못 읽었다고 그 null 을 기억하면 안 된다 — 바쁠 때 mp4box 받기가 한 번 실패해 240fps 파일을 끝까지 30 으로 읽었다(2026-12-19)
+  test('fps: 파일을 못 읽은 것은 기억하지 않고 다음에 다시 읽는다 · 동시에 부르면 한 번만 읽는다', async function () {
+    var t = 0;
+    var video = { src: 'blob:fps-f', currentSrc: 'blob:fps-f', pause: function () {}, play: function () { return Promise.resolve(); },
+      requestVideoFrameCallback: function (cb) { setTimeout(function () { t += 1 / 30; cb(0, { mediaTime: t }); }, 1); } };
+    var webm = new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 0x42, 0xf7, 0x81, 0x01, 0x42, 0xf2, 0x81])]);
+    var reads = 0;
+    var file = { size: webm.size, type: '', slice: function (a, b) { reads++; return webm.slice(a, b); } };
+    eq(await P.estimateFps(video, file), 30, '처음: 못 읽어서 재생으로 잰 값');
+    var first = reads;
+    ok(first > 0, '파일을 읽어 봤다');
+    await P.estimateFps(video, file);
+    eq(reads, first * 2, '두 번째도 파일을 다시 읽어 본다');
+    await Promise.all([P.estimateFps(video, file), P.estimateFps(video, file)]);
+    eq(reads, first * 3, '동시에 둘을 불러도 파일은 한 번만 읽는다');
   });
 })();

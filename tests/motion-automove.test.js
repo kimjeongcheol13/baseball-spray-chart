@@ -107,6 +107,7 @@
     if (!found) return;
     var last = found.balls[found.balls.length - 1].t;
     ok(last <= 0.5 + 1e-6 && last >= 0.4, '마지막 공 ' + last.toFixed(3) + '초(공은 0.5초에 잡힘)');
+    ok(found.tailCut === true, '끝에서 얼룩을 뗐다고 알린다(tailCut — 화면이 끝 공을 더 따진다)');
   });
 
   test('손에 붙어 밀린 첫 공(첫 걸음이 다음 걸음의 반도 안 됨)은 떼고, 제대로 된 첫 공은 둔다', async function () {

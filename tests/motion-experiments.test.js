@@ -530,10 +530,10 @@
     var b = function (t, r, w) { return { t: t, rw: r / (w || 1920) }; };
     var curve = [b(1.6, 8.4), b(1.633, 7.6), b(1.667, 7.0), b(1.7, 6.4), b(1.733, 5.8), b(1.767, 5.6), b(1.8, 5.1), b(1.867, 4.6)];
     var at = X.arrivalFromSizes({ balls: curve, tRelease: 1.455, cameraM: 22.5, flightM: X.DEFAULT_FLIGHT_M });
-    eq(at - 1.867 > 0.07, true, '커브 끝 1.867초 → 크기로는 ' + at.toFixed(3) + '초(실제 2.017)');
+    eq(at.t - at.sd - 1.867 > 0.07, true, '커브 끝 1.867초 → 크기로는 ' + at.t.toFixed(3) + '초 ±' + at.sd.toFixed(3) + '(실제 2.017)');
     var fast = [[1.533, 20], [1.567, 17.9], [1.6, 15.6], [1.633, 14.3], [1.667, 13], [1.7, 11.5], [1.733, 10.7], [1.767, 10.2], [1.8, 9.4], [1.833, 9]];
     var at4k = X.arrivalFromSizes({ balls: fast.map(function (p) { return b(p[0], p[1], 3840); }), tRelease: 1.455, cameraM: 22.5, flightM: X.DEFAULT_FLIGHT_M });
-    eq(Math.abs(at4k - 1.93) < 0.04, true, '빠른 공 4K 도착 ' + at4k.toFixed(3) + '초(실제 1.93)');
+    eq(Math.abs(at4k.t - 1.93) < 0.04, true, '빠른 공 4K 도착 ' + at4k.t.toFixed(3) + '초(실제 1.93)');
     eq(X.arrivalFromSizes({ balls: curve.slice(0, 3), tRelease: 1.455, cameraM: 22.5, flightM: 17 }), null, '크기 잰 공이 적으면 모른다');
   });
 })();

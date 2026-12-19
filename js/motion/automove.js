@@ -157,10 +157,12 @@ export function dropOffFirst(balls, tMain) {
 }
 
 // 공이 가려진 뒤 엉뚱한 얼룩으로 이어 간 끝을 뗀다 · 손에 붙어 밀린 첫 공을 뗀다 → { balls, path }(MIN_BALLS 보다 줄이지는 않는다)
+//  · tailCut = 끝에서 엉뚱한 얼룩을 뗐다(공을 놓치고 다른 것으로 옮겨 갔다 — 끝 공이 홈 전일 수 있다)
 function trimTail(out, { drop, tMain }) {
-  let balls = cutOffPath(dropOffFirst(out.balls, tMain));
+  const head = dropOffFirst(out.balls, tMain);
+  let balls = cutOffPath(head);
   while (balls.length > MIN_BALLS && turnDeg(balls.slice(-3)) > TAIL_TURN_DEG) balls = balls.slice(0, -1);
-  return balls === out.balls ? out : { balls, path: fitPath(balls, drop) };
+  return balls === out.balls ? out : { balls, path: fitPath(balls, drop), tailCut: balls.length < head.length };
 }
 
 // 거의 곧게 갔나(화면 거리)
@@ -195,7 +197,7 @@ const withSize = (mark, r, size) => (r > 0 ? { ...mark, rw: r / size.width } : m
 //  · err = 공 덩어리 가운데라 손가락보다 작다 · auto = 저절로 찾은 공(다시 누르면 없어진다) · slow = 슬로모션 배수(실제 초 → 영상 시각)
 //  · ref = 흔들림 기준 프레임 { t(영상 시각), image } — page-experiments.js 가 손으로 찍는 기준에 맞춘다
 //  · rw = 공 크기(사이 공 · 끝 공, 잰 것만) — 카메라 거리를 잰다
-export function throwMarks({ balls, meet, ref }, { size, slow }) {
+export function throwMarks({ balls, meet, ref, tailCut = false }, { size, slow }) {
   const shift = (b) => ({ x: b.on.x - b.x, y: b.on.y - b.y });
   const mark = (t, p, s) => ({
     t: t * slow, x: (p.x + s.x) / size.width, y: (p.y + s.y) / size.height,
@@ -203,5 +205,6 @@ export function throwMarks({ balls, meet, ref }, { size, slow }) {
   });
   const ball = (b) => withSize(mark(b.t, b, shift(b)), b.r, size), last = balls[balls.length - 1];
   const mid = balls.slice(0, -1).filter((b) => b.t > meet.t).map(ball);
-  return { start: mark(meet.t, meet.p, shift(balls[0])), mid, end: ball(last), ref: ref && { t: ref.t * slow, image: ref.image } };
+  const end = { ...ball(last), tailCut };
+  return { start: mark(meet.t, meet.p, shift(balls[0])), mid, end, ref: ref && { t: ref.t * slow, image: ref.image } };
 }

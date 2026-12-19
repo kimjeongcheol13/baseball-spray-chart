@@ -414,17 +414,18 @@ function sizeLine(sized) {
 // 카메라가 그 자리일 수 있나: 투수 뒤는 공이 작아지고(기울기 −) 카메라가 놓는 곳보다 뒤, 포수 뒤는 커지고(+) 홈 뒤
 const plausible = (fit, m, center, flightM) => (center ? fit.s < 0 && m > flightM : fit.s > 0 && m > 0);
 
-// 투수 뒤 영상: 공 크기가 줄어드는 빠르기로 공이 홈 거리에 닿는 시각(초) | null(크기를 잰 공이 적음 · 몰림 · 작아지지 않음)
+// 투수 뒤 영상: 공 크기가 줄어드는 빠르기로 공이 홈 거리에 닿는 시각 { t, sd(흔들림, 초) } | null(크기를 잰 공이 적음 · 몰림 · 작아지지 않음)
 //  · 카메라에서 공까지 거리 ∝ 1/r 이 시각에 곧게 늘어난다 → 놓는 곳(카메라 − 날아간 거리) : 홈(카메라 거리) 비율이 되는 시각
 //  · 카메라 거리는 걸음 수 · 적은 값처럼 공 크기와 따로 잰 것이어야 한다(자동으로 찾은 끝 공이 홈 전인지 가리는 데 쓴다)
 export function arrivalFromSizes({ balls, tRelease, cameraM, flightM }) {
   const sized = balls.filter((b) => b.rw > 0);
   if (sized.length < MIN_SIZED || !(cameraM > flightM) || !(flightM > 0)) return null;
-  const small = Math.min(...sized.map((b) => b.rw)), ts = sized.map((b) => b.t);
+  const ts = sized.map((b) => b.t);
   if (Math.max(...ts) - Math.min(...ts) < MIN_SIZE_SPAN * (Math.max(...ts) - tRelease)) return null;
-  const fit = interceptFit(ts, sized.map((b) => small / b.rw), sized.map((b) => (b.rw / small) ** 4));
+  const fit = sizeLine(sized.map((b) => ({ rw: b.rw, ahead: b.t })));   // 1/r 을 시각의 곧은 줄로(무게는 홈 앞 거리 때와 같다)
   if (!fit || !(fit.s > 0) || !(fit.x0 < tRelease)) return null;
-  return fit.x0 + cameraM / (cameraM - flightM) * (tRelease - fit.x0);
+  const k = cameraM / (cameraM - flightM);
+  return { t: fit.x0 + k * (tRelease - fit.x0), sd: (k - 1) * Math.sqrt(fit.varX0) };
 }
 
 // balls = [{ t, rw(반지름 ÷ 영상 폭) }] · start · end = 놓는 순간 · 홈 도착 { t } · 나머지는 aheadAt 와 같다

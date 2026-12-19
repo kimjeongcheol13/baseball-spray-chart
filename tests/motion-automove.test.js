@@ -21,9 +21,13 @@
     for (var i = 0; i < 260; i++) { g.fillStyle = 'rgb(' + (50 + i * 37 % 60) + ',' + (70 + i * 53 % 50) + ',55)'; g.fillRect(i * 97 % 1000 - 30, i * 61 % 560 - 10, 22, 14); }
     g.fillStyle = '#2a3a8a'; g.fillRect(600 + 200 * t, 300, 160, 240);   // 투수 등(공 길 옆)
     var skipped = withBall === 'gap' && Math.abs(t - (9 + 0.4) / FPS) < 1e-6;   // 'gap' = 흰 공인데 한가운데 한 장만 안 그림
-    var b = withBall && !skipped && ballAt(t);
+    var b = withBall && !skipped && ballAt(t);   // 'big' · 'tail' 도 0.5초까지는 흰 공
     var dark = withBall === 'dark', r = b && (dark ? 9 : Math.max(1.2, F * 0.0365 / b.z));
     if (b) { var p = screen(b); g.fillStyle = dark ? '#151515' : '#f6f6f0'; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill(); }
+    if (withBall === 'big' && t > 0.5 && t < 0.62) {   // 잡힌 뒤 공 길 그대로 이어 가는 큰 흰 얼룩(공보다 몇 배 큼)
+      var q = screen({ x: HAND.x - 0.4 * t, y: HAND.y - 1 * t - 4.9 * t * t, z: HAND.z + 36 * t });
+      g.fillStyle = '#f6f6f0'; g.beginPath(); g.arc(q.x, q.y, 8, 0, 7); g.fill();
+    }
     if (withBall === 'tail' && t > 0.5 && t < 0.62) {   // 잡힌 뒤 포수 몸 얼룩: 같은 쪽으로 공 걸음(끝 무렵 5px)의 4배 넘게 뛴다(실제 그려 낸 영상)
       var e = screen(ballAt(0.5)); g.fillStyle = '#f6f6f0'; g.beginPath(); g.arc(e.x - 3 * (t - 0.5) * FPS, e.y + 22 * (t - 0.5) * FPS, 2, 0, 7); g.fill();
     }
@@ -45,7 +49,7 @@
   }
 
   test('(준비) 무브먼트 공 찾기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/automove.js?v=2');
+    A = await import('/js/motion/automove.js?v=3');
     B = await import('/js/motion/autoball.js?v=7');
     ok(A.findThrow && A.throwMarks && A.throwScene, '모듈 로드');
   });
@@ -94,6 +98,33 @@
     var last = found.balls[found.balls.length - 1].t;
     ok(last <= 0.5 + 1 / FPS, '마지막 공 ' + last.toFixed(3) + '초(공은 0.5초에 잡힘 — 한 장 뒤 얼룩은 공 반 걸음 곁이라 괜찮다)');
     ok(last >= 0.4, '마지막 공 ' + last.toFixed(3) + '초(너무 일찍 자르지 않는다)');
+  });
+
+  test('홈 뒤 공 길 그대로 이어지는 큰 얼룩(갑자기 커진 공)은 붙이지 않는다', async function () {
+    var found = find('big');
+    ok(found, '던진 공은 찾는다');
+    if (!found) return;
+    var last = found.balls[found.balls.length - 1].t;
+    ok(last <= 0.5 + 1e-6 && last >= 0.4, '마지막 공 ' + last.toFixed(3) + '초(공은 0.5초에 잡힘)');
+  });
+
+  test('손에 붙어 밀린 첫 공(첫 걸음이 다음 걸음의 반도 안 됨)은 떼고, 제대로 된 첫 공은 둔다', async function () {
+    // 실제 4K 시험 영상에서 찾은 앞 공들(1080 기준 px): 첫 공이 손에 붙어 둘째 공 4.5px 앞에 잡혔다
+    var at = function (t, x, y) { return { t: t, x: x, y: y }; };
+    var rest = [at(1.5, 735.5, 256), at(1.533, 731, 280), at(1.567, 727.5, 299.5),
+      at(1.6, 724.5, 316.5), at(1.633, 721, 331), at(1.667, 718.5, 344.5)];
+    var stuck = A.dropOffFirst([at(1.467, 741.5, 251.5)].concat(rest));
+    ok(stuck.length === rest.length && stuck[0].t === 1.5, '밀린 첫 공을 뗀다(남은 첫 공 ' + stuck[0].t + '초)');
+    var fine = A.dropOffFirst([at(1.467, 740, 228)].concat(rest));
+    ok(fine.length === rest.length + 1, '1080 영상처럼 제대로 잡힌 첫 공은 둔다');
+    ok(A.dropOffFirst([at(1.467, 741.5, 251.5)].concat(rest), 1.3).length === rest.length + 1, '떼면 릴리스 창 밖이 되는 첫 공은 둔다');
+  });
+
+  test('갑자기 커진 공: 멀어지는 공은 몇 장 앞과도 견주고, 다가오는 공은 바로 앞 장과만 견준다', async function () {
+    var at = function (t, r) { return { t: t, x: 0, y: 0, r: r }; };
+    ok(A.grewTooBig([at(0, 9), at(0.033, 7), at(0.067, 0), at(0.1, 0), at(0.133, 16)]), '멀어지던 공이 세 장 뒤 7 → 16px');
+    ok(!A.grewTooBig([at(0, 3), at(0.033, 4), at(0.067, 0), at(0.1, 0), at(0.133, 9)]), '다가오던 공이 세 장 뒤 4 → 9px 는 공');
+    ok(A.grewTooBig([at(0, 3), at(0.033, 4), at(0.067, 9)]), '다가오던 공도 바로 다음 장에 4 → 9px 는 공이 아니다');
   });
 
   test('날아가는 중 한 장을 놓쳐도 공 길을 거기서 자르지 않는다', async function () {

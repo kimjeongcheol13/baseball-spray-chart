@@ -6,8 +6,10 @@
 //  · 한 사람뿐이면 고르지 않는다(-1) — 네모 없이 읽던 그대로. 멀리서 찍은 타격 영상만 혼자여도 고른다(farBatter)
 //  · 역할(투수 · 타자)로 고르지 않는 까닭: 「포수 = 쪼그려 앉은 사람 → 그 옆이 타자, 무리 밖이 투수」 규칙을 실제 영상 10개로 재 보니
 //    다리를 든 · 내딛은 투수도 쪼그렸다고 잡혀 투수 모드에서 옆 구경꾼을 고른 영상이 있었다(2026-12-03). 그래서 역할은 안 본다
-import { pickRegion } from './view.js?v=10';
+//    단, 포수 뒤 경기 영상은 「카메라 앞에서 등진 채 안 움직인 사람」 대신 「멀리서 카메라를 보는 사람」을 고른다(behindPlate · farPitcher) — 보는 방향은 역할이 아니라 자리다
+import { pickRegion } from './view.js?v=11';
 import { GRIP_GAP } from './rules.js?v=15';
+import { facesCamera, squatting } from './landmarks.js?v=9';
 
 const BODY_JOINTS = [0, 11, 12, 23, 24, 25, 26, 27, 28];   // 코 · 어깨 · 골반 · 무릎 · 발목 (track.js 와 같다)
 const CORE_JOINTS = [11, 12, 23, 24];                      // 이 관절이 보여야 사람으로 친다
@@ -174,6 +176,16 @@ const WELL_SEEN = 0.3;                   // 키가 이만하면 큰 조각으로
 const MERGED = 1.25;                     // 가운데 · 발이 같은데 키가 이 배수 넘게 크면 뒤에 선 사람과 합쳐 잡힌 뼈대로 본다
 const ANKLES = [27, 28], WRISTS = [15, 16], KNEES = [25, 26];
 
+// 포수 뒤에서 찍은 경기 영상(behindPlate · farPitcher) — 홈 뒤 투구 영상 24개 중 투수를 감싼 네모 3 → 11, 중계 88(멀리 · 줄인 판 포함) · 가까운 투수 7 · 투수 없는 9개는 하나도 안 바뀜(2026-12-19)
+const STILL_POSE = 0.3;      // 처음 고른 사람의 자세 변화(poseChange)가 이보다 작다 — 중계 화면의 투수는 88개 중 83개가 0.28 넘게 움직였다
+const FRONT_MIN = 0.25;      //  · 그 사람 키가 화면 높이의 이 몫 넘게(카메라 앞) — 멀리 찍은 중계 화면의 작은 투수에게 작은 조각으로 헛되이 더 보지 않게(88개 중 23 → 3)
+const BACK_SHARE = 0.3;      //  · 카메라를 본(facesCamera) 때가 이 몫 이하 = 등을 보였다(심판 · 포수). 더 올리면 투수가 없는 영상에서 먼 구경꾼을 골랐다
+const FACING_SHARE = 0.6;    // 투수: 카메라를 본 때가 이 몫 넘게(홈 쪽을 보고 던진다)
+const SQUAT_SHARE = 0.3;     //  · 쪼그린 때가 이 몫 미만(포수가 아니다)
+const SEEN_SHARE = 0.5;      //  · 본 때의 이 몫 넘게 보였다(잠깐 잡힌 야수 · 구경꾼은 아니다)
+const FAR_BY = 0.5;          //  · 발이 처음 고른 사람 발보다 그 키의 이 배 넘게 위(멀리)
+const FAR_MIN = 0.07;        //  · 키가 화면 높이의 이 몫 넘게 — 투수는 0.09~0.25 였다(작게 잡히면 결과에 「작음」 안내가 붙는다)
+
 // 구간에서 사람들을 볼 시각들(영상 초)
 export function lookTimes({ start, end }) {
   const length = end - start, slack = 1e-6;
@@ -187,15 +199,40 @@ export function lookTimes({ start, end }) {
 
 // looks = 시각마다 찾은 사람들 → 투수 둘레 네모 { region } | null(한 사람뿐이거나 움직인 사람을 못 찾음)
 export function pickMover(looks, aspect) {
-  const seen = looks.map((people) => bodiesIn(people, aspect));
-  if (!seen.some((bodies) => bodies.length > 1)) return null;   // 이은 수로 세면 안 된다: 혼자 던져도 크게 내딛거나 숙이면 둘로 끊긴다
-  const tracks = linkPeople(seen.map(dropMerged));
-  const score = (track) => sum(track.map((b) => b.height ** 2)) * poseChange(track, aspect);
-  const best = tracks.reduce((a, b) => (score(b) > score(a) ? b : a), []);
-  if (!score(best)) return null;
-  const usual = [...best].sort((a, b) => a.height - b.height)[Math.floor(best.length / 2)];   // 키가 가운데인 때 — 숙였거나 두 사람이 합쳐 잡힌 때를 피한다
+  if (!looks.some((people) => bodiesIn(people, aspect).length > 1)) return null;   // 이은 수로 세면 안 된다: 혼자 던져도 크게 내딛거나 숙이면 둘로 끊긴다
+  const best = moverIn(looks, aspect);
+  if (!scoreOf(best, aspect)) return null;
+  const usual = usualOf(best);
   if (usual.height < TOO_SMALL) return null;
   const region = regionAround(usual.lm, aspect);
+  return region ? { region } : null;
+}
+
+// 포수 뒤에서 찍은 경기 영상인가: 크게 움직인 사람으로 고른 이가 카메라 앞에서 등지고(심판 · 포수) 거의 안 움직였다
+//  · 중계(가운데 외야) 화면의 투수도 등을 보이지만 크게 움직인다 — 그래서 둘 다 볼 때만(이때만 작은 조각으로 더 본다)
+export function behindPlate(looks, aspect) {
+  const front = moverIn(looks, aspect);
+  if (!(scoreOf(front, aspect) > 0)) return false;
+  const big = usualOf(front).height > FRONT_MIN, still = poseChange(front, aspect) < STILL_POSE;
+  return big && still && shareOf(front, facesCamera) <= BACK_SHARE;
+}
+
+// 그 영상의 투수 둘레 네모 { region } | null — 처음 고른 사람보다 멀리 서서 카메라를 보고, 쪼그리지 않고, 자주 보인 사람 중 크게 움직인 사람
+//  · looks = 큰 조각으로 본 것 · closer = 같은 때 작은 조각으로 본 것(멀리 있는 투수는 작은 조각에서만 찾혔다)
+export function farPitcher(looks, closer, aspect) {
+  const front = usualOf(moverIn(looks, aspect));
+  if (!front) return null;   // 움직인 사람이 없다(behindPlate 가 참이면 늘 있다)
+  const both = looks.map((people, i) => [...people, ...(closer[i] || [])]);
+  const pitcher = (track) => {
+    const body = usualOf(track);
+    const far = body.height > FAR_MIN && body.feet < front.feet - FAR_BY * front.height;
+    const seen = track.length > SEEN_SHARE * both.length, facing = shareOf(track, facesCamera) > FACING_SHARE;
+    return far && seen && facing && shareOf(track, squatting) < SQUAT_SHARE;
+  };
+  const found = tracksIn(both, aspect).filter(pitcher);
+  if (!found.length) return null;
+  const best = found.reduce((a, b) => (scoreOf(b, aspect) > scoreOf(a, aspect) ? b : a));
+  const region = regionAround(usualOf(best).lm, aspect);
   return region ? { region } : null;
 }
 
@@ -210,6 +247,13 @@ function bodiesIn(people, aspect) {
   const bodies = people.map((lm) => { const b = bodyOf(lm, aspect); return b && { ...b, lm }; });
   return distinct(bodies.map((b, i) => i).filter((i) => bodies[i]), bodies).map((i) => bodies[i]);
 }
+
+// 때마다 본 사람들을 같은 사람끼리 이은 것들 · 그중 크게 움직인 사람(키² 합 × 자세 변화가 가장 큰) · 키가 가운데인 때(숙였거나 두 사람이 합쳐 잡힌 때를 피한다)
+const tracksIn = (looks, aspect) => linkPeople(looks.map((people) => dropMerged(bodiesIn(people, aspect))));
+const scoreOf = (track, aspect) => sum(track.map((b) => b.height ** 2)) * poseChange(track, aspect);
+const moverIn = (looks, aspect) => tracksIn(looks, aspect).reduce((a, b) => (scoreOf(b, aspect) > scoreOf(a, aspect) ? b : a), []);
+const usualOf = (track) => [...track].sort((a, b) => a.height - b.height)[Math.floor(track.length / 2)];
+const shareOf = (track, test) => track.filter((b) => test(b.lm)).length / track.length;
 
 // 두 사람이 합쳐 잡힌 뼈대를 뺀 나머지
 const dropMerged = (bodies) => bodies.filter((b) => !bodies.some((real) => mergedOver(b, real)));

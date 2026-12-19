@@ -3,8 +3,8 @@
 //  · 공 찾기 · 흔들림 맞추기는 타구와 같다(autoball.js ballWatch · trails). 손을 떠난 순간은 투구와 같다(autopitch.js fromHand)
 //  · 앞 · 뒤 영상에서 공은 멀어지거나 다가오며 크기가 바뀌고 화면에서 덜 움직인다 → 작게 찍힌 공까지 보고, 손에서 멀어지는 길만
 //  · 못 찾으면 null — 손으로 찍는 칸을 쓴다
-import { better, fitPath, trails } from './autoball.js?v=6';
-import { wristTrack } from './autopitch.js?v=1';
+import { better, fitPath, trails } from './autoball.js?v=7';
+import { wristTrack } from './autopitch.js?v=2';
 import { MIN_SIZE_PX, SNAP_ERR_PX, fitQuadratic } from './experiments.js?v=5';
 
 const THROW_KMH = [50, 175];     // 화면 위 빠르기 거르기(앞 · 뒤 영상은 화면에서 덜 움직여 윗값만 쓰인다)
@@ -99,10 +99,18 @@ function offTail(balls) {
   return Math.hypot(last.x - at(fx), last.y - at(fy)) > TAIL_OFF_K * median(gaps.map((g) => g.px)) * ahead;
 }
 
-// 끝 공이 바로 앞에 잰 공보다 SIZE_JUMP 배 넘게 큰가(반지름을 못 잰 공은 따지지 않는다)
-function grewTooBig(balls) {
-  const last = balls[balls.length - 1], before = balls.slice(0, -1).reverse().find((b) => b.r > 0);
-  return last.r > 0 && Boolean(before) && last.r > SIZE_JUMP * before.r;
+// 끝 공이 마지막으로 잰 공보다 SIZE_JUMP 배 넘게 큰가 — 반지름을 못 잰 공은 따지지 않는다
+//  · 멀어지는 공(잰 반지름이 줄어 왔다 · 투수 뒤)은 커질 수 없어 몇 장 앞 공과도 견준다
+//  · 다가오는 공(포수 뒤)은 여러 장에 걸치면 2배 넘게 커질 수 있어 바로 앞 장 공과만 견준다
+export function grewTooBig(balls) {
+  const last = balls[balls.length - 1];
+  const sized = balls.slice(0, -1).filter((b) => b.r > 0);
+  if (!(last.r > 0) || !sized.length) return false;
+  const before = sized[sized.length - 1];
+  const step = median(balls.slice(1).map((b, k) => b.t - balls[k].t));
+  const receding = sized.length >= 2 && sized[0].r > before.r;
+  const nextShot = last.t - before.t <= 1.5 * step;
+  return (receding || nextShot) && last.r > SIZE_JUMP * before.r;
 }
 
 // 길에서 처음 벗어난 공부터 뗀다 — 잡힌 뒤 얼룩은 둘 셋이 서로 한 줄로 이어져 끝 공 하나씩 보면 안 걸린다
@@ -112,17 +120,21 @@ function cutOffPath(balls) {
   return k > 0 ? balls.slice(0, k) : balls;
 }
 
-// 첫 공이 다음 걸음보다 FIRST_SLOW 배도 안 빠르게 움직였으면 뗀다 — 손에 붙은 공은 손가락 · 손목까지 한 덩어리로 잡혀 가운데가 밀린다.
-//  첫 공은 놓는 순간을 거꾸로 잇는 데 쓰여 한 점이 휨 범위를 크게 벌린다(시험 영상 4K: 떠오름 범위 −33~71)
 const speedPx = (a, b) => Math.hypot(b.x - a.x, b.y - a.y) / (b.t - a.t);
-export function dropOffFirst(balls) {
-  if (balls.length <= MIN_BALLS) return balls;
-  return speedPx(balls[0], balls[1]) < FIRST_SLOW * speedPx(balls[1], balls[2]) ? balls.slice(1) : balls;
+
+// 첫 공이 다음 두 걸음 중 느린 쪽보다 FIRST_SLOW 배도 안 빠르게 움직였으면 뗀다 — 손에 붙은 공은 손가락 · 손목까지
+//  한 덩어리로 잡혀 가운데가 밀린다. 첫 공은 놓는 순간을 거꾸로 잇는 데 쓰여 한 점이 휨 범위를 크게 벌린다
+//  (시험 영상 4K: 떠오름 범위 −33~71). 뗀 뒤 첫 공이 릴리스 창(FIRST_S) 밖이면 떼지 않는다 — 던진 공을 아예 놓친다
+export function dropOffFirst(balls, tMain) {
+  const outside = Number.isFinite(tMain) && balls[1].t > tMain + FIRST_S[1];
+  if (balls.length <= MIN_BALLS || outside) return balls;
+  const next = Math.min(speedPx(balls[1], balls[2]), speedPx(balls[2], balls[3]));
+  return speedPx(balls[0], balls[1]) < FIRST_SLOW * next ? balls.slice(1) : balls;
 }
 
 // 공이 가려진 뒤 엉뚱한 얼룩으로 이어 간 끝을 뗀다 · 손에 붙어 밀린 첫 공을 뗀다 → { balls, path }(MIN_BALLS 보다 줄이지는 않는다)
-function trimTail(out, { drop }) {
-  let balls = cutOffPath(dropOffFirst(out.balls));
+function trimTail(out, { drop, tMain }) {
+  let balls = cutOffPath(dropOffFirst(out.balls, tMain));
   while (balls.length > MIN_BALLS && turnDeg(balls.slice(-3)) > TAIL_TURN_DEG) balls = balls.slice(0, -1);
   return balls === out.balls ? out : { balls, path: fitPath(balls, drop) };
 }

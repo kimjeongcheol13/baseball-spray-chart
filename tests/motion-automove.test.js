@@ -49,8 +49,8 @@
   }
 
   test('(준비) 무브먼트 공 찾기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/automove.js?v=2');
-    B = await import('/js/motion/autoball.js?v=6');
+    A = await import('/js/motion/automove.js?v=3');
+    B = await import('/js/motion/autoball.js?v=7');
     ok(A.findThrow && A.throwMarks && A.throwScene, '모듈 로드');
   });
 
@@ -111,11 +111,20 @@
   test('손에 붙어 밀린 첫 공(첫 걸음이 다음 걸음의 반도 안 됨)은 떼고, 제대로 된 첫 공은 둔다', async function () {
     // 실제 4K 시험 영상에서 찾은 앞 공들(1080 기준 px): 첫 공이 손에 붙어 둘째 공 4.5px 앞에 잡혔다
     var at = function (t, x, y) { return { t: t, x: x, y: y }; };
-    var rest = [at(1.5, 735.5, 256), at(1.533, 731, 280), at(1.567, 727.5, 299.5), at(1.6, 724.5, 316.5), at(1.633, 721, 331), at(1.667, 718.5, 344.5)];
+    var rest = [at(1.5, 735.5, 256), at(1.533, 731, 280), at(1.567, 727.5, 299.5),
+      at(1.6, 724.5, 316.5), at(1.633, 721, 331), at(1.667, 718.5, 344.5)];
     var stuck = A.dropOffFirst([at(1.467, 741.5, 251.5)].concat(rest));
     ok(stuck.length === rest.length && stuck[0].t === 1.5, '밀린 첫 공을 뗀다(남은 첫 공 ' + stuck[0].t + '초)');
     var fine = A.dropOffFirst([at(1.467, 740, 228)].concat(rest));
     ok(fine.length === rest.length + 1, '1080 영상처럼 제대로 잡힌 첫 공은 둔다');
+    ok(A.dropOffFirst([at(1.467, 741.5, 251.5)].concat(rest), 1.3).length === rest.length + 1, '떼면 릴리스 창 밖이 되는 첫 공은 둔다');
+  });
+
+  test('갑자기 커진 공: 멀어지는 공은 몇 장 앞과도 견주고, 다가오는 공은 바로 앞 장과만 견준다', async function () {
+    var at = function (t, r) { return { t: t, x: 0, y: 0, r: r }; };
+    ok(A.grewTooBig([at(0, 9), at(0.033, 7), at(0.067, 0), at(0.1, 0), at(0.133, 16)]), '멀어지던 공이 세 장 뒤 7 → 16px');
+    ok(!A.grewTooBig([at(0, 3), at(0.033, 4), at(0.067, 0), at(0.1, 0), at(0.133, 9)]), '다가오던 공이 세 장 뒤 4 → 9px 는 공');
+    ok(A.grewTooBig([at(0, 3), at(0.033, 4), at(0.067, 9)]), '다가오던 공도 바로 다음 장에 4 → 9px 는 공이 아니다');
   });
 
   test('날아가는 중 한 장을 놓쳐도 공 길을 거기서 자르지 않는다', async function () {

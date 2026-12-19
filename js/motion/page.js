@@ -3,8 +3,9 @@
 import { COLOR } from './overlay.js?v=17';
 import { createMirror } from './mirror.js?v=12';
 import { videoSig, copyNow } from './library.js?v=26';
-import { slowOf } from './scan.js?v=18';
+import { slowOf } from './scan.js?v=19';
 import { makeAwake } from './awake.js?v=1';
+import { diagNewVideo, diagClear } from './diaglog.js?v=1';
 // page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)
 
 export const MAX_RANGE_S = 12;
@@ -174,9 +175,10 @@ export function showVideo(blob) {
 //    안드로이드 사진 선택기의 원본 파일은 10~25초 뒤 못 읽어 그때부터 「영상을 읽지 못함」이 났다(갤럭시 S22, 2026-12-04)
 //  · 기다리는 동안 앞 영상은 바로 내린다 — 남겨 두면 「분석 시작」 · 찾기가 앞 영상의 시각과 새 파일을 섞어 읽는다
 export function useVideo(ref) {
-  if (!ref.ready) { state.file = ref; showVideo(ref.blob); return; }
+  if (!ref.ready) { state.file = ref; diagNewVideo(ref); showVideo(ref.blob); return; }
   dropVideo();
   state.file = ref;
+  diagNewVideo(ref);
   const show = () => { if (state.file === ref) showVideo(ref.blob); };
   ref.ready.then(show, show);   // 사본을 못 만들었으면 원본 그대로 연다
 }
@@ -184,6 +186,7 @@ export function useVideo(ref) {
 // 영상을 내린다(영상 없이 불러온 기록을 볼 때)
 export function dropVideo() {
   state.file = null;
+  diagClear();
   if (state.url) { URL.revokeObjectURL(state.url); state.url = null; }
   el.video.removeAttribute('src');
   el.video.load();

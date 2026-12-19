@@ -9,8 +9,9 @@ import { mapToFrame, cropBox } from './view.js?v=10';
 import { BOOST, blendResults, clampTo, worthZoom, keepZoomed } from './boost.js?v=1';
 import { wholeIn } from './autopick.js?v=15';
 import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=10';
-import { decodeAt, fileFps } from './decode.js?v=6';
+import { decodeAt, fileFps } from './decode.js?v=7';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
+import { diagVideo, diagNote, diagError } from './diaglog.js?v=1';
 
 const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
 const MODEL_BASE = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker';
@@ -117,7 +118,9 @@ const fileFpsOf = new WeakMap();
 //    회전 속도가 통째로 비었다(갤럭시 S22 · 투구 영상 6곳 모두, 2026-12-12). 파일을 못 읽으면(webm 등) 재생으로 잰다
 export async function estimateFps(video, blob = null) {
   const filed = await fileFpsOnce(blob);
-  return filed ? readFps(filed) : playedFps(video);
+  const fps = filed ? readFps(filed) : await playedFps(video);
+  if (blob) diagVideo('fps', { file: filed || '(못 읽음)', read: fps, from: filed ? '파일' : '재생' });
+  return fps;
 }
 // 파일에 적힌 fps → 읽을 빠르기: 슬로모션(60 의 1.1배 초과)은 반올림해 READ_CAP 까지, 그 밖은 흔한 값(59.94 → 60 · 29.97 → 30)
 export const readFps = (filed) => (filed > FPS_CAP * 1.1 ? Math.min(READ_CAP, Math.round(filed)) : snapFps(filed));
@@ -313,9 +316,10 @@ export async function samplePoses(video, landmarker, opts) {
   try {
     const zoomed = await sampleIn(video, landmarker, { ...opts, region: box, cutAt: first.cutAt });
     const read = zoomed.stopped || keepZoomed(zoomed, first, aspect) ? zoomed : first;
+    diagNote('zoom', { used: read === zoomed ? '예' : '아니오' });
     return { ...read, degraded: Boolean(first.degraded || zoomed.degraded) };
   } catch (e) {
-    console.warn('[motion] 확대해 다시 읽다 실패해 처음 읽은 것을 쓴다', e);
+    diagError('zoomFail', e, { then: '처음 읽은 것을 씀' });
     return { ...first, degraded: true };
   }
 }
@@ -389,6 +393,7 @@ async function sampleIn(video, landmarker, { start, end, hz, region = null, blob
     // others = 사람은 찾았지만 감싼 선수가 아니라서 비운 프레임 수(같은 장면 안에서만 센다)
     const others = found ? found.filter((f, k) => f && inShot(k) && f.image.length && !filled[k].world).length : 0;
     const got = filled.filter((f) => f.world).length, length = total ? shot.to - shot.from + 1 : 0;
+    diagNote('pass', { how, poses, boxed: Boolean(region), frames: total, found: got, late: ctx.late, cuts: cuts.length });
     // repeat = 「앞 장과 같은 그림」인 칸의 목록(doubles.js) · 두 장씩 든 영상이 아니면 null
     return { frames: filled, missing: filled.length - got, stopped, late: ctx.late, others, cuts: cuts.length, cutAt: cuts, shot,
       coverage: length ? got / length : 0, repeat: repeatMask(diffs), shownAt };
@@ -401,7 +406,7 @@ async function sampleIn(video, landmarker, { start, end, hz, region = null, blob
         const decoded = await readOnce(poses, 'decode');
         if (decoded) return decoded;
       } catch (e) {
-        console.warn('[motion] 차례대로 풀어 읽다 실패해 옮겨 읽기로 다시 읽는다', e);
+        diagError('decodeFail', e, { then: '옮겨 읽기로 처음부터 다시 읽음' });
       }
     }
     return readOnce(poses, 'seek');

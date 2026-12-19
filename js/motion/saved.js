@@ -1,6 +1,6 @@
 // 동작 분석(컴퓨터 · motion-pc.html) — 「기록」에 저장한 영상을 찾고 꺼낸다
 //  · 읽기만 한다. 저장 · 지우기 · 다른 기기로 보내기는 motion.html(page-records.js · page-sync.js)이 한다
-import { analyzeMotion } from './analyze.js?v=43';
+import { analyzeMotion } from './analyze.js?v=44';
 import { getClip, getVideo, videoSigs } from './db.js?v=1';
 import { unpackFrames } from './library.js?v=26';
 import { loadLog } from './store.js?v=4';

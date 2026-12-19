@@ -7,7 +7,7 @@ import { headline, talkRows } from './fieldtalk.js?v=21';
 import { GAME_ROWS, gameWarnings } from './gamelink.js?v=1';
 import { savedMatch } from './export.js?v=30';
 import { samePerson } from './players.js?v=1';
-import { oldCalc } from './analyze.js?v=43';
+import { oldCalc } from './analyze.js?v=44';
 
 const ROLE = { bat: '타자', pitch: '투수' };
 const AUDIENCE = { player: '선수용', analyst: '전력분석용' };

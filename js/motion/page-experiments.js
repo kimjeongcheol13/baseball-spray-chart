@@ -4,16 +4,16 @@
 //  · 찍은 것은 이 화면에만 둔다(저장 · 전송 없음). 영상을 바꾸면 지운다
 //  · page.js 의 state 는 읽기만 한다(분석했으면 그때 잰 fps 를 쓴다). 화면의 영상은 넘기기 · 찍기 말고는 건드리지 않는다
 import { track } from './usage.js?v=1';
-import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=40';
+import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=41';
 import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
   cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo,
 } from './experiments.js?v=4';
 import { setSlow } from './slow.js?v=1';
-import { $, el, state, node, options, setStatus } from './page.js?v=38';
-import { showStuff, startStuff } from './page-stuff.js?v=33';
-import { startAutoBall, showAutoBall, autoLaunch, autoPoints, dropAuto } from './page-autoball.js?v=8';
+import { $, el, state, node, options, setStatus } from './page.js?v=39';
+import { showStuff, startStuff } from './page-stuff.js?v=34';
+import { startAutoBall, showAutoBall, autoLaunch, autoPoints, dropAuto } from './page-autoball.js?v=9';
 
 // 잴 것 — steps: 찍을 차례(tap = 영상에서 공 · 끝점을 누른다, 아니면 지금 프레임 시각만 · place = 자리만 쓰고 시각은 안 쓴다
 //   · multi = 여러 번 찍어 목록으로 모은다 · ball = 누른 곳 둘레에서 공을 찾아 가운데로 맞춘다), inputs: 같이 적을 숫자 칸, ready: 계산해 볼 만큼 찍었나, fail: 그런데도 계산이 안 될 때 안내
@@ -665,7 +665,8 @@ function renderLive() {
   showAutoBall(exp.kind === 'launch', $('expBox').open && !Object.keys(exp.marks).length);   // 손으로 찍은 것이 있으면 저절로 재서 지우지 않는다
   $('expTime').textContent = hasVideo ? timeText(el.video.currentTime) : '영상이 있어야 잴 수 있어요';
   const r = hasVideo ? compute() : null, warn = hasVideo ? renderResult(r) : [];
-  showStuff(exp.kind, r);   // 저장 버튼은 보여 준 결과로만 켠다
+  const fail = r || !hasVideo || !k.ready(exp.marks) ? null : failText();
+  showStuff(exp.kind, r, { fail, fps: fps(), slow: options().slow });   // 저장 버튼은 보여 준 결과로만 켠다
   $('expNotes').replaceChildren(...[...warn.map((w) => node('li', 'warn', w)), ...k.notes.map((n) => node('li', '', n))]);
   renderMarks();
 }

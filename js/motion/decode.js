@@ -9,6 +9,8 @@
 //  · 12-02 확인: 영상 5개(보통 1 · 조각난 4) 3초 구간에서 옮겨 읽은 프레임과 픽셀까지 같았고,
 //    선수 네모 있음 · 없음 모두 관절 좌표가 같았다
 //  · mp4 상자 읽기는 mp4box.js(BSD-3-Clause). 쓸 때만 받는다. 버전은 고정한다
+import { diagVideo } from './diaglog.js?v=1';
+
 const MP4BOX = 'https://cdn.jsdelivr.net/npm/mp4box@2.4.1/dist/mp4box.all.mjs';
 // 이 안에 못 받으면(인터넷 없음 등) 옮겨 읽기로
 const LIB_TIMEOUT_MS = 10000;
@@ -244,8 +246,8 @@ function description(trak, DataStream, Endianness) {
   return undefined;
 }
 
-// 못 쓰는 까닭을 콘솔에 남기고 null(옮겨 읽기로 읽는다)
-const skip = (why) => { console.info('[motion] 차례대로 풀기 안 씀:', why); return null; };
+// 못 쓰는 까닭을 진단 정보(콘솔에도)에 남기고 null(옮겨 읽기로 읽는다)
+const skip = (why) => { diagVideo('decode', { used: '아니오', why }); return null; };
 
 // 이 영상을 차례대로 풀 수 있는지 보고 준비한다 → 준비물 또는 null
 async function prepare(blob, video) {
@@ -256,6 +258,7 @@ async function prepare(blob, video) {
   const turned = trak.tkhd.matrix && trak.tkhd.matrix.some((x, i) => x !== IDENTITY[i]);
   const { width, height } = track.video || {};
   const sameSize = width === video.videoWidth && height === video.videoHeight;
+  diagVideo('track', { codec: track.codec, coded: `${width}x${height}`, shown: `${video.videoWidth}x${video.videoHeight}`, rotated: Boolean(turned), samples: samples.length });
   if (!samples.length) return skip('프레임 위치표가 없음');
   if (turned) return skip('돌려 찍은 영상');
   if (!sameSize) return skip(`크기가 다름 ${width}x${height}`);
@@ -268,6 +271,7 @@ async function prepare(blob, video) {
   if (!support || !support.supported) return skip('못 푸는 코덱 ' + track.codec);
   const { timescale, movie_timescale: movieTimescale, edits } = track;
   const starts = presentTimes(samples, { timescale, movieTimescale, edits });
+  diagVideo('decode', { used: '예' });
   return { config, samples, starts, timescale, width, height };
 }
 

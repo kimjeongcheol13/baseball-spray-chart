@@ -2,9 +2,10 @@
 //  · 견주는 규칙 · 기준표 · 출처는 stuff.js, 저장은 ballbook.js, 순위(익명으로 보태기 · 같은 나이 안의 자리)는 page-rank.js. 이 파일은 칸을 그리고 버튼을 잇기만 한다
 //  · 고른 나이대(투수 · 타자 따로) · 마지막 이름은 이 기기에 기억한다(sl_motion_stuff — 이 키는 이 파일만 쓴다)
 import { addBall, removeBall, loadBalls, ballsOf, latestByKind } from './ballbook.js?v=1';
-import { ballValue, pitchCompare, batCompare, PITCH_LEVELS, BAT_LEVELS, STUFF_SOURCES, STUFF_NOTE, SWEET_SPOT } from './stuff.js?v=3';
-import { $, el, node, options } from './page.js?v=38';
-import { startRank, renderRank, shareSaved } from './page-rank.js?v=31';
+import { ballValue, ballBlocked, pitchCompare, batCompare, PITCH_LEVELS, BAT_LEVELS, STUFF_SOURCES, STUFF_NOTE, SWEET_SPOT } from './stuff.js?v=4';
+import { $, el, node, options } from './page.js?v=39';
+import { startRank, renderRank, shareSaved } from './page-rank.js?v=32';
+import { diagNote, showDiag } from './diaglog.js?v=1';
 
 const PREF_KEY = 'sl_motion_stuff';
 const RECENT = 5;   // 아래 목록에 보일 최근 기록 수
@@ -23,14 +24,34 @@ const playerName = () => $('stuffName').value.trim();
 const say = (text) => { $('stuffMsg').textContent = text; };
 
 // 실험 측정이 결과를 그릴 때마다 부른다(결과가 없거나 이상하면 r = null → 저장 버튼을 끈다)
+//  · diag = { fail(다 찍었는데 계산이 안 된 까닭 | null), fps, slow } — 저장 버튼이 꺼진 까닭을 진단 정보에 남긴다
 //  · 저장 기록을 열면 투수/타자 · 손이 이벤트 없이 바뀐다 → 여기서 보고 카드를 다시 그린다
-export function showStuff(kind, r) {
+export function showStuff(kind, r, diag = null) {
   now.kind = kind;
   now.result = r;
   if (now.mode !== mode() || now.hand !== options().hand) refreshStuff();
   const value = ballValue(kind, r, options().hand);
   $('stuffSave').disabled = !value || valueKey(kind, value) === now.savedKey;
+  noteBlocked(kind, r, value, diag);
 }
+
+// 저장 버튼이 꺼진 까닭을 진단 정보에 남기고 복사 버튼을 띄운다. 아직 덜 찍었으면 아무것도 안 한다
+//  · 프레임을 넘길 때마다 불리므로 같은 까닭 · 같은 결과는 한 번만 적는다
+let lastBlocked = '';
+function noteBlocked(kind, r, value, diag) {
+  const why = value || !diag ? null : r ? ballBlocked(kind, r) : diag.fail;
+  showDiag('stuffDiag', Boolean(why));
+  const key = why ? kind + why + JSON.stringify(r) : '';
+  if (key === lastBlocked) return;
+  lastBlocked = key;
+  if (why) diagNote('stuff', { kind, why, fps: diag.fps, slow: diag.slow, ...factsOf(r) });
+}
+
+// 결과에서 진단에 남길 숫자만(값 · 범위 · 프레임 수 · 판정)
+const factsOf = (r) => (r ? {
+  kmh: r.kmh, rpm: r.rpm, deg: r.deg, hb: r.hb && r.hb.cm, ivb: r.ivb && r.ivb.cm,
+  low: r.low, high: r.high, frames: r.frames, balls: r.balls, sane: r.sane, tooFast: r.tooFast,
+} : {});
 
 const valueKey = (kind, value) => kind + JSON.stringify(value);
 

@@ -4,10 +4,10 @@
 //  · 안드로이드 크롬에서 다른 앱에 갔다 오면 칸이 검게 되고 다시 재생해도 그대로였다(2026-11-28 사용자 제보)
 //    → 브라우저가 캔버스 그리기 판을 버린 것(context lost)으로 보고, 그리기 전마다 확인해 버려졌으면 새 캔버스로 바꿔 다시 그린다
 //    → 화면이 다시 보일 때 · 크기가 바뀔 때(회전 · 주소창)도 다시 그린다
-import { createMirror } from './mirror.js?v=12';
-import { loopRange } from './view.js?v=10';
-import { mirror, state } from './page.js?v=38';
-import { drawMirror } from './page-core.js?v=40';
+import { createMirror } from './mirror.js?v=13';
+import { loopRange } from './view.js?v=11';
+import { mirror, state } from './page.js?v=39';
+import { drawMirror } from './page-core.js?v=41';
 
 const blank = document.createElement('canvas');
 const canvasNow = () => document.getElementById('viewVideo');

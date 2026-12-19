@@ -6,8 +6,8 @@
 //        튐으로 뺀 프레임은 처음 계산 그대로 고정한다 — 튐 판정이 기기마다 갈리는 흔들림은 이 폭에 들어가지 않는다
 //    임팩트 · 릴리스 순간은 처음 계산한 자리로 고정한다. 흔들림 폭 = 처음 값에서 가장 멀어진 거리
 //  · 이 폭은 「같은 영상 안」의 흔들림이다. 엔진이 사람을 다르게 잡으면(가려짐 · 흐린 화면) 다시 분석했을 때 이보다 더 달라질 수 있다
-import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=43';
-import { LM, visible } from './landmarks.js?v=8';
+import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=44';
+import { LM, visible } from './landmarks.js?v=9';
 
 // 넓히는 쪽은 1.4배: 꼭대기를 덜 깎는 다듬기(boost.js smoothPeaks)는 1.6배면 깨끗한 동작에서도 폭이 16% 로 나왔다.
 //  1.4배면 60fps 투구 길이(0.16초)에서 9% — 예전 다듬기의 1.6배(10%)와 비슷하다(계산으로 맞춤, 2026-12-16)

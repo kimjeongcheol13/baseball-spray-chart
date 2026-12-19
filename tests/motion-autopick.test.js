@@ -27,7 +27,7 @@
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=15');
+    A = await import('/js/motion/autopick.js?v=16');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 
@@ -124,7 +124,7 @@
   });
 
   test('타자 찾는 차례: 크게 찍힌 타자는 한 번만 · 멀리 찍혔으면 작은 조각까지 · 그만두면 더 보지 않는다', async function () {
-    var F = await import('/js/motion/findbatter.js?v=4'), P = await import('/js/motion/pose.js?v=40');
+    var F = await import('/js/motion/findbatter.js?v=5'), P = await import('/js/motion/pose.js?v=41');
     var again = null;   // 다시 볼 때 쓴 조각들
     var run = async function (seen, stopped) {   // seen = 작은 · 다시 보기(중간 + 큰) · 아주 작은 조각에서 잡히는 사람들 → [고른 사람의 자리, 본 횟수]
       var looks = 0;
@@ -203,6 +203,42 @@
     eq(mover(STRIDES.map(function (k) { return [moving(0.4, 0.3, 0.4, k), moving(0.9, 0.1, 0.1, 2 * k)]; })), 0.4, '뒤쪽 야수');
     var scenes = STRIDES.concat(STRIDES).map(function (k, i) { return i < 4 ? [moving(0.5, -0.1, 1.3, k)] : [moving(0.35, 0.4, 0.38, k), moving(0.7, 0.4, 0.3, 0)]; });
     eq(mover(scenes), 0.35, '앞 장면이 클로즈업');
+  });
+
+  // 포수 뒤 경기 영상: 카메라 앞 심판은 등지고 거의 안 움직이고, 먼 투수는 카메라를 보고 던진다(작은 조각에서만 찾힌다)
+  function facing(lm, toward) { lm[0].z = toward ? -0.2 : 0.2; return lm; }   // 코가 어깨보다 카메라 쪽(-)이면 카메라를 본다
+  var STILL = [0, 0.05, 0.1, 0.05, 0];
+  test('투구 · 포수 뒤 영상: 등진 채 거의 안 움직인 카메라 앞 심판 대신 멀리서 카메라를 보는 투수', async function () {
+    var looks = STILL.map(function (k) { return [facing(moving(0.3, 0.45, 0.5, k), false), person(0.55, 0.6, 0.35, { crouch: true })]; });
+    var closer = STRIDES.map(function (k) { return [facing(moving(0.7, 0.2, 0.15, k), true)]; });
+    ok(A.behindPlate(looks, ASPECT), '포수 뒤 영상');
+    eq(centerOf(A.farPitcher(looks, closer, ASPECT)), 0.7, '먼 투수');
+    var squat = STRIDES.map(function (k) { return [facing(person(0.7, 0.2, 0.15, { crouch: true }), true)]; });
+    eq(A.farPitcher(looks, squat, ASPECT), null, '쪼그린 사람(포수)은 아니다');
+    eq(A.farPitcher(looks, closer.map(function (people, i) { return i ? [] : people; }), ASPECT), null, '한 번만 보인 사람은 아니다');
+    eq(A.farPitcher(looks, closer.map(function (people) { return people.map(function (lm) { return facing(lm, false); }); }), ASPECT), null, '등진 사람은 아니다');
+  });
+
+  test('투구 · 포수 뒤 영상이 아니다: 중계 화면의 투수(등지고 크게 움직임) · 카메라를 본 앞사람 · 작게 찍힌 앞사람', async function () {
+    var still = function (h, toward) { return STILL.map(function (k) { return [facing(moving(0.3, 0.9 - h, h, k), toward), person(0.55, 0.6, 0.35, { crouch: true })]; }); };
+    ok(!A.behindPlate(STRIDES.map(function (k) { return [facing(moving(0.4, 0.3, 0.5, k), false), moving(0.8, 0.2, 0.15, 0)]; }), ASPECT), '중계 화면의 투수');
+    ok(!A.behindPlate(still(0.5, true), ASPECT), '카메라를 본 앞사람');
+    ok(!A.behindPlate(still(0.2, false), ASPECT), '작게 찍힌 앞사람(멀리 찍은 영상)');
+    ok(A.behindPlate(still(0.5, false), ASPECT), '(견주기) 크게 · 등지고 · 가만히면 포수 뒤 영상');
+  });
+
+  test('투구 찾는 차례(findpitcher.js): 고르면 한 번만 보고 · 포수 뒤 영상이면 작은 조각으로 더 봐서 먼 투수', async function () {
+    var F = await import('/js/motion/findpitcher.js?v=1');
+    async function run(big, tiny) {
+      var asked = [];
+      var got = await F.findPitcher(function (tiles) { asked.push(tiles.length > 8 ? 'tiny' : 'big'); return Promise.resolve(asked.length > 1 ? tiny : big); }, ASPECT);
+      return [asked.join(' '), centerOf(got)];
+    }
+    eq(await run(STRIDES.map(function (k) { return [moving(0.8, 0.2, 0.55, 0), moving(0.4, 0.3, 0.45, k)]; })), ['big', 0.4], '크게 움직인 투수');
+    eq(await run(STRIDES.map(function () { return [moving(0.4, 0.3, 0.5, 0)]; })), ['big', null], '혼자 크게 서 있음 — 고르지 않고 더 보지도 않는다');
+    var front = STILL.map(function (k) { return [facing(moving(0.3, 0.45, 0.5, k), false), person(0.55, 0.6, 0.35, { crouch: true })]; });
+    var far = STRIDES.map(function (k) { return [facing(moving(0.7, 0.2, 0.15, k), true)]; });
+    eq(await run(front, far), ['big tiny', 0.7], '포수 뒤 영상의 먼 투수');
   });
 
   test('투구: 한 사람뿐이거나 아무도 안 움직이면 고르지 않는다', async function () {

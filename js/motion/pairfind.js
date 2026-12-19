@@ -5,13 +5,14 @@
 //  · opt = { mode, hand } · hooks = { say(글자), onProgress(읽은 장, 전체, 프레임), shouldStop() }
 //  · 그만두면 null 을 돌려준다
 //  · 던지는 손을 바꿔 읽기 · 타석에 늦게 들어온 타자 찾기(page-analyze.js)는 하지 않는다 → 사용자가 손을 고르고 선수를 감싼다
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=43';
-import { lookTimes, pickMover, readAutoBox, shotFromFar } from './autopick.js?v=15';
-import { BIG_TILES, FPS_CAP, TINY_TILES, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=40';
-import { findBatter } from './findbatter.js?v=4';
-import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=18';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=44';
+import { lookTimes, readAutoBox } from './autopick.js?v=16';
+import { FPS_CAP, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=41';
+import { findBatter } from './findbatter.js?v=5';
+import { findPitcher } from './findpitcher.js?v=1';
+import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=19';
 import { meanRate } from './timeaxis.js?v=1';
-import { MAX_RANGE_S, readView } from './twocam-run.js?v=10';
+import { MAX_RANGE_S, readView } from './twocam-run.js?v=11';
 
 const SHORT_S = 8;     // 이보다 짧은 영상(실제 초)에는 공이 하나뿐이라고 보고 통째로 읽는다
 const WHOLE_S = 24;    // 긴 영상에서 움직임으로 못 찾았을 때 통째로 읽어 볼 길이(실제 초)
@@ -122,20 +123,17 @@ async function pickPlayer(source, { mode }, range, hooks) {
   const inFrame = (t) => (Math.floor(t * hz + 1e-6) + 0.4) / hz;   // 프레임 경계면 볼 때마다 앞뒤 그림이 바뀐다(page-analyze.js inFrame)
   const look = (t, tiles) => findPeople(video, landmarker, inFrame(t), tiles);
   const aspect = video.videoWidth / video.videoHeight;
-  const found = mode === 'pitch' ? await findPitcher(look, lookTimes(range), aspect, hooks)
+  const found = mode === 'pitch' ? await lookPitcher(look, lookTimes(range), aspect, hooks)
     : await findBatter((tiles) => look(range.start, tiles), aspect, hooks.shouldStop);
   return found && found.region;
 }
 
-// 투수 = 크게 움직인 사람. 멀리서 찍었으면 더 작은 조각으로도 본다
-async function findPitcher(look, times, aspect, { shouldStop }) {
+// 투수: 구간의 시각마다 본다(고르는 차례는 findpitcher.js)
+async function lookPitcher(look, times, aspect, { shouldStop }) {
   const lookAll = async (tiles) => {
     const looks = [];
     for (const t of times) if (!shouldStop()) looks.push(await look(t, tiles));
     return looks;
   };
-  const looks = await lookAll(BIG_TILES), found = pickMover(looks, aspect);
-  if (found || !shotFromFar(looks, aspect)) return found;
-  const closer = await lookAll(TINY_TILES);
-  return pickMover(closer.map((people, i) => [...people, ...(looks[i] || [])]), aspect);
+  return findPitcher(lookAll, aspect);
 }

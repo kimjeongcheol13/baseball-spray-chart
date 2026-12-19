@@ -2,22 +2,23 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=43';
-import { estimateSpread, spreadQuality } from './spread.js?v=40';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, BIG_TILES, MID_TILES, LARGE_TILES, TINY_TILES } from './pose.js?v=40';
-import { findBatter } from './findbatter.js?v=4';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=44';
+import { estimateSpread, spreadQuality } from './spread.js?v=41';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=41';
+import { findBatter } from './findbatter.js?v=5';
+import { findPitcher } from './findpitcher.js?v=1';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { batterRegion, farBatter, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=15';
+import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=16';
 import { FAIL_TEXT } from './metrics.js?v=27';
-import { dropStrays } from './track.js?v=10';
+import { dropStrays } from './track.js?v=11';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=38';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=40';
-import { renderResult, clearViews } from './page-results.js?v=56';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=39';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=41';
+import { renderResult, clearViews } from './page-results.js?v=57';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
-import { pitchClue, confirmsPitch } from './pitchlike.js?v=5';
+import { pitchClue, confirmsPitch } from './pitchlike.js?v=6';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 let seen = new Map();                        // 영상 시각마다 찾은 사람들(같은 시각 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
@@ -313,7 +314,7 @@ function keepPick(opt, { read, range, region }) {
 async function findRegion(opt, range, hz) {
   try {
     const look = (tiles) => peopleAt(opt, range.start, tiles);
-    const found = opt.mode === 'pitch' ? await findMover(opt, range, hz) : await findBatter(look, videoAspect(), () => state.stopping);
+    const found = opt.mode === 'pitch' ? await findPitcher((tiles) => lookAround(opt, range, hz, tiles), videoAspect()) : await findBatter(look, videoAspect(), () => state.stopping);
     return found && found.region;
   } catch (e) {
     console.warn('[motion] 자동 선수 고르기 실패 — 화면 전체로 읽는다', e);
@@ -322,16 +323,6 @@ async function findRegion(opt, range, hz) {
 }
 
 const videoAspect = () => el.video.videoWidth / el.video.videoHeight;
-
-// 투구: 구간을 여러 번 보고 크게 움직인 사람(autopick.js pickMover)
-//  · 큰 조각으로 못 골랐고 멀리서 찍은 영상이면 아주 작은 조각으로도 보고 합쳐서 고른다(느려서 그때만)
-async function findMover(opt, range, hz) {
-  const aspect = videoAspect(), looks = await lookAround(opt, range, hz, BIG_TILES);
-  const found = pickMover(looks, aspect);
-  if (found || !shotFromFar(looks, aspect)) return found;
-  const closer = await lookAround(opt, range, hz, TINY_TILES);
-  return pickMover(closer.map((people, i) => [...people, ...looks[i]]), aspect);
-}
 
 // 구간의 여러 시각에서 찾은 사람들. 중단하면 거기까지만(읽기도 바로 멈춘다)
 async function lookAround(opt, range, hz, tiles) {

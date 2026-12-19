@@ -14,7 +14,7 @@
 //  · near: 발이 화면 밖인 칸이 FEET_OUT_SHARE 넘으면 투구로 보지 않는다(둘 다) — 카메라 바로 앞 심판 · 포수다(rules.js)
 //  · squat(투수로 계산한 경고): 쪼그려 앉은 사람 = 포수 — 뒤에서 찍은 타격 영상에서 공을 돌려주는 포수는 손이 크게 벌어진다(48%)
 import { GRIP_GAP, FEET_OUT_SHARE } from './rules.js?v=15';
-import { feetOut } from './landmarks.js?v=8';
+import { feetOut } from './landmarks.js?v=9';
 
 const MIN_HEIGHT = 0.35;
 const WIDE_GAP = 1.8, WIDE_SHARE = 0.03;

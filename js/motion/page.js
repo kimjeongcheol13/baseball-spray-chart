@@ -1,9 +1,9 @@
 // 동작 분석 화면 — 여러 파일이 같이 쓰는 것: 화면 요소(el) · 상태(state) · 상태 줄 · 바쁨 표시 · 영상 · 구간 · 글자 상수
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { COLOR } from './overlay.js?v=17';
-import { createMirror } from './mirror.js?v=12';
+import { COLOR } from './overlay.js?v=18';
+import { createMirror } from './mirror.js?v=13';
 import { videoSig, copyNow } from './library.js?v=26';
-import { slowOf } from './scan.js?v=19';
+import { slowOf } from './scan.js?v=20';
 import { makeAwake } from './awake.js?v=1';
 import { diagNewVideo, diagClear } from './diaglog.js?v=1';
 // page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)

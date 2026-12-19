@@ -50,8 +50,8 @@
   var numbers = function (found, heightM) { return A.pitchNumbers(found, { staturePx: TALL, heightM: heightM }); };
 
   test('(준비) 투구 자동 측정 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopitch.js?v=1');
-    B = await import('/js/motion/autoball.js?v=6');
+    A = await import('/js/motion/autopitch.js?v=2');
+    B = await import('/js/motion/autoball.js?v=7');
     ok(A.findPitch && A.pitchNumbers && A.pitcherScene, '모듈 로드');
   });
 

@@ -3,14 +3,14 @@
 //  · 서버로는 아무것도 보내지 않는다
 import { track } from './usage.js?v=1';
 import { frameCell } from './timeaxis.js?v=1';
-import { drawOverlay } from './overlay.js?v=17';
+import { drawOverlay } from './overlay.js?v=18';
 import { rootOf, namesOf } from './players.js?v=1';
 import { readGames, gameStats } from './gamelink.js?v=1';
-import { reportModel, reportFileName } from './report.js?v=43';
+import { reportModel, reportFileName } from './report.js?v=44';
 import { drawReport } from './report-draw.js?v=2';
-import { cautionOf, audience, recordsOf } from './page-results.js?v=58';
-import { seekToFrame } from './page-core.js?v=42';
-import { el, state, sideText } from './page.js?v=40';
+import { cautionOf, audience, recordsOf } from './page-results.js?v=59';
+import { seekToFrame } from './page-core.js?v=43';
+import { el, state, sideText } from './page.js?v=41';
 
 const SEEK_WAIT_MS = 2000;   // 동작 순간으로 옮긴 영상이 그 장면을 그릴 때까지 기다리는 최대 시간
 const STILL_H = 720;         // 영상이 없을 때(다른 기기에서 온 기록) 뼈대만 그리는 사진 높이

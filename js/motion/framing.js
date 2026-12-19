@@ -2,7 +2,7 @@
 //  · 숫자가 정확해지는 가장 싼 방법은 처음부터 잘 찍는 것이다. 무엇을 고치면 되는지 구체적으로 알려 준다
 //  · 영상을 열 때: 초당 프레임 수 · 화질 / 분석한 뒤: 선수 크기 · 화면 밖으로 나간 부위 · 지난 기록과 같은 자리에서 찍었는지
 //  · 기준값은 지금까지의 시험에서 정한 것이다(아래 상수 주석). 카메라 흔들림은 아직 보지 않는다
-import { LM, visible } from './landmarks.js?v=8';
+import { LM, visible } from './landmarks.js?v=9';
 import { MIN_FPS } from './rules.js?v=15';
 
 export const FRAMING_RULES = {

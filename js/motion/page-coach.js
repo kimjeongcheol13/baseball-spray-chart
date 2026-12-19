@@ -10,15 +10,15 @@ import { COACH_RULES, runCoach, prepareCoach, lastPlan, planRecord, mergePlans, 
 import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=4';
 import { WRONG_ANSWERS, scriptedLlm, koreanIds } from './wrong-answers.js?v=2';
 import { makeAwake } from './awake.js?v=1';
-import { currentExport, UNSAVED_ID } from './page-export.js?v=56';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=57';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=83';
+import { renderTrend } from './page-records.js?v=84';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
-import { renderGroups } from './page-group.js?v=30';
+import { renderGroups } from './page-group.js?v=31';
 import { loadLog } from './store.js?v=4';
-import { framingGap } from './framing.js?v=19';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=44';
-import { state, el, node } from './page.js?v=40';
+import { framingGap } from './framing.js?v=20';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=45';
+import { state, el, node } from './page.js?v=41';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;
 const TYPE = { bat: 'batting', pitch: 'pitching' };

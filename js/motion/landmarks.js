@@ -12,6 +12,8 @@ export const LM = {
 export const feetOut = (lm) => [27, 28, 29, 30, 31, 32].some((i) => lm[i] && lm[i].y > 1);
 // 어깨 가운데가 골반 가운데보다 아래 — 선 사람에게는 없다(엉킨 뼈대 · 등 돌려 웅크린 심판, rules.js UPSIDE_SHARE)
 export const upsideDown = (lm) => lm[11].y + lm[12].y > lm[23].y + lm[24].y;
+// 카메라 쪽을 본다: 코가 두 어깨 가운데보다 카메라에 가깝다(화면 깊이 z) — 등을 보인 심판 · 포수 · 중계 화면의 투수는 아니다(autopick.js behindPlate)
+export const facesCamera = (lm) => lm[0].z < (lm[11].z + lm[12].z) / 2;
 
 export function squatting(lm) {
   const legs = [[LM.L_HIP, LM.L_KNEE, LM.L_ANKLE], [LM.R_HIP, LM.R_KNEE, LM.R_ANKLE]];

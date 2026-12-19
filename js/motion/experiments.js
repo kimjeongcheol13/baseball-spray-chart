@@ -258,16 +258,25 @@ function saneMove({ roll, hb, ivb, avgKmh, startAlong }) {
 //    카메라가 멀어 이 거리는 휨을 조금만 바꾼다(100 ~ 170m 사이면 홈 쪽 크기가 ±5% 안)
 export const BROADCAST_CAMERA_M = 135, BROADCAST_CAMERA_ERR_M = 35;
 
-// 투수 뒤 화면인데 카메라 거리가 비었으면 중계 기본값과 그 흔들림
-function cameraFor(view, cameraM, cameraErrM) {
-  if (view === 'center' && !(cameraM > 0)) return { cameraM: BROADCAST_CAMERA_M, cameraErrM: BROADCAST_CAMERA_ERR_M };
+// 투수 뒤에서 폰으로 찍을 때: 폰이 투수판 뒤 몇 걸음에 있었나 → 카메라 ~ 홈 거리 { m, errM } | null(안 적음)
+//  · 투수판이 가까우면(2~5m) 1m 틀려도 휨이 1m 넘게 바뀐다 → 10걸음(7m 남짓) 넘게 떨어져 찍으라고 안내한다(page-experiments.js)
+const STEP_M = 0.75, STEP_ERR_M = 0.1;   // 어른 한 걸음과 그 틀림(걸음마다 쌓인다)
+export function cameraFromSteps(steps, league) {
+  if (!(steps > 0) || !PITCH_DISTANCE[league]) return null;
+  return { m: PITCH_DISTANCE[league] - PLATE_DEPTH_M + steps * STEP_M, errM: steps * STEP_ERR_M };
+}
+
+// 투수 뒤 중계 화면인데 카메라 거리가 비었으면 중계 기본값과 그 흔들림
+//  · broadcast = false(투수 뒤에 둔 폰 — 사람이 고른다)면 기본값이 없다: 거리를 모르면 못 잰다(투수판 2~10m 뒤라 135m 로 보면 휨이 엉뚱하다)
+function cameraFor(view, cameraM, cameraErrM, broadcast) {
+  if (view === 'center' && broadcast && !(cameraM > 0)) return { cameraM: BROADCAST_CAMERA_M, cameraErrM: BROADCAST_CAMERA_ERR_M };
   return { cameraM, cameraErrM };
 }
 
 // 크기 · 기울기 기준 → { ref(두 끝), geo, cameraErrM } | null(기준을 안 찍음 · 거리가 말이 안 됨)
 //  · view = 'catcher'(포수 뒤, 홈플레이트) | 'center'(투수 뒤, 투수판) · league = 'pro' | 'little'(투수판 폭 · 거리)
-export function moveGeo({ view = 'catcher', plate = null, rubber = null, league = 'pro', cameraM, cameraErrM = 0, size }) {
-  const cam = cameraFor(view, cameraM, cameraErrM);
+export function moveGeo({ view = 'catcher', plate = null, rubber = null, league = 'pro', cameraM, cameraErrM = 0, size, broadcast = true }) {
+  const cam = cameraFor(view, cameraM, cameraErrM, broadcast);
   if (view !== 'center') {
     const px = platePixels(plate, size);
     if (!px || !(cam.cameraM > 0)) return null;
@@ -286,8 +295,8 @@ const mirrorX = (b) => ({ ...b, x: 1 - b.x });
 //  · cameraErrM = 카메라 거리가 틀렸을 수 있는 정도(m, 투수판으로 쟀을 때 — cameraFromRubber 의 범위) — 범위에 넣는다
 //  → { hb(화면 오른쪽 +), ivb(떠오름, 위 +): 각 { cm, low, high } · dropCm(떨어진 양 = 중력 처짐 − 회전 떠오름, 아래 +) · avgKmh · flightS · balls
 //      · offPath(한 공이 다른 공들의 길에서 벗어남 — 잘못 찍은 공 · 시각이 틀어진 영상) · sane } | null
-export function movement({ balls, plate, rubber = null, view = 'catcher', league = 'pro', cameraM, flightM, size, fps, slow, kmh = 0, cameraErrM = 0 }) {
-  const g = moveGeo({ view, plate, rubber, league, cameraM, cameraErrM, size });
+export function movement({ balls, plate, rubber = null, view = 'catcher', league = 'pro', cameraM, flightM, size, fps, slow, kmh = 0, cameraErrM = 0, broadcast = true }) {
+  const g = moveGeo({ view, plate, rubber, league, cameraM, cameraErrM, size, broadcast });
   if (balls.length < MIN_BALLS || !g || !(flightM > 0) || !(fps > 0) || !(slow > 0)) return null;
   const roll = rollOf(g.ref, size), level = balls.map(leveler(roll, size));
   const list = (view === 'center' ? level.map(mirrorX) : level).sort((a, b) => a.t - b.t);
@@ -334,25 +343,185 @@ export const platePixels = (plate, size) => (plate ? length(delta(plate.p, plate
 // 폭을 아는 둘이 멀수록 작게 보인다: (투수판 px ÷ 폭) ÷ (홈 px ÷ 폭) = 카메라 거리 ÷ (카메라 거리 + 홈 앞 모서리 ~ 투수판)
 export const RUBBER_WIDTH_M = { pro: 0.61, little: 0.457 };   // 투수판 앞 모서리 폭(정식 24인치 · 리틀 18인치)
 const PLATE_DEPTH_M = 0.432;   // 홈플레이트 뒤 꼭짓점 ~ 앞 모서리(17인치) — 투구 거리는 뒤 꼭짓점까지 잰다
-const MIN_RUBBER_PX = 8;       // 투수판이 이보다 작게 보이면 한 px 틀림이 거리를 12% 넘게 바꾼다 — 계산하지 않는다
+const MIN_RUBBER_PX = 8;       // 먼 쪽(포수 뒤 = 투수판 · 투수 뒤 = 홈플레이트)이 이보다 작게 보이면 한 px 틀림이 거리를 12% 넘게 바꾼다 — 계산하지 않는다
 const MAX_CAMERA_ERR = 0.3;    // 찍은 자리 흔들림으로 거리가 이 비율 넘게 흔들리면(투수판이 화면에서 너무 작다) 계산하지 않는다
 
-// 투수판이 rubberPx 로 보일 때 카메라 거리(m) | null(투수판이 홈플레이트보다 크게 보임 — 잘못 찍음)
-function cameraAt(rubberPx, platePx, league) {
-  const k = (rubberPx / RUBBER_WIDTH_M[league]) / (platePx / PLATE_WIDTH_M), gap = PITCH_DISTANCE[league] - PLATE_DEPTH_M;
-  return k > 0 && k < 1 ? k * gap / (1 - k) : null;
+// 투수판이 rubberPx 로 보일 때 카메라 ~ 홈 거리(m) | null(먼 쪽이 가까운 쪽보다 크게 보임 — 잘못 찍음)
+//  · 크기 비율 k = 가까운 것까지 거리 ÷ 먼 것까지 거리. 포수 뒤: 홈이 가깝다 → 홈까지 = k·gap/(1−k)
+//  · 투수 뒤(center): 투수판이 가깝다 → 투수판까지 k·gap/(1−k), 홈까지는 거기에 gap 을 더한 gap/(1−k)
+function cameraAt(rubberPx, platePx, league, view = 'catcher') {
+  const rubber = rubberPx / RUBBER_WIDTH_M[league], plate = platePx / PLATE_WIDTH_M, gap = PITCH_DISTANCE[league] - PLATE_DEPTH_M;
+  const k = view === 'center' ? plate / rubber : rubber / plate;
+  if (!(k > 0 && k < 1)) return null;
+  return view === 'center' ? gap / (1 - k) : k * gap / (1 - k);
 }
 
-// plate · rubber = { p, q } 두 끝(화면 비율) · league = 'pro' | 'little' · tapPx = 투수판 끝을 찍은 자리가 틀렸을 수 있는 정도(영상 px)
+// plate · rubber = { p, q } 두 끝(화면 비율) · league = 'pro' | 'little' · tapPx = 먼 쪽 끝을 찍은 자리가 틀렸을 수 있는 정도(영상 px)
+//  · view = 'catcher'(포수 뒤, 먼 쪽 = 투수판) | 'center'(투수 뒤, 먼 쪽 = 홈플레이트 — 포수에 안 가렸을 때만 찍을 수 있다)
 //  → { m, low, high }(카메라 ~ 홈플레이트 거리 m, 0.1 단위 — 투수판 길이 ±tapPx 일 때) | null
 //  · 투수판은 화면에서 작아(폰 화면 8px 안팎) 한 끝이 틀리면 거리가 그대로 따라 틀린다 → 범위를 함께 넘겨 무브먼트 범위에 넣는다
-export function cameraFromRubber({ plate, rubber, league, size, tapPx = 1 }) {
-  const platePx = platePixels(plate, size), rubberPx = platePixels(rubber, size);
-  if (!platePx || !RUBBER_WIDTH_M[league] || rubberPx < MIN_RUBBER_PX) return null;
-  const [m, low, high] = [0, -tapPx, tapPx].map((d) => cameraAt(rubberPx + d, platePx, league));
+export function cameraFromRubber({ plate, rubber, league, size, tapPx = 1, view = 'catcher' }) {
+  const platePx = platePixels(plate, size), rubberPx = platePixels(rubber, size), center = view === 'center';
+  if (!platePx || !rubberPx || !RUBBER_WIDTH_M[league] || (center ? platePx : rubberPx) < MIN_RUBBER_PX) return null;
+  const at = (d) => (center ? cameraAt(rubberPx, platePx + d, league, view) : cameraAt(rubberPx + d, platePx, league));
+  const [m, low, high] = [0, -tapPx, tapPx].map(at);
   if (m === null || low === null || high === null || (high - low) / 2 > MAX_CAMERA_ERR * m) return null;
-  const tenth = (v) => Math.round(v * 10) / 10;
   return { m: tenth(m), low: tenth(low), high: tenth(high) };
+}
+
+// ── 공 크기로 카메라 거리(줄자 · 걸음 수 · 홈플레이트 없이) ──
+// 공은 크기를 안다: 카메라에서 z 만큼 떨어진 공의 반지름은 1/z 에 비례한다
+//  · 투수 뒤: z = 카메라 ~ 홈 − 홈 앞 거리 → 1/r 은 홈 앞 거리의 곧은 줄이고, 그 줄이 0 이 되는 홈 앞 거리가 카메라 ~ 홈 거리
+//  · 포수 뒤: z = 거리 + 홈 앞 → 0 이 되는 곳이 홈 뒤로 그 거리
+//  · 실제 영상(Wittman 투수 뒤 · 랩소도): 이 함수로 잰 공 반지름이 따로 잰 값과 2% 안 → 거리 23.3~24.1m,
+//    그 거리로 본 홈플레이트 폭이 실제와 5% 안
+const MIN_SIZED = 5;          // 크기를 잰 공이 이만큼은 있어야 한다
+const MIN_SIZE_SPAN = 0.4;    // 크기를 잰 공들이 날아간 거리의 이만큼은 걸쳐 있어야 한다(몰려 있으면 기울기를 못 믿는다)
+export const MIN_SIZE_PX = 2;        // 반지름이 이보다 작으면(영상 px) 번짐 · 압축으로 10% 넘게 커 보여 쓰지 않는다
+const FLIGHT_ERR = 0.02;      // 날아간 거리(놓는 곳 ~ 홈)가 틀렸을 수 있는 비율(익스텐션 ±0.3m) — 거리도 같은 비율로 틀린다
+const SIZE_SIGMAS = 2;        // 범위 = 곧은 줄 맞춤 흔들림의 이 배 …
+const FEW_SIZED_K = 3.5;      //  … 에 공이 적을수록 더 넓힌다(+ 이 값 ÷ (공 수 − 2) — 공 5개면 3.2배, 스튜던트 t 95% 와 비슷)
+const MAX_STRETCH = 1.3;      // 절반 밝기 무리의 길이 ÷ 두께가 이보다 크면 공 지름보다 길게 번진 공 — 크기를 재지 않는다
+
+const tenth = (v) => Math.round(v * 10) / 10;
+const weightedMean = (vs, ws, sw) => vs.reduce((acc, v, i) => acc + ws[i] * v, 0) / sw;
+
+// 가중 곧은 줄 y = a + s·x → { s, x0(y = 0 이 되는 x), varX0(x0 의 분산) } | null
+function interceptFit(xs, ys, ws) {
+  const sw = ws.reduce((acc, w) => acc + w, 0), mx = weightedMean(xs, ws, sw), my = weightedMean(ys, ws, sw);
+  const sxx = xs.reduce((acc, x, i) => acc + ws[i] * (x - mx) ** 2, 0);
+  if (!(sxx > 0)) return null;
+  const s = xs.reduce((acc, x, i) => acc + ws[i] * (x - mx) * (ys[i] - my), 0) / sxx, a = my - s * mx;
+  const res = ys.reduce((acc, y, i) => acc + ws[i] * (y - a - s * xs[i]) ** 2, 0) / (xs.length - 2);
+  const x0 = -a / s;
+  return { s, x0, varX0: res / (s * s) * (1 / sw + (x0 - mx) ** 2 / sxx) };
+}
+
+// 크기를 잰 공 → [{ rw, ahead }] (홈 앞 거리를 아는 것만)
+function sizedBalls({ balls, start, end, flightM, kmh, slow }) {
+  return balls
+    .map((b) => ({ rw: b.rw, ahead: aheadAt(b.t, start, end, flightM, { kmh, slow }) }))
+    .filter((b) => b.rw > 0 && b.ahead !== null);
+}
+
+// 1/r 을 홈 앞 거리의 곧은 줄로 — 1/r 흔들림 ∝ 1/r² 라 무게 r⁴(가장 작은 공을 1 로)
+function sizeLine(sized) {
+  const small = Math.min(...sized.map((b) => b.rw));
+  const ys = sized.map((b) => small / b.rw), ws = sized.map((b) => (b.rw / small) ** 4);
+  return interceptFit(sized.map((b) => b.ahead), ys, ws);
+}
+
+// 카메라가 그 자리일 수 있나: 투수 뒤는 공이 작아지고(기울기 −) 카메라가 놓는 곳보다 뒤, 포수 뒤는 커지고(+) 홈 뒤
+const plausible = (fit, m, center, flightM) => (center ? fit.s < 0 && m > flightM : fit.s > 0 && m > 0);
+
+// balls = [{ t, rw(반지름 ÷ 영상 폭) }] · start · end = 놓는 순간 · 홈 도착 { t } · 나머지는 aheadAt 와 같다
+//  → { m, low, high }(카메라 ~ 홈플레이트 m, 0.1 단위) | null(공이 적음 · 몰림 · 크기가 거리와 안 맞음 · 범위가 너무 넓음)
+export function cameraFromBalls({ balls, start, end, flightM, kmh = 0, slow = 1, view = 'center' }) {
+  if (!(flightM > 0)) return null;
+  const sized = sizedBalls({ balls, start, end, flightM, kmh, slow }), aheads = sized.map((b) => b.ahead);
+  if (sized.length < MIN_SIZED || Math.max(...aheads) - Math.min(...aheads) < MIN_SIZE_SPAN * flightM) return null;
+  const fit = sizeLine(sized), center = view === 'center', m = fit && (center ? fit.x0 : -fit.x0);
+  if (!fit || !plausible(fit, m, center, flightM)) return null;
+  const sigmas = SIZE_SIGMAS + FEW_SIZED_K / (sized.length - 2);
+  const half = sigmas * Math.sqrt(fit.varX0 + (FLIGHT_ERR * m) ** 2);
+  if (half > MAX_CAMERA_ERR * m) return null;
+  return { m: tenth(m), low: tenth(m - half), high: tenth(m + half) };
+}
+
+// 따로 잰 카메라 거리들 [{ m, errM(반폭) } | null] → 틀림이 작은 쪽을 더 믿어 섞은 { m, errM } | null
+//  · errM 은 반폭 그대로 섞는다: 공 크기는 위 범위(95% 쯤), 걸음 수는 걸음마다 ±0.1m 쌓인 한도 — 둘 다 「이 안에 든다」는 폭
+//  · 폰 광각 1080p 는 홈 쪽 공이 반지름 2px 안팎이라 공 크기 거리가 ±2~3m — 걸음 수와 섞으면 둘 다보다 좁다
+export function blendCameras(list) {
+  const got = list.filter((c) => c && c.m > 0 && c.errM > 0);
+  if (!got.length) return null;
+  const w = got.map((c) => 1 / (c.errM * c.errM)), sw = w.reduce((acc, x) => acc + x, 0);
+  return { m: weightedMean(got.map((c) => c.m), w, sw), errM: 1 / Math.sqrt(sw) };
+}
+
+// 투수 뒤 폰의 카메라 거리 { m, errM } → 투수판 앞쪽 몫을 잘라 낸 { m, errM } | null(범위가 모두 투수판 앞)
+//  · 폰은 투수판 뒤에 있다 — 공 크기 범위(±4m 쯤)의 아래쪽이 투수판 앞까지 내려오면 moveGeo 가 「말이 안 됨」으로 버린다
+const MIN_BEHIND_M = 0.5;   // 투수판에서 적어도 이만큼 뒤(투수 바로 뒤에 붙어 서도 반 걸음 넘게 떨어진다)
+export function behindRubber(cam, league) {
+  if (!cam || !PITCH_DISTANCE[league]) return cam;
+  const low = Math.max(cam.m - cam.errM, PITCH_DISTANCE[league] - PLATE_DEPTH_M + MIN_BEHIND_M), high = cam.m + cam.errM;
+  return high > low ? { m: (low + high) / 2, errM: (high - low) / 2 } : null;
+}
+
+// 볼 네모 { x0, y0, x1, y1 } — (x, y) 둘레 reach 만큼, 그림 안으로 자른다
+function sizeBox(x, y, reach, width, height) {
+  const clip = (v, hi) => Math.max(0, Math.min(hi, v));
+  return {
+    x0: clip(Math.floor(x - reach), width - 1), x1: clip(Math.ceil(x + reach), width - 1),
+    y0: clip(Math.floor(y - reach), height - 1), y1: clip(Math.ceil(y + reach), height - 1),
+  };
+}
+
+const onBoxEdge = (xx, yy, box) => xx === box.x0 || xx === box.x1 || yy === box.y0 || yy === box.y1;
+
+// 네모 가장자리 칸 밝기의 가운데값 | NaN(흔들림을 맞춘 그림은 화면 밖 칸이 NaN — 다 밖이면 못 잰다)
+function ringMedian(lum, width, box) {
+  const ring = [];
+  for (let yy = box.y0; yy <= box.y1; yy++) {
+    for (let xx = box.x0; xx <= box.x1; xx++) {
+      const v = lum[yy * width + xx];
+      if (onBoxEdge(xx, yy, box) && Number.isFinite(v)) ring.push(v);
+    }
+  }
+  ring.sort((p, q) => p - q);
+  return ring.length ? ring[Math.floor(ring.length / 2)] : NaN;
+}
+
+// (x, y) 에서 near 안의 가장 밝은 칸 { at, peak(둘레보다 밝은 만큼) }
+function peakNear(lum, width, box, { x, y, near, bg }) {
+  let at = -1, peak = 0;
+  for (let yy = box.y0; yy <= box.y1; yy++) {
+    for (let xx = box.x0; xx <= box.x1; xx++) {
+      const d = lum[yy * width + xx] - bg;
+      if (d > peak && Math.hypot(xx + 0.5 - x, yy + 0.5 - y) <= near) { peak = d; at = yy * width + xx; }
+    }
+  }
+  return { at, peak };
+}
+
+// 가장 밝은 칸에서 절반 밝기 넘는 칸을 잇는다 → 칸 번호들 | null(네모 가장자리까지 번졌다 = 다른 밝은 것과 붙었다)
+function halfPeakCells(lum, width, height, box, { at, peak, bg }) {
+  const seen = new Set([at]), stack = [at];
+  while (stack.length) {
+    const i = stack.pop(), xx = i % width;
+    if (onBoxEdge(xx, (i - xx) / width, box)) return null;
+    for (const j of neighbors(i, width, height)) {
+      if (!seen.has(j) && lum[j] - bg >= peak / 2) { seen.add(j); stack.push(j); }
+    }
+  }
+  return [...seen];
+}
+
+// lum = 밝기(그림 전체) · (x, y) = 공 덩어리 가운데(px) · reach = 볼 만큼(px, 공 지름쯤 넘게)
+//  → 반지름(px) | null(둘레보다 밝은 공이 아님 · 다른 밝은 것과 붙음 · 너무 작음 · 길게 번짐)
+//  · 둘레 가운데값보다 밝은 만큼에서 가장 밝은 칸의 절반 넘는 칸을 이어 센다 — 흐림은 가장자리 앞뒤로 같게 퍼져
+//    절반 자리가 공 가장자리다(문턱으로 세면 작은 · 먼 공일수록 작게 나와 거리가 틀어진다)
+export function ballRadiusAt(lum, width, height, x, y, reach) {
+  const box = sizeBox(x, y, reach, width, height), bg = ringMedian(lum, width, box);
+  if (!Number.isFinite(bg)) return null;
+  const top = peakNear(lum, width, box, { x, y, near: reach / 2, bg });
+  if (top.peak < MIN_CONTRAST) return null;
+  const cells = halfPeakCells(lum, width, height, box, { ...top, bg });
+  if (!cells) return null;
+  const r = Math.sqrt(cells.length / Math.PI);
+  return r >= MIN_SIZE_PX && stretchOf(cells, width) <= MAX_STRETCH ? r : null;
+}
+
+// 칸 무리의 길이 ÷ 두께(둥글면 1)
+function stretchOf(cells, width) {
+  const n = cells.length, xs = cells.map((i) => i % width), ys = cells.map((i, k) => (i - xs[k]) / width);
+  const mx = xs.reduce((acc, v) => acc + v, 0) / n, my = ys.reduce((acc, v) => acc + v, 0) / n;
+  let xx = 1 / 12, yy = 1 / 12, xy = 0;   // 칸 넓이만큼 더해 작은 무리도 둥글게 본다
+  for (let k = 0; k < n; k++) {
+    const dx = xs[k] - mx, dy = ys[k] - my;
+    xx += dx * dx / n; yy += dy * dy / n; xy += dx * dy / n;
+  }
+  const mid = (xx + yy) / 2, half = Math.hypot((xx - yy) / 2, xy);
+  return Math.sqrt((mid + half) / Math.max(mid - half, 1e-9));
 }
 
 // 공이 홈 앞 aheadM = [가장 먼, 가장 가까운](m) 사이에 있을 때 보일 반지름 범위(영상 px) → [lo, hi] | null(홈플레이트 · 거리를 아직 모름)

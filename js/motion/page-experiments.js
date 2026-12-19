@@ -4,7 +4,7 @@
 //  · 찍은 것은 이 화면에만 둔다(저장 · 전송 없음). 영상을 바꾸면 지운다
 //  · page.js 의 state 는 읽기만 한다(분석했으면 그때 잰 fps 를 쓴다). 화면의 영상은 넘기기 · 찍기 말고는 건드리지 않는다
 import { track } from './usage.js?v=1';
-import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=41';
+import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=42';
 import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
@@ -12,9 +12,9 @@ import {
   cameraFromSteps, cameraFromBalls, blendCameras, behindRubber,
 } from './experiments.js?v=5';
 import { setSlow } from './slow.js?v=1';
-import { $, el, state, node, options, setStatus } from './page.js?v=39';
-import { showStuff, startStuff } from './page-stuff.js?v=35';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto } from './page-autoball.js?v=10';
+import { $, el, state, node, options, setStatus } from './page.js?v=40';
+import { showStuff, startStuff } from './page-stuff.js?v=36';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto } from './page-autoball.js?v=11';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
 const AUTO = { launch: autoLaunch, speed: autoSpeed, spin: autoSpin };
@@ -832,7 +832,8 @@ function renderLive() {
   showAutoBall(isAuto() || fillsBalls(), $('expBox').open && !hasTapped(), fillsBalls());   // 손으로 찍은 공이 있으면 저절로 재서 지우지 않는다
   $('expTime').textContent = hasVideo ? timeText(el.video.currentTime) : '영상이 있어야 잴 수 있어요';
   const r = hasVideo ? compute() : null, warn = hasVideo ? renderResult(r) : [];
-  showStuff(exp.kind, r);   // 저장 버튼은 보여 준 결과로만 켠다
+  const fail = r || !hasVideo || !k.ready(exp.marks) ? null : failText();
+  showStuff(exp.kind, r, { fail, fps: fps(), slow: options().slow });   // 저장 버튼은 보여 준 결과로만 켠다
   $('expNotes').replaceChildren(...[...warn.map((w) => node('li', 'warn', w)), ...k.notes.map((n) => node('li', '', n))]);
   renderMarks();
 }

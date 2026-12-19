@@ -7,9 +7,9 @@ import { MIN_FPS } from './rules.js?v=15';
 import { loadLog } from './store.js?v=4';
 import { loadSets } from './setbook.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
-import { poolRows, groupRows, typesIn, averageCells, SD_MIN, NO_TYPE } from './batch.js?v=27';
+import { poolRows, groupRows, typesIn, averageCells, SD_MIN, NO_TYPE } from './batch.js?v=28';
 import { downloadXlsx } from './xlsx.js?v=1';
-import { ROLE_TEXT, sideText, $, node } from './page.js?v=39';
+import { ROLE_TEXT, sideText, $, node } from './page.js?v=40';
 
 // ── 표 그리기 ──────────────────────────────────────────────
 // cell = 글자 | 요소 | { text, sub(아래 작은 글자), dim(흐리게), span(가로로 합칠 칸 수) }

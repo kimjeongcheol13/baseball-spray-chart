@@ -86,7 +86,7 @@ const RAISE_MIN_S = 0.12, RAISE_MAX_S = 0.5;   // 이 시간(초) 사이의 봉�
 const FALL_SHARE = 0.7;        // 투구: 손 속도의 이 비율 이상이 아래쪽이면 공을 놓고 팔이 떨어지는 봉우리로 본다
 const FALL_MAX_S = 0.15;       // 그때 이 시간(초)까지만 앞으로 되돌린다
 export const RAISE_TO_RELEASE_S = 0.33;        // 팔을 올리는 봉우리 → 릴리스 (투구 5개에서 0.30~0.36초)
-const TORSO = [LM.L_SHOULDER, LM.R_SHOULDER, LM.L_HIP, LM.R_HIP];
+export const TORSO = [LM.L_SHOULDER, LM.R_SHOULDER, LM.L_HIP, LM.R_HIP];
 
 // 같은 릴리스면 늘 같은 자리부터 다시 읽을 구간(영상 시각 초, 실제 시간 × slow)
 //  · 엔진은 앞 프레임을 이어 받아 매끄럽게 하므로, 읽기 시작한 자리가 다르면 같은 프레임도 값이 달랐다

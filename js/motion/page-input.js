@@ -1,16 +1,17 @@
 // 동작 분석 화면 — 영상 넣기: 파일 열기 · 끌어다 놓기 · 주소 열기 · 화면 녹화 (영상 · 구간 함수는 page.js)
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { openChecks } from './framing.js?v=20';
-import { estimateFps } from './pose.js?v=41';
+import { estimateFps } from './pose.js?v=42';
 import { track } from './usage.js?v=1';
 import { startCapture, settleDuration, clock, MAX_CAPTURE_S, MIN_CAPTURE_S } from './capture.js?v=1';
 import { openFolder, reveal } from './folders.js?v=1';
 import { parseLink } from './link.js?v=1';
-import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=39';
-import { fitCanvas, setRegion, clearClip } from './page-core.js?v=41';
-import { analyze, clearResult, resetHandPicked } from './page-analyze.js?v=70';
-import { findMoments_ } from './page-find.js?v=57';
-import { finishLoad, clearRestore } from './page-records.js?v=81';
+import { diagVideo, showDiag } from './diaglog.js?v=1';
+import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=40';
+import { fitCanvas, setRegion, clearClip } from './page-core.js?v=42';
+import { analyze, clearResult, resetHandPicked } from './page-analyze.js?v=71';
+import { findMoments_ } from './page-find.js?v=58';
+import { finishLoad, clearRestore } from './page-records.js?v=82';
 
 // ── 영상 열기 ─────────────────────────────────────────────
 // 새 영상을 골랐다 — 앞의 분석은 지운다
@@ -36,9 +37,11 @@ export async function checkOpen() {
   try {
     await new Promise((resolve, reject) => { probe.addEventListener('loadeddata', resolve, { once: true }); probe.addEventListener('error', reject, { once: true }); });
     const fps = await estimateFps(probe, state.file && state.file.blob);
+    diagVideo('openFps', { fps, slow: options().slow, total: fps * options().slow });
     if (url === state.url) renderLines(el.openChecks, openChecks({ fps: fps * options().slow, width: v.videoWidth, height: v.videoHeight }));
   } catch (err) {
     console.warn('[motion] 촬영 상태를 재지 못함', err);
+    diagVideo('openFps', { error: String(err) });
   } finally {
     probe.removeAttribute('src'); probe.load();
   }
@@ -48,7 +51,12 @@ export function onVideoReady() {
   const v = el.video;
   // 방금 화면 녹화한 영상은 길이 정보가 비어 있다 → 길이를 알아낸 뒤 다시 들어온다
   if (v.duration === Infinity && v.videoWidth) { settleVideo(); return; }
-  if (!Number.isFinite(v.duration) || !v.videoWidth) { setStatus('영상 길이를 읽지 못했어요. MP4 · MOV 파일로 다시 시도해 주세요.', true); return; }
+  diagVideo('open', { duration: v.duration, width: v.videoWidth, height: v.videoHeight });
+  if (!Number.isFinite(v.duration) || !v.videoWidth) {
+    setStatus('영상 길이를 읽지 못했어요. MP4 · MOV 파일로 다시 시도해 주세요.', true);
+    showDiag('diagCopy', true);
+    return;
+  }
   el.stage.style.setProperty('--ar', String(v.videoWidth / v.videoHeight));
   if (state.restore) { finishLoad(); return; }
   setRange({ start: 0, end: Math.min(v.duration, MAX_RANGE_S) });

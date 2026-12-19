@@ -1,18 +1,18 @@
 // 동작 분석(컴퓨터) — 영상 하나에서 공을 놓는(맞히는) 순간과 선수를 스스로 찾아 읽는다. 화면은 모른다
 //  · 고르는 규칙은 모두 scan.js(순간) · autopick.js(선수) · analyze.js(릴리스 · 임팩트)의 것이다. 여기서는 차례만 정한다
-//  · 동작 분석 화면(page-analyze.js)과 같은 차례다. 타자는 같은 것(findbatter.js)을 쓰고, 투수는 그쪽(findMover)이 화면 상태(page.js)에 묶여 있어 따로 적는다
+//  · 동작 분석 화면(page-analyze.js)과 같은 차례다. 타자(findbatter.js) · 투수(findpitcher.js) 찾는 차례도 같은 것을 쓴다
 //  · source = { video, blob, url, region(사용자가 감싼 네모 | null), slow(몇 배 느린 영상) } · 시각은 모두 영상 초
 //  · opt = { mode, hand } · hooks = { say(글자), onProgress(읽은 장, 전체, 프레임), shouldStop() }
 //  · 그만두면 null 을 돌려준다
 //  · 던지는 손을 바꿔 읽기 · 타석에 늦게 들어온 타자 찾기(page-analyze.js)는 하지 않는다 → 사용자가 손을 고르고 선수를 감싼다
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=44';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=45';
 import { lookTimes, readAutoBox } from './autopick.js?v=16';
-import { FPS_CAP, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=41';
-import { findBatter } from './findbatter.js?v=5';
+import { FPS_CAP, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=42';
+import { findBatter } from './findbatter.js?v=6';
 import { findPitcher } from './findpitcher.js?v=1';
-import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=19';
+import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=20';
 import { meanRate } from './timeaxis.js?v=1';
-import { MAX_RANGE_S, readView } from './twocam-run.js?v=11';
+import { MAX_RANGE_S, readView } from './twocam-run.js?v=12';
 
 const SHORT_S = 8;     // 이보다 짧은 영상(실제 초)에는 공이 하나뿐이라고 보고 통째로 읽는다
 const WHOLE_S = 24;    // 긴 영상에서 움직임으로 못 찾았을 때 통째로 읽어 볼 길이(실제 초)

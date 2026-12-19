@@ -2,10 +2,11 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=44';
-import { estimateSpread, spreadQuality } from './spread.js?v=41';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=41';
-import { findBatter } from './findbatter.js?v=5';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=45';
+import { LM, visible } from './landmarks.js?v=9';
+import { estimateSpread, spreadQuality } from './spread.js?v=42';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=42';
+import { findBatter } from './findbatter.js?v=6';
 import { findPitcher } from './findpitcher.js?v=1';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
 import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=16';
@@ -13,12 +14,13 @@ import { FAIL_TEXT } from './metrics.js?v=27';
 import { dropStrays } from './track.js?v=11';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=39';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=41';
-import { renderResult, clearViews } from './page-results.js?v=57';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=40';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=42';
+import { renderResult, clearViews } from './page-results.js?v=58';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 import { pitchClue, confirmsPitch } from './pitchlike.js?v=6';
+import { diagNewRun, diagNote, diagError, showDiag } from './diaglog.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 let seen = new Map();                        // 영상 시각마다 찾은 사람들(같은 시각 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
@@ -44,17 +46,26 @@ export async function analyze() {
   clearResult();
   setBusy(true);
   press++;
-  let got;
+  let got, step = 'start';   // step = 진단 정보에 남길 지금 단계
   try {
+    diagNewRun({
+      mode: opt.mode, hand: opt.hand, slow: opt.slow, model: opt.model,
+      start: state.range.start, end: state.range.end, boxed: Boolean(state.region),
+    });
     setStatus('준비하는 중…');
+    step = 'fps';
     const hz = await estimateFps(el.video, state.file && state.file.blob);
+    diagNote('fps', { hz, slow: opt.slow, fps: hz * opt.slow });
+    step = 'read';
     got = await readSettled(opt, { ...state.range }, hz, true);
+    step = 'pitchRetry';
     retry = got && await retryAsPitch(opt, got, hz);
     if (!retry) { setStatus('분석을 중단했어요.'); return; }
     got = retry.got;
   } catch (e) {
-    console.error('[motion] 분석 실패', e);
+    diagError('analyzeFail', e, { step });
     setStatus(ENGINE_FAIL_TEXT, true);
+    showDiag('diagCopy', true);
     return;
   } finally {
     setBusy(false);
@@ -298,6 +309,7 @@ async function pickAuto(opt, range, hz) {
   const key = pickKey(opt, range);
   const region = opt.mode === 'pitch' && picks.has(key) ? picks.get(key) : await findRegion(opt, range, hz);
   if (state.stopping) return false;   // 다 못 보고 고른 것은 쓰지 않는다
+  diagNote('pick', { mode: opt.mode, found: Boolean(region), start: range.start, end: range.end });
   setRegion(region, region ? true : null);   // 못 골랐다고 false(사용자가 지움)로 두면 다음 분석부터 안 고른다
   return Boolean(region);
 }
@@ -370,6 +382,8 @@ async function readPoses(opt, range, hz) {
     shouldStop: () => state.stopping,
   });
   readLabel = label;
+  diagNote('read', { why: label, start: range.start, end: range.end, hz, frames: sampled.frames.length, missing: sampled.missing,
+    late: sampled.late, cuts: sampled.cuts, degraded: Boolean(sampled.degraded), stopped: Boolean(sampled.stopped) });
   if (sampled.stopped) return null;
   // 구간 안에서 화면이 바뀌었으면 가장 긴 장면만 남기고, 구간 표시도 그 장면으로 줄인다
   const shot = sampled.shot || { from: 0, to: sampled.frames.length - 1 };
@@ -471,6 +485,7 @@ async function retryAsPitch(opt, got, hz) {
   const clue = pitchClueOf(opt, got.last);
   if (clue === 'no') return { got, pitched: false, tried: false };
   const asPitch = { ...opt, mode: 'pitch' };
+  diagNote('pitchTry', { clue });   // 타자로 읽은 것이 투구처럼 보여 투수로 다시 읽는다
   readLabel = clue === 'yes' ? PITCH_READ_TEXT : PITCH_TRY_TEXT;
   const read = await readSettled(asPitch, { ...state.range }, hz, true);
   const sure = Boolean(read) && (clue === 'yes' || pitchConfirmed({ ...asPitch, hand: read.hand || asPitch.hand }, read.last));
@@ -506,11 +521,13 @@ export function compute(eventIndex) {
   const { result, spread } = evaluate(c, opt, eventIndex);
   if (!result.ok) {
     clearResult();
+    noteFail(result, c);
     setStatus(onlyOthers(result, c, state.region) ? NO_WRAPPED_TEXT : FAIL_TEXT[result.reason] || '분석하지 못했어요.', true);
     return;
   }
   state.result = result;
   state.spread = spread;
+  showDiag('diagCopy', false);
   const strays = c.strays ? ` · 선수와 떨어진 곳에 잡힌 ${c.strays}프레임은 뺐어요` : '';
   // 선수를 고르지 않고 분석하면 화면에서 가장 크게 보이는 사람이 잡힌다 → 다른 사람이 잡혔을 때 할 일을 알려 준다
   const blocked = result.quality.notes.includes('blocked');   // 감싸도 못 읽는다 — 찍는 법은 안내 칸에
@@ -524,7 +541,24 @@ export function compute(eventIndex) {
   seekToFrame(result.events.main);
 }
 
+// 계산하지 못했다 — 까닭과 몸통 · 손목이 보인 비율을 진단 정보에 남기고 복사 버튼을 띄운다
+function noteFail(result, c) {
+  diagNote('fail', {
+    reason: result.reason, frames: c.frames.length, missing: c.missing, others: c.others, cuts: c.cuts,
+    ...seenShare(c.frames),
+  });
+  showDiag('diagCopy', true);
+}
+
+// 몸통 4점(analyze.js TORSO — 절반 넘게 보여야 분석한다) · 손목이 보인 프레임 비율. 「사람을 찾지 못했어요」가 몸통 때문인지 손목 때문인지 가린다
+function seenShare(frames) {
+  const n = frames.length || 1;
+  const share = (...joints) => frames.filter((f) => f && visible(f.world, ...joints)).length / n;
+  return { torso: share(...TORSO), wristL: share(LM.L_WRIST), wristR: share(LM.R_WRIST) };
+}
+
 export function clearResult() {
+  showDiag('diagCopy', false);
   openFolder('foldSummary');   // 다음 결과는 「한눈에」부터 보인다
   state.result = null; state.spread = null;
   clearViews();

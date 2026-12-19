@@ -8,36 +8,37 @@
 //      (서로 부르면 ?v= 가 줄줄이 오른다 — tests/motion-imports.test.js 가 막는다). 여기는 버튼을 잇고 시작만 한다
 //  · 화면의 칸(폴더 탭)은 folders.js 가 열고 닫는다 — 다른 파일이 닫힌 칸 안을 보여 주려면 reveal 을 부른다
 //  · 모듈 파일을 고치면 그 파일을 부르는 import 의 ?v= 와 motion.html 의 app.js?v= 를 함께 올린다
-import { startSync, rememberSendVideo } from './page-sync.js?v=44';
+import { startSync, rememberSendVideo } from './page-sync.js?v=45';
 import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
+import { startDiag, diagVideo, showDiag } from './diaglog.js?v=1';
 import { canCapture } from './capture.js?v=1';
-import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=39';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=79';
+import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=40';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=80';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
-} from './page-core.js?v=41';
-import { analyze, compute, markHandPicked, markModePicked } from './page-analyze.js?v=70';
-import { setView3d, startAudience } from './page-results.js?v=57';
-import { initStrip } from './release-strip.js?v=24';
-import { findMoments_ } from './page-find.js?v=57';
+} from './page-core.js?v=42';
+import { analyze, compute, markHandPicked, markModePicked } from './page-analyze.js?v=71';
+import { setView3d, startAudience } from './page-results.js?v=58';
+import { initStrip } from './release-strip.js?v=25';
+import { findMoments_ } from './page-find.js?v=58';
 import { loadLog } from './store.js?v=4';
-import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=81';
-import { exportJson } from './page-export.js?v=55';
-import { startCoach } from './page-coach.js?v=96';
-import { startMirrorStill } from './mirror-still.js?v=41';
+import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=82';
+import { exportJson } from './page-export.js?v=56';
+import { startCoach } from './page-coach.js?v=97';
+import { startMirrorStill } from './mirror-still.js?v=42';
 import { startTileFold } from './tile-fold.js?v=1';
-import { renderGames } from './page-games.js?v=33';
+import { renderGames } from './page-games.js?v=34';
 import { startFolders, reveal } from './folders.js?v=1';
-import { saveReport } from './page-report.js?v=51';
-import { startBatch } from './page-batch.js?v=41';
-import { startGroups } from './page-group.js?v=29';
-import { startExperiments } from './page-experiments.js?v=53';
-import { startMarks } from './page-marks.js?v=12';
-import { startClipSave } from './page-clipsave.js?v=12';
-import { startKino } from './page-kino.js?v=12';
-import { startDelay } from './page-delay.js?v=21';
+import { saveReport } from './page-report.js?v=52';
+import { startBatch } from './page-batch.js?v=42';
+import { startGroups } from './page-group.js?v=30';
+import { startExperiments } from './page-experiments.js?v=54';
+import { startMarks } from './page-marks.js?v=13';
+import { startClipSave } from './page-clipsave.js?v=13';
+import { startKino } from './page-kino.js?v=13';
+import { startDelay } from './page-delay.js?v=22';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다
@@ -74,7 +75,7 @@ function bindInput() {
 // 영상 재생
 function bindPlayer() {
   el.video.addEventListener('loadedmetadata', onVideoReady);
-  el.video.addEventListener('error', () => setStatus('이 영상은 열 수 없어요. MP4 · MOV 파일로 다시 시도해 주세요.', true));
+  el.video.addEventListener('error', onVideoError);
   el.video.addEventListener('play', () => { el.play.textContent = '멈춤'; renderMotionButton(); playLoop(); });
   el.video.addEventListener('pause', onPause);
   el.video.addEventListener('seeked', () => { if (!state.busy) tick(); });
@@ -83,6 +84,14 @@ function bindPlayer() {
   el.next.addEventListener('click', () => stepFrame(1));
   el.seek.addEventListener('input', () => { el.video.currentTime = Number(el.seek.value) * el.video.duration; });
   el.rate.addEventListener('change', () => { el.video.playbackRate = Number(el.rate.value); });
+}
+
+// 영상을 못 열었다 — 브라우저가 알려 준 까닭(MediaError 번호)을 진단 정보에 남긴다
+function onVideoError() {
+  const err = el.video.error;
+  diagVideo('openError', { code: err ? err.code : '(없음)', message: (err && err.message) || '(없음)' });
+  setStatus('이 영상은 열 수 없어요. MP4 · MOV 파일로 다시 시도해 주세요.', true);
+  showDiag('diagCopy', true);
 }
 
 // 구간 · 순간 찾기 · 선수 고르기 · 분석 시작
@@ -189,6 +198,7 @@ function bindFolders() {
 function bind() {
   bindInput();
   bindPlayer();
+  startDiag();
   bindRange();
   bindResults();
   bindRecords();

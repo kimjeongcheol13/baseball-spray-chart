@@ -4,7 +4,7 @@
 //  · 고른 사람(한 사람뿐이면 그 사람)이 방망이를 안 쥐었으면(심판 · 코치) 중간 · 큰 조각으로 다시 보고, 그와 다른 자리에 방망이를 쥔 사람이 잡히면 그 사람(notBatter)
 //  · 멀리서 찍은 영상이면 작은 타자에게도 네모를 정한다(farBatter). 고를 사람이 없을 때만 아주 작은 조각으로 다시 본다
 import { autoRegion, batterRegion, farBatter, notBatter, shotFromFar } from './autopick.js?v=15';
-import { LARGE_TILES, MID_TILES, SMALL_TILES, TINY_TILES } from './pose.js?v=41';
+import { LARGE_TILES, MID_TILES, SMALL_TILES, TINY_TILES } from './pose.js?v=42';
 
 // look(조각들) = 그 프레임에서 찾은 사람들, stopped() = 그만두기를 눌렀나 → { region, index } | null(못 고름 → 화면 전체로 읽는다)
 export async function findBatter(look, aspect, stopped) {

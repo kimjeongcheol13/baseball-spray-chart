@@ -11,7 +11,8 @@
 //  · mp4 상자 읽기는 mp4box.js(BSD-3-Clause). 쓸 때만 받는다. 버전은 고정한다
 import { diagVideo } from './diaglog.js?v=1';
 
-const MP4BOX = 'https://cdn.jsdelivr.net/npm/mp4box@2.4.1/dist/mp4box.all.mjs';
+// 저장소 vendor/ 에 넣은 mp4box.js(BSD-3-Clause) — 같은 사이트에서 받는다(vendor/README.md)
+const MP4BOX = new URL('../../vendor/mp4box-2.4.1/mp4box.all.mjs', import.meta.url).href;
 // 이 안에 못 받으면(인터넷 없음 등) 옮겨 읽기로
 const LIB_TIMEOUT_MS = 10000;
 // 엔진이 따라올 때까지 디코더에 미리 넣어 두는 조각 수

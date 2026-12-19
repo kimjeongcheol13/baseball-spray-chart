@@ -1,7 +1,12 @@
-// SprayLab Service Worker v26
+// SprayLab Service Worker v262
 // 전략: HTML = 네트워크 우선 + 캐시 저장(오프라인 폴백용)
 //        CSS/JS/이미지 = stale-while-revalidate (캐시 즉시 반환 + 백그라운드 갱신)
-const CACHE_NAME = 'spraylab-v261';
+const CACHE_NAME = 'spraylab-v262';
+
+// 동작 분석 엔진 · 모델(vendor/ — 폴더 이름에 판 번호가 있어 같은 주소의 내용은 바뀌지 않는다, 합쳐 약 60MB)
+//  · 앱 캐시와 따로 둔다: 앱 판(CACHE_NAME)이 오를 때마다 지우면 수십 MB 를 다시 받는다. 파일을 바꿀 때는 새 폴더 + 이 이름의 숫자를 올린다
+const VENDOR_CACHE = 'spraylab-vendor-1';
+const VENDOR_PREFIX = new URL('vendor/', location.href).href;   // 이 앱의 vendor/ 만(같은 사이트의 다른 저장소 · 폴더는 아니다)
 
 // HTML 을 이만큼 기다려도 안 오면(신호가 아주 약할 때) 전에 열어 둔 같은 주소를 먼저 보여 준다 (받은 최신본은 그대로 캐시에 들어가 다음에 열 때 쓴다)
 const HTML_WAIT_MS = 3000;
@@ -47,7 +52,7 @@ self.addEventListener('activate', function(e) {
   e.waitUntil(
     caches.keys().then(function(keys) {
       return Promise.all(
-        keys.filter(function(k) { return k.startsWith('spraylab-') && k !== CACHE_NAME; })
+        keys.filter(function(k) { return k.startsWith('spraylab-') && k !== CACHE_NAME && k !== VENDOR_CACHE; })
             .map(function(k) { return caches.delete(k); })
       );
     }).then(function() { return self.clients.claim(); })
@@ -75,6 +80,22 @@ self.addEventListener('fetch', function(e) {
   // 동작 분석 AI 훈련 코치의 모델 파일(수백 MB · Hugging Face · GitHub)은 SW 캐시에 넣지 않는다 — web-llm 이 자기 캐시(webllm/*)에 한 번만 넣는다
   var host = new URL(req.url).hostname;
   if (host === 'huggingface.co' || host === 'hf.co' || host.endsWith('.hf.co') || host.endsWith('.huggingface.co') || host === 'raw.githubusercontent.com') return;
+
+  // 같은 사이트의 vendor/(동작 분석 엔진 · 모델): 캐시에 있으면 네트워크에 묻지 않는다 — 아래 stale-while-revalidate 는 열 때마다
+  // 뒤에서 다시 받아 엔진(15MB) · 모델(6~31MB)을 매번 내려받았다. 처음 받은 것을 담아 두 번째부터 인터넷 없이 분석한다
+  //  · 담기는 waitUntil 로 붙잡는다: 느린 망에서 모델(최대 31MB)을 다 받기 전에 SW 가 잠들면 담기가 끊겨 매번 다시 받았다
+  //  · 다른 곳으로 돌려보낸 응답(공용 와이파이 로그인 화면 등)은 담지 않는다 — 다시 묻지 않으니 한 번 담기면 계속 깨진다
+  if (req.url.indexOf(VENDOR_PREFIX) === 0) {
+    e.respondWith(caches.open(VENDOR_CACHE).then(function(cache) {
+      return cache.match(req).then(function(hit) {
+        return hit || fetch(req).then(function(res) {
+          if (res && res.status === 200 && !res.redirected) e.waitUntil(cache.put(req, res.clone()).catch(function() {}));
+          return res;
+        });
+      });
+    }));
+    return;
+  }
 
   // HTML 네비게이션: 네트워크 우선, 성공 시 캐시에도 저장, 실패 시 캐시 폴백
   if (req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html')) {

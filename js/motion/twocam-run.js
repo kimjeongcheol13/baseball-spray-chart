@@ -1,12 +1,12 @@
 // 동작 분석(컴퓨터) — 영상 두 개를 읽고(pose.js) 3D 로 합쳐(twocam.js) 지표를 낸다. 화면은 모른다
-import { analyzeMotion } from './analyze.js?v=42';
-import { armGapCm, measureArms } from './arm3d.js?v=3';
+import { analyzeMotion } from './analyze.js?v=43';
+import { armGapCm, measureArms } from './arm3d.js?v=4';
 import { dropSame } from './doubles.js?v=3';
-import { sides } from './landmarks.js?v=7';
-import { estimateFps, loadLandmarker, samplePoses } from './pose.js?v=39';
+import { sides } from './landmarks.js?v=8';
+import { estimateFps, loadLandmarker, samplePoses } from './pose.js?v=40';
 import { meanRate, risingTimes } from './timeaxis.js?v=1';
-import { dropStrays } from './track.js?v=9';
-import { solveTwoCams } from './twocam.js?v=3';
+import { dropStrays } from './track.js?v=10';
+import { solveTwoCams } from './twocam.js?v=4';
 
 export const MAX_RANGE_S = 24;   // 한 번에 읽는 최대 길이(영상 시간) — 8배 슬로모션도 동작 앞뒤가 들어간다
 

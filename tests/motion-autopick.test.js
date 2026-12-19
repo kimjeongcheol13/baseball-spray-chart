@@ -27,7 +27,7 @@
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=14');
+    A = await import('/js/motion/autopick.js?v=15');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 
@@ -124,7 +124,7 @@
   });
 
   test('타자 찾는 차례: 크게 찍힌 타자는 한 번만 · 멀리 찍혔으면 작은 조각까지 · 그만두면 더 보지 않는다', async function () {
-    var F = await import('/js/motion/findbatter.js?v=3'), P = await import('/js/motion/pose.js?v=39');
+    var F = await import('/js/motion/findbatter.js?v=4'), P = await import('/js/motion/pose.js?v=40');
     var again = null;   // 다시 볼 때 쓴 조각들
     var run = async function (seen, stopped) {   // seen = 작은 · 다시 보기(중간 + 큰) · 아주 작은 조각에서 잡히는 사람들 → [고른 사람의 자리, 본 횟수]
       var looks = 0;

@@ -1,5 +1,5 @@
 // 동작 분석 — 「동작 다시 보기」 화면 계산 (순수 함수): 반복 재생할 구간, 선수 주변만 크게 보여 줄 네모
-import { MIN_VISIBILITY } from './landmarks.js?v=7';
+import { MIN_VISIBILITY } from './landmarks.js?v=8';
 
 export const LOOP_BEFORE_S = 1.2, LOOP_AFTER_S = 0.5;   // 임팩트 · 릴리스 앞뒤로 이만큼(실제 시간)을 반복 재생한다
 const clamp01 = (v) => Math.max(0, Math.min(1, v));

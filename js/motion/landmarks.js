@@ -1,6 +1,6 @@
 // 동작 분석 — MediaPipe Pose 33개 관절 번호와 야구용 묶음 (앞/뒤 = 투수 쪽 / 포수 쪽)
 //  · 우타 · 우투 는 왼쪽 몸이 앞(투수 쪽 · 내딛는 다리), 오른쪽이 뒤(던지는 팔). 좌타 · 좌투 는 반대
-import { SQUAT_THIGH } from './rules.js?v=14';
+import { SQUAT_THIGH } from './rules.js?v=15';
 export const LM = {
   NOSE: 0, L_EAR: 7, R_EAR: 8, L_SHOULDER: 11, R_SHOULDER: 12, L_ELBOW: 13, R_ELBOW: 14, L_WRIST: 15, R_WRIST: 16,
   L_HIP: 23, R_HIP: 24, L_KNEE: 25, R_KNEE: 26, L_ANKLE: 27, R_ANKLE: 28, L_FOOT: 31, R_FOOT: 32,
@@ -10,6 +10,8 @@ export const LM = {
 //  · 보이는 정도(visibility)는 안 본다: 뒤에서 찍힌 포수는 다리가 늘 덜 보였다(가운데 값 0.17) — 보이는 다리만 보면 포수를 못 가린다
 // 발(발목 · 뒤꿈치 · 발끝)이 화면 아래로 나갔다 — 카메라 바로 앞 사람(rules.js FEET_OUT_SHARE)
 export const feetOut = (lm) => [27, 28, 29, 30, 31, 32].some((i) => lm[i] && lm[i].y > 1);
+// 어깨 가운데가 골반 가운데보다 아래 — 선 사람에게는 없다(엉킨 뼈대 · 등 돌려 웅크린 심판, rules.js UPSIDE_SHARE)
+export const upsideDown = (lm) => lm[11].y + lm[12].y > lm[23].y + lm[24].y;
 
 export function squatting(lm) {
   const legs = [[LM.L_HIP, LM.L_KNEE, LM.L_ANKLE], [LM.R_HIP, LM.R_KNEE, LM.R_ANKLE]];

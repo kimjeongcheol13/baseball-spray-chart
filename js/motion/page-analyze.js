@@ -2,22 +2,22 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=42';
-import { estimateSpread, spreadQuality } from './spread.js?v=39';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, BIG_TILES, MID_TILES, LARGE_TILES, TINY_TILES } from './pose.js?v=39';
-import { findBatter } from './findbatter.js?v=3';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER } from './analyze.js?v=43';
+import { estimateSpread, spreadQuality } from './spread.js?v=40';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, BIG_TILES, MID_TILES, LARGE_TILES, TINY_TILES } from './pose.js?v=40';
+import { findBatter } from './findbatter.js?v=4';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { batterRegion, farBatter, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=14';
-import { FAIL_TEXT } from './metrics.js?v=26';
-import { dropStrays } from './track.js?v=9';
+import { batterRegion, farBatter, lookTimes, pickMover, shotFromFar, readAutoBox, laterBatter } from './autopick.js?v=15';
+import { FAIL_TEXT } from './metrics.js?v=27';
+import { dropStrays } from './track.js?v=10';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=37';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=39';
-import { renderResult, clearViews } from './page-results.js?v=55';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=38';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=40';
+import { renderResult, clearViews } from './page-results.js?v=56';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
-import { pitchClue, confirmsPitch } from './pitchlike.js?v=4';
+import { pitchClue, confirmsPitch } from './pitchlike.js?v=5';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 let seen = new Map();                        // 영상 시각마다 찾은 사람들(같은 시각 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다

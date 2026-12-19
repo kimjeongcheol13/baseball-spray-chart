@@ -14,7 +14,7 @@ import {
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=40';
 import { showStuff, startStuff } from './page-stuff.js?v=36';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto } from './page-autoball.js?v=13';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto } from './page-autoball.js?v=14';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
 const AUTO = { launch: autoLaunch, speed: autoSpeed, spin: autoSpin };
@@ -224,10 +224,20 @@ function onTap(e) {
   const placed = stepOf(exp.armed).place;
   if (!placed) dropAuto();   // 공을 손으로 찍기 시작하면 저절로 찾은 공은 쓰지 않는다(기준 끝은 공 찾기와 따로라 찍어도 된다)
   exp.marks[exp.armed] = mark;
+  keepAutoMidsInside();
   exp.armed = null;
   setStatus(`찍었어요.${snapNote(mark)} 아래 「실험 측정」에서 다음 차례를 이어 가요.`);
   if (placed) { snapRubber(); fillCamera(); }   // 홈플레이트 · 투수판 끝을 (다시) 찍었을 때만 — 공을 찍을 때마다 고쳐 쓴 거리를 덮지 않게
   render();
+}
+
+// 놓는 순간 · 끝을 손으로 고쳐 찍으면 그 밖으로 나간 저절로 찾은 사이 공은 뺀다 — 손으로 찍은 사이 공은 그대로(틀리면 알린다)
+//  (시험 영상 커브: 자동 길이 미트 뒤 얼룩 한 장까지 이어 가, 홈 순간을 손으로 찍자 「사이 공은 … 사이에서」로 막혔다)
+function keepAutoMidsInside() {
+  const { start, end, mid } = exp.marks;
+  if (!mid) return;
+  const inside = (b) => (!start || b.t > start.t) && (!end || b.t < end.t);
+  exp.marks.mid = mid.filter((b) => !b.auto || inside(b));
 }
 
 // 공을 찾았는지(공 차례) · 흔들림을 못 쟀는지 바로 알린다

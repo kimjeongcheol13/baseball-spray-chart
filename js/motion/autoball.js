@@ -159,10 +159,10 @@ function predict(balls, t, drop) {
 const nearest = (list, p) => list.reduce((best, q) => (!best || dist(q, p) < dist(best, p) ? q : best), null);
 
 // 두 공(pair)에서 시작해 뒤 프레임들의 덩어리를 잇는다
-function follow(pair, shots, { drop, ballPx }) {
+function follow(pair, shots, { drop, ballPx, maxMiss = MAX_MISS }) {
   const balls = [...pair];
   let missed = 0;
-  for (let k = pair[1].k + 1; k < shots.length && missed <= MAX_MISS; k++) {
+  for (let k = pair[1].k + 1; k < shots.length && missed <= maxMiss; k++) {
     const want = predict(balls, shots[k].t, drop), got = nearest(shots[k].blobs, want);
     if (got && dist(got, want) <= STEP_DRIFT * want.step + ballPx / 2) { balls.push(got); missed = 0; } else missed++;
   }

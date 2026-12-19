@@ -12,7 +12,7 @@ import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
 import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=37';
 import { setRegion } from './page-core.js?v=39';
-import { analyze, measure, clearResult, markHandPicked, markModePicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=67';
+import { analyze, measure, clearResult, markHandPicked, markModePicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=68';
 import { foundMoments } from './page-find.js?v=55';
 import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=27';
 

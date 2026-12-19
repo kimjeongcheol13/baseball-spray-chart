@@ -3,9 +3,9 @@
 //  · 공 찾기 · 흔들림 맞추기는 타구와 같다(autoball.js ballWatch · trails). 손을 떠난 순간은 투구와 같다(autopitch.js fromHand)
 //  · 앞 · 뒤 영상에서 공은 멀어지거나 다가오며 크기가 바뀌고 화면에서 덜 움직인다 → 작게 찍힌 공까지 보고, 손에서 멀어지는 길만
 //  · 못 찾으면 null — 손으로 찍는 칸을 쓴다
-import { better, fitPath, trails } from './autoball.js?v=8';
-import { wristTrack } from './autopitch.js?v=3';
-import { MIN_SIZE_PX, SNAP_ERR_PX, fitQuadratic } from './experiments.js?v=5';
+import { better, fitPath, trails } from './autoball.js?v=9';
+import { wristTrack } from './autopitch.js?v=4';
+import { MIN_SIZE_PX, SNAP_ERR_PX, fitQuadratic } from './experiments.js?v=6';
 
 const THROW_KMH = [50, 175];     // 화면 위 빠르기 거르기(앞 · 뒤 영상은 화면에서 덜 움직여 윗값만 쓰인다)
 const LOOK_S = [-0.15, 0.8];     // 릴리스부터 홈까지(느린 공 100km/h 도 0.65초)
@@ -15,10 +15,14 @@ const TAIL_TURN_DEG = 30;        // 끝 걸음이 앞 걸음보다 이만큼 넘
 const TAIL_OFF_K = 2;            // 끝 공이 앞 공들로 이은 길에서 최근 걸음의 이만큼 넘게 벗어나면 뗀다 — 미트에 잡힌 뒤 포수 몸 얼룩(그려 낸 영상 3.6 · 4.7걸음, 실제 bp2 끝 공 0.4걸음)
 const SIZE_JUMP = 2;             // 공 반지름이 바로 앞에 잰 공의 이만큼 넘게 커지면 공이 아니다 — 멀어지는 공은 작아지고, 다가오는 공(포수 뒤)도
                                  //  한 장(1/30초 · 1.2m)에 1.6배 안. 시험 영상(투수 뒤 30m 확대): 홈 뒤 얼룩 8 → 21px 를 이어 휨 70cm(정답 39)로 틀렸다
+const SPEED_JUMP = 1.6;          // 멀어지는 공의 한 걸음(화면 px · 한 장당)이 앞 걸음들 가운데값의 이만큼 넘게 길어지면 공이 아니다 — 멀어지는 공은
+                                 //  화면에서 느려지고, 커브가 떨어지며 빨라져도 한 장에 1.2배 안. 시험 영상 커브(10걸음): 다리에 가린 뒤
+                                 //  다른 물체로 옮겨 가 걸음 14 → 32px, 떠오름 범위가 정답 밖으로 갔다. 미트 뒤 얼룩으로 끝이 늦게 잡히는 것도 막는다
+const SPEED_TAIL_N = 4;          // 앞 걸음 몇 개와 견주나
 const FIRST_SLOW = 0.5;          // 첫 걸음(첫 공 → 둘째)이 다음 걸음 빠르기의 이만큼도 안 되면 첫 공을 뗀다 — 놓은 바로 뒤가 화면에서 가장 빠르다
                                  //  (실제 bp2 첫 걸음 1.2배 · 시험 영상 4K: 손에 붙어 밀린 첫 공 0.2배)
 const THROW_MISS = 3;            // 던진 공은 잇달아 이만큼 못 봐도 잇는다 — 느린 커브는 투수 다리(흰 양말)가 지나가며 몇 장 가린다
-                                 //  (시험 영상 커브 106km/h 10걸음: 가려 홈까지 못 따라감). 엉뚱한 얼룩으로 이어 가면 cutOffPath 가 뗀다
+                                 //  (시험 영상 커브 106km/h 10걸음: 가려 홈까지 못 따라감). 가린 뒤 엉뚱한 물체로 옮겨 가면 cutOffPath(빨라짐 · 커짐)가 뗀다
 const TAIL_FIT_N = 6;            // 그 길은 끝 공 앞 이만큼으로 잇는다(멀어지는 공의 화면 길은 시각의 이차식과 조금씩 어긋나 가까운 공만)
 const STRAIGHT = 0.85;           // 첫 공 ~ 끝 공 곧은 거리 ÷ 걸어온 거리 — 던진 공은 거의 곧게 가고, 무릎 · 팔꿈치는 오락가락한다(실제 0.66)
 const AWAY_STEPS = 0.8;          // 손에서 멀어지는 걸음이 이만큼(비율)은 되어야 한다(흔들림 · 가림 몫)
@@ -89,7 +93,7 @@ function turnDeg([a, b, c]) {
 const median = (xs) => [...xs].sort((p, q) => p - q)[xs.length >> 1];
 
 // 끝 공이 앞 공들(TAIL_FIT_N 개)을 시각의 이차식으로 이은 길에서 최근 걸음의 TAIL_OFF_K 배 넘게 벗어났나
-//  · 한 장 놓치고 이어진 공(trails 는 한 장까지 건너뛴다)은 더 멀리 내다본 만큼 어긋나도 된다 → 건너뛴 걸음 수만큼 늘린다
+//  · 한 장 놓치고 이어진 공(trails 는 몇 장까지 건너뛴다(던진 공 THROW_MISS))은 더 멀리 내다본 만큼 어긋나도 된다 → 건너뛴 걸음 수만큼 늘린다
 function offTail(balls) {
   const head = balls.slice(-1 - TAIL_FIT_N, -1), last = balls[balls.length - 1], t0 = head[0].t;
   const ts = head.map((b) => b.t - t0);
@@ -111,14 +115,31 @@ export function grewTooBig(balls) {
   if (!(last.r > 0) || !sized.length) return false;
   const before = sized[sized.length - 1];
   const step = median(balls.slice(1).map((b, k) => b.t - balls[k].t));
-  const receding = sized.length >= 2 && sized[0].r > before.r;
   const nextShot = last.t - before.t <= 1.5 * step;
-  return (receding || nextShot) && last.r > SIZE_JUMP * before.r;
+  return (recedes(sized) || nextShot) && last.r > SIZE_JUMP * before.r;
+}
+
+// 잰 반지름이 줄어 왔나(공이 카메라에서 멀어진다 · 투수 뒤 영상)
+function recedes(balls) {
+  const sized = balls.filter((b) => b.r > 0);
+  return sized.length >= 2 && sized[0].r > sized[sized.length - 1].r;
+}
+
+// 멀어지는 공의 끝 걸음이 앞 걸음들보다 SPEED_JUMP 배 넘게 길어졌나 — 건너뛴 장이 있으면 한 장당으로 나눈다
+export function spedUp(balls) {
+  if (balls.length < SPEED_TAIL_N + 2 || !recedes(balls.slice(0, -1))) return false;
+  const step = median(balls.slice(1).map((b, k) => b.t - balls[k].t));
+  const perShot = balls.slice(1).map((b, k) => {
+    const a = balls[k];
+    return Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, Math.round((b.t - a.t) / step));
+  });
+  const last = perShot[perShot.length - 1];
+  return last > SPEED_JUMP * median(perShot.slice(-1 - SPEED_TAIL_N, -1));
 }
 
 // 길에서 처음 벗어난 공부터 뗀다 — 잡힌 뒤 얼룩은 둘 셋이 서로 한 줄로 이어져 끝 공 하나씩 보면 안 걸린다
 function cutOffPath(balls) {
-  const bad = (head) => offTail(head) || grewTooBig(head);
+  const bad = (head) => offTail(head) || grewTooBig(head) || spedUp(head);
   const k = balls.findIndex((b, i) => i >= MIN_BALLS && bad(balls.slice(0, i + 1)));
   return k > 0 ? balls.slice(0, k) : balls;
 }

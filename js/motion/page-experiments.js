@@ -9,12 +9,12 @@ import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
   cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo, SANE,
-  cameraFromSteps, cameraFromBalls, blendCameras, behindRubber,
-} from './experiments.js?v=5';
+  cameraFromSteps, cameraFromBalls, blendCameras, behindRubber, arrivalFromSizes,
+} from './experiments.js?v=6';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=40';
-import { showStuff, startStuff } from './page-stuff.js?v=36';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto } from './page-autoball.js?v=14';
+import { showStuff, startStuff } from './page-stuff.js?v=37';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto } from './page-autoball.js?v=15';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
 const AUTO = { launch: autoLaunch, speed: autoSpeed, spin: autoSpin };
@@ -89,7 +89,7 @@ const KINDS = {
     nearPhone: '투수 뒤 폰은 카메라 거리를 알아야 해요. 홈플레이트가 보이면 두 끝을 찍거나(저절로 재요), 「투수판 뒤 몇 걸음」을 넣어 주세요. 그 전에 손으로 찍은 공(빨간 점)은 다시 눌러 주세요. 다음엔 투수판에서 10걸음 넘게 뒤에서 찍으면 걸음 수가 조금 틀려도 휨이 거의 안 바뀌어요.',
     outside: '사이 공은 놓는 순간과 홈에 닿는 순간 사이 프레임에서 찍어 주세요. 「마지막 지우기」로 방금 찍은 공을 지울 수 있어요.',
     lost: '놓는 순간 · 홈에 닿는 순간 · 사이 공 3개 이상을 영상에서 찾아야 계산해요. 빨간 점은 공을 못 찾은 자리예요 — 공 위를 다시 눌러 주세요. 공이 흰 유니폼 · 배경과 겹쳐 안 보이는 영상으로는 잴 수 없어요.',
-    autoEnd: '자동으로 찾은 마지막 공이 홈에 닿기 전이라(투수 다리 · 그물 · 배경에 가려 놓침) 평균 구속이 너무 빠르게 나와 숫자를 보여 주지 않아요. 영상을 공이 미트에 닿는 프레임으로 넘기고 「홈에 닿는 순간의 공」을 눌러 공을 찍어 주세요. 그 순간 공이 가려져 안 보이는 영상으로는 잴 수 없어요.',
+    autoEnd: '자동으로 찾은 마지막 공이 홈에 닿기 전이라(투수 다리 · 그물 · 배경에 가려 놓침) 평균 구속 · 공 크기가 홈과 안 맞아 숫자를 보여 주지 않아요. 영상을 공이 미트에 닿는 프레임으로 넘기고 「홈에 닿는 순간의 공」을 눌러 공을 찍어 주세요. 그 순간 공이 가려져 안 보이는 영상으로는 잴 수 없어요.',
     insane: '계산한 휨이나 평균 구속이 실제 공이 날 수 있는 범위를 벗어나 숫자를 보여 주지 않아요. 홈플레이트(투수 뒤 화면은 투수판) 끝 · 카메라 거리 · 놓는 순간과 홈에 닿는 순간 프레임 · 넣은 구속을 확인해 주세요. 카톡 · SNS 로 받거나 화면 녹화한 영상이면 시간이 틀어져 있어요 — 폰에 찍힌 원본을 넣어 주세요.',
     notes: [
       '포수 뒤(백네트 뒤) 가운데에서 투수를 정면으로 찍어요. 홈플레이트 양 끝이 보여야 해요. 폰은 삼각대 · 펜스에 기대 고정하는 게 가장 좋고, 조금 기울거나 흔들린 것은 홈플레이트 · 배경으로 맞춰요.',
@@ -224,21 +224,25 @@ function onTap(e) {
   const placed = stepOf(exp.armed).place;
   if (!placed) dropAuto();   // 공을 손으로 찍기 시작하면 저절로 찾은 공은 쓰지 않는다(기준 끝은 공 찾기와 따로라 찍어도 된다)
   exp.marks[exp.armed] = mark;
-  keepAutoMidsInside();
+  const dropped = keepAutoMidsInside();
   exp.armed = null;
-  setStatus(`찍었어요.${snapNote(mark)} 아래 「실험 측정」에서 다음 차례를 이어 가요.`);
+  setStatus(`찍었어요.${snapNote(mark)}${droppedNote(dropped)} 아래 「실험 측정」에서 다음 차례를 이어 가요.`);
   if (placed) { snapRubber(); fillCamera(); }   // 홈플레이트 · 투수판 끝을 (다시) 찍었을 때만 — 공을 찍을 때마다 고쳐 쓴 거리를 덮지 않게
   render();
 }
 
 // 놓는 순간 · 끝을 손으로 고쳐 찍으면 그 밖으로 나간 저절로 찾은 사이 공은 뺀다 — 손으로 찍은 사이 공은 그대로(틀리면 알린다)
 //  (시험 영상 커브: 자동 길이 미트 뒤 얼룩 한 장까지 이어 가, 홈 순간을 손으로 찍자 「사이 공은 … 사이에서」로 막혔다)
+//  → 뺀 공 수
 function keepAutoMidsInside() {
   const { start, end, mid } = exp.marks;
-  if (!mid) return;
+  if (!mid) return 0;
   const inside = (b) => (!start || b.t > start.t) && (!end || b.t < end.t);
   exp.marks.mid = mid.filter((b) => !b.auto || inside(b));
+  return mid.length - exp.marks.mid.length;
 }
+
+const droppedNote = (n) => (n > 0 ? ` 찍은 순간 밖에 있던 자동으로 찾은 사이 공 ${n}개는 뺐어요.` : '');
 
 // 공을 찾았는지(공 차례) · 흔들림을 못 쟀는지 바로 알린다
 function snapNote(mark) {
@@ -541,7 +545,28 @@ const AUTO_END_KMH = 150;
 const autoEnd = () => Boolean(exp.marks.end && exp.marks.end.auto);
 //  · 구속을 넣었으면 평균 구속은 넣은 값으로 계산돼 끝 공을 가늠하지 못한다 → 이 거르기는 안 하고 아래 확인 줄만 남는다
 //  · 157 km/h 넘게 던지는 투수는 자동 끝 공으로는 숨겨진다 — 미트 닿는 순간을 손으로 찍으면 나온다
-const endTooSoon = (r) => autoEnd() && !(inputValue('kmh') > 0) && r.avgKmh > AUTO_END_KMH;
+const tooFast = (r) => !(inputValue('kmh') > 0) && r.avgKmh > AUTO_END_KMH;
+const endTooSoon = (r) => autoEnd() && (tooFast(r) || sizesSayEarly());
+
+// 공 크기로 잰 홈 도착이 자동 끝 공보다 이만큼(초 — 30fps 2장) 넘게 뒤면 끝 공이 홈 전이다
+//  · 시험 영상 커브(6걸음): 끝 0.15초를 못 찾아 평균 143 km/h(실제 106) — 구속 거르기(150)로는 못 걸렀다.
+//    크기로 잰 도착은 제대로 된 끝과 0.04초 안(빠른 공 4K 1.935 vs 1.93초)
+const EARLY_END_S = 0.07;
+
+// 공 크기와 따로 잰 카메라 거리(적은 값 · 걸음 수, m) | 0
+function ownCameraM() {
+  const steps = isPhone() ? cameraFromSteps(inputValue('steps'), inputOf('league').value) : null;
+  return inputValue('camera') || (steps ? steps.m : 0);
+}
+
+// 투수 뒤 영상에서 자동 끝 공이 홈 전인가(공 크기가 아직 홈 크기까지 안 줄었다)
+function sizesSayEarly() {
+  const m = exp.marks, cameraM = ownCameraM();
+  if (calcView() !== 'center' || !(cameraM > 0)) return false;
+  const balls = [...foundMids(m), m.end];
+  const arrive = arrivalFromSizes({ balls, tRelease: m.start.t, cameraM, flightM: inputValue('flight') });
+  return arrive !== null && arrive - m.end.t > EARLY_END_S;
+}
 
 // 계산이 안 되는 까닭 | null. 사이 공이 두 순간 밖이면 안 된다(첫 · 마지막 공을 거리의 두 끝으로 쓰기 때문)
 function moveProblem(m) {

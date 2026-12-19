@@ -7,8 +7,8 @@
 //  · 프레임 꺼내기 · 화면은 page-autoball.js, 손으로 찍어 재는 계산은 experiments.js
 import { LM, sides, visible } from './landmarks.js?v=9';
 import { frameCell } from './timeaxis.js?v=1';
-import { BALL_RADIUS_M, GRAVITY, SANE, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=4';
-import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=1';
+import { BALL_RADIUS_M, GRAVITY, SANE, ballRadiusAt, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=5';
+import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=2';
 
 const MS_TO_KMH = 3.6, DEG = 180 / Math.PI;
 const NOMINAL_HEIGHT_M = 1.7;   // 키를 안 적었을 때 공 크기 · 빠르기 거르기에만 쓴다(숫자로는 보여 주지 않는다)
@@ -90,8 +90,9 @@ function shapeOf(cells, v, width) {
 }
 
 // 한 프레임에서 공일 수 있는 덩어리들 → [{ x, y, cells }] · ballPx = 공 지름 · reachPx = 한 프레임에 가장 멀리 갈 거리(번진 공의 길이 한도)
-function ballBlobs(v, cut, { width, height }, { ballPx, reachPx }) {
-  const [thin, fat] = WIDTH_OF_BALL;
+//  · thinOfBall = 덩어리가 얇아도 되는 한도(공 지름 비율) — 투구는 흰 줄로 번져 더 얇다(autopitch.js pitcherScene)
+function ballBlobs(v, cut, { width, height }, { ballPx, reachPx, thinOfBall: thin = WIDTH_OF_BALL[0] }) {
+  const fat = WIDTH_OF_BALL[1];
   const maxCells = fat * ballPx * (fat * ballPx + reachPx);
   return brightBlobs(v, width, height, cut)
     .filter((b) => b.cells.length >= MIN_CELLS && b.cells.length <= maxCells)
@@ -170,10 +171,10 @@ function follow(pair, shots, { drop, ballPx }) {
 
 // 잇달은 두 프레임의 덩어리 짝 중 dir 쪽(+1 투수 쪽 | -1 포수 쪽)으로 kmh 빠르기인 것들
 //  · 앞 · 뒤 영상(forward = 0)은 쪽을 안 따지고, 공이 카메라 쪽으로 가며 화면에서 덜 움직이니 느린 쪽 끝은 공 반 개만큼만 본다
-function pairs(shots, { pxPerM, forward, ballPx }, dir, [minKmh, maxKmh]) {
+function pairs(shots, { pxPerM, forward, ballPx, minStepPx = ballPx / 2 }, dir, [minKmh, maxKmh]) {
   const way = (a, b) => !forward || (b.x - a.x) * forward * dir > 0;
   return shots.slice(1).flatMap((shot, k) => {
-    const perKmh = pxPerM * (shot.t - shots[k].t) / MS_TO_KMH, near = forward ? Math.max(minKmh * perKmh, ballPx / 2) : ballPx / 2;
+    const perKmh = pxPerM * (shot.t - shots[k].t) / MS_TO_KMH, near = forward ? Math.max(minKmh * perKmh, ballPx / 2) : minStepPx;
     return shots[k].blobs.flatMap((a) => shot.blobs
       .filter((b) => way(a, b) && dist(a, b) >= near && dist(a, b) <= maxKmh * perKmh)
       .map((b) => [a, b]));
@@ -181,7 +182,7 @@ function pairs(shots, { pxPerM, forward, ballPx }, dir, [minKmh, maxKmh]) {
 }
 
 // dir 쪽으로 가는 매끈한 길들 → [{ balls, path }]. 긴 길의 앞토막도 남긴다(맞은 뒤까지 잘못 이어진 들어오는 공)
-function trails(shots, scene, dir, kmh, least) {
+export function trails(shots, scene, dir, kmh, least) {
   const out = [];
   for (const pair of pairs(shots, scene, dir, kmh)) {
     const balls = follow(pair, shots, scene);
@@ -194,7 +195,7 @@ function trails(shots, scene, dir, kmh, least) {
 }
 
 // 뜬 각(도, 위 +). forward = 투수 쪽
-const degOf = ({ dir }, forward) => Math.atan2(-dir.y, dir.x * forward) * DEG;
+export const degOf = ({ dir }, forward) => Math.atan2(-dir.y, dir.x * forward) * DEG;
 
 // 나가는 길이 타구다운가: 빠르기 · 각 · 움직인 거리
 function likeBatted({ balls, path }, { pxPerM, forward }) {
@@ -267,7 +268,7 @@ function passedThrough(hit, shots, { stepS, ballPx }) {
 }
 
 // 두 길의 공을 합쳐 많은 것, 같으면 어긋남이 작은 것
-const better = (a, b) => {
+export const better = (a, b) => {
   const count = (x) => x.balls.length + x.meet.balls, off = (x) => x.path.rms + x.meet.gap;
   return !b || count(a) > count(b) || (count(a) === count(b) && off(a) < off(b));
 };
@@ -317,7 +318,7 @@ function flowsFromHit({ balls }, { hands }) {
 }
 
 // 어지러운 영상일수록 더 봐야 하는 공 수
-const extraBalls = (shots) => Math.max(0, Math.ceil((mean(shots.map((s) => s.blobs.length)) - QUIET_BLOBS) / BLOBS_PER_BALL));
+export const extraBalls = (shots) => Math.max(0, Math.ceil((mean(shots.map((s) => s.blobs.length)) - QUIET_BLOBS) / BLOBS_PER_BALL));
 
 // shots = 프레임마다 { t(실제 초), blobs: [{ t, k, x, y }] } → 타구 { balls, path, meet(맞은 순간 { t, p, balls: 들어온 공 수 }) } | null
 //  · 앞 · 뒤 영상(where.forward = 0)은 들어오는 공이 화면에서 거의 안 움직여 못 잇는다 → 나가는 공만(fromBat), 입체로 풀어 거른다(likeFlight)
@@ -360,6 +361,7 @@ export function lookFrames(clip, main, { slow, duration, step = LOOK_STEP_S }) {
 }
 
 const MAX_BLOBS = 30;                  // 프레임마다 공다운 것부터 이만큼만 잇는다(흔들린 영상 · 관중석에서 오래 걸리지 않게)
+const SIZE_REACH = 1.5, MIN_SIZE_REACH = 4;   // 공 크기를 잴 때 덩어리 가운데서 볼 만큼(덩어리 두께 · 길이 중 큰 쪽의 배 · 가장 작게 px)
 const MAX_BUSY = 1.6;                  // 같은 자리가 이보다 여러 프레임에서 움직였으면 공이 아니다(몸 · 그림자 · 나뭇잎 · 관중) — 공은 한 번 스쳐 간다
 
 // 뼈대에서 임팩트 때 두 손 자리(px) · 투수 쪽 방향(+1 오른쪽 | -1 왼쪽)
@@ -415,20 +417,32 @@ function shakeMeter() {
 // 프레임(ImageData)을 차례로 넣으면(add) 움직인 덩어리만 남기고, 다 넣은 뒤 find 로 타구를 찾는다 — 그림은 세 장만 들고 있는다(폰 메모리)
 //  · size = 그림 크기 · stepS = 프레임 사이(실제 초) · scene = { hands, forward(size 기준 px), staturePx, tMain }
 //  · 찾은 공의 x, y 는 흔들림을 맞춘 화면(첫 프레임) 자리, on 은 그 프레임 화면 그대로의 자리. feet(주었으면)도 같은 화면 자리로 돌려준다
-export function ballWatch(size, stepS, { staturePx: tall, hands, feet, ...where }) {
+//  · finder = 공 길 고르기(타구 findPath · 투구 autopitch.js findPitch) — 덩어리 찾기 · 흔들림 맞추기는 같다
+export function ballWatch(size, stepS, { staturePx: tall, hands, feet, ...where }, finder = findPath) {
   const pxPerM = tall / NOMINAL_HEIGHT_M, ballPx = 2 * BALL_RADIUS_M * pxPerM, reachPx = MAX_KMH / MS_TO_KMH * stepS * pxPerM;
   const scene = { ...where, stepS, pxPerM, ballPx, reachPx, drop: GRAVITY * pxPerM, camera: feet && { size, feet } };
   const busy = new Uint8Array(size.width * size.height), last = [], shots = [], shake = shakeMeter();
+  let ref = null;   // 흔들림 기준(첫 프레임, 반으로 줄인 그림) — 찾은 공의 sx · sy 를 손으로 찍는 기준에 옮길 때 쓴다
   const look = ([prev, cur, next]) => {
     const v = moved(prev.lum, cur.lum, next.lum), cut = Math.max(MIN_DIFF, NOISE_K * medianAbs(v));
     v.forEach((x, i) => { if (x > cut) busy[i]++; });
-    shots.push({ t: cur.t, off: cur.off, blobs: ballBlobs(v, cut, size, scene) });
+    const blobs = ballBlobs(v, cut, size, scene);
+    shots.push({ t: cur.t, off: cur.off, blobs: scene.sizeBalls ? blobs.map(sized(cur.lum)) : blobs });
   };
-  const once = (blob) => mean(blob.cells.map((i) => busy[i])) <= MAX_BUSY;
-  const place = ({ t, off }, k) => ({ x, y }) => ({ t, k, x, y, on: { x: x + off.dx, y: y + off.dy } });
+  // 덩어리 자리에서 이 프레임 그림으로 잰 공 반지름(px, r) — 투구 찾기(scene.sizeBalls)만, 타구는 안 쓴다
+  //  · 움직인 덩어리는 앞 · 뒤 공과 겹치면(느린 영상 · 멀어지는 공) 공 가장자리 한 조각뿐이라 두께 · 길이 중 큰 쪽으로 볼 만큼을 잡는다
+  //  · 투수 뒤 · 포수 뒤 폰은 이 크기로 카메라 거리를 잰다(experiments.js cameraFromBalls) — 못 재면 r 이 없다
+  const sized = (lum) => (blob) => {
+    const reach = Math.max(MIN_SIZE_REACH, SIZE_REACH * Math.max(blob.thick, blob.long));
+    const r = ballRadiusAt(lum, size.width, size.height, blob.x, blob.y, reach);
+    return r ? { ...blob, r } : blob;
+  };
+  const once = (blob) => mean(blob.cells.map((i) => busy[i])) <= (scene.maxBusy ?? MAX_BUSY);   // 앞 · 뒤 영상의 던진 공은 제자리 곁을 여러 장 지난다(automove.js)
+  const place = ({ t, off }, k) => ({ x, y, r }) => ({ t, k, x, y, r, on: { x: x + off.dx, y: y + off.dy } });
   return {
     add(t, image) {
       const off = shake(image);
+      if (!ref) ref = { t, image: halved(image) };
       last.push({ t, off, lum: shifted(luminance(image), size, off) });
       if (last.length > 3) last.shift();
       if (last.length === 3) look(last);
@@ -439,9 +453,9 @@ export function ballWatch(size, stepS, { staturePx: tall, hands, feet, ...where 
       const likeBall = (blob) => Math.abs(Math.log(blob.thick / ballPx));
       const pick = (blobs) => blobs.filter(once).sort((a, b) => likeBall(a) - likeBall(b)).slice(0, MAX_BLOBS);
       const clean = shots.map((shot, k) => ({ t: shot.t, blobs: pick(shot.blobs).map(place(shot, k)) }));
-      const steady = (p) => ({ x: p.x - off.dx, y: p.y - off.dy });
-      const camera = feet && { size, feet: steady(feet) }, found = findPath(clean, { ...scene, camera, hands: steady(hands) });
-      return found && { ...found, feet: camera && camera.feet };
+      const steady = (p) => ({ ...p, x: p.x - off.dx, y: p.y - off.dy });
+      const camera = feet && { size, feet: steady(feet) }, found = finder(clean, { ...scene, camera, hands: Array.isArray(hands) ? hands.map(steady) : steady(hands) });
+      return found && { ...found, feet: camera && camera.feet, ref };
     },
   };
 }

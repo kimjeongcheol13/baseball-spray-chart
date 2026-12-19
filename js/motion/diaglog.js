@@ -32,13 +32,13 @@ export function diagNewRun(data) {
 }
 
 export function diagNote(stage, data) {
-  run.push({ stage, s: secondsIn(), ...tidy(data) });
+  run.push(tidy({ stage, s: secondsIn(), ...data }));
   console.info(LOG, stage, data);
 }
 
 // 실패 — 에러 전문(이름 · 메시지 · 호출 위치)을 남긴다
 export function diagError(stage, err, data = {}) {
-  run.push({ stage, s: secondsIn(), ...tidy(data), error: errorText(err), stack: (err && err.stack) || '' });
+  run.push(tidy({ stage, s: secondsIn(), ...data, error: errorText(err), stack: (err && err.stack) || '' }));
   console.error(LOG, stage, data, err);
 }
 

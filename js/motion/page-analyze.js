@@ -302,6 +302,7 @@ async function pickAuto(opt, range, hz) {
   const key = pickKey(opt, range);
   const region = opt.mode === 'pitch' && picks.has(key) ? picks.get(key) : await findRegion(opt, range, hz);
   if (state.stopping) return false;   // 다 못 보고 고른 것은 쓰지 않는다
+  diagNote('pick', { mode: opt.mode, found: Boolean(region), start: range.start, end: range.end });
   setRegion(region, region ? true : null);   // 못 골랐다고 false(사용자가 지움)로 두면 다음 분석부터 안 고른다
   return Boolean(region);
 }
@@ -487,6 +488,7 @@ async function retryAsPitch(opt, got, hz) {
   const clue = pitchClueOf(opt, got.last);
   if (clue === 'no') return { got, pitched: false, tried: false };
   const asPitch = { ...opt, mode: 'pitch' };
+  diagNote('pitchTry', { clue });   // 타자로 읽은 것이 투구처럼 보여 투수로 다시 읽는다
   readLabel = clue === 'yes' ? PITCH_READ_TEXT : PITCH_TRY_TEXT;
   const read = await readSettled(asPitch, { ...state.range }, hz, true);
   const sure = Boolean(read) && (clue === 'yes' || pitchConfirmed({ ...asPitch, hand: read.hand || asPitch.hand }, read.last));

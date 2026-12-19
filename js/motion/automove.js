@@ -3,8 +3,8 @@
 //  · 공 찾기 · 흔들림 맞추기는 타구와 같다(autoball.js ballWatch · trails). 손을 떠난 순간은 투구와 같다(autopitch.js fromHand)
 //  · 앞 · 뒤 영상에서 공은 멀어지거나 다가오며 크기가 바뀌고 화면에서 덜 움직인다 → 작게 찍힌 공까지 보고, 손에서 멀어지는 길만
 //  · 못 찾으면 null — 손으로 찍는 칸을 쓴다
-import { better, fitPath, trails } from './autoball.js?v=7';
-import { wristTrack } from './autopitch.js?v=2';
+import { better, fitPath, trails } from './autoball.js?v=8';
+import { wristTrack } from './autopitch.js?v=3';
 import { MIN_SIZE_PX, SNAP_ERR_PX, fitQuadratic } from './experiments.js?v=5';
 
 const THROW_KMH = [50, 175];     // 화면 위 빠르기 거르기(앞 · 뒤 영상은 화면에서 덜 움직여 윗값만 쓰인다)
@@ -17,6 +17,8 @@ const SIZE_JUMP = 2;             // 공 반지름이 바로 앞에 잰 공의 �
                                  //  한 장(1/30초 · 1.2m)에 1.6배 안. 시험 영상(투수 뒤 30m 확대): 홈 뒤 얼룩 8 → 21px 를 이어 휨 70cm(정답 39)로 틀렸다
 const FIRST_SLOW = 0.5;          // 첫 걸음(첫 공 → 둘째)이 다음 걸음 빠르기의 이만큼도 안 되면 첫 공을 뗀다 — 놓은 바로 뒤가 화면에서 가장 빠르다
                                  //  (실제 bp2 첫 걸음 1.2배 · 시험 영상 4K: 손에 붙어 밀린 첫 공 0.2배)
+const THROW_MISS = 3;            // 던진 공은 잇달아 이만큼 못 봐도 잇는다 — 느린 커브는 투수 다리(흰 양말)가 지나가며 몇 장 가린다
+                                 //  (시험 영상 커브 106km/h 10걸음: 가려 홈까지 못 따라감). 엉뚱한 얼룩으로 이어 가면 cutOffPath 가 뗀다
 const TAIL_FIT_N = 6;            // 그 길은 끝 공 앞 이만큼으로 잇는다(멀어지는 공의 화면 길은 시각의 이차식과 조금씩 어긋나 가까운 공만)
 const STRAIGHT = 0.85;           // 첫 공 ~ 끝 공 곧은 거리 ÷ 걸어온 거리 — 던진 공은 거의 곧게 가고, 무릎 · 팔꿈치는 오락가락한다(실제 0.66)
 const AWAY_STEPS = 0.8;          // 손에서 멀어지는 걸음이 이만큼(비율)은 되어야 한다(흔들림 · 가림 몫)
@@ -40,7 +42,8 @@ export const THROW_LOOK = { look: LOOK_S, maxFps: MAX_FPS };   // autopitch.js p
 export function throwScene({ frames, at, main, size }) {
   const hands = wristTrack({ frames, at, main, size });
   if (!hands.length) return null;
-  return { hands, forward: 0, thinOfBall: FAR_OF_BALL, minStepPx: MIN_STEP_PX, maxBusy: MAX_BUSY, sizeBalls: true };   // sizeBalls: 공 크기도 잰다(카메라 거리)
+  const look = { forward: 0, thinOfBall: FAR_OF_BALL, minStepPx: MIN_STEP_PX, maxBusy: MAX_BUSY, maxMiss: THROW_MISS };
+  return { hands, ...look, sizeBalls: true };   // sizeBalls: 공 크기도 잰다(카메라 거리)
 }
 
 // 첫 공이 릴리스 무렵 손목 곁에서 나왔나 → 놓은 순간 { t, p(첫 두 공 빠르기로 거꾸로 이은 자리), balls: 0, gap } | null

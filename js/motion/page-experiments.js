@@ -9,12 +9,12 @@ import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
   cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo, SANE,
-  cameraFromSteps, cameraFromBalls, blendCameras, behindRubber, arrivalFromSizes,
-} from './experiments.js?v=6';
+  cameraFromSteps, cameraFromBalls, blendCameras, behindRubber, endBeforePlate, PITCH_DISTANCE,
+} from './experiments.js?v=7';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=43';
-import { showStuff, startStuff } from './page-stuff.js?v=39';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto, retryAfterFps } from './page-autoball.js?v=19';
+import { showStuff, startStuff } from './page-stuff.js?v=40';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto, retryAfterFps } from './page-autoball.js?v=20';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=4';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
@@ -22,7 +22,9 @@ const AUTO = { launch: autoLaunch, speed: autoSpeed, spin: autoSpin };
 const isAuto = () => exp.kind in AUTO;
 const autoResult = () => (isAuto() ? AUTO[exp.kind]() : null);
 // 공만 저절로 찾아 찍는 칸에 채우는 것(무브먼트) — 기준 끝(홈플레이트 · 투수판)은 코치가 찍는다
-const fillsBalls = () => exp.kind === 'move';
+// 홈까지 따라간 공을 찍는 칸에 채우나: 무브먼트 · 앞 · 뒤 영상의 구속(공이 화면에서 거의 안 움직여 옆 영상처럼 키로 못 잰다)
+const behindView = () => Boolean(state.result) && state.result.view === 'depth';
+const fillsBalls = () => exp.kind === 'move' || (exp.kind === 'speed' && behindView());
 
 // 회전수를 저절로 못 잰 까닭(autospin.js why)
 const SPIN_WHY = {
@@ -43,8 +45,13 @@ const KINDS = {
     inputs: [
       { key: 'flight', label: '공이 날아간 거리 (m)', value: DEFAULT_FLIGHT_M, step: '0.01' },
       { key: 'known', label: '알고 있는 구속 (km/h) — 중계 리플레이처럼 몇 배 느린지 모를 때 넣으면 배속을 거꾸로 재요 · 없으면 비워요', value: '', step: '1' },
+      { key: 'steps', label: '폰이 투수판 뒤 몇 걸음에 있었나요 (어른 걸음) — 투수 뒤에서 찍은 폰 영상만 · 넣으면 공 크기로 공을 끝까지 따라갔는지 봐요(한 걸음만 틀려도 틀릴 수 있어요)', value: '', step: '1', phoneOnly: true },
     ],
     ready: PAIR, fail: PAIR_FAIL,
+    // 앞 · 뒤 영상: 공이 투수 다리 · 타자에 가려지면 미트 전에 끊긴다(시험 영상 커브: 146 km/h vs 실제 108) → 사람이 미트 프레임을 보고 고른다
+    askMitt: (t) => `${t} — 영상에 보이는 프레임이 공이 포수 미트에 닿은 순간인가요? 「맞아요」를 눌러야 구속을 보여 주고 저장할 수 있어요.`,
+    handMitt: '영상을 공이 미트에 닿는 프레임으로 옮기고 아래 「공이 포수 미트에 닿은 첫 프레임」의 「지금 프레임」을 눌러 주세요.',
+    autoEnd: '공을 끝까지 못 따라갔어요. 미트 프레임을 직접 찍어 주세요 — 영상을 공이 미트에 닿는 프레임으로 옮기고 아래 「공이 포수 미트에 닿은 첫 프레임」의 「지금 프레임」을 눌러요.',
     notes: [
       '중계 슬로 리플레이는 몇 배 느린지 정해져 있지 않아요. 같은 공의 중계 구속을 넣으면 배속을 알려 주고, 그 배속으로 두면 같은 리플레이에서 회전수도 잴 수 있어요.',
       '날아간 거리 = 투구 거리(정식 18.44m · 리틀 14.02m)에서 공을 놓는 곳이 투수판보다 앞선 만큼(보통 1.5m 안팎)을 뺀 값이에요.',
@@ -542,13 +549,46 @@ function clearTapped() {
 }
 
 // 저절로 찾은 무브먼트 공을 찍는 칸에 한 번 채운다 — 그다음엔 손으로 찍은 공처럼 다시 눌러 고친다
+//  · 구속 칸은 놓는 순간 · 마지막 공 시각만 두 칸(a · b)에 채운다
 function fillAutoBalls() {
   const got = fillsBalls() ? autoThrow() : null, m = exp.marks;
-  if (!got || exp.autoFrom === got.from || m.start || m.end || (m.mid || []).length) return;
+  if (!got || exp.autoFrom === got.from || m.start || m.end || (m.mid || []).length || m.a || m.b) return;
   exp.autoFrom = got.from;
+  if (exp.kind === 'speed') { fillAutoSpeed(got); return; }
   const shake = autoShake(got.ref), fit = (b) => ({ ...b, sx: b.sx + shake.sx, sy: b.sy + shake.sy });
   const onGrid = (b) => fit({ ...b, t: frameCenter(frameOf(b.t)) });   // 손으로 찍은 공과 같은 시각 칸 — 다시 찍으면 그 공을 바꾼다
   Object.assign(m, { start: fit(got.start), mid: got.mid.map(onGrid), end: onGrid(got.end) });
+}
+
+// 손으로 찍는 칸과 같은 시각 칸(프레임 가운데)으로 — 다시 찍으면 그 칸을 바꾼다
+//  · 영상을 미트 프레임으로 옮겨 둔다 — 사람이 그 프레임을 보고 「맞아요 · 아니에요」를 고른다
+function fillAutoSpeed({ start, end }) {
+  const onGrid = (b) => ({ t: frameCenter(frameOf(b.t)), auto: true });
+  Object.assign(exp.marks, { a: onGrid(start), b: onGrid(end) });
+  $('expHand').open = true;   // 채운 두 칸의 시각이 보이게(구속은 자동 칸이라 평소엔 접혀 있다)
+  showMitt();
+}
+
+// 영상을 멈추고 저절로 고른 미트 프레임으로 옮긴다
+function showMitt() {
+  el.video.pause();
+  el.video.currentTime = exp.marks.b.t;
+}
+
+// 「맞아요」: 저절로 찾은 미트 프레임을 믿는다 → 구속을 보여 주고 저장할 수 있다
+//  · 영상이 다른 프레임이면 먼저 미트 프레임으로 옮긴다 — 보고 다시 누른다(안 본 프레임을 맞다고 하지 않게)
+function mittOk() {
+  if (frameOf(el.video.currentTime) !== frameOf(exp.marks.b.t)) { showMitt(); return; }
+  exp.marks.b = { ...exp.marks.b, ok: true };
+  render();
+}
+
+// 「아니에요」: 미트 프레임을 지우고 손으로 찍는 칸으로 간다(놓는 순간은 그대로 둔다)
+function mittNo() {
+  delete exp.marks.b;
+  $('expHand').open = true;
+  $('expHand').scrollIntoView({ block: 'center' });
+  render();
 }
 
 // 찾은 공은 재기 첫 프레임을 기준으로 흔들림을 쟀다 → 손으로 찍는 기준(shakeRef)으로 옮길 양 { sx, sy }
@@ -581,11 +621,26 @@ const autoEnd = () => Boolean(exp.marks.end && exp.marks.end.auto);
 //  · 157 km/h 넘게 던지는 투수는 자동 끝 공으로는 숨겨진다 — 미트 닿는 순간을 손으로 찍으면 나온다
 const tooFast = (r) => !(inputValue('kmh') > 0) && r.avgKmh > AUTO_END_KMH;
 const endTooSoon = (r) => autoEnd() && (tooFast(r) || sizesSayEarly());
+// 앞 · 뒤 영상 구속 칸: 저절로 채운 미트 프레임(b) — 사람이 「맞아요」를 눌러야 숫자를 보여 주고 저장한다
+const autoMitt = () => exp.kind === 'speed' && Boolean(exp.marks.b && exp.marks.b.auto);
+const mittUnchecked = () => autoMitt() && !exp.marks.b.ok;
+// 저절로 채운 미트 프레임이 홈 전이다(공을 놓쳤다): 평균이 너무 빠르거나, 걸음 수를 넣었으면 공 크기가 아직 홈 크기가 아니다
+const speedEndEarly = (r) => autoMitt() && (r.kmh > AUTO_END_KMH || speedSizesEarly());
+// 숨긴 결과(일찍 끊긴 자동 끝 공 · 아직 안 고른 미트 프레임) — 저장도 못 하게 한다
+const hiddenResult = (r) => Boolean(r) && (speedEndEarly(r) || mittUnchecked() || (exp.kind === 'move' && endTooSoon(r)));
 
-// 공 크기로 잰 홈 도착(그 흔들림을 뺀 이른 쪽)이 자동 끝 공보다 이만큼(실제 초 — 30fps 2장) 넘게 뒤면 끝 공이 홈 전이다
-//  · 시험 영상 커브(6걸음): 끝 0.15초를 못 찾아 평균 143 km/h(실제 106) — 구속 거르기(150)로는 못 걸렀다.
-//    크기로 잰 도착은 제대로 된 끝과 0.04초 안(빠른 공 4K 1.935 vs 1.93초)
-const EARLY_END_S = 0.07;
+// 구속 칸은 투구 거리 칸이 없다 — 날아간 거리로 리그를 가른다(정식 16.94 · 리틀 12.52m)
+const leagueOf = (flightM) => (flightM < PITCH_DISTANCE.little ? 'little' : 'pro');
+
+// 앞 · 뒤 폰 영상 구속 칸: 걸음 수를 넣었을 때만 공 크기로 자동 끝 공이 홈 전인지 본다(무브먼트와 같은 잣대)
+//  · 걸음 수가 없으면 못 가린다 — 홈플레이트가 화면 어디인지 몰라 끝 공 자리만으로는 모른다
+//    (시험 영상: 가려져 끊긴 끝 공도 제대로 된 끝보다 화면 높이 3~6% 위일 뿐이고, 그 자리는 카메라 자리마다 다르다)
+function speedSizesEarly() {
+  const got = autoThrow(), flightM = inputValue('flight');
+  const cam = got && cameraFromSteps(inputValue('steps'), leagueOf(flightM));
+  if (!cam) return false;
+  return endBeforePlate({ balls: [...got.mid, got.end], tRelease: got.start.t, end: got.end, cameraM: cam.m, flightM, slow: options().slow });
+}
 
 // 공 크기와 따로 잰 카메라 거리(적은 값 · 걸음 수, m) | 0
 function ownCameraM() {
@@ -593,19 +648,12 @@ function ownCameraM() {
   return inputValue('camera') || (steps ? steps.m : 0);
 }
 
-// 투수 뒤 폰 영상에서 자동 끝 공이 홈 전인가(공 크기가 아직 홈 크기까지 안 줄었다)
-//  · 끝에서 엉뚱한 얼룩을 뗀 길(tailCut — 공을 놓쳤다)은 흔들림을 빼지 않고 본다. 크기로 잰 도착은 공이 느려지는 만큼
-//    이르게 나와(시험 영상 커브 6걸음: 1.95 vs 실제 2.02초) 흔들림까지 빼면 놓친 끝도 못 가린다
-//  · 깨끗한 길은 흔들림(sd)을 뺀 이른 쪽으로 본다 — 맞는 끝을 괜히 숨기지 않게
+// 투수 뒤 폰 영상에서 자동 끝 공이 홈 전인가(공 크기가 아직 홈 크기까지 안 줄었다 — endBeforePlate)
 //  · 중계 중견수 화면은 빼다 — 카메라가 멀어 공 크기가 거의 안 바뀐다(ballCamera 와 같다)
-//  · 시각은 영상 초(슬로모션은 늘어난 시각)라 기준도 slow 배
 function sizesSayEarly() {
   const m = exp.marks, cameraM = ownCameraM();
   if (!isPhone() || calcView() !== 'center' || !(cameraM > 0)) return false;
-  const balls = [...foundMids(m), m.end];
-  const arrive = arrivalFromSizes({ balls, tRelease: m.start.t, cameraM, flightM: inputValue('flight') });
-  const slack = m.end.tailCut ? 0 : arrive && arrive.sd;
-  return arrive !== null && arrive.t - slack - m.end.t > EARLY_END_S * options().slow;
+  return endBeforePlate({ balls: [...foundMids(m), m.end], tRelease: m.start.t, end: m.end, cameraM, flightM: inputValue('flight'), slow: options().slow });
 }
 
 // 계산이 안 되는 까닭 | null. 사이 공이 두 순간 밖이면 안 된다(첫 · 마지막 공을 거리의 두 끝으로 쓰기 때문)
@@ -720,7 +768,10 @@ function resultText(r) {
     const half = '포심처럼 실밥이 반 바퀴마다 같아 보이는 공은 두 배로 나올 수 있어요. 구종에 비해 너무 높으면 반으로 보세요.';
     return [`약 ${fmt(r.rpm)} rpm (범위 ${fmt(r.low)}~${fmt(r.high)}) · 한 바퀴 약 ${r.frames}장${slowText()}`, [r.sane ? half : slowCheck() || check]];
   }
-  if (exp.kind === 'speed') return [`약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)}) · ${r.frames}프레임 사이${slowText()}`, r.sane ? [] : [slowCheck() || check]];
+  if (exp.kind === 'speed') {
+    const warn = [!r.sane && (slowCheck() || check)].filter(Boolean);
+    return [`약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)}) · ${r.frames}프레임 사이${slowText()}`, warn];
+  }
   if (exp.kind === 'spin') {
     const warn = [r.tooFast && '한 바퀴가 4프레임도 안 걸려요. 이 영상으로는 실제 회전을 놓쳤을 수 있어요.', !r.sane && (slowCheck() || check)].filter(Boolean);
     return [`약 ${fmt(r.rpm)} rpm (범위 ${fmt(r.low)}~${fmt(r.high)}) · ${r.frames}프레임 사이${slowText()}`, warn];
@@ -751,11 +802,20 @@ function renderResult(r) {
     return [];
   }
   if (!r) {
-    out.textContent = kind().ready(exp.marks) ? failText() : '';
+    const handMitt = exp.kind === 'speed' && exp.marks.a && exp.marks.a.auto && !exp.marks.b;
+    out.textContent = kind().ready(exp.marks) ? failText() : handMitt ? KINDS.speed.handMitt : '';
     return [];
   }
   if (exp.kind === 'move' && (!r.sane || endTooSoon(r))) {   // 말이 안 되는 휨 · 일찍 끊긴 자동 끝 공을 그럴듯한 숫자로 보여 주지 않는다
     out.textContent = insaneText(r);
+    return [];
+  }
+  if (speedEndEarly(r)) {
+    out.textContent = KINDS.speed.autoEnd;
+    return [];
+  }
+  if (mittUnchecked()) {   // 버튼은 아래 고정 칸(expMittAsk) — 그릴 때마다 새로 만들면 누르는 손가락이 헛돈다
+    out.textContent = KINDS.speed.askMitt(timeText(exp.marks.b.t));
     return [];
   }
   if (r.why) {   // 저절로 찾은 공으로 회전수는 못 잰 까닭(아래 손 칸으로 잰다)
@@ -796,7 +856,8 @@ function renderKinds() {
 // 손으로 찍는 칸: 저절로 재는 것(타구 · 구속 · 회전수)은 결과 아래에 접어 두고, 나머지는 늘 펼친다(접는 제목도 숨긴다)
 function foldHand() {
   const folded = isAuto();
-  $('expResult')[folded ? 'after' : 'before']($('expHand'));
+  if (folded) $('expMittAsk').after($('expHand'));   // 자동 칸: 결과 · 「맞아요 · 아니에요」 바로 밑에 접어 둔다
+  else $('expResult').before($('expHand'));
   $('expHandTitle').hidden = !folded;
   $('expHand').open = !folded;
 }
@@ -816,8 +877,10 @@ function renderInputs() {
 }
 
 // 투수 뒤 폰에만 쓰는 칸(걸음 수)은 그때만 보인다
+//  · 구속 칸은 앞 · 뒤 영상일 때(걸음 수로 공을 끝까지 따라갔는지 본다)
 function showViewInputs() {
-  kind().inputs.filter((f) => f.phoneOnly).forEach((f) => { inputOf(f.key).closest('label').hidden = !isPhone(); });
+  const show = isPhone() || (exp.kind === 'speed' && behindView());
+  kind().inputs.filter((f) => f.phoneOnly).forEach((f) => { inputOf(f.key).closest('label').hidden = !show; });
 }
 
 function numberInput(f) {
@@ -909,12 +972,14 @@ function render() {
 function renderLive() {
   if (!exp.kind) return;
   const k = kind(), hasVideo = !!el.video.videoWidth;
-  showAutoBall(isAuto() || fillsBalls(), $('expBox').open && !hasTapped(), fillsBalls());   // 손으로 찍은 공이 있으면 저절로 재서 지우지 않는다
+  showViewInputs();   // 구속 칸 걸음 수는 분석이 끝나 앞 · 뒤 영상인 걸 알아야 보인다
+  showAutoBall(isAuto() || fillsBalls(), $('expBox').open && !hasTapped(), fillsBalls() && exp.kind);   // 손으로 찍은 공이 있으면 저절로 재서 지우지 않는다
   renderAsk();
   $('expTime').textContent = hasVideo ? timeText(el.video.currentTime) : '영상이 있어야 잴 수 있어요';
   const r = hasVideo ? compute() : null, warn = hasVideo ? renderResult(r) : [];
+  $('expMittAsk').hidden = !(r && mittUnchecked() && !speedEndEarly(r)) || asking();
   const fail = asking() ? ASK_TEXT : r || !hasVideo || !k.ready(exp.marks) ? null : failText();
-  showStuff(exp.kind, r, { fail, fps: fps(), slow: options().slow });   // 저장 버튼은 보여 준 결과로만 켠다
+  showStuff(exp.kind, hiddenResult(r) ? null : r, { fail, fps: fps(), slow: options().slow });   // 저장 버튼은 보여 준 결과로만 켠다
   $('expNotes').replaceChildren(...[...warn.map((w) => node('li', 'warn', w)), ...k.notes.map((n) => node('li', '', n))]);
   renderMarks();
 }
@@ -941,6 +1006,8 @@ export function startExperiments() {
   renderInputs();
   $('expBox').addEventListener('toggle', onToggle);
   $('expPrev').addEventListener('click', () => step(-1));
+  $('btnMittYes').addEventListener('click', mittOk);
+  $('btnMittNo').addEventListener('click', mittNo);
   $('expNext').addEventListener('click', () => step(1));
   $('expFps').replaceChildren(...FPS_CHOICES.map((f) => { const o = node('option', '', `${f}fps`); o.value = String(f); return o; }));
   $('expFps').value = '30';

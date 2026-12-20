@@ -5,7 +5,7 @@
   var at = function (frame, fps) { return (frame + 0.5) / fps; };   // 화면이 찍는 시각 = 프레임 가운데
 
   test('(준비) 실험 측정 모듈을 불러온다', async function () {
-    X = await import('/js/motion/experiments.js?v=6');
+    X = await import('/js/motion/experiments.js?v=7');
     ok(X.pitchSpeed && X.spinRate && X.launch && X.span, '모듈 로드');
     eq(X.DEFAULT_FLIGHT_M, 16.94, '기본 날아간 거리 = 18.44 − 1.5');
   });
@@ -180,6 +180,20 @@
     eq(X.cameraFromBalls({ balls: balls(24, 1000, -1, 4), start: start, end: end, flightM: F, view: 'center' }), null, '공 4개로는 못 잰다');
     eq(X.cameraFromBalls({ balls: balls(24, 1000, -1, 12).slice(8), start: start, end: end, flightM: F, view: 'center' }), null, '홈 가까이 몰린 공으로는 못 잰다');
     eq(X.cameraFromBalls({ balls: balls(135, 6000, -1, 12), start: start, end: end, flightM: F, view: 'center' }), null, '중계처럼 멀면 크기가 거의 안 바뀌어 못 잰다');
+  });
+
+  test('투수 뒤 폰: 걸음 수를 알면 공 크기로 자동 끝 공이 홈 전인지 가린다(시험 영상에서 찾은 공 그대로)', async function () {
+    // [시각(초), 반지름 ÷ 영상 폭] — 투수 뒤 시험 영상에서 자동으로 찾은 사이 공 + 끝 공(앞쪽 0 = 크기 못 잼)
+    var ball = function (p) { return { t: p[0], rw: p[1] }; };
+    var curve = [[1.4667,0],[1.5,0],[1.5333,0],[1.5667,0],[1.6,0.004386],[1.6333,0.003942],[1.6667,0.003661],[1.7,0.003357],[1.7333,0.003022],[1.7667,0.002924],[1.8,0.002681],[1.8667,0.002414]].map(ball);
+    var fast = [[1.5,0],[1.5333,0],[1.5667,0.008386],[1.6,0.006387],[1.6333,0.005979],[1.6667,0.00573],[1.7,0.005344],[1.7333,0.005064],[1.7667,0.004788],[1.8,0.004581],[1.8333,0.004228],[1.8667,0.004182],[1.9,0.004251],[1.9333,0]].map(ball);
+    var early = function (balls, tRelease, steps) {
+      var end = Object.assign({}, balls[balls.length - 1], { tailCut: true });
+      return X.endBeforePlate({ balls: balls, tRelease: tRelease, end: end, cameraM: X.cameraFromSteps(steps, 'pro').m, flightM: 16.94 });
+    };
+    eq(early(curve, 1.45, 6), true, '커브 6걸음: 투수 다리에 가려 1.867초에 끊김(실제 미트 2.018초 · 146 km/h 로 나오던 공) → 숨긴다');
+    eq(early(fast, 1.4833, 16), false, '빠른 공: 1.933초 끝(실제 1.931초) → 그대로 보여 준다');
+    eq(X.endBeforePlate({ balls: curve, tRelease: 1.45, end: curve[11], cameraM: 0, flightM: 16.94 }), false, '걸음 수 모르면 못 가린다');
   });
 
   test('공 반지름 재기: 번진 공도 절반 밝기 자리로 잰다 · 다른 밝은 것과 붙으면 못 잰다', async function () {

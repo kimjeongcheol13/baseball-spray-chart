@@ -428,6 +428,24 @@ export function arrivalFromSizes({ balls, tRelease, cameraM, flightM }) {
   return { t: fit.x0 + k * (tRelease - fit.x0), sd: (k - 1) * Math.sqrt(fit.varX0) };
 }
 
+// 공 크기로 잰 홈 도착(그 흔들림을 뺀 이른 쪽)이 자동 끝 공보다 이만큼(실제 초 — 30fps 2장) 넘게 뒤면 끝 공이 홈 전이다
+//  · 시험 영상 커브(6걸음): 끝 0.15초를 못 찾아 평균 143 km/h(실제 106) — 구속 거르기(150)로는 못 걸렀다.
+//    크기로 잰 도착은 제대로 된 끝과 0.04초 안(빠른 공 4K 1.935 vs 1.93초)
+export const EARLY_END_S = 0.07;
+
+// 투수 뒤 영상에서 자동으로 찾은 끝 공(end)이 홈 전인가 — 공 크기가 아직 홈 크기까지 안 줄었다
+//  · balls = 사이 공 + 끝 공 [{ t, rw }] · cameraM = 카메라 ~ 홈 거리(걸음 수 등 공 크기와 따로 잰 값)
+//  · 끝에서 엉뚱한 얼룩을 뗀 길(tailCut — 공을 놓쳤다)은 흔들림을 빼지 않고 본다. 크기로 잰 도착은 공이 느려지는 만큼
+//    이르게 나와(시험 영상 커브 6걸음: 1.95 vs 실제 2.02초) 흔들림까지 빼면 놓친 끝도 못 가린다
+//  · 깨끗한 길은 흔들림(sd)을 뺀 이른 쪽으로 본다 — 맞는 끝을 괜히 숨기지 않게
+//  · 시각은 영상 초(슬로모션은 늘어난 시각)라 기준도 slow 배
+export function endBeforePlate({ balls, tRelease, end, cameraM, flightM, slow = 1 }) {
+  const arrive = arrivalFromSizes({ balls, tRelease, cameraM, flightM });
+  if (!arrive) return false;
+  const slack = end.tailCut ? 0 : arrive.sd;
+  return arrive.t - slack - end.t > EARLY_END_S * slow;
+}
+
 // balls = [{ t, rw(반지름 ÷ 영상 폭) }] · start · end = 놓는 순간 · 홈 도착 { t } · 나머지는 aheadAt 와 같다
 //  → { m, low, high }(카메라 ~ 홈플레이트 m, 0.1 단위) | null(공이 적음 · 몰림 · 크기가 거리와 안 맞음 · 범위가 너무 넓음)
 export function cameraFromBalls({ balls, start, end, flightM, kmh = 0, slow = 1, view = 'center' }) {

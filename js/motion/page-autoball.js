@@ -4,11 +4,11 @@
 //  · 칸을 열면 저절로 한 번 잰다. 분석을 다시 하거나 임팩트 · 좌우 · 촬영 속도가 바뀌면 앞서 잰 것은 버린다
 //  · 선수 키는 이 기기에 기억한다(sl_motion_height — 이 키는 이 파일만 쓴다)
 //  · 앞 · 뒤에서 찍은 영상은 카메라 ~ 타자 거리 칸(#autoDistance)을 보인다 — 비우면 폰 1배로 어림하고 그 거리를 결과에 알린다(영상마다 달라 기억하지 않는다)
-import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=10';
-import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=5';
-import { THROW_LOOK, findThrow, throwMarks, throwScene } from './automove.js?v=6';
-import { spinOf } from './page-autospin.js?v=10';
-import { SANE } from './experiments.js?v=6';
+import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=11';
+import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=6';
+import { THROW_LOOK, findThrow, throwMarks, throwScene } from './automove.js?v=7';
+import { spinOf } from './page-autospin.js?v=11';
+import { SANE } from './experiments.js?v=7';
 import { decodeAt } from './decode.js?v=8';
 import { filedFps, pickedFps, needsFps } from './fpsask.js?v=4';
 import { frameCell } from './timeaxis.js?v=1';
@@ -33,29 +33,34 @@ const TEXT = {
   pitchBusy: '던진 공을 찾는 중…',
   pitchFound: '찾은 공마다 노란 동그라미를 쳤어요. 한 장씩 넘길 때 던진 공이 동그라미를 차례로 지나가면 맞게 잰 거예요. 아니면 아래 「직접 찍어서 재기」로 재 주세요.',
   pitchNone: '던진 공을 찾지 못했어요. 투수 옆(1루나 3루 쪽)에서, 공을 놓은 뒤 몇 장 동안 날아가는 게 보이게 투수 앞쪽을 넉넉히 담아 찍어 주세요. 60fps 이상이면 더 잘 찾아요.',
-  pitchDepth: '포수 뒤 · 투수 뒤에서 찍은 영상은 던진 공이 화면에서 거의 안 움직여 구속 · 회전수를 자동으로 못 재요. 투수 옆(1루나 3루 쪽)에서 찍거나 아래 「직접 찍어서 재기」로 재 주세요.',
+  pitchDepth: '포수 뒤 · 투수 뒤에서 찍은 영상은 실밥이 작게 보여 회전수를 자동으로 못 재요(구속은 「구속」 칸에서 자동으로 재요). 투수 옆에서 공이 크게 보이게 찍거나 아래 「직접 찍어서 재기」로 재 주세요.',
   throwReady: '버튼을 누르면 던진 공을 홈까지 따라가 찾아요.',
   throwBusy: '던진 공을 따라가는 중…',
   throwFound: '놓는 순간 · 사이 공 · 마지막으로 보인 공을 노란 점으로 찍어 뒀어요. 이제 아래에서 홈플레이트(투수 뒤 화면은 투수판) 두 끝만 찍으면 휨이 나와요. 마지막 점이 홈(미트)에 닿는 프레임이 아니면 그 프레임으로 가서 공을 눌러 고쳐 주세요.',
   throwNone: '던진 공을 홈까지 따라가지 못했어요. 공이 배경 · 유니폼과 겹치지 않게, 삼각대나 펜스에 폰을 고정해 찍어 주세요. 아래 「직접 찍어서 재기」로 공을 눌러 잴 수 있어요.',
+  throwSpeedFound: '공을 놓은 순간과 미트에 닿은 순간을 찾았어요. 영상을 미트 프레임으로 옮겨 두었어요 — 아래 안내를 따라 주세요.',
   throwSide: '무브먼트는 포수 뒤나 투수 뒤에서 찍은 영상에서 공을 자동으로 찾아요. 옆에서 찍은 영상은 아래 「직접 찍어서 재기」로 재 주세요.',
 };
 // 투수 영상은 같은 자리에 투구 글을 쓴다
 const PITCH_SAY = { ready: 'pitchReady', busy: 'pitchBusy', found: 'pitchFound', none: 'pitchNone' };
 // 무브먼트 칸은 공 찾기 글을 쓴다
 const THROW_SAY = { ready: 'throwReady', busy: 'throwBusy', found: 'throwFound', none: 'throwNone' };
+// 앞 · 뒤 영상의 구속 칸도 홈까지 가는 공을 찾는다 — 찾은 뒤 글만 다르다(두 칸에 채운다)
+const THROW_SPEED_SAY = { ...THROW_SAY, found: 'throwSpeedFound' };
+// 영상 종류 때문에 못 재는 글 — 다시 눌러도 같아 버튼을 끈다(눌러도 아무 일 없어 보이지 않게)
+const NO_RETRY = ['pitchDepth', 'throwSide'];
 
 // 지금 재는(잰) 것 { of(무엇을 쟀나), say(TEXT 열쇠), size, found, forward, staturePx, feet(앞 · 뒤 영상), dropped(손으로 찍어 안 씀) }
 let job = null;
 let hooks = { onStart() {}, onChange() {} };
-let wantThrow = false;   // 무브먼트 칸이 열려 있다 — 구속 대신 홈까지 가는 공을 찾는다
+let wantThrow = false;   // 홈까지 가는 공을 찾는 칸: 'move'(무브먼트) · 'speed'(앞 · 뒤 영상의 구속) | false
 
 // ── 무엇을 쟀나 ───────────────────────────────────────────────
 const MODES = ['bat', 'pitch'];
 const canMeasure = () => Boolean(state.clip && state.result && MODES.includes(state.result.mode) && el.video.videoWidth);
 const isPitch = () => state.result.mode === 'pitch';
 const target = () => ({
-  clip: state.clip, mode: state.result.mode, main: state.result.events.main, hand: state.result.hand, slow: options().slow, throwing: wantThrow,
+  clip: state.clip, mode: state.result.mode, main: state.result.events.main, hand: state.result.hand, slow: options().slow, throwing: Boolean(wantThrow),
 });
 const isCurrent = (j) => Boolean(j) && canMeasure() && Object.entries(target()).every(([k, v]) => j.of[k] === v);
 const inUse = () => (isCurrent(job) && job.found && !job.dropped ? job : null);
@@ -175,7 +180,7 @@ export function autoLaunch() {
 //  · 키를 모르면 kmh · low · high 가 null 이고 sane = false(저장하지 않는다)
 export function autoSpeed() {
   const j = inUse();
-  if (!j || !j.pitch) return null;
+  if (!j || !j.pitch || j.of.throwing) return null;   // 홈까지 따라간 공은 구속 칸 두 프레임에 채운다(page-experiments.js)
   const cm = heightCm(), n = pitchNumbers(j.found, { staturePx: j.staturePx, heightM: cm ? cm / 100 : null, forward: j.forward });
   const whole = (v) => (v === null ? null : Math.round(v));
   const sane = n.kmh !== null && n.kmh >= SANE.pitchKmh[0] && n.kmh <= SANE.pitchKmh[1];
@@ -235,14 +240,14 @@ function render() {
   const j = isCurrent(job) && !job.dropped ? job : null;
   if (distanceClip && distanceClip !== state.clip) { $('autoDistance').value = ''; distanceClip = null; }
   const say = !canMeasure() ? 'notYet' : j ? j.say : 'ready';
-  const words = !canMeasure() ? {} : wantThrow ? THROW_SAY : isPitch() ? PITCH_SAY : {};
+  const words = !canMeasure() ? {} : { move: THROW_SAY, speed: THROW_SPEED_SAY }[wantThrow] || (isPitch() ? PITCH_SAY : {});
   $('autoMsg').textContent = TEXT[words[say] || say];
   $('autoDistanceBox').hidden = !canMeasure() || !isDepth() || isPitch();
   $('autoHeight').closest('label').hidden = wantThrow;   // 무브먼트는 키 대신 홈플레이트 · 투수판으로 크기를 안다
-  $('btnAutoBall').disabled = !canMeasure() || (j !== null && j.say === 'busy');
+  $('btnAutoBall').disabled = !canMeasure() || (j !== null && (j.say === 'busy' || NO_RETRY.includes(j.say)));
 }
 
-// 실험 측정이 그릴 때마다 부른다. on = 저절로 잴 차례인가 · mayStart = 버튼 없이 저절로 재도 되나 · throwing = 무브먼트 공을 찾나
+// 실험 측정이 그릴 때마다 부른다. on = 저절로 잴 차례인가 · mayStart = 버튼 없이 저절로 재도 되나 · throwing = 홈까지 가는 공을 찾는 칸('move' · 'speed') | false
 export function showAutoBall(on, mayStart, throwing = false) {
   $('autoBall').hidden = !on;
   wantThrow = throwing;

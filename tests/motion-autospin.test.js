@@ -33,7 +33,7 @@
   }
 
   test('(준비) 회전수 자동 측정 모듈을 불러온다', async function () {
-    S = await import('/js/motion/autospin.js?v=2');
+    S = await import('/js/motion/autospin.js?v=3');
     ok(S.spinFromPatches && S.cropBall, '모듈 로드');
   });
 

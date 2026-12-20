@@ -1,21 +1,21 @@
 // 동작 분석 화면 — 결과 화면: 숫자 칸 · 한눈에 보기 · 참고 범위 · 3D 방향
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { framingOf, framingChecks } from './framing.js?v=20';
-import { separationStill, rivalEvents } from './spread.js?v=42';
-import { createChart } from './chart.js?v=22';
-import { createSkeleton3D } from './skeleton3d.js?v=17';
-import { metricList, eventName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=27';
+import { framingOf, framingChecks } from './framing.js?v=21';
+import { separationStill, rivalEvents } from './spread.js?v=43';
+import { createChart } from './chart.js?v=23';
+import { createSkeleton3D } from './skeleton3d.js?v=18';
+import { metricList, eventName, momentName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=28';
 import { loadLog } from './store.js?v=4';
 import { readPlayers, samePerson } from './players.js?v=1';
-import { loopRange } from './view.js?v=11';
-import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=25';
-import { headline, talkRows } from './fieldtalk.js?v=21';
-import { pickRecords, olderThan } from './report.js?v=44';
+import { loopRange } from './view.js?v=12';
+import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=26';
+import { headline, talkRows } from './fieldtalk.js?v=22';
+import { pickRecords, olderThan } from './report.js?v=45';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
 import { clipRange, frameTime } from './timeaxis.js?v=1';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=40';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=42';
-import { renderStrip } from './release-strip.js?v=25';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=42';
+import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=44';
+import { renderStrip } from './release-strip.js?v=27';
 
 // ── 결과 화면 ───────────────────────────────────────────────
 // 그래프 · 3D 를 치운다(결과를 지울 때)
@@ -25,13 +25,13 @@ export function clearViews() {
 }
 
 export function renderResult() {
-  const r = state.result, ev = eventName(r.mode), how = r.events.auto ? '추정' : '직접 지정';
+  const r = state.result, ev = eventName(r.mode), how = r.events.byTrunk ? `${ev} 측정 불가` : r.events.auto ? '추정' : '직접 지정';
   el.title.textContent = `3. ${ROLE_TEXT[r.mode]} 분석 결과 (${sideText(r.mode, r.hand)})`;
   el.quality.textContent = QUALITY_TEXT[r.quality.level];
   el.quality.dataset.level = r.quality.level;
   renderNotes(r);
   renderTiles(r);
-  el.goMain.textContent = `${ev} 프레임 보기`;
+  el.goMain.textContent = `${momentName(r)} 프레임 보기`;
   el.setMain.textContent = `지금 프레임을 ${ev}로`;
   el.goPlant.disabled = r.events.plant === null;
   el.autoMain.hidden = r.events.auto;
@@ -39,7 +39,7 @@ export function renderResult() {
   el.saveMsg.textContent = '';
   el.results.hidden = false;
   if (state.chart) state.chart.destroy();
-  state.chart = createChart(el.chart, { result: r, eventLabel: `${ev}(${how})`, onSeek: seekToFrame });
+  state.chart = createChart(el.chart, { result: r, eventLabel: `${momentName(r)}(${how})`, onSeek: seekToFrame });
   if (state.view3d) state.view3d.destroy();
   state.view3d = createSkeleton3D(el.view3d);
   setView3d('front');
@@ -64,12 +64,14 @@ export function setView3d(name) {
 
 
 export function tile(m, value, prev, r) {
-  const box = node('div', 'mo-tile'), label = node('div', 'mo-tile-label'), val = node('div', 'mo-tile-value', formatValue(value));
+  // 손목이 가려 비운 숫자(rules.js WRIST_SEEN_MIN)는 「–」 대신 「측정 불가」
+  const none = value === null && Boolean(r) && r.quality.notes.includes('wristHidden');
+  const box = node('div', 'mo-tile'), label = node('div', 'mo-tile-label'), val = node('div', none ? 'mo-tile-value none' : 'mo-tile-value', none ? '측정 불가' : formatValue(value));
   if (TILE_COLOR[m.key]) { const dot = node('i'); dot.style.background = TILE_COLOR[m.key]; label.append(dot); }
   label.append(node('span', '', m.label));
   const spread = state.spread && state.spread[m.key];
   // 흔들림 폭이 1 이상이면 「± 폭」을 단위 앞에 붙인다
-  val.append(node('small', '', (typeof spread === 'number' && spread >= 0.5 ? ` ± ${Math.round(spread)} ` : '') + m.unit));
+  if (!none) val.append(node('small', '', (typeof spread === 'number' && spread >= 0.5 ? ` ± ${Math.round(spread)} ` : '') + m.unit));
   box.append(label, val);
   const delta = deltaText(prev, m.key, value);
   if (delta) box.append(node('div', 'mo-tile-delta', delta));

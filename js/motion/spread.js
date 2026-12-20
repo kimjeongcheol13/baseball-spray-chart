@@ -6,8 +6,8 @@
 //        튐으로 뺀 프레임은 처음 계산 그대로 고정한다 — 튐 판정이 기기마다 갈리는 흔들림은 이 폭에 들어가지 않는다
 //    임팩트 · 릴리스 순간은 처음 계산한 자리로 고정한다. 흔들림 폭 = 처음 값에서 가장 멀어진 거리
 //  · 이 폭은 「같은 영상 안」의 흔들림이다. 엔진이 사람을 다르게 잡으면(가려짐 · 흐린 화면) 다시 분석했을 때 이보다 더 달라질 수 있다
-import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=45';
-import { LM, visible } from './landmarks.js?v=9';
+import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=46';
+import { LM, visible } from './landmarks.js?v=10';
 
 // 넓히는 쪽은 1.4배: 꼭대기를 덜 깎는 다듬기(boost.js smoothPeaks)는 1.6배면 깨끗한 동작에서도 폭이 16% 로 나왔다.
 //  1.4배면 60fps 투구 길이(0.16초)에서 9% — 예전 다듬기의 1.6배(10%)와 비슷하다(계산으로 맞춤, 2026-12-16)
@@ -108,7 +108,7 @@ export function separationStill(result) {
 
 // 손이 가장 빠른 순간 후보가 둘인가 → [첫째 프레임, 둘째 프레임] | null (자동으로 고른 임팩트 · 릴리스가 분석마다 바뀔 수 있다)
 export function rivalEvents(result) {
-  if (!result || !result.ok) return null;
+  if (!result || !result.ok || result.events.handPeak === null) return null;   // 손목이 가려 손 속도를 못 쟀다(wristHidden) — 메운 값의 봉우리다
   const h = result.series.handSpeed, first = handPeaks(h)[0];   // 후보가 둘인지는 analyze.js rivalOf 규칙
   const rival = first === undefined ? -1 : rivalOf(h, first, result.fps);
   return rival >= 0 ? [first, rival].sort((a, b) => a - b) : null;

@@ -2,24 +2,25 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=45';
-import { LM, visible } from './landmarks.js?v=9';
-import { estimateSpread, spreadQuality } from './spread.js?v=42';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=44';
-import { findBatter } from './findbatter.js?v=8';
-import { findPitcher } from './findpitcher.js?v=2';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=46';
+import { WRIST_SEEN_MIN } from './rules.js?v=16';
+import { LM, visible } from './landmarks.js?v=10';
+import { estimateSpread, spreadQuality } from './spread.js?v=43';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=46';
+import { findBatter } from './findbatter.js?v=10';
+import { findPitcher } from './findpitcher.js?v=4';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=17';
-import { FAIL_TEXT } from './metrics.js?v=27';
-import { dropStrays } from './track.js?v=11';
+import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=18';
+import { FAIL_TEXT } from './metrics.js?v=28';
+import { dropStrays } from './track.js?v=12';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=40';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=42';
-import { renderResult, clearViews } from './page-results.js?v=58';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=42';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=44';
+import { renderResult, clearViews } from './page-results.js?v=60';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
-import { pitchClue, confirmsPitch } from './pitchlike.js?v=6';
+import { pitchClue, confirmsPitch } from './pitchlike.js?v=7';
 import { diagNewRun, diagNote, diagError, showDiag } from './diaglog.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
@@ -527,6 +528,8 @@ export function compute(eventIndex) {
   }
   state.result = result;
   state.spread = spread;
+  // 손목이 실제로 보인 비율 — 기준(WRIST_SEEN_MIN) 미만이면 손 속도 · 릴리스 · 임팩트를 비웠다
+  diagNote('wrist', { seen: `${Math.round(result.quality.wristSeen * 100)}%`, min: `${Math.round(WRIST_SEEN_MIN * 100)}%`, hidden: result.quality.notes.includes('wristHidden'), byTrunk: result.events.byTrunk });
   showDiag('diagCopy', false);
   const strays = c.strays ? ` · 선수와 떨어진 곳에 잡힌 ${c.strays}프레임은 뺐어요` : '';
   // 선수를 고르지 않고 분석하면 화면에서 가장 크게 보이는 사람이 잡힌다 → 다른 사람이 잡혔을 때 할 일을 알려 준다

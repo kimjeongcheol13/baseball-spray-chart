@@ -3,9 +3,9 @@
 //  · 던진 공 = 투수 앞(디딤발 쪽)으로 곧게 날아가는 길 + 거꾸로 이으면 뼈대로 고른 릴리스 무렵 던지는 손을 지난다
 //  · 구속 = 그 길의 놓는 순간 빠르기(구속계와 같은 뜻). 옆에서 찍은 영상만 — 앞 · 뒤 영상은 공이 화면에서 거의 안 움직인다
 //  · 못 찾으면 숫자를 만들지 않는다(null)
-import { LM } from './landmarks.js?v=9';
+import { LM } from './landmarks.js?v=10';
 import { GRAVITY } from './experiments.js?v=6';
-import { better, degOf, extraBalls, fitPath, trails } from './autoball.js?v=9';
+import { better, degOf, extraBalls, fitPath, trails } from './autoball.js?v=10';
 
 const MS_TO_KMH = 3.6;
 const NOMINAL_HEIGHT_M = 1.8;   // 키를 안 적었을 때 공 크기 · 빠르기 거르기에만 쓴다(숫자로는 보여 주지 않는다)

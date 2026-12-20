@@ -2,8 +2,8 @@
 //  · 자세 인식 없이 빠르게: 영상을 숨긴 채 빨리 재생하며 아주 작게 줄인 화면끼리 견줘 「움직임이 확 커지는 순간」을 찾는다
 //  · 화면이 바뀐 곳(카메라 전환)으로 장면을 나누고 장면 안에서만 찾는다. 화면 전체가 고르게 움직이면(카메라가 따라감) 뺀다
 //  · 순수 계산(findMoments)과 영상 읽기(scanVideo)를 나눠, 계산은 테스트로 확인한다
-import { frameDiff, isCut } from './track.js?v=11';
-import { LM, visible } from './landmarks.js?v=9';
+import { frameDiff, isCut } from './track.js?v=12';
+import { LM, visible } from './landmarks.js?v=10';
 import { decodeAt } from './decode.js?v=7';
 
 const SCAN_W = 64, SCAN_H = 36;             // 견줄 화면 크기(픽셀)

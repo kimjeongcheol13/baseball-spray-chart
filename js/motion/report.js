@@ -1,13 +1,13 @@
 // 동작 분석 — 한 장 리포트의 내용(글자 · 숫자만). 그리기는 report-draw.js, 버튼은 page-report.js
 //  · 화면의 숫자 칸과 같은 규칙을 그대로 쓴다: 값 · ± · 참고 범위(insight.js) · 지난 기록 대비 · 회전 순서(metrics.js) · 경기 기록(gamelink.js)
 //  · 투수판 · 타자판은 따로 짜지 않는다 — 지표 목록(metricList) · 참고 범위 · 경기 기록 칸이 mode 를 따라 바뀐다
-import { metricList, eventName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT } from './metrics.js?v=27';
-import { summaryLines, referenceLine, changeList } from './insight.js?v=25';
-import { headline, talkRows } from './fieldtalk.js?v=21';
+import { metricList, eventName, momentName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT } from './metrics.js?v=28';
+import { summaryLines, referenceLine, changeList } from './insight.js?v=26';
+import { headline, talkRows } from './fieldtalk.js?v=22';
 import { GAME_ROWS, gameWarnings } from './gamelink.js?v=1';
-import { savedMatch } from './export.js?v=30';
+import { savedMatch } from './export.js?v=31';
 import { samePerson } from './players.js?v=1';
-import { oldCalc } from './analyze.js?v=45';
+import { oldCalc } from './analyze.js?v=46';
 
 const ROLE = { bat: '타자', pitch: '투수' };
 const AUDIENCE = { player: '선수용', analyst: '전력분석용' };
@@ -45,7 +45,7 @@ export function reportModel({ result: r, spread, prev = null, caution = {}, name
     title: `${ROLE[r.mode]} 동작 리포트 · ${AUDIENCE.analyst}`,
     who: [String(name).trim() || '이름 없음', side, QUALITY_TEXT[r.quality.level]].filter(Boolean).join(' · '),
     date: dateText(at),
-    event: eventName(r.mode),
+    event: momentName(r),
     lines: summaryLines(r, prev, s, caution).slice(0, MAX_LINES),
     rows: metricList(r.mode).map((m) => metricRow(m, r, s, prev)),
     sequence: { text: sequenceLabel(r.metrics.sequence), note: sequenceNote(r.metrics.sequence) },
@@ -63,7 +63,7 @@ function playerModel(r, s, prev, caution, { name, side, at, stats }) {
     title: `${ROLE[r.mode]} 동작 리포트 · ${AUDIENCE.player}`,
     who: [String(name).trim() || '이름 없음', side].filter(Boolean).join(' · '),
     date: dateText(at),
-    event: eventName(r.mode),
+    event: momentName(r),
     talk: { head: headline(r), rows: talkRows(r, change, caution) },
     game: gameBlock(stats, r.mode),
     note: REPORT_NOTE,

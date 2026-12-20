@@ -3,10 +3,10 @@
 //  · 규칙으로 못 고치는 투구가 남았다: 투수 바로 뒤에서 찍어 공을 놓는 순간 엔진이 투수 다리 + 포수 상체를 한 사람으로 잇거나,
 //    흐려진 팔을 놓쳐 팔을 젖힌 순간을 고른다(투구 42개 중 4개, 2026-12-09). 사람이 한 번 보고 누르면 확실히 고쳐진다
 //  · 그림은 따로 띄운 영상에서 뽑는다 — 보고 있는 영상 · 선 그림은 움직이지 않는다
-import { el, state, node, options } from './page.js?v=40';
-import { eventName } from './metrics.js?v=27';
+import { el, state, node, options } from './page.js?v=42';
+import { eventName, momentName } from './metrics.js?v=28';
 import { frameTime } from './timeaxis.js?v=1';
-import { cropBox } from './view.js?v=11';
+import { cropBox } from './view.js?v=12';
 import { SIDE, stripIndexes, offsetText, secondsText } from './strip-frames.js?v=1';
 
 const SHIFT = 5;           // ◀ ▶ 한 번에 옮기는 프레임 수
@@ -56,14 +56,14 @@ export function renderStrip() {
   const usable = Boolean(r && state.clip && el.video.videoWidth);
   box.hidden = !usable;
   if (!usable) { dropShadow(); return; }
-  $('mainStripHint').textContent = hintText(r.mode);
+  $('mainStripHint').textContent = hintText(r);
   showPlantWarn(r);
   center = r.events.main;
   bigFor = null;   // 결과가 새로 나왔다 — 크게 보기를 지우고 다시 그린다
   if (stripWidth) draw();
 }
 
-const hintText = (mode) => `가운데가 앱이 고른 ${eventName(mode)} 순간이에요. ${LOOK_FOR[mode]} 그림이 아니면 맞는 그림을 눌러 주세요.`;
+const hintText = (r) => `가운데가 앱이 고른 ${momentName(r)} 순간이에요. ${LOOK_FOR[r.mode]} 그림이 아니면 맞는 그림을 눌러 주세요.`;
 
 // 손으로 고른 순간이 앞발 착지와 맞지 않으면 알린다 — 공을 놓는 것 · 배트에 맞는 것은 앞발이 땅에 닿은 뒤다
 //  · 착지가 고른 순간 뒤에 있으면(analyze.js plantFor 가 앱이 고른 순간 기준으로 찾은 착지) 몇 초 뒤인지
@@ -114,7 +114,7 @@ function bigJob(r, c) {
   const main = r.events.main, big = $('mainStripBig');
   if (bigFor === main) return [];
   big.getContext('2d').clearRect(0, 0, big.width, big.height);
-  $('mainStripBigCap').textContent = `지금 ${eventName(r.mode)} · 영상 ${frameTime(c, main).toFixed(3)}초`;
+  $('mainStripBigCap').textContent = `지금 ${momentName(r)} · 영상 ${frameTime(c, main).toFixed(3)}초`;
   return [{ i: main, canvas: big, done: () => { bigFor = main; } }];   // 다 그린 뒤에만 표시 — 중간에 끊기면 다음에 다시 그린다
 }
 

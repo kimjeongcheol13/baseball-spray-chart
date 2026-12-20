@@ -5,14 +5,14 @@
 //  · opt = { mode, hand } · hooks = { say(글자), onProgress(읽은 장, 전체, 프레임), shouldStop() }
 //  · 그만두면 null 을 돌려준다
 //  · 던지는 손을 바꿔 읽기 · 타석에 늦게 들어온 타자 찾기(page-analyze.js)는 하지 않는다 → 사용자가 손을 고르고 선수를 감싼다
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=45';
-import { lookTimes, readAutoBox } from './autopick.js?v=17';
-import { FPS_CAP, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=44';
-import { findBatter } from './findbatter.js?v=8';
-import { findPitcher } from './findpitcher.js?v=2';
-import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=20';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=46';
+import { lookTimes, readAutoBox } from './autopick.js?v=18';
+import { FPS_CAP, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=46';
+import { findBatter } from './findbatter.js?v=10';
+import { findPitcher } from './findpitcher.js?v=4';
+import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=22';
 import { meanRate } from './timeaxis.js?v=1';
-import { MAX_RANGE_S, readView } from './twocam-run.js?v=14';
+import { MAX_RANGE_S, readView } from './twocam-run.js?v=16';
 
 const SHORT_S = 8;     // 이보다 짧은 영상(실제 초)에는 공이 하나뿐이라고 보고 통째로 읽는다
 const WHOLE_S = 24;    // 긴 영상에서 움직임으로 못 찾았을 때 통째로 읽어 볼 길이(실제 초)

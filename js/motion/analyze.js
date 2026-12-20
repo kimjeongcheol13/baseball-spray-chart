@@ -3,14 +3,14 @@
 //  · fps = 실제 시간 기준 초당 표본 수 (슬로모션 영상이면 표본 수 × 배속)
 //  · times = 프레임마다의 실제 시각(초). 주면 간격이 고르지 않아도 맞게 잰다(timeaxis.js) — 없으면 fps 로 고른 간격
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
-import { LM, sides, visible, squatting, feetOut, upsideDown } from './landmarks.js?v=9';
+import { LM, sides, visible, squatting, feetOut, upsideDown } from './landmarks.js?v=10';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
 import { BOOST, smoothPeaks } from './boost.js?v=1';
 import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN, GRIP_GAP, GRIP_SHARE, BAT_SIDE_GAP, BAT_STANCE_S, BAT_SWING_S,
-  BAT_HELD_SHARE, BAT_HANDS_LOW, BAT_PLATE_GAP, BAT_BEHIND, FEET_OUT_SHARE, UPSIDE_SHARE } from './rules.js?v=15';
+  BAT_HELD_SHARE, BAT_HANDS_LOW, BAT_PLATE_GAP, BAT_BEHIND, FEET_OUT_SHARE, UPSIDE_SHARE, WRIST_SEEN_MIN } from './rules.js?v=16';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
-import { framingOf, FRAMING_RULES } from './framing.js?v=20';
+import { framingOf, FRAMING_RULES } from './framing.js?v=21';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
 //  · 9: 앞 · 뒤에서 찍은 영상(투수 뒤 중계 · 타자 정면)은 최대 분리각 · 보폭 · 앞 거리를 비움(cameraView, 2026-12-13) — 투구 · 타격 모두
@@ -34,6 +34,8 @@ import { framingOf, FRAMING_RULES } from './framing.js?v=20';
 //  · 12: 타격 임팩트 — 0.6배까지 느린 손 봉우리도 몸통이 SWING_TURN_MIN 이상 돌았으면 후보(2026-12-14). 타격만 달라진다
 //  · 13: 선수를 크게 보고 다시 읽고 · 회전의 꼭대기를 덜 깎게 다듬는다(boost.js, 2026-12-16) — 투구 · 타격 모두
 //    (2026-12-18 손목을 놓친 스윙은 몸통이 가장 빨리 돈 순간을 임팩트로(swingByTrunk) — 타격 영상 104개 중 1개만 달라져 판은 그대로 둠)
+//    (2026-12-20 손목이 거의 안 보이면(rules.js WRIST_SEEN_MIN) 손 속도 · 순간 · 손목 숫자를 비움(wristHidden) — 덤프 160개 중 타자가 아닌 읽기 1개만 달라져 판은 그대로 둠.
+//     그 전에 저장한 그런 기록은 다시 저장할 때까지 예전 숫자가 남는다)
 export const ANALYSIS_V = 13;
 const BAT_CALC_V = 13;           // 타격 숫자가 마지막으로 달라진 판
 const PITCH_CALC_V = 13;         // 투구 숫자가 마지막으로 달라진 판
@@ -543,9 +545,26 @@ function cameraView(frames, main, axis, aspect) {
   return { view: w >= SIDE_VIEW_MIN ? 'side' : 'depth', oblique: w >= SIDE_VIEW_MIN && w < SIDE_CLEAR_MIN };
 }
 
+const blank = (m, keys) => ({ ...m, ...Object.fromEntries(keys.filter((k) => k in m).map((k) => [k, null])) });
 // 앞 · 뒤에서 찍은 영상이면 깊이에 기대는 숫자를 비운다(cameraView)
 const DEPTH_KEYS = ['maxSeparation', 'stride', 'releaseFront', 'contactFront', 'headMove'];   // 머리 이동도 앞으로 나간 만큼이 깊이 쪽이라 작게 나온다
-const hideDepth = (m, view) => (view === 'depth' ? { ...m, ...Object.fromEntries(DEPTH_KEYS.filter((k) => k in m).map((k) => [k, null])) } : m);
+const hideDepth = (m, view) => (view === 'depth' ? blank(m, DEPTH_KEYS) : m);
+
+// 손목이 거의 안 보였으면(WRIST_SEEN_MIN) 비우는 숫자: 손목 위치로 재는 것 · 앱이 고른 순간에서 재는 자세(순간을 손 속도로 골랐다)
+//  · 골반 · 몸통 회전, 꼬임, 보폭은 그대로 — 그 구간은 몸통이 가장 빨리 돈 때를 기준으로 잡는다(trunkAnchor)
+const WRIST_KEYS = ['releaseFront', 'releaseHeight', 'contactFront', 'contactHeight', 'armAngle', 'elbowAtPlant'];
+const MOMENT_KEYS = ['leadKnee', 'trunkTilt', 'headMove'];
+//  · lost = 순간을 앱이 골랐다(사람이 정하지 않았다) — 그 순간의 자세도 비운다
+const hideWrist = (m, blind, lost) => (blind ? blank(m, lost ? [...WRIST_KEYS, ...MOMENT_KEYS] : WRIST_KEYS) : m);
+
+// 몸통이 보인 프레임 가운데 손목이 실제로(메우지 않고) 보인 몫 0~1
+function wristSeenShare(frames, mode, side, valid) {
+  const torso = frames.filter((_, i) => valid[i]);
+  return torso.length ? torso.filter((f) => handPoint(f, mode, side)).length / torso.length : 0;
+}
+
+// 손목이 안 보여 손 속도로 순간을 못 고를 때 쓰는 기준 프레임: 몸통이 보인 칸에서 몸통이 가장 빨리 돈 때 · 없으면 -1
+const trunkAnchor = (rot, valid, n) => argMax(rot.trunkVel.map((v, i) => (valid[i] ? Math.abs(v) : null)), 2, n - 3);
 
 // 한 프레임의 팔 각도(포수 쪽에서 본 각, geometry.js slotDeg) · 어깨 · 손목이 안 보이면 null
 function slotAt(f, side, ahead) {
@@ -794,22 +813,26 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   if (!thrower) return fail('noPose');
 
   const { speed: handSpeed, rise, first, peak: handPeak, auto } = thrower;
-  const main = eventIndex === null ? auto : Math.max(0, Math.min(n - 1, eventIndex));
+  const wristSeen = wristSeenShare(frames, mode, side, valid), blind = wristSeen < WRIST_SEEN_MIN;
+  const lost = blind && eventIndex === null;   // 릴리스 · 임팩트를 손 속도로 못 고른다
+  const anchor = lost ? trunkAnchor(rot, valid, n) : -1, guessed = anchor >= 0;   // guessed = 순간을 몸통으로 어림했다
+  const main = eventIndex !== null ? Math.max(0, Math.min(n - 1, eventIndex)) : guessed ? anchor : auto;
   const win = { from: Math.max(0, main - axis.steps(WINDOW_BEFORE_S)), to: Math.min(n - 1, main + axis.steps(WINDOW_AFTER_S)) };
   const dir = rotationDirection(rot, win, main, mode === 'bat' && axis.fps < MIN_FPS);
   // 타깃 쪽 회전을 + 로 맞춘 시계열
   const pelvisVel = rot.pelvisVel.map((v) => v * dir), trunkVel = rot.trunkVel.map((v) => v * dir);
   const separation = rot.pelvisYaw.map((p, i) => wrapDeg(p - rot.trunkYaw[i]) * dir);
 
-  const plant = plantFor(frames, side, main, auto, axis, aspect, sigma);
+  const plant = plantFor(frames, side, main, guessed ? main : auto, axis, aspect, sigma);
   const events = {
     main, auto: eventIndex === null,
     plant: plant.at, plantByAuto: plant.byAuto,
+    byTrunk: guessed,   // 손목이 안 보여 순간을 몸통이 가장 빨리 돈 때로 어림했다 — 릴리스 · 임팩트는 「측정 불가」
     pelvisPeak: peakIn(pelvisVel, win), trunkPeak: peakIn(trunkVel, win),
     // 투구 자동 릴리스는 손 봉우리 가운데서 골랐다 → 그대로 쓴다(창 안의 가장 빠른 곳을 다시 찾으면 버린 팔 올리기 봉우리가 잡힌다)
     // 타격에서 swingImpact 가 다른 봉우리로 옮겼으면 그 봉우리가 손 피크다 — 구간 최댓값을 쓰면 앞의 손목 튐이 잡혀 「손이 먼저」가 됐다
     //  · 몸통으로 옮겼으면(swingByTrunk) 손목을 놓친 자리라 손 피크도 그 순간으로 둔다(회전 순서는 120fps 미만이면 어차피 안 보인다)
-    handPeak: (rise || handPeak !== first) && main === auto ? handPeak : argMax(handSpeed, win.from, win.to),
+    handPeak: blind ? null : (rise || handPeak !== first) && main === auto ? handPeak : argMax(handSpeed, win.from, win.to),
   };
   const sepPeak = swappedIn(separation, win.from, main) ? -1 : argMax(separation, win.from, main);
   const metrics = {
@@ -821,8 +844,11 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   };
   const glove = mode === 'pitch' ? handOf({ rear: side.lead, lead: side.rear }) : null;
   const otherHand = Boolean(glove) && isGloveHand(thrower, glove, valid, axis);
-  const raising = Boolean(rise) && rise[main] >= RAISE_SURE;   // 투구: 릴리스로 고른 곳에서 손이 크게 올라가는 중
+  const raising = !blind && Boolean(rise) && rise[main] >= RAISE_SURE;   // 투구: 릴리스로 고른 곳에서 손이 크게 올라가는 중
   const quality = assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand);   // 회전이 있었는지는 비우기 전 값으로 본다
+  quality.wristSeen = wristSeen;
+  quality.momentLost = lost;
+  if (blind) { quality.notes.push('wristHidden'); quality.level = 'low'; }
   const { view, oblique } = cameraView(frames, main, axis, aspect);
   if (oblique) quality.notes.push('oblique');   // 안내만 — 신뢰도는 그대로
   const doubt = playerDoubt(frames, mode, win, main, aspect);
@@ -830,7 +856,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   if (batHand && batHand !== hand) { quality.notes.push('otherSide'); quality.level = 'low'; }   // 앞다리 숫자가 반대 다리 것이다
   if (doubt) { quality.notes.push(doubt); quality.level = 'low'; }
   if (eventIndex === null && tooTiny(frames, aspect)) { quality.notes.push('tiny'); quality.level = 'low'; }   // 순간을 직접 정했으면 붙이지 않는다
-  return { ok: true, raising, mode, hand, fps: axis.fps, view, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, jumps: rot.jumps, events, metrics: hideDepth(hideSpin(metrics, axis.fps), view), quality };
+  return { ok: true, raising, mode, hand, fps: axis.fps, view, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, jumps: rot.jumps, events, metrics: hideWrist(hideDepth(hideSpin(metrics, axis.fps), view), blind, lost), quality };
 }
 
 // 골반 · 몸통 회전 속도를 비운다

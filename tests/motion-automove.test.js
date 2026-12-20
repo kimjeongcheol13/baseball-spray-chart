@@ -50,8 +50,8 @@
   }
 
   test('(준비) 무브먼트 공 찾기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/automove.js?v=5');
-    B = await import('/js/motion/autoball.js?v=9');
+    A = await import('/js/motion/automove.js?v=6');
+    B = await import('/js/motion/autoball.js?v=10');
     ok(A.findThrow && A.throwMarks && A.throwScene, '모듈 로드');
   });
 

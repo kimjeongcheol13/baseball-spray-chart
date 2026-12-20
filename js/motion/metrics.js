@@ -1,5 +1,5 @@
 // 동작 분석 — 지표 이름 · 단위 · 설명 (화면 · 저장 · 이미지가 같은 정의를 쓴다)
-import { MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS, seqFpsOk } from './rules.js?v=15';
+import { MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS, seqFpsOk, WRIST_SEEN_MIN } from './rules.js?v=16';
 const EVENT = { bat: '임팩트', pitch: '릴리스' };
 
 const ROTATION = [
@@ -31,6 +31,8 @@ const BY_MODE = {
 const PART = { pelvis: '골반', trunk: '몸통', hand: '손(추정)' };
 
 export const eventName = (mode) => EVENT[mode] || EVENT.bat;
+// 결과에서 기준이 된 순간의 이름 — 손목이 가려 몸통이 가장 빨리 돈 때로 어림했으면(analyze.js byTrunk) 릴리스 · 임팩트라 부르지 않는다
+export const momentName = (r) => (r.events && r.events.byTrunk ? '몸통 회전 최고' : eventName(r.mode));
 export const metricList = (mode) => ROTATION.concat(BY_MODE[mode] || BY_MODE.bat);
 export const formatValue = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(Math.round(v)) : '–');
 
@@ -132,15 +134,24 @@ export const NOTE_TEXT = {
   lowVisibility: '몸이 가려지거나 화면 밖으로 나간 프레임이 있어요. 전신이 계속 보이게 찍으면 더 정확해요.',
   otherHand: '고른 손이 아니라 반대 손이 공을 던진 것처럼 잡혔어요. 좌투 · 우투를 잘못 골랐거나, 투수 등 쪽(중견수 카메라)에서 찍혀 엔진이 왼쪽 · 오른쪽을 바꿔 잡은 거예요. 팔 · 무릎 숫자가 반대쪽 것일 수 있어 신뢰도를 「낮음」으로 뒀어요. 옆이나 앞에서 찍은 영상으로 분석해 주세요.',
   otherSide: '준비 자세(방망이를 쥔 손의 위치)가 고른 것과 반대 타석으로 보였어요. 좌타 · 우타를 잘못 고른 것 같아요. 앞다리 숫자(앞 무릎 · 보폭 · 맞히는 곳)가 반대 다리 것일 수 있어 신뢰도를 「낮음」으로 뒀어요. 위에서 방향을 바꿔 주세요.',
+  wristHidden: '손목이 거의 안 보여 손 속도와 공을 놓는 · 맞히는 순간은 재지 못했어요. 손목에 기대는 숫자는 「측정 불가」로 비웠어요. 던지는 팔 · 두 손이 보이게 찍어 주세요.',
   wobbly: '회전 속도의 흔들림 폭(±)이 값의 절반을 넘어요. 계산을 조금만 바꿔도 크게 달라지는 숫자라 신뢰도를 「낮음」으로 뒀어요. 투수 등 쪽(중견수 카메라)처럼 몸이 겹쳐 보이는 영상에서 자주 생겨요. 옆이나 앞에서 찍은 영상으로 분석해 주세요.',
 };
 // 신뢰도 안내 문구. 사람을 놓친 비율처럼 숫자가 있는 것은 실제 값을 넣어 준다
 export function noteText(key, quality) {
+  if (key === 'wristHidden' && typeof quality.wristSeen === 'number') return wristText(quality.wristSeen, quality.momentLost);
   if (key !== 'lowVisibility' && key !== 'jumpy') return NOTE_TEXT[key];
   if (key === 'jumpy') return `임팩트 · 릴리스 앞뒤 프레임의 ${Math.round(quality.jumpRatio * 100)}%에서 골반 · 어깨 위치가 순간적으로 튀어 계산에서 뺐어요(30%를 넘으면 신뢰도가 「낮음」이에요). 회전 속도는 참고만 해 주세요.`;
   const pct = Math.round((1 - quality.windowValid) * 100);
   return `임팩트 · 릴리스 앞뒤 프레임의 ${pct}%에서 사람을 찾지 못했어요(30%를 넘으면 신뢰도가 「낮음」이에요). 선수가 작게 찍혔거나 앞에 가리는 것이 있으면 생겨요.`;
 }
+
+// 손목이 가려 손 속도를 못 쟀다(rules.js WRIST_SEEN_MIN) — 실제로 보인 비율을 넣는다(내림: 14.6% 가 「15% 미만」인데 15% 로 보이지 않게)
+//  · lost = 순간을 앱이 골랐다 → 순간도 못 쟀다. 사람이 정했으면 그 순간의 자세는 쟀다
+const wristText = (seen, lost) => `손목이 몸이 보인 프레임의 ${Math.floor(seen * 100)}%에서만 보였어요(${Math.round(WRIST_SEEN_MIN * 100)}% 미만). 가려진 손목을 이어 붙인 값이라 손 속도를 재지 못했어요. `
+  + (lost ? '공을 놓는 · 맞히는 순간도 못 짚어서, 손 위치 · 팔 각도와 그 순간의 자세 숫자(앞 무릎 · 몸통 기울기 · 머리 이동)는 「측정 불가」로 비웠어요. 골반 · 몸통 회전 · 꼬임 · 보폭은 몸통이 가장 빨리 돈 때를 기준으로 쟀어요. '
+    : '손 위치 · 팔 각도는 「측정 불가」로 비웠어요. 나머지는 직접 고른 순간에서 쟀어요. ')
+  + '던지는 팔 · 두 손이 보이게 찍어 주세요.';
 
 export const FAIL_TEXT = {
   short: '분석 구간이 너무 짧아요. 준비 자세부터 마무리까지 들어가게 구간을 잡아 주세요.',

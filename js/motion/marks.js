@@ -2,7 +2,7 @@
 //  · 좌표는 영상 기준 비율(0~1), 시각은 영상 시각(초). 화면 크기가 바뀌어도 표시가 그 자리에 남는다
 //  · 선 · 각도 · 메모는 그은 장면(t)에 붙는다: 그 장면 앞뒤 HOLD 초는 또렷하고, FADE 초 동안 흐려진다(Kinovea 의 「주요 장면」 방식)
 //  · 점 자취 · 초시계는 장면에 붙지 않고 영상 내내 보인다
-import { sides, visible, LM } from './landmarks.js?v=9';
+import { sides, visible, LM } from './landmarks.js?v=10';
 
 export const MARK_RULES = {
   hold: 0.2,        // 그은 장면 앞뒤 이만큼(영상 초)은 또렷하게

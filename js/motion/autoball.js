@@ -7,8 +7,8 @@
 //  · 프레임 꺼내기 · 화면은 page-autoball.js, 손으로 찍어 재는 계산은 experiments.js
 import { LM, sides, visible } from './landmarks.js?v=9';
 import { frameCell } from './timeaxis.js?v=1';
-import { BALL_RADIUS_M, GRAVITY, SANE, ballRadiusAt, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=5';
-import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=2';
+import { BALL_RADIUS_M, GRAVITY, SANE, ballRadiusAt, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=6';
+import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=3';
 
 const MS_TO_KMH = 3.6, DEG = 180 / Math.PI;
 const NOMINAL_HEIGHT_M = 1.7;   // 키를 안 적었을 때 공 크기 · 빠르기 거르기에만 쓴다(숫자로는 보여 주지 않는다)
@@ -159,10 +159,10 @@ function predict(balls, t, drop) {
 const nearest = (list, p) => list.reduce((best, q) => (!best || dist(q, p) < dist(best, p) ? q : best), null);
 
 // 두 공(pair)에서 시작해 뒤 프레임들의 덩어리를 잇는다
-function follow(pair, shots, { drop, ballPx }) {
+function follow(pair, shots, { drop, ballPx, maxMiss = MAX_MISS }) {
   const balls = [...pair];
   let missed = 0;
-  for (let k = pair[1].k + 1; k < shots.length && missed <= MAX_MISS; k++) {
+  for (let k = pair[1].k + 1; k < shots.length && missed <= maxMiss; k++) {
     const want = predict(balls, shots[k].t, drop), got = nearest(shots[k].blobs, want);
     if (got && dist(got, want) <= STEP_DRIFT * want.step + ballPx / 2) { balls.push(got); missed = 0; } else missed++;
   }

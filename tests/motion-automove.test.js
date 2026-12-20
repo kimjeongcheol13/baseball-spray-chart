@@ -20,7 +20,8 @@
     g.fillStyle = '#3d5a3a'; g.fillRect(0, 0, SIZE.width, SIZE.height);
     for (var i = 0; i < 260; i++) { g.fillStyle = 'rgb(' + (50 + i * 37 % 60) + ',' + (70 + i * 53 % 50) + ',55)'; g.fillRect(i * 97 % 1000 - 30, i * 61 % 560 - 10, 22, 14); }
     g.fillStyle = '#2a3a8a'; g.fillRect(600 + 200 * t, 300, 160, 240);   // 투수 등(공 길 옆)
-    var skipped = withBall === 'gap' && Math.abs(t - (9 + 0.4) / FPS) < 1e-6;   // 'gap' = 흰 공인데 한가운데 한 장만 안 그림
+    var hidden3 = withBall === 'gap3' && t > (7 + 0.2) / FPS && t < (10 + 0.2) / FPS;   // 'gap3' = 투수 다리에 석 장 잇달아 가림
+    var skipped = (withBall === 'gap' && Math.abs(t - (9 + 0.4) / FPS) < 1e-6) || hidden3;   // 'gap' = 흰 공인데 한가운데 한 장만 안 그림
     var b = withBall && !skipped && ballAt(t);   // 'big' · 'tail' 도 0.5초까지는 흰 공
     var dark = withBall === 'dark', r = b && (dark ? 9 : Math.max(1.2, F * 0.0365 / b.z));
     if (b) { var p = screen(b); g.fillStyle = dark ? '#151515' : '#f6f6f0'; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill(); }
@@ -78,7 +79,7 @@
   test('찾은 공의 크기(rw)로 카메라 ~ 마지막 공 거리를 잰다 — 줄자 · 걸음 수 · 홈플레이트 없이', async function () {
     var found = find(true);
     if (!found) { ok(false, '공을 못 찾아 크기를 못 잰다'); return; }
-    var X = await import('/js/motion/experiments.js?v=5');
+    var X = await import('/js/motion/experiments.js?v=6');
     var m = A.throwMarks(found, { size: SIZE, slow: 1 }), sized = m.mid.concat([m.end]).filter(function (b) { return b.rw > 0; });
     ok(sized.length >= 5, '크기를 잰 공 ' + sized.length + '개');
     var zEnd = HAND.z + 36 * m.end.t, flightM = 36 * (m.end.t - m.start.t);
@@ -106,6 +107,7 @@
     if (!found) return;
     var last = found.balls[found.balls.length - 1].t;
     ok(last <= 0.5 + 1e-6 && last >= 0.4, '마지막 공 ' + last.toFixed(3) + '초(공은 0.5초에 잡힘)');
+    ok(found.tailCut === true, '끝에서 얼룩을 뗐다고 알린다(tailCut — 화면이 끝 공을 더 따진다)');
   });
 
   test('손에 붙어 밀린 첫 공(첫 걸음이 다음 걸음의 반도 안 됨)은 떼고, 제대로 된 첫 공은 둔다', async function () {
@@ -127,8 +129,25 @@
     ok(A.grewTooBig([at(0, 3), at(0.033, 4), at(0.067, 9)]), '다가오던 공도 바로 다음 장에 4 → 9px 는 공이 아니다');
   });
 
+  test('갑자기 빨라진 공: 멀어지는 공이 한 장에 앞 걸음의 1.6배 넘게 가면 공이 아니다(다가오는 공은 따지지 않는다)', async function () {
+    // 실제 시험 영상 커브(1080 px): 다리에 가린 뒤 다른 물체로 옮겨 간 곳
+    var at = function (t, x, y, r) { return { t: t, x: x, y: y, r: r }; };
+    var away = [at(1.667, 705, 241, 9.6), at(1.7, 704, 255, 8.6), at(1.733, 702, 269, 8.2), at(1.767, 701, 285, 7.7),
+      at(1.8, 700, 298, 6.9), at(1.833, 700, 320, 6.9), at(1.867, 694, 334, 0)];
+    ok(!A.spedUp(away), '1.867초까지는 공 길(걸음 13~22px)');
+    ok(A.spedUp(away.concat([at(1.9, 687, 366, 0)])), '1.9초 32px 는 공이 아니다');
+    var near = away.map(function (b, k) { return at(b.t, b.x, b.y, b.r && 4 + k); });
+    ok(!A.spedUp(near.concat([at(1.9, 687, 366, 0)])), '다가오는 공(포수 뒤)은 화면에서 빨라지니 따지지 않는다');
+  });
+
   test('날아가는 중 한 장을 놓쳐도 공 길을 거기서 자르지 않는다', async function () {
     var found = find('gap');
+    ok(found, '던진 공을 찾는다');
+    if (found) ok(found.balls[found.balls.length - 1].t >= 0.4, '마지막 공 ' + found.balls[found.balls.length - 1].t.toFixed(3) + '초(홈 0.5초 가까이)');
+  });
+
+  test('날아가는 중 석 장 잇달아 가려도(느린 커브 · 투수 다리) 홈 가까이까지 잇는다', async function () {
+    var found = find('gap3');
     ok(found, '던진 공을 찾는다');
     if (found) ok(found.balls[found.balls.length - 1].t >= 0.4, '마지막 공 ' + found.balls[found.balls.length - 1].t.toFixed(3) + '초(홈 0.5초 가까이)');
   });

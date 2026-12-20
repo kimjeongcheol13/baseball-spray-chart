@@ -113,7 +113,6 @@ print(f"[3/4] index.html 로컬 참조: {len(refs)}개 확인")
 # ── 4. ?v= 경고 ─────────────────────────────────────────
 # 바뀐 js/css 를 불러오는 곳(루트 *.html 의 src/href · js 의 import · 'js/...?v=' 문자열)은 ?v= 가 이전과 달라야 한다.
 # 불러오는 파일도 그래서 바뀌므로 같은 검사가 위로 이어진다(motion.html → js/motion/app.js → … 까지).
-# ponytail: ?v= 가 붙은 참조만 본다 — ?v= 없이 부르는 파일(예: '../constants.js')은 이 검사 밖.
 VREF_RE = re.compile(r"""["']([A-Za-z0-9_./-]+\.(?:js|mjs|css))\?v=([^"'&#]+)["']""")
 
 
@@ -138,9 +137,13 @@ else:
         print("[4/4] ?v= 검사 건너뜀 (이전 커밋을 읽을 수 없음)")
     else:
         targets = {f for f in changed.stdout.split() if re.match(r'^(js|css|vendor)/.*\.(js|mjs|css)$', f)}
-        n = 0
-        for path in (p.replace(os.sep, '/') for p in html_files + js_files):
-            now = {r for r in vrefs(path, open(path, encoding='utf-8').read()) if r[0] in targets}
+        # 불러오는 곳 = 루트 *.html · 배포되는 js/ · sw.js (tests/ 같은 곳의 'js/x.js?v=' 문자열은 빼야 헛경고가 안 난다)
+        loaders = html_files + [p for p in (q.replace(os.sep, '/') for q in js_files) if p.startswith('js/')] + ['sw.js']
+        n, versioned = 0, set()
+        for path in loaders:
+            refs = vrefs(path, open(path, encoding='utf-8').read())
+            versioned |= {f for f, _ in refs}
+            now = {r for r in refs if r[0] in targets}
             if not now:
                 continue
             old = git('show', f'{before}:{path}')
@@ -149,6 +152,11 @@ else:
             n += len(now)
             for f, v in sorted(now & vrefs(path, old.stdout)):
                 warn(f"{f} 이(가) 바뀌었는데 {path} 의 ?v={v} 가 그대로입니다 (CLAUDE.md ?v= 규칙)", path)
+        # ?v= 없이 불러오는 파일(예: '../constants.js')은 sw.js 캐시 이름을 올려야 새로 받는다
+        if 'sw.js' not in changed.stdout.split():
+            for f in sorted(f for f in targets - versioned if os.path.isfile(f)):  # 지운 파일은 빼고
+                if not f.startswith('vendor/'):  # vendor 는 폴더 이름에 버전이 있다
+                    warn(f"{f} 이(가) 바뀌었는데 ?v= 없이 불러오는 파일입니다 — sw.js CACHE_NAME 을 올렸는지 확인", f)
         print(f"[4/4] ?v= 검사: 바뀐 js/css {len(targets)}개 · 불러오는 참조 {n}개 확인")
 
 print(f"\n결과: 오류 {len(errors)}건, 경고 {len(warnings)}건")

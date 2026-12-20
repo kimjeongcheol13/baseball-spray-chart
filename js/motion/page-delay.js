@@ -9,7 +9,7 @@ import { canCut, MIN_VIDEO_BYTES } from './cut.js?v=2';
 import { stampName, extOf } from './fileout.js?v=1';
 import { reveal } from './folders.js?v=1';
 import { openVideo } from './page-input.js?v=86';
-import { $, el } from './page.js?v=42';
+import { $, el } from './page.js?v=43';
 import { track } from './usage.js?v=1';
 
 const ui = {

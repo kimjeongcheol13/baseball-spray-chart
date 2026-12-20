@@ -7,8 +7,8 @@ import { startCapture, settleDuration, clock, MAX_CAPTURE_S, MIN_CAPTURE_S } fro
 import { openFolder, reveal } from './folders.js?v=1';
 import { parseLink } from './link.js?v=1';
 import { diagVideo, showDiag } from './diaglog.js?v=1';
-import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=42';
-import { fitCanvas, setRegion, clearClip } from './page-core.js?v=44';
+import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=43';
+import { fitCanvas, setRegion, clearClip } from './page-core.js?v=45';
 import { analyze, clearResult, resetHandPicked } from './page-analyze.js?v=77';
 import { findMoments_ } from './page-find.js?v=64';
 import { finishLoad, clearRestore } from './page-records.js?v=88';

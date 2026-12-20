@@ -10,7 +10,7 @@ import { lookTimes, readAutoBox } from './autopick.js?v=18';
 import { FPS_CAP, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=48';
 import { findBatter } from './findbatter.js?v=12';
 import { findPitcher } from './findpitcher.js?v=6';
-import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=22';
+import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=23';
 import { meanRate } from './timeaxis.js?v=1';
 import { MAX_RANGE_S, readView } from './twocam-run.js?v=18';
 

@@ -9,8 +9,8 @@ import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.
 import { THROW_LOOK, findThrow, throwMarks, throwScene } from './automove.js?v=6';
 import { spinOf } from './page-autospin.js?v=10';
 import { SANE } from './experiments.js?v=6';
-import { decodeAt } from './decode.js?v=7';
-import { filedFps, pickedFps, needsFps } from './fpsask.js?v=3';
+import { decodeAt } from './decode.js?v=8';
+import { filedFps, pickedFps, needsFps } from './fpsask.js?v=4';
 import { frameCell } from './timeaxis.js?v=1';
 import { seekHidden, withHiddenVideo } from './page-kino.js?v=16';
 import { $, el, state, options } from './page.js?v=43';

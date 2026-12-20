@@ -5,7 +5,7 @@
 import { BALL_RADIUS_M, findBall, luminance } from './experiments.js?v=6';
 import { MIN_BALL_PX, MIN_FPS, cropBall, spinFromPatches } from './autospin.js?v=2';
 import { fastFileFps } from './pose.js?v=48';
-import { pickedFps } from './fpsask.js?v=3';
+import { pickedFps } from './fpsask.js?v=4';
 import { fileFrames } from './autopitch.js?v=5';
 
 const NOMINAL_HEIGHT_M = 1.8;    // 키를 모를 때 공 크기 어림에만 쓴다

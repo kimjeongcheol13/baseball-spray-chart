@@ -13,31 +13,31 @@ import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { startDiag, diagVideo, showDiag } from './diaglog.js?v=1';
 import { canCapture } from './capture.js?v=1';
-import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=42';
+import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=43';
 import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=86';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
-} from './page-core.js?v=44';
+} from './page-core.js?v=45';
 import { analyze, compute, markHandPicked, markModePicked } from './page-analyze.js?v=77';
-import { setView3d, startAudience } from './page-results.js?v=60';
-import { initStrip } from './release-strip.js?v=27';
+import { setView3d, startAudience } from './page-results.js?v=61';
+import { initStrip } from './release-strip.js?v=28';
 import { findMoments_ } from './page-find.js?v=64';
 import { loadLog } from './store.js?v=4';
 import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=88';
-import { exportJson } from './page-export.js?v=58';
+import { exportJson } from './page-export.js?v=59';
 import { startCoach } from './page-coach.js?v=103';
-import { startMirrorStill } from './mirror-still.js?v=44';
+import { startMirrorStill } from './mirror-still.js?v=45';
 import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=37';
 import { startFolders, reveal } from './folders.js?v=1';
-import { saveReport } from './page-report.js?v=54';
+import { saveReport } from './page-report.js?v=55';
 import { startBatch } from './page-batch.js?v=48';
-import { startGroups } from './page-group.js?v=32';
+import { startGroups } from './page-group.js?v=33';
 import { startExperiments } from './page-experiments.js?v=62';
-import { startMarks } from './page-marks.js?v=15';
-import { startClipSave } from './page-clipsave.js?v=15';
-import { startKino } from './page-kino.js?v=15';
+import { startMarks } from './page-marks.js?v=16';
+import { startClipSave } from './page-clipsave.js?v=16';
+import { startKino } from './page-kino.js?v=16';
 import { startDelay } from './page-delay.js?v=28';
 
 // ── 연결 ───────────────────────────────────────────────────

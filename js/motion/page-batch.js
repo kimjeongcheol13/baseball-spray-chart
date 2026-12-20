@@ -11,11 +11,11 @@ import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, t
 import { openFolder, reveal } from './folders.js?v=1';
 import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
-import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=42';
-import { setRegion } from './page-core.js?v=44';
+import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=43';
+import { setRegion } from './page-core.js?v=45';
 import { analyze, measure, clearResult, markHandPicked, markModePicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=77';
 import { foundMoments } from './page-find.js?v=64';
-import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=32';
+import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=33';
 
 // ── 차례로 재기 ─────────────────────────────────────────────
 export async function runBatch() {

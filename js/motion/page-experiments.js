@@ -12,10 +12,10 @@ import {
   cameraFromSteps, cameraFromBalls, blendCameras, behindRubber, arrivalFromSizes,
 } from './experiments.js?v=6';
 import { setSlow } from './slow.js?v=1';
-import { $, el, state, node, options, setStatus } from './page.js?v=42';
-import { showStuff, startStuff } from './page-stuff.js?v=38';
+import { $, el, state, node, options, setStatus } from './page.js?v=43';
+import { showStuff, startStuff } from './page-stuff.js?v=39';
 import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto, retryAfterFps } from './page-autoball.js?v=19';
-import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=3';
+import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=4';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
 const AUTO = { launch: autoLaunch, speed: autoSpeed, spin: autoSpin };

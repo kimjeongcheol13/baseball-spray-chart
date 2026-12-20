@@ -7,7 +7,7 @@
 import { DEFAULT_FPS, fpsFromMediaTimes, snapFps } from './signal.js?v=6';
 import { mapToFrame, cropBox } from './view.js?v=11';
 import { BOOST, blendResults, clampTo, worthZoom, keepZoomed } from './boost.js?v=1';
-import { wholeIn } from './autopick.js?v=16';
+import { wholeIn } from './autopick.js?v=17';
 import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=11';
 import { decodeAt, fileFps } from './decode.js?v=7';
 import { doubledParity, repeatMask } from './doubles.js?v=3';

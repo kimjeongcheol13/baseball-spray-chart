@@ -177,12 +177,16 @@ const MERGED = 1.25;                     // 가운데 · 발이 같은데 키가
 const ANKLES = [27, 28], WRISTS = [15, 16], KNEES = [25, 26];
 
 // 포수 뒤에서 찍은 경기 영상(behindPlate · farPitcher) — 홈 뒤 투구 영상 24개 중 투수를 감싼 네모 3 → 11, 중계 88(멀리 · 줄인 판 포함) · 가까운 투수 7 · 투수 없는 9개는 하나도 안 바뀜(2026-12-19)
+//  · 2026-12-20 BACK_SHARE 0.3 → 0.65 + FAR_SMALLER: 실제 앱 홈 뒤 24개 중 뼈대가 투수 7 → 13. 중계 15 · 가까운 투수 9 · 투수 없는 9개는 main 과 같은 사람
 const STILL_POSE = 0.3;      // 처음 고른 사람의 자세 변화(poseChange)가 이보다 작다 — 중계 화면의 투수는 88개 중 83개가 0.28 넘게 움직였다
 const FRONT_MIN = 0.25;      //  · 그 사람 키가 화면 높이의 이 몫 넘게(카메라 앞) — 멀리 찍은 중계 화면의 작은 투수에게 작은 조각으로 헛되이 더 보지 않게(88개 중 23 → 3)
-const BACK_SHARE = 0.3;      //  · 카메라를 본(facesCamera) 때가 이 몫 이하 = 등을 보였다(심판 · 포수). 더 올리면 투수가 없는 영상에서 먼 구경꾼을 골랐다
-const FACING_SHARE = 0.6;    // 투수: 카메라를 본 때가 이 몫 넘게(홈 쪽을 보고 던진다)
+const BACK_SHARE = 0.65;     //  · 카메라를 본(facesCamera) 때가 이 몫 이하 — 등진 심판 · 포수와 옆으로 선 타자(0.5~0.63). 0.3 이면 홈 뒤 2개(third_15 · third_5)를 놓쳤다
+                             //    중계의 옆모습 투수는 0.67 이었다. 투수 없는 영상(타격)의 먼 구경꾼은 FAR_SMALLER 가 막는다(fence_16: 0.55)
+const FACING_SHARE = 0.6;    // 투수: 카메라를 본 때가 이 몫 이상(홈 쪽을 보고 던진다)
 const SQUAT_SHARE = 0.3;     //  · 쪼그린 때가 이 몫 미만(포수가 아니다)
-const SEEN_SHARE = 0.5;      //  · 본 때의 이 몫 넘게 보였다(잠깐 잡힌 야수 · 구경꾼은 아니다)
+const SEEN_SHARE = 0.5;      //  · 본 때의 이 몫 이상 보였다(잠깐 잡힌 야수 · 구경꾼은 아니다)
+const FAR_SMALLER = 0.5;     //  · 키가 처음 고른 사람 키의 이 배 미만 — 먼 사람 키 ÷ 앞사람 키가 홈 뒤 투수는 0.16~0.45(후보가 맞은 16개)
+                             //    망원 중계는 먼 타자 · 심판이 0.16~0.80(후보가 있던 26개 중 13개가 0.5 이상). 중계는 STILL_POSE 가 먼저 거르고 이것은 두 번째 둑이다
 const FAR_BY = 0.5;          //  · 발이 처음 고른 사람 발보다 그 키의 이 배 넘게 위(멀리)
 const FAR_MIN = 0.07;        //  · 키가 화면 높이의 이 몫 넘게 — 투수는 0.09~0.25 였다(작게 잡히면 결과에 「작음」 안내가 붙는다)
 
@@ -225,8 +229,9 @@ export function farPitcher(looks, closer, aspect) {
   const both = looks.map((people, i) => [...people, ...(closer[i] || [])]);
   const pitcher = (track) => {
     const body = usualOf(track);
-    const far = body.height > FAR_MIN && body.feet < front.feet - FAR_BY * front.height;
-    const seen = track.length > SEEN_SHARE * both.length, facing = shareOf(track, facesCamera) > FACING_SHARE;
+    const small = body.height > FAR_MIN && body.height < FAR_SMALLER * front.height;
+    const far = small && body.feet < front.feet - FAR_BY * front.height;
+    const seen = track.length >= SEEN_SHARE * both.length, facing = shareOf(track, facesCamera) >= FACING_SHARE;
     return far && seen && facing && shareOf(track, squatting) < SQUAT_SHARE;
   };
   const found = tracksIn(both, aspect).filter(pitcher);

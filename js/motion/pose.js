@@ -9,16 +9,18 @@ import { mapToFrame, cropBox } from './view.js?v=12';
 import { BOOST, blendResults, clampTo, worthZoom, keepZoomed } from './boost.js?v=1';
 import { wholeIn } from './autopick.js?v=18';
 import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=12';
-import { decodeAt, fileFps } from './decode.js?v=7';
+import { decodeAt, fileFps } from './decode.js?v=8';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
 import { diagVideo, diagNote, diagError } from './diaglog.js?v=1';
 
-const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
-const MODEL_BASE = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker';
+// 엔진 · 모델은 저장소 vendor/ 에 넣어 같은 사이트에서 받는다(출처 · 라이선스는 vendor/README.md).
+//  CDN 이 바쁘거나 막히면 분석이 시작도 못 했다 — 같은 사이트면 SW 캐시(sw.js VENDOR_CACHE)로 두 번째부터 인터넷 없이 돈다
+const VISION = new URL('../../vendor/mediapipe-tasks-vision-1.2.3', import.meta.url).href;
+const MODEL_BASE = new URL('../../vendor/mediapipe-pose-landmarker', import.meta.url).href;
 const MODELS = {
-  full: `${MODEL_BASE}/pose_landmarker_full/float16/1/pose_landmarker_full.task`,
-  heavy: `${MODEL_BASE}/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task`,
-  lite: `${MODEL_BASE}/pose_landmarker_lite/float16/1/pose_landmarker_lite.task`,
+  full: `${MODEL_BASE}/pose_landmarker_full.task`,
+  heavy: `${MODEL_BASE}/pose_landmarker_heavy.task`,
+  lite: `${MODEL_BASE}/pose_landmarker_lite.task`,
 };
 const SEEK_TIMEOUT_MS = 4000;
 const FPS_PROBE_FRAMES = 12;

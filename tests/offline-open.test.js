@@ -94,7 +94,8 @@
       E('script', o + '/js/core.js?v=1'), E('script', o + '/js/app.js?v=111'), E('link', o + '/css/a.css?v=1'), E('css', 'https://fonts.gstatic.com/a.woff2'),
       E('img', o + '/player-logo.png'), E('script', 'https://cdnjs.cloudflare.com/x.min.js'),
       E('script', 'https://www.googletagmanager.com/gtag/js?id=G'), E('fetch', 'https://x.supabase.co/rest/v1/games'),
-      E('xmlhttprequest', o + '/api'), E('beacon', 'https://region1.google-analytics.com/g/collect')
+      E('xmlhttprequest', o + '/api'), E('beacon', 'https://region1.google-analytics.com/g/collect'),
+      E('fetch', o + '/vendor/m/pose.task'), E('fetch', 'https://cdn.example.com/vendor/x.task')
     ];
     try {
       Object.defineProperty(sw, 'controller', { configurable: true, get: function () { return ctl; } });
@@ -108,8 +109,8 @@
       window._slSwWarm();
       await sleep(30);
       eq(asked.map(function (a) { return a[0]; }).sort(), [
-        'PAGE', o + '/css/a.css?v=1', o + '/js/core.js?v=1', o + '/player-logo.png', 'https://cdnjs.cloudflare.com/x.min.js', 'https://fonts.gstatic.com/a.woff2'
-      ].sort(), '캐시에 없는 파일과 이 페이지만');
+        'PAGE', o + '/css/a.css?v=1', o + '/js/core.js?v=1', o + '/player-logo.png', 'https://cdnjs.cloudflare.com/x.min.js', 'https://fonts.gstatic.com/a.woff2', o + '/vendor/m/pose.task'
+      ].sort(), '캐시에 없는 파일과 이 페이지만 (같은 사이트 vendor/ 는 fetch 로 받아도 담는다)');
       eq(asked.filter(function (a) { return a[0] === 'PAGE'; })[0][1], 'text/html', '이 페이지는 HTML 요청으로 (SW 가 HTML 길로 담게)');
     } finally {
       delete sw.controller;
@@ -143,6 +144,36 @@
     ['./index.html', './motion.html', './landing.html', './'].forEach(function (u) {
       ok(!!sw.store[new URL(u, location.href).href], u + ' 담김');
     });
+  });
+  // vendor/(동작 분석 엔진 · 모델, 수십 MB)는 한 번 받으면 다시 받지 않는다 — 두 번째부터 인터넷 없이 분석(2026-12-20)
+  test('vendor 파일: 캐시에 없으면 받아 담고, 담긴 것은 네트워크에 묻지 않으며, 인터넷이 없어도 준다', async function () {
+    var calls = 0, net = function () { calls++; return Promise.resolve(new Response('모델', { status: 200 })); };
+    var url = location.origin + '/vendor/mediapipe-pose-landmarker/pose_landmarker_full.task';
+    var sw = await loadSw(net, {});
+    var ask = function (s) { var got = {}; s.on.fetch({ request: new Request(url), waitUntil: function () {}, respondWith: function (p) { got.p = p; } }); return got.p.then(function (r) { return r.text(); }); };
+    eq(await ask(sw), '모델', '처음: 네트워크에서 받음');
+    eq(calls, 1, '한 번 받음');
+    ok(!!sw.store[url], '받은 것을 담았다');
+    eq(await ask(sw), '모델', '두 번째: 담긴 것');
+    eq(calls, 1, '두 번째는 네트워크에 묻지 않는다(뒤에서 다시 받지도 않는다)');
+    var moved = await loadSw(function () { var r = new Response('<html>로그인</html>', { status: 200 }); Object.defineProperty(r, 'redirected', { value: true }); return Promise.resolve(r); }, {});
+    await ask(moved);
+    ok(!moved.store[url], '다른 곳으로 돌려보낸 응답(와이파이 로그인 화면 등)은 담지 않는다');
+    var c = {}; c[url] = '담긴 모델';
+    var off = await loadSw(function () { return Promise.reject(new TypeError('offline')); }, c);
+    eq(await ask(off), '담긴 모델', '인터넷이 없어도 담긴 것을 준다');
+  });
+  test('앱 판이 올라 옛 캐시를 지워도 vendor 캐시는 남긴다', async function () {
+    var src = await (await fetch('sw.js')).text(), on = {}, gone = [];
+    var caches = { keys: function () { return Promise.resolve(['spraylab-v1', 'spraylab-vendor-1', 'other-app']); },
+      delete: function (k) { gone.push(k); return Promise.resolve(true); } };
+    var self = { addEventListener: function (t, f) { on[t] = f; }, skipWaiting: function () {},
+      clients: { claim: function () { return Promise.resolve(); }, matchAll: function () { return Promise.resolve([]); } } };
+    new Function('self', 'caches', 'fetch', src)(self, caches, function () {});
+    var kept = [];
+    on.activate({ waitUntil: function (p) { kept.push(p); } });
+    await Promise.all(kept);
+    eq(gone, ['spraylab-v1'], '옛 앱 캐시만 지움(vendor · 다른 앱 캐시는 남김)');
   });
   // 되메우기(js/swwarm.js)는 두 페이지가 같은 파일을 읽는다 — 한쪽만 고쳐 어긋나지 않게
   test('모션 페이지도 sw.js 등록과 되메우기 파일을 읽는다', async function () {

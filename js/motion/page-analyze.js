@@ -2,10 +2,10 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=46';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=47';
 import { WRIST_SEEN_MIN } from './rules.js?v=16';
 import { LM, visible } from './landmarks.js?v=10';
-import { estimateSpread, spreadQuality } from './spread.js?v=43';
+import { estimateSpread, spreadQuality } from './spread.js?v=44';
 import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=48';
 import { findBatter } from './findbatter.js?v=12';
 import { findPitcher } from './findpitcher.js?v=6';
@@ -17,7 +17,7 @@ import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=43';
 import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=45';
-import { renderResult, clearViews } from './page-results.js?v=61';
+import { renderResult, clearViews } from './page-results.js?v=62';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 import { pitchClue, confirmsPitch } from './pitchlike.js?v=7';
@@ -500,10 +500,11 @@ async function retryAsPitch(opt, got, hz) {
 //  · 바꾸면 처음 읽은 것에서 다시 읽기(settle)를 한 번 더 한다 — 다시 읽을 구간이 릴리스로 정해져,
 //    읽은 것만 반대 손으로 계산하면 처음부터 좌투로 고른 것과 숫자가 달랐다(2026-12-13). 처음 읽은 것에서는 이 경고가 안 뜨기도 했다
 //  · 투수 등 쪽(중계) 영상은 엔진이 좌우를 바꿔 잡아도 이 경고가 난다 — 그래서 상태 글로 알리고 고르는 칸으로 되돌릴 수 있게 한다
+//  · 손목이 가려 「반대 손」 안내를 숨긴 읽기도 반대 손이 더 빨랐으면(quality.gloveFaster) 바꾼다
 //  · 타격은 준비 자세의 손 위치로 본다(analyze.js batSide · 안내 otherSide) — 옆 · 포수 뒤 영상만. 투수 쪽(앞) 영상의 좌타는 사용자가 골라야 한다
 function otherHand(opt, read) {
   if (state.handPicked) return null;
-  const warned = (hand) => { const r = analyzeMotion(inputOf(read.read.clip, { ...opt, hand }, null)); return !r.ok || r.quality.notes.some((k) => SWAP_NOTES.includes(k)); };
+  const warned = (hand) => { const r = analyzeMotion(inputOf(read.read.clip, { ...opt, hand }, null)); return !r.ok || r.quality.gloveFaster || r.quality.notes.some((k) => SWAP_NOTES.includes(k)); };
   const other = opt.hand === 'L' ? 'R' : 'L';
   return warned(opt.hand) && !warned(other) ? other : null;
 }

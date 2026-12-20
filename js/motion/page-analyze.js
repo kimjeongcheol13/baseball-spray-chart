@@ -6,9 +6,9 @@ import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } 
 import { WRIST_SEEN_MIN } from './rules.js?v=16';
 import { LM, visible } from './landmarks.js?v=10';
 import { estimateSpread, spreadQuality } from './spread.js?v=43';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=47';
-import { findBatter } from './findbatter.js?v=11';
-import { findPitcher } from './findpitcher.js?v=5';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=48';
+import { findBatter } from './findbatter.js?v=12';
+import { findPitcher } from './findpitcher.js?v=6';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
 import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=18';
 import { FAIL_TEXT } from './metrics.js?v=28';

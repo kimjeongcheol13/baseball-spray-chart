@@ -4,7 +4,8 @@
 //  · 120fps 이상 · 공이 크게 찍힌 영상만 — 아니면 까닭만 돌려준다(autospin.js why)
 import { BALL_RADIUS_M, findBall, luminance } from './experiments.js?v=6';
 import { MIN_BALL_PX, MIN_FPS, cropBall, spinFromPatches } from './autospin.js?v=2';
-import { fastFileFps } from './pose.js?v=47';
+import { fastFileFps } from './pose.js?v=48';
+import { pickedFps } from './fpsask.js?v=4';
 import { fileFrames } from './autopitch.js?v=5';
 
 const NOMINAL_HEIGHT_M = 1.8;    // 키를 모를 때 공 크기 어림에만 쓴다
@@ -35,7 +36,7 @@ function patchAt(image, g, cx, cy, d) {
 // found = 찾은 던진 공 · k = 본 그림 ÷ 원본 크기 · clipHz = 분석한 초당 장 수 · read = page-autoball readFrames
 //  → autospin.js spinFromPatches 결과 | null(도중에 멈췄다)
 export async function spinOf({ balls }, { k, slow, clipHz, staturePx, heightM, blob, read }, shouldStop) {
-  const fps = (await fastFileFps(blob).catch(() => null)) || clipHz, rate = fps * slow;
+  const fps = (await fastFileFps(blob).catch(() => null)) || pickedFps(blob) || clipHz, rate = fps * slow;   // 파일 fps 를 못 읽었으면 사람이 고른 값(fpsask.js)
   const ballPx = 2 * BALL_RADIUS_M * staturePx / (heightM || NOMINAL_HEIGHT_M) / k;
   if (rate < MIN_FPS || ballPx < MIN_BALL_PX) return spinFromPatches([], { rate, ballPx });
   const all = fileFrames(balls[0].t, balls[balls.length - 1].t, { fps, slow });

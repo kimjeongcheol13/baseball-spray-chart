@@ -4,7 +4,7 @@
 //  · 찍은 것은 이 화면에만 둔다(저장 · 전송 없음). 영상을 바꾸면 지운다
 //  · page.js 의 state 는 읽기만 한다(분석했으면 그때 잰 fps 를 쓴다). 화면의 영상은 넘기기 · 찍기 말고는 건드리지 않는다
 import { track } from './usage.js?v=1';
-import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=47';
+import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=48';
 import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
@@ -14,7 +14,8 @@ import {
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=43';
 import { showStuff, startStuff } from './page-stuff.js?v=39';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto } from './page-autoball.js?v=18';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto, retryAfterFps } from './page-autoball.js?v=19';
+import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=4';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
 const AUTO = { launch: autoLaunch, speed: autoSpeed, spin: autoSpin };
@@ -120,7 +121,8 @@ const KINDS = {
 
 // probed = fps 를 잰(재는 중인) 영상 주소 · picked = 사람이 fps 를 직접 골랐다(잰 값으로 덮지 않는다)
 //  · shakeRef = 무브먼트 흔들림 기준 프레임 { t, frame }(처음 찍은 프레임, 지우면 없앤다)
-const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, tracked: new Set(), shakeRef: null, cameraErr: 0 };
+//  · ask = 파일 fps 를 못 읽어 사람에게 묻는 중(구속 · 회전수를 비운다 — fpsask.js)
+const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, ask: false, tracked: new Set(), shakeRef: null, cameraErr: 0 };
 
 const kindsFor = (mode) => Object.keys(KINDS).filter((k) => KINDS[k].mode === mode);
 const kind = () => KINDS[exp.kind];
@@ -154,7 +156,12 @@ async function probeFps() {
   if (!url || exp.probed === url) return;
   exp.probed = url;
   try {
-    const filed = await fastFileFps(state.file && state.file.blob);
+    const blob = state.file && state.file.blob;
+    const ask = await needsFps(blob), asked = pickedFps(blob);
+    if (url !== state.url) return;
+    if (asked && !exp.picked) { showPicked(asked); render(); return; }   // 이 파일은 전에 골랐다(같은 파일을 다시 열었다)
+    if (ask && !exp.picked) { exp.ask = true; render(); }   // 구속 · 회전수만 비운다 — 다른 칸은 아래처럼 잰 값으로
+    const filed = await fastFileFps(blob);
     const measured = filed ? { fps: filed, doubled: false } : state.clip ? { fps: state.clip.hz, doubled: Boolean(state.clip.doubled) } : await realFps(url);
     if (url === state.url && !exp.picked) setFps(measured.fps, measured.doubled);
   } catch (err) {
@@ -181,8 +188,35 @@ function setFps(measured, doubled = false) {
   if ($('expFps').value !== String(pick)) { $('expFps').value = String(pick); clearMarks(); }
 }
 
+// 파일 fps 를 못 읽었을 때: 구속 · 회전수는 비우고 촬영 fps 를 묻는다(다른 칸은 하던 대로). 고르면 그 값으로 다시 잰다
+const ASKS = new Set(['speed', 'spin']);
+const ASK_TEXT = '촬영 fps를 골라 주세요 — 파일에서 읽지 못해 구속 · 회전수는 비워 뒀어요.';
+const asking = () => exp.ask && ASKS.has(exp.kind);
+
+function renderAsk() {
+  $('expAskFps').hidden = !asking() || !$('expBox').open;
+}
+
+// 고른 값을 칸 · 안내 · 진단에 적는다
+function showPicked(f) {
+  pickFps(state.file && state.file.blob, f);
+  exp.ask = false;
+  exp.picked = true;
+  $('expFps').value = String(f);
+  $('expFpsNote').textContent = `고른 촬영 fps(${f})로 재요. ${FPS_NOTE}`;
+  retryAfterFps();
+}
+
+// 고르면 그 값으로 다시 잰다 — 손으로 찍은 프레임은 그때 fps 의 칸에 맞춘 시각이라 다시 찍는다(기준 끝은 남긴다)
+function onAskPicked(f) {
+  showPicked(f);
+  clearTapped();
+}
+
 // 찍은 시각은 그때 fps 의 프레임 가운데라, fps 를 바꾸면 범위가 틀어진다 → 처음부터 다시 찍는다
 function onFpsPicked() {
+  if (exp.ask) { onAskPicked(fps()); return; }   // 묻는 중에 위 칸에서 골라도 같은 것
+  if (pickedFps(state.file && state.file.blob)) showPicked(fps());   // 고른 값을 고쳤다 — 저절로 잰 회전수도 그 값으로
   exp.picked = true;
   clearMarks();
 }
@@ -584,6 +618,7 @@ const usedMarks = (m) => [m.p, m.q, m.rp, m.rq, m.start, ...foundMids(m), m.end]
 const pitchPath = (m) => [m.start, ...foundMids(m), m.end].map(steady);
 
 function compute() {
+  if (asking()) return null;
   const m = exp.marks, base = { fps: fps(), slow: options().slow };
   if (!kind().ready(m)) return autoResult();   // 손으로 다 찍었으면 그 값이 이긴다
   if (exp.kind === 'speed') return pitchSpeed({ ...base, t1: m.a.t, t2: m.b.t, distance: inputValue('flight') });
@@ -711,6 +746,10 @@ function insaneText(r) {
 
 function renderResult(r) {
   const out = $('expResult');
+  if (asking()) {
+    out.textContent = ASK_TEXT;
+    return [];
+  }
   if (!r) {
     out.textContent = kind().ready(exp.marks) ? failText() : '';
     return [];
@@ -871,9 +910,10 @@ function renderLive() {
   if (!exp.kind) return;
   const k = kind(), hasVideo = !!el.video.videoWidth;
   showAutoBall(isAuto() || fillsBalls(), $('expBox').open && !hasTapped(), fillsBalls());   // 손으로 찍은 공이 있으면 저절로 재서 지우지 않는다
+  renderAsk();
   $('expTime').textContent = hasVideo ? timeText(el.video.currentTime) : '영상이 있어야 잴 수 있어요';
   const r = hasVideo ? compute() : null, warn = hasVideo ? renderResult(r) : [];
-  const fail = r || !hasVideo || !k.ready(exp.marks) ? null : failText();
+  const fail = asking() ? ASK_TEXT : r || !hasVideo || !k.ready(exp.marks) ? null : failText();
   showStuff(exp.kind, r, { fail, fps: fps(), slow: options().slow });   // 저장 버튼은 보여 준 결과로만 켠다
   $('expNotes').replaceChildren(...[...warn.map((w) => node('li', 'warn', w)), ...k.notes.map((n) => node('li', '', n))]);
   renderMarks();
@@ -883,6 +923,7 @@ function renderLive() {
 function onNewVideo() {
   exp.probed = null;
   exp.picked = false;
+  exp.ask = false;
   $('expFps').value = '30';   // 재기 전 기본(가장 흔한 폰 영상)
   $('expFpsNote').textContent = '';
   renderKinds();
@@ -904,6 +945,7 @@ export function startExperiments() {
   $('expFps').replaceChildren(...FPS_CHOICES.map((f) => { const o = node('option', '', `${f}fps`); o.value = String(f); return o; }));
   $('expFps').value = '30';
   $('expFps').addEventListener('change', onFpsPicked);
+  $('expAskFpsBtns').replaceChildren(...ASK_FPS.map((f) => button(`${f}fps`, false, () => onAskPicked(f))));
   $('expClear').addEventListener('click', () => { dropAuto(); clearMarks(); });
   startAutoBall({ onStart: clearTapped, onChange: render });
   $('expMarks').addEventListener('pointerup', onTap);

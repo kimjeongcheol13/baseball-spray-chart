@@ -2,7 +2,7 @@
 """배포 전 최소 검사 (의존성 없음, python3 + node만 사용).
 
 실패(배포 중단): JS 문법 오류 / HTML이 잘렸거나 script·style·주석이 안 닫힘 / index.html이 참조하는 로컬 파일 없음
-경고(배포 계속): HTML 태그 짝 불일치(브라우저가 보정하므로) / js·css가 바뀌었는데 index.html의 ?v= 가 그대로 (CLAUDE.md 규칙)
+경고(배포 계속): HTML 태그 짝 불일치(브라우저가 보정하므로) / js·css가 바뀌었는데 그것을 불러오는 html·js 의 ?v= 가 그대로 (CLAUDE.md 규칙)
 
 사용: python3 .github/scripts/predeploy_check.py [이전커밋SHA]
 """
@@ -111,38 +111,45 @@ for ref in REF_RE.findall(index):
 print(f"[3/4] index.html 로컬 참조: {len(refs)}개 확인")
 
 # ── 4. ?v= 경고 ─────────────────────────────────────────
+# 바뀐 js/css 를 불러오는 곳(루트 *.html 의 src/href · js 의 import · 'js/...?v=' 문자열)은 ?v= 가 이전과 달라야 한다.
+# 불러오는 파일도 그래서 바뀌므로 같은 검사가 위로 이어진다(motion.html → js/motion/app.js → … 까지).
+# ponytail: ?v= 가 붙은 참조만 본다 — ?v= 없이 부르는 파일(예: '../constants.js')은 이 검사 밖.
+VREF_RE = re.compile(r"""["']([A-Za-z0-9_./-]+\.(?:js|mjs|css))\?v=([^"'&#]+)["']""")
+
+
+def vrefs(path, text):
+    """text 안의 ?v= 참조 → {(대상 경로, 버전)}. ./ ../ 는 path 기준, 나머지는 사이트 루트(페이지) 기준."""
+    out = set()
+    for ref, v in VREF_RE.findall(text):
+        base = os.path.dirname(path) if ref.startswith(('./', '../')) else ''
+        out.add((os.path.normpath(os.path.join(base, ref)).replace(os.sep, '/'), v))
+    return out
+
+
 before = sys.argv[1] if len(sys.argv) > 1 else ''
 if not before or set(before) == {'0'}:
     print("[4/4] ?v= 검사 건너뜀 (비교할 이전 커밋 없음)")
 else:
     def git(*a):
-        return subprocess.run(['git', *a], capture_output=True, text=True)
+        return subprocess.run(['git', *a], capture_output=True, text=True, encoding='utf-8', errors='replace')
 
     changed = git('diff', '--name-only', before, 'HEAD')
-    old_index = git('show', f'{before}:index.html')
-    if changed.returncode != 0 or old_index.returncode != 0:
+    if changed.returncode != 0:
         print("[4/4] ?v= 검사 건너뜀 (이전 커밋을 읽을 수 없음)")
     else:
-        def versions(html):
-            out = {}
-            for ref in REF_RE.findall(html):
-                m = re.match(r'^([^?#]+)\?v=([^&#]+)', ref)
-                if m:
-                    out[m.group(1)] = m.group(2)
-            return out
-
-        old_v, new_v = versions(old_index.stdout), versions(index)
-        files = [f for f in changed.stdout.split() if re.match(r'^(js|css)/.*\.(js|css)$', f)]
+        targets = {f for f in changed.stdout.split() if re.match(r'^(js|css|vendor)/.*\.(js|mjs|css)$', f)}
         n = 0
-        for f in files:
-            if f in new_v:  # index.html이 직접 참조하는 파일
-                n += 1
-                if old_v.get(f) == new_v[f]:
-                    warn(f"{f} 이(가) 바뀌었는데 index.html의 ?v={new_v[f]} 가 그대로입니다 (CLAUDE.md ?v= 규칙)", f)
-            elif old_v == new_v:  # 모듈 등 간접 로드 파일: 어떤 ?v= 도 안 바뀌었으면 경고
-                n += 1
-                warn(f"{f} 이(가) 바뀌었는데 index.html의 ?v= 가 하나도 바뀌지 않았습니다 (이 파일을 불러오는 script의 ?v= 확인)", f)
-        print(f"[4/4] ?v= 검사: 변경된 js/css {len(files)}개 중 {n}개 확인 대상")
+        for path in (p.replace(os.sep, '/') for p in html_files + js_files):
+            now = {r for r in vrefs(path, open(path, encoding='utf-8').read()) if r[0] in targets}
+            if not now:
+                continue
+            old = git('show', f'{before}:{path}')
+            if old.returncode != 0:
+                continue  # 새로 생긴 파일은 처음 불러오는 것이라 캐시 걱정이 없다
+            n += len(now)
+            for f, v in sorted(now & vrefs(path, old.stdout)):
+                warn(f"{f} 이(가) 바뀌었는데 {path} 의 ?v={v} 가 그대로입니다 (CLAUDE.md ?v= 규칙)", path)
+        print(f"[4/4] ?v= 검사: 바뀐 js/css {len(targets)}개 · 불러오는 참조 {n}개 확인")
 
 print(f"\n결과: 오류 {len(errors)}건, 경고 {len(warnings)}건")
 sys.exit(1 if errors else 0)

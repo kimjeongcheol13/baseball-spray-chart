@@ -7,7 +7,7 @@ import { MIN_FPS } from './rules.js?v=16';
 import { loadLog } from './store.js?v=4';
 import { loadSets } from './setbook.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
-import { poolRows, groupRows, typesIn, averageCells, SD_MIN, NO_TYPE } from './batch.js?v=29';
+import { poolRows, groupRows, typesIn, averageCells, SD_MIN, NO_TYPE } from './batch.js?v=30';
 import { downloadXlsx } from './xlsx.js?v=1';
 import { ROLE_TEXT, sideText, $, node } from './page.js?v=43';
 

@@ -1,5 +1,5 @@
 // 동작 분석(컴퓨터) — 영상 두 개를 읽고(pose.js) 3D 로 합쳐(twocam.js) 지표를 낸다. 화면은 모른다
-import { analyzeMotion } from './analyze.js?v=46';
+import { analyzeMotion } from './analyze.js?v=47';
 import { armGapCm, measureArms } from './arm3d.js?v=6';
 import { dropSame } from './doubles.js?v=3';
 import { sides } from './landmarks.js?v=10';

@@ -843,11 +843,16 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
     ...postureMetrics(frames, mode, side, events, win, aspect, axis),
   };
   const glove = mode === 'pitch' ? handOf({ rear: side.lead, lead: side.rear }) : null;
-  const otherHand = Boolean(glove) && isGloveHand(thrower, glove, valid, axis);
+  const gloveFaster = Boolean(glove) && isGloveHand(thrower, glove, valid, axis);
+  // 손목이 가려 손 속도를 메웠으면(blind) 「반대 손이 던진 것처럼」 안내는 붙이지 않는다 — 메운 손이 0 에 가까워 늘 그렇게 보였다(2026-12-20)
+  //  · 좌우를 잘못 고른 영상(덤프 h_h_v3 · 좌투를 우투로 읽으면 글러브 손목이 1% 만 보임)은 이 값으로 자동으로 바꾸므로
+  //    판별은 그대로 하고 quality.gloveFaster 로 넘긴다(page-analyze.js otherHand)
+  const otherHand = !blind && gloveFaster;
   const raising = !blind && Boolean(rise) && rise[main] >= RAISE_SURE;   // 투구: 릴리스로 고른 곳에서 손이 크게 올라가는 중
   const quality = assessQuality(valid, rot.jump, win, axis.fps, metrics, otherHand);   // 회전이 있었는지는 비우기 전 값으로 본다
   quality.wristSeen = wristSeen;
   quality.momentLost = lost;
+  quality.gloveFaster = gloveFaster;
   if (blind) { quality.notes.push('wristHidden'); quality.level = 'low'; }
   const { view, oblique } = cameraView(frames, main, axis, aspect);
   if (oblique) quality.notes.push('oblique');   // 안내만 — 신뢰도는 그대로

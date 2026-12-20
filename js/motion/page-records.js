@@ -25,9 +25,9 @@ import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=43';
-import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=45';
-import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=76';
+} from './page.js?v=42';
+import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=44';
+import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=77';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));

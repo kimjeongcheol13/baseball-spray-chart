@@ -7,9 +7,10 @@
 import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=10';
 import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=5';
 import { THROW_LOOK, findThrow, throwMarks, throwScene } from './automove.js?v=6';
-import { spinOf } from './page-autospin.js?v=9';
+import { spinOf } from './page-autospin.js?v=10';
 import { SANE } from './experiments.js?v=6';
-import { decodeAt, fileFps } from './decode.js?v=8';
+import { decodeAt } from './decode.js?v=7';
+import { filedFps, pickedFps, needsFps } from './fpsask.js?v=3';
 import { frameCell } from './timeaxis.js?v=1';
 import { seekHidden, withHiddenVideo } from './page-kino.js?v=16';
 import { $, el, state, options } from './page.js?v=43';
@@ -27,6 +28,7 @@ const TEXT = {
   none: '맞은 공을 찾지 못했어요. 타자 옆에서, 맞은 공이 잠깐이라도 날아가는 게 보이게 조금 멀리서 찍어 주세요. 공이 보이는데도 못 찾으면 아래 「직접 찍어서 재기」로 재 주세요.',
   noneDepth: '맞은 공을 찾지 못했어요. 앞 · 뒤에서 찍은 영상은 맞은 공이 몇 장 동안 날아가는 게 보여야 해요. 옆(1루나 3루 쪽)에서 찍으면 더 잘 찾아요.',
   failed: '영상을 읽지 못했어요. 버튼을 다시 눌러 주세요.',
+  askFps: '파일에서 촬영 fps를 읽지 못해 구속 · 회전수를 비워 뒀어요. 위에서 촬영 fps를 골라 주세요 — 고르면 그 값으로 다시 재요.',
   pitchReady: '버튼을 누르면 던진 공을 찾아 재요.',
   pitchBusy: '던진 공을 찾는 중…',
   pitchFound: '찾은 공마다 노란 동그라미를 쳤어요. 한 장씩 넘길 때 던진 공이 동그라미를 차례로 지나가면 맞게 잰 거예요. 아니면 아래 「직접 찍어서 재기」로 재 주세요.',
@@ -95,6 +97,7 @@ async function measure({ clip, main, hand, slow, throwing }, shouldStop) {
   const tall = staturePx({ frames: clip.frames, at, main, size }), scene = how.sceneOf({ frames: clip.frames, at, main, hand, size, depth });
   if (!scene) return { say: how.noScene };
   if (!tall) return { say: 'body' };
+  if (pitch && !throwing && await needsFps(state.file && state.file.blob)) return { say: 'askFps' };   // 재생 속도로 어림하지 않는다(fpsask.js)
   const look = pitch ? await pitchLook(clip, main, slow, duration, how.look) : lookFrames(clip, main, { slow, duration, ...(how.step && { step: how.step }) });
   const g = canvasOf(size);
   let watch = null;
@@ -119,7 +122,8 @@ async function measure({ clip, main, hand, slow, throwing }, shouldStop) {
 // 투구는 파일 프레임을 빠짐없이 본다(파일 초당 장 수를 못 읽으면 분석한 간격으로)
 //  · look = 무브먼트는 홈까지 더 길게 · 덜 촘촘히(automove.js THROW_LOOK)
 async function pitchLook(clip, main, slow, duration, look) {
-  const fps = (state.file && await fileFps(state.file.blob).catch(() => null)) || clip.hz;
+  const blob = state.file && state.file.blob;
+  const fps = (await filedFps(blob)) || pickedFps(blob) || clip.hz;
   return pitchFrames(frameCell(clip, main)[0] / slow, { fps, slow, duration, ...look });
 }
 
@@ -195,6 +199,11 @@ export function autoThrow() {
 export function autoPoints() {
   const j = inUse();
   return j ? j.found.balls.map(({ on }) => ({ x: on.x / j.size.width, y: on.y / j.size.height })) : [];
+}
+
+// 촬영 fps 를 골랐다(고친 것 포함) — 투구 재기를 잊어, 다음에 그릴 때 그 값으로 다시 잰다(타구 재기는 파일 fps 를 안 쓴다)
+export function retryAfterFps() {
+  if (job && job.of.mode === 'pitch') job = null;
 }
 
 // 저절로 잰 것을 쓰지 않는다(손으로 찍기 시작 · 처음부터 다시) — 다시 쓰려면 버튼을 누른다

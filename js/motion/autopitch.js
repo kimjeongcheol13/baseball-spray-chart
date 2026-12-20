@@ -5,7 +5,7 @@
 //  · 못 찾으면 숫자를 만들지 않는다(null)
 import { LM } from './landmarks.js?v=9';
 import { GRAVITY } from './experiments.js?v=5';
-import { better, degOf, extraBalls, fitPath, trails } from './autoball.js?v=7';
+import { better, degOf, extraBalls, fitPath, trails } from './autoball.js?v=9';
 
 const MS_TO_KMH = 3.6;
 const NOMINAL_HEIGHT_M = 1.8;   // 키를 안 적었을 때 공 크기 · 빠르기 거르기에만 쓴다(숫자로는 보여 주지 않는다)

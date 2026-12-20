@@ -27,7 +27,7 @@
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=16');
+    A = await import('/js/motion/autopick.js?v=17');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 
@@ -124,7 +124,7 @@
   });
 
   test('타자 찾는 차례: 크게 찍힌 타자는 한 번만 · 멀리 찍혔으면 작은 조각까지 · 그만두면 더 보지 않는다', async function () {
-    var F = await import('/js/motion/findbatter.js?v=7'), P = await import('/js/motion/pose.js?v=43');
+    var F = await import('/js/motion/findbatter.js?v=8'), P = await import('/js/motion/pose.js?v=44');
     var again = null;   // 다시 볼 때 쓴 조각들
     var run = async function (seen, stopped) {   // seen = 작은 · 다시 보기(중간 + 큰) · 아주 작은 조각에서 잡히는 사람들 → [고른 사람의 자리, 본 횟수]
       var looks = 0;
@@ -217,6 +217,10 @@
     eq(A.farPitcher(looks, squat, ASPECT), null, '쪼그린 사람(포수)은 아니다');
     eq(A.farPitcher(looks, closer.map(function (people, i) { return i ? [] : people; }), ASPECT), null, '한 번만 보인 사람은 아니다');
     eq(A.farPitcher(looks, closer.map(function (people) { return people.map(function (lm) { return facing(lm, false); }); }), ASPECT), null, '등진 사람은 아니다');
+    var tall = STRIDES.map(function (k) { return [facing(moving(0.7, 0.05, 0.3, k), true)]; });
+    eq(A.farPitcher(looks, tall, ASPECT), null, '앞사람 키의 절반 넘게 큰 먼 사람은 아니다(망원 중계의 타자 · 심판)');
+    var mostly = STRIDES.map(function (k, i) { return [facing(moving(0.7, 0.2, 0.15, k), i < 3)]; });
+    eq(centerOf(A.farPitcher(looks, mostly, ASPECT)), 0.7, '카메라를 본 때가 딱 FACING_SHARE(5번 중 3번)여도 투수');
   });
 
   test('투구 · 포수 뒤 영상이 아니다: 중계 화면의 투수(등지고 크게 움직임) · 카메라를 본 앞사람 · 작게 찍힌 앞사람', async function () {
@@ -225,10 +229,12 @@
     ok(!A.behindPlate(still(0.5, true), ASPECT), '카메라를 본 앞사람');
     ok(!A.behindPlate(still(0.2, false), ASPECT), '작게 찍힌 앞사람(멀리 찍은 영상)');
     ok(A.behindPlate(still(0.5, false), ASPECT), '(견주기) 크게 · 등지고 · 가만히면 포수 뒤 영상');
+    var half = STILL.map(function (k, i) { return [facing(moving(0.3, 0.4, 0.5, k), i % 2 === 1), person(0.55, 0.6, 0.35, { crouch: true })]; });
+    ok(A.behindPlate(half, ASPECT), '옆으로 선 앞 타자(카메라를 본 때가 절반 미만)도 포수 뒤 영상');
   });
 
   test('투구 찾는 차례(findpitcher.js): 고르면 한 번만 보고 · 포수 뒤 영상이면 작은 조각으로 더 봐서 먼 투수', async function () {
-    var F = await import('/js/motion/findpitcher.js?v=1');
+    var F = await import('/js/motion/findpitcher.js?v=2');
     async function run(big, tiny) {
       var asked = [];
       var got = await F.findPitcher(function (tiles) { asked.push(tiles.length > 8 ? 'tiny' : 'big'); return Promise.resolve(asked.length > 1 ? tiny : big); }, ASPECT);

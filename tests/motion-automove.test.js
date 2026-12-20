@@ -50,8 +50,8 @@
   }
 
   test('(준비) 무브먼트 공 찾기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/automove.js?v=4');
-    B = await import('/js/motion/autoball.js?v=8');
+    A = await import('/js/motion/automove.js?v=5');
+    B = await import('/js/motion/autoball.js?v=9');
     ok(A.findThrow && A.throwMarks && A.throwScene, '모듈 로드');
   });
 
@@ -79,7 +79,7 @@
   test('찾은 공의 크기(rw)로 카메라 ~ 마지막 공 거리를 잰다 — 줄자 · 걸음 수 · 홈플레이트 없이', async function () {
     var found = find(true);
     if (!found) { ok(false, '공을 못 찾아 크기를 못 잰다'); return; }
-    var X = await import('/js/motion/experiments.js?v=5');
+    var X = await import('/js/motion/experiments.js?v=6');
     var m = A.throwMarks(found, { size: SIZE, slow: 1 }), sized = m.mid.concat([m.end]).filter(function (b) { return b.rw > 0; });
     ok(sized.length >= 5, '크기를 잰 공 ' + sized.length + '개');
     var zEnd = HAND.z + 36 * m.end.t, flightM = 36 * (m.end.t - m.start.t);
@@ -107,6 +107,7 @@
     if (!found) return;
     var last = found.balls[found.balls.length - 1].t;
     ok(last <= 0.5 + 1e-6 && last >= 0.4, '마지막 공 ' + last.toFixed(3) + '초(공은 0.5초에 잡힘)');
+    ok(found.tailCut === true, '끝에서 얼룩을 뗐다고 알린다(tailCut — 화면이 끝 공을 더 따진다)');
   });
 
   test('손에 붙어 밀린 첫 공(첫 걸음이 다음 걸음의 반도 안 됨)은 떼고, 제대로 된 첫 공은 둔다', async function () {
@@ -126,6 +127,17 @@
     ok(A.grewTooBig([at(0, 9), at(0.033, 7), at(0.067, 0), at(0.1, 0), at(0.133, 16)]), '멀어지던 공이 세 장 뒤 7 → 16px');
     ok(!A.grewTooBig([at(0, 3), at(0.033, 4), at(0.067, 0), at(0.1, 0), at(0.133, 9)]), '다가오던 공이 세 장 뒤 4 → 9px 는 공');
     ok(A.grewTooBig([at(0, 3), at(0.033, 4), at(0.067, 9)]), '다가오던 공도 바로 다음 장에 4 → 9px 는 공이 아니다');
+  });
+
+  test('갑자기 빨라진 공: 멀어지는 공이 한 장에 앞 걸음의 1.6배 넘게 가면 공이 아니다(다가오는 공은 따지지 않는다)', async function () {
+    // 실제 시험 영상 커브(1080 px): 다리에 가린 뒤 다른 물체로 옮겨 간 곳
+    var at = function (t, x, y, r) { return { t: t, x: x, y: y, r: r }; };
+    var away = [at(1.667, 705, 241, 9.6), at(1.7, 704, 255, 8.6), at(1.733, 702, 269, 8.2), at(1.767, 701, 285, 7.7),
+      at(1.8, 700, 298, 6.9), at(1.833, 700, 320, 6.9), at(1.867, 694, 334, 0)];
+    ok(!A.spedUp(away), '1.867초까지는 공 길(걸음 13~22px)');
+    ok(A.spedUp(away.concat([at(1.9, 687, 366, 0)])), '1.9초 32px 는 공이 아니다');
+    var near = away.map(function (b, k) { return at(b.t, b.x, b.y, b.r && 4 + k); });
+    ok(!A.spedUp(near.concat([at(1.9, 687, 366, 0)])), '다가오는 공(포수 뒤)은 화면에서 빨라지니 따지지 않는다');
   });
 
   test('날아가는 중 한 장을 놓쳐도 공 길을 거기서 자르지 않는다', async function () {

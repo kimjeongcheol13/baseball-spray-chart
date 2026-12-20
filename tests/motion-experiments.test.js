@@ -5,7 +5,7 @@
   var at = function (frame, fps) { return (frame + 0.5) / fps; };   // 화면이 찍는 시각 = 프레임 가운데
 
   test('(준비) 실험 측정 모듈을 불러온다', async function () {
-    X = await import('/js/motion/experiments.js?v=5');
+    X = await import('/js/motion/experiments.js?v=6');
     ok(X.pitchSpeed && X.spinRate && X.launch && X.span, '모듈 로드');
     eq(X.DEFAULT_FLIGHT_M, 16.94, '기본 날아간 거리 = 18.44 − 1.5');
   });
@@ -525,5 +525,15 @@
       if (X.findRubber({ data: d, width: w, height: h }, { x: 15, y: 15 }, { x: 45, y: 15 }, 3)) hits++;
     }
     eq(hits <= 5, true, '잘못 본 곳 ' + hits + ' / 300');
+  });
+  test('공 크기로 홈 도착 시각: 일찍 끊긴 자동 끝 공을 가린다(시험 영상 커브 · 빠른 공 4K)', async function () {
+    var b = function (t, r, w) { return { t: t, rw: r / (w || 1920) }; };
+    var curve = [b(1.6, 8.4), b(1.633, 7.6), b(1.667, 7.0), b(1.7, 6.4), b(1.733, 5.8), b(1.767, 5.6), b(1.8, 5.1), b(1.867, 4.6)];
+    var at = X.arrivalFromSizes({ balls: curve, tRelease: 1.455, cameraM: 22.5, flightM: X.DEFAULT_FLIGHT_M });
+    eq(at.t - at.sd - 1.867 > 0.07, true, '커브 끝 1.867초 → 크기로는 ' + at.t.toFixed(3) + '초 ±' + at.sd.toFixed(3) + '(실제 2.017)');
+    var fast = [[1.533, 20], [1.567, 17.9], [1.6, 15.6], [1.633, 14.3], [1.667, 13], [1.7, 11.5], [1.733, 10.7], [1.767, 10.2], [1.8, 9.4], [1.833, 9]];
+    var at4k = X.arrivalFromSizes({ balls: fast.map(function (p) { return b(p[0], p[1], 3840); }), tRelease: 1.455, cameraM: 22.5, flightM: X.DEFAULT_FLIGHT_M });
+    eq(Math.abs(at4k.t - 1.93) < 0.04, true, '빠른 공 4K 도착 ' + at4k.t.toFixed(3) + '초(실제 1.93)');
+    eq(X.arrivalFromSizes({ balls: curve.slice(0, 3), tRelease: 1.455, cameraM: 22.5, flightM: 17 }), null, '크기 잰 공이 적으면 모른다');
   });
 })();

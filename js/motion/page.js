@@ -3,7 +3,7 @@
 import { COLOR } from './overlay.js?v=19';
 import { createMirror } from './mirror.js?v=14';
 import { videoSig, copyNow } from './library.js?v=27';
-import { slowOf } from './scan.js?v=22';
+import { slowOf } from './scan.js?v=23';
 import { makeAwake } from './awake.js?v=1';
 import { diagNewVideo, diagClear } from './diaglog.js?v=1';
 // page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)

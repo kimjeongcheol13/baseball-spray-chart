@@ -10,15 +10,15 @@ import { COACH_RULES, runCoach, prepareCoach, lastPlan, planRecord, mergePlans, 
 import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=4';
 import { WRONG_ANSWERS, scriptedLlm, koreanIds } from './wrong-answers.js?v=2';
 import { makeAwake } from './awake.js?v=1';
-import { currentExport, UNSAVED_ID } from './page-export.js?v=58';
+import { currentExport, UNSAVED_ID } from './page-export.js?v=59';
 import { readPlayers, writePlayers, namesOf, linkNames, unlinkName, splitByWord, migrateOldLinks } from './players.js?v=1';
-import { renderTrend } from './page-records.js?v=86';
+import { renderTrend } from './page-records.js?v=87';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
-import { renderGroups } from './page-group.js?v=32';
+import { renderGroups } from './page-group.js?v=33';
 import { loadLog } from './store.js?v=4';
 import { framingGap } from './framing.js?v=21';
 import { ANALYSIS_V, oldCalc } from './analyze.js?v=46';
-import { state, el, node } from './page.js?v=42';
+import { state, el, node } from './page.js?v=43';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;
 const TYPE = { bat: 'batting', pitch: 'pitching' };

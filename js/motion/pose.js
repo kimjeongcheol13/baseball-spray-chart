@@ -33,6 +33,7 @@ const PROBE_GUARD_MS = 8000;   // 후보 한 구간을 읽다 이만큼 더 걸�
 let lastTimestamp = 0;           // 엔진에 넘기는 시각은 계속 커져야 한다(다시 분석해도)
 
 async function build(model, gpuOnly) {
+  const before = flips();
   watchGpu();
   const vision = await import(`${VISION}/vision_bundle.mjs`);
   const files = await vision.FilesetResolver.forVisionTasks(`${VISION}/wasm`);
@@ -40,7 +41,7 @@ async function build(model, gpuOnly) {
   try {
     return await vision.PoseLandmarker.createFromOptions(files, options('GPU'));
   } catch (e) {
-    if (document.hidden) { await untilVisible(); return build(model, gpuOnly); }   // 폰은 가려진 동안 GPU 를 못 얻을 수 있다 → 돌아와서 다시(CPU 엔진으로 굳지 않게)
+    if (document.hidden || flips() !== before) { await untilVisible(); return build(model, gpuOnly); }   // 폰은 가려진 동안 GPU 를 못 얻을 수 있다 → 돌아와서 다시(CPU 엔진으로 굳지 않게)
     if (gpuOnly) throw e;
     console.warn('[motion] GPU 로 엔진을 만들지 못해 CPU 로 다시 만든다', e);
     return vision.PoseLandmarker.createFromOptions(files, options('CPU'));
@@ -418,6 +419,7 @@ async function sampleIn(video, landmarker, { start, end, hz, region = null, blob
       ? await decodeAndDetect(video, ctx, keys, handle, blob)
       : await seekAndDetect(video, ctx, keys, handle);
     if (stopped === null) return null;
+    throwIfLost();   // 마지막 칸을 읽다 끊겼으면 빈 답이 섞였을 수 있다
     // 화면이 바뀌었으면 가장 긴 장면만 남긴다. 네모가 있으면 모아 둔 사람들 중 감싼 선수만 남긴다
     const shot = longestShot(total, cuts), inShot = (k) => k >= shot.from && k <= shot.to, empty = toFrame({}, null);
     const filled = found ? pickWrapped(found, region, aspect, shot) : frames.map((f, k) => (f && inShot(k) ? f : empty));
@@ -482,18 +484,34 @@ export const MID_TILES = tilesOf(0.6, [0, 0.2, 0.4]).slice(1);
 // 타격 다시 보기에 더하는 큰 조각(0.8, 2 × 2, 화면 전체 없이). 포수 뒤 영상의 타자는 키가 화면의 0.67 이라 중간 조각에 다 안 들어가고,
 //  화면 전체로는 엔진이 아예 못 잡아 앞의 심판을 분석했다(back_55) → 큰 조각에서 방망이를 쥔 타자가 잡혔다(2026-12-19)
 export const LARGE_TILES = tilesOf(0.8, [0, 0.2]).slice(1);
-export async function findPeople(video, landmarker, t, tiles) {
+//  · blob(영상 파일)을 주면 화면이 가려져 영상을 옮길 수 없을 때는 그 프레임만 파일에서 풀어 본다(그것도 안 되면 seekTo 가 돌아올 때까지 쉰다)
+export async function findPeople(video, landmarker, t, tiles, blob = null) {
   await landmarker.setOptions({ runningMode: 'IMAGE', numPoses: SCENE_POSES });
   video.pause();
-  if (!(await seekTo(video, t))) await seekTo(video, t);
-  const people = [];
-  for (const tile of tiles) {
+  const look = (img) => tiles.flatMap((tile) => {
     throwIfLost();   // 끊긴 엔진은 「아무도 없음」이라고 답할 수 있다
     lastTimestamp += 1;   // IMAGE 모드도 엔진 안의 시각을 한 칸씩 쓴다 — 뒤의 VIDEO 읽기가 그보다 앞선 시각을 넘기면 엔진이 깨진다
-    const found = landmarker.detect(makeSource(video, tile)()).landmarks || [];
-    people.push(...found.filter((lm) => !tile || wholeIn(lm)).map((lm) => mapToFrame(lm, tile)));
+    const found = landmarker.detect(makeSource(video, tile)(img)).landmarks || [];
+    return found.filter((lm) => !tile || wholeIn(lm)).map((lm) => mapToFrame(lm, tile));
+  });
+  for (let tries = 0; tries < 2; tries++) {
+    const people = blob && document.hidden ? await lookHidden(video, t, blob, look) : null;
+    if (people) return people;
+    if (await seekTo(video, t)) break;   // 제때 안 옮겨졌으면 한 번 더
   }
-  return people;
+  return look();
+}
+
+// 가려진 동안: 시각 t 의 프레임을 파일에서 풀어 look 에 준다 → look 의 답 | null(못 풀었다)
+async function lookHidden(video, t, blob, look) {
+  let people = null;
+  try {
+    await decodeAt(blob, video, [t], (k, frame) => { people = look(frame); });
+    return people;
+  } catch (e) {
+    diagError('hiddenPick', e, { then: '돌아오면 옮겨서 다시 봄' });
+    return null;
+  }
 }
 
 // ── 같은 그림 두 장 확인(실험 측정 · page-experiments.js) ─────────────

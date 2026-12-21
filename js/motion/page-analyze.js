@@ -397,7 +397,7 @@ async function peopleAt(opt, t, tiles, step = '') {
     say(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
     const landmarker = await loadLandmarker(opt.model);
     say(`분석할 선수를 찾는 중…${step}`);
-    return findPeople(el.video, landmarker, t, tiles);
+    return findPeople(el.video, landmarker, t, tiles, state.file && state.file.blob);
   });
   seen.set(key, people);
   return people;

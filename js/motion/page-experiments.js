@@ -6,15 +6,15 @@
 import { track } from './usage.js?v=1';
 import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=48';
 import {
-  FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, spinRate, launch, movement, armSide,
+  FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, autoSpeedMarks, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
   cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo, SANE,
   cameraFromSteps, cameraFromBalls, blendCameras, behindRubber, endBeforePlate, PITCH_DISTANCE,
-} from './experiments.js?v=7';
+} from './experiments.js?v=8';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=43';
-import { showStuff, startStuff } from './page-stuff.js?v=40';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto, retryAfterFps } from './page-autoball.js?v=20';
+import { showStuff, startStuff } from './page-stuff.js?v=41';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto, retryAfterFps } from './page-autoball.js?v=21';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=4';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
@@ -56,7 +56,7 @@ const KINDS = {
       '중계 슬로 리플레이는 몇 배 느린지 정해져 있지 않아요. 같은 공의 중계 구속을 넣으면 배속을 알려 주고, 그 배속으로 두면 같은 리플레이에서 회전수도 잴 수 있어요.',
       '날아간 거리 = 투구 거리(정식 18.44m · 리틀 14.02m)에서 공을 놓는 곳이 투수판보다 앞선 만큼(보통 1.5m 안팎)을 뺀 값이에요.',
       '구속계는 공을 놓는 순간의 가장 빠른 속도를 재요. 여기는 날아간 동안의 평균이라 조금 낮게 나와요.',
-      '투수부터 포수까지 한 화면에 들어오게 옆에서 찍어요. 프레임이 많을수록(슬로모션) 범위가 좁아져요.',
+      '투수부터 포수까지 한 화면에 들어오게 옆에서 찍어요. 프레임이 많을수록(슬로모션) 범위가 좁아져요. 앞 · 뒤 영상에서 자동으로 찾은 순간은 1/30초마다 보고 골라 슬로모션이어도 범위가 넓어요.',
     ],
   },
   spin: {
@@ -560,25 +560,28 @@ function fillAutoBalls() {
   Object.assign(m, { start: fit(got.start), mid: got.mid.map(onGrid), end: onGrid(got.end) });
 }
 
-// 손으로 찍는 칸과 같은 시각 칸(프레임 가운데)으로 — 다시 찍으면 그 칸을 바꾼다
+// 두 칸의 시각과 틀림은 experiments.js autoSpeedMarks 가 정한다 — 다시 찍으면 그 칸을 바꾼다
 //  · 영상을 미트 프레임으로 옮겨 둔다 — 사람이 그 프레임을 보고 「맞아요 · 아니에요」를 고른다
-function fillAutoSpeed({ start, end }) {
-  const onGrid = (b) => ({ t: frameCenter(frameOf(b.t)), auto: true });
-  Object.assign(exp.marks, { a: onGrid(start), b: onGrid(end) });
+function fillAutoSpeed(got) {
+  Object.assign(exp.marks, autoSpeedMarks(got, { fps: fps(), slow: options().slow, stepS: got.stepS }));
   $('expHand').open = true;   // 채운 두 칸의 시각이 보이게(구속은 자동 칸이라 평소엔 접혀 있다)
   showMitt();
 }
 
-// 영상을 멈추고 저절로 고른 미트 프레임으로 옮긴다
+// 끝 시각(영상 시각) → 보여 줄 프레임. 저절로 고른 끝은 마지막으로 본 공보다 뒤라, 공이 잡히자마자 끝나는 영상이면 마지막 프레임
+const mittFrame = () => Math.min(frameOf(exp.marks.b.t), frameOf(el.video.duration) - 1);
+const mittText = () => timeText(frameCenter(mittFrame()));
+
+// 영상을 멈추고 그 프레임으로 옮긴다(끝 시각은 프레임 경계에 올 수 있어 프레임 가운데로)
 function showMitt() {
   el.video.pause();
-  el.video.currentTime = exp.marks.b.t;
+  el.video.currentTime = frameCenter(mittFrame());
 }
 
 // 「맞아요」: 저절로 찾은 미트 프레임을 믿는다 → 구속을 보여 주고 저장할 수 있다
 //  · 영상이 다른 프레임이면 먼저 미트 프레임으로 옮긴다 — 보고 다시 누른다(안 본 프레임을 맞다고 하지 않게)
 function mittOk() {
-  if (frameOf(el.video.currentTime) !== frameOf(exp.marks.b.t)) { showMitt(); return; }
+  if (frameOf(el.video.currentTime) !== mittFrame()) { showMitt(); return; }
   exp.marks.b = { ...exp.marks.b, ok: true };
   render();
 }
@@ -669,7 +672,7 @@ function compute() {
   if (asking()) return null;
   const m = exp.marks, base = { fps: fps(), slow: options().slow };
   if (!kind().ready(m)) return autoResult();   // 손으로 다 찍었으면 그 값이 이긴다
-  if (exp.kind === 'speed') return pitchSpeed({ ...base, t1: m.a.t, t2: m.b.t, distance: inputValue('flight') });
+  if (exp.kind === 'speed') return pitchSpeed({ ...base, t1: m.a.t, t2: m.b.t, err1: m.a.err, err2: m.b.err, distance: inputValue('flight') });
   if (exp.kind === 'spin') return spinRate({ ...base, t1: m.a.t, t2: m.b.t, turns: inputValue('turns') });
   const plate = m.p && m.q ? { p: m.p, q: m.q } : null;
   if (exp.kind === 'move') {
@@ -719,7 +722,7 @@ function knownSlow(r) {
   if (!s) return [];
   const line = node('span', '', ` · ${fmt(known)} km/h 로 거꾸로 재면 이 영상은 약 ${s.slow}배 느려요(범위 ${s.low}~${s.high}배) `);
   const slow = options().slow;
-  if (slow >= s.low && slow <= s.high) return [line];   // 지금 배수가 ±1 프레임 범위 안이면 이미 맞다(누를 때마다 0.1 씩 오가지 않게)
+  if (slow >= s.low && slow <= s.high) return [line];   // 지금 배수가 범위 안이면 이미 맞다(누를 때마다 0.1 씩 오가지 않게)
   const b = node('button', 'mo-btn', `촬영 속도를 ${s.slow}배로 두기`);
   b.type = 'button';
   // 칸 자체에서 change 를 올린다 — 폼에서 올리면 app.js 가 이름 없는 칸으로 보고 다시 계산하지 않는다
@@ -815,7 +818,7 @@ function renderResult(r) {
     return [];
   }
   if (mittUnchecked()) {   // 버튼은 아래 고정 칸(expMittAsk) — 그릴 때마다 새로 만들면 누르는 손가락이 헛돈다
-    out.textContent = KINDS.speed.askMitt(timeText(exp.marks.b.t));
+    out.textContent = KINDS.speed.askMitt(mittText());
     return [];
   }
   if (r.why) {   // 저절로 찾은 공으로 회전수는 못 잰 까닭(아래 손 칸으로 잰다)
@@ -917,7 +920,8 @@ const BTN_TEXT = { time: '지금 프레임', tap: '영상에서 누르기', arme
 function markText(s, mark) {
   if (!mark || (s.multi && !mark.length)) return '';
   if (s.multi) return `✓ ${mark.length}개 찍음`;
-  return s.place ? '✓ 찍음' : '✓ ' + timeText(mark.t);
+  if (s.place) return '✓ 찍음';
+  return '✓ ' + (mark.auto && mark === exp.marks.b ? mittText() : timeText(mark.t));   // 묻는 글과 같은 프레임 · 같은 초
 }
 
 function button(text, primary, onClick) {

@@ -4,11 +4,11 @@
 //  · 칸을 열면 저절로 한 번 잰다. 분석을 다시 하거나 임팩트 · 좌우 · 촬영 속도가 바뀌면 앞서 잰 것은 버린다
 //  · 선수 키는 이 기기에 기억한다(sl_motion_height — 이 키는 이 파일만 쓴다)
 //  · 앞 · 뒤에서 찍은 영상은 카메라 ~ 타자 거리 칸(#autoDistance)을 보인다 — 비우면 폰 1배로 어림하고 그 거리를 결과에 알린다(영상마다 달라 기억하지 않는다)
-import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=11';
-import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=6';
-import { THROW_LOOK, findThrow, throwMarks, throwScene } from './automove.js?v=7';
-import { spinOf } from './page-autospin.js?v=11';
-import { SANE } from './experiments.js?v=7';
+import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=12';
+import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=7';
+import { THROW_LOOK, findThrow, throwMarks, throwScene } from './automove.js?v=8';
+import { spinOf } from './page-autospin.js?v=12';
+import { SANE } from './experiments.js?v=8';
 import { decodeAt } from './decode.js?v=8';
 import { filedFps, pickedFps, needsFps } from './fpsask.js?v=4';
 import { frameCell } from './timeaxis.js?v=1';
@@ -120,7 +120,7 @@ async function measure({ clip, main, hand, slow, throwing }, shouldStop) {
   const spin = how.spin ? await spinOf(found, spinInput(clip, slow, k, tall), shouldStop)
     .catch((e) => { console.warn('[motion] 회전수 재기 실패', e); return { why: 'unclear' }; }) : null;   // 회전수를 못 재도 구속은 보인다
   if (shouldStop()) return null;
-  return { say: 'found', size, found, forward: scene.forward, staturePx: tall, feet: found.feet, pitch, spin };
+  return { say: 'found', size, stepS: look.stepS, found, forward: scene.forward, staturePx: tall, feet: found.feet, pitch, spin };
 }
 
 // 회전수 재기(page-autospin.js)에 넘길 것 — 프레임 읽기는 이 파일의 readFrames 를 같이 쓴다
@@ -194,10 +194,10 @@ export function autoSpin() {
   return { auto: true, tooFast: false, ...j.spin };
 }
 
-// 저절로 찾은 무브먼트 공 → 손으로 찍던 칸 { start, mid, end } + from(같은 재기면 같은 것 — 한 번만 채운다) | null
+// 저절로 찾은 무브먼트 공 → 손으로 찍던 칸 { start, mid, end } + stepS(공을 본 간격 · 실제 초) · from(같은 재기면 같은 것 — 한 번만 채운다) | null
 export function autoThrow() {
   const j = inUse();
-  return j && j.of.throwing ? { ...throwMarks(j.found, { size: j.size, slow: j.of.slow }), from: j } : null;
+  return j && j.of.throwing ? { ...throwMarks(j.found, { size: j.size, slow: j.of.slow }), stepS: j.stepS, from: j } : null;
 }
 
 // 찾은 공 자리(화면 비율 0~1)

@@ -42,7 +42,7 @@ let press = 0;           // 「분석 시작」을 누른 횟수 — 읽은 것�
 let readLabel = '동작을 읽는 중…';   // 읽는 동안 상태 글(다시 읽을 때는 그렇다고 알린다)
 let limit = makeLimit(activeNow);   // 이번 분석의 다시 읽기 상한 — analyze() · measure() 가 새로 만든다
 // 분석하는 동안의 상태 글 — 몇 번째 다시 읽기인지 앞에 붙인다
-const say = (text) => setStatus(limit.rereads ? `다시 읽기 ${limit.rereads}번째 · ${text}` : text);
+const say = (text) => setStatus(limit.current ? `다시 읽기 ${limit.current}번째 · ${text}` : text);
 const unlessLimit = (fallback) => (e) => { if (e instanceof LimitError) return fallback; throw e; };   // 상한에 걸렸으면 fallback 을 쓴다
 const CUT_TEXT = '다른 앱에 다녀오는 동안 분석이 끊겨서 이어서 할 수 없어요. 처음부터 다시 할까요?';
 const LIMIT_TEXT = ' · 다시 읽기가 길어져서 멈추고, 그때까지 읽은 동작으로 계산했어요';
@@ -293,7 +293,8 @@ async function readAround(opt, aim, first, at, hz) {
   const others = [];   // aim 과 다른 릴리스를 찾은 시각들(팔을 올리는 순간은 뺀다)
   let best = null;
   for (const w of wins) {
-    const read = sameRange(w, first.asked) && first.hz === hz ? first : await readRange(opt, w, hz);
+    const read = sameRange(w, first.asked) && first.hz === hz ? first : await readRange(opt, w, hz).catch(unlessLimit('limit'));
+    if (read === 'limit') break;   // 앞 칸을 제대로 읽었으면 그것을 쓴다
     if (!read) return null;
     const again = eventOf(read, opt);
     if (!again) continue;

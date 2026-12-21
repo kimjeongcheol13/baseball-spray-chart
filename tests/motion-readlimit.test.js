@@ -11,7 +11,9 @@
     m.end();
     at += 1000;
     m.begin();
-    eq([m.rereads, m.seconds, m.why], [1, 1, null], '첫 다시 읽기');
+    eq([m.rereads, m.current, m.seconds, m.why], [1, 1, 1, null], '첫 다시 읽기');
+    m.end();
+    eq([m.rereads, m.current], [1, 2], '다음 읽을 선수를 찾는 동안은 다음 번호');
   });
 
   test('횟수: MAX_REREADS 번까지 읽고 그다음은 LimitError', async function () {

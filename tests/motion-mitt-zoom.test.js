@@ -8,7 +8,7 @@
   var BALLS = [0, 1, 2, 3, 4].map(function (i) { return { t: 1 + i / 10, x: 0.4 + i * 0.02, y: 0.2 + i * 0.05, rw: 5 / 1920 }; });
 
   test('(준비) 미트 확대 모듈을 불러온다', async function () {
-    Z = await import('/js/motion/mitt-zoom.js?v=2');
+    Z = await import('/js/motion/mitt-zoom.js?v=3');
     ok(typeof Z.zoomBox === 'function', '모듈 로드');
   });
 
@@ -44,6 +44,16 @@
     near(b.x + b.w / 2, 0.4, '가로 가운데');
     near(b.w * HD.width, 440, '놓을 때 공 지름 20px 의 22배');
     near(Z.zoomBox(far, 1.4, HD).w * HD.width, 88, '미트 네모는 끝 공들로');
+  });
+
+  test('사람이 바꾼 보기: 누른 자리가 가운데 · 「더 크게」는 절반 폭 · 화면 끝에서는 안 나간다', function () {
+    var base = Z.zoomBox(BALLS, 1.4, HD), at = Z.pointInBox(base, 0.25, 0.75);
+    near(at.x, base.x + base.w * 0.25, '누른 자리 가로'); near(at.y, base.y + base.h * 0.75, '누른 자리 세로');
+    var moved = Z.zoomBox(BALLS, 9, HD, 1, { at: at, big: true });
+    near(moved.x + moved.w / 2, at.x, '공이 움직여도 누른 자리'); near(moved.w, base.w / 2, '2배');
+    var ball = Z.releaseBox(BALLS, HD, { at: null, big: true });
+    near(ball.x + ball.w / 2, 0.4, '안 눌렀으면 공이 가운데'); near(ball.y + ball.h / 2, 0.2, '안 눌렀으면 공이 가운데');
+    near(Z.releaseBox(BALLS, HD, { at: { x: 0.999, y: 0 }, big: false }).y, 0, '위 끝');
   });
 
   test('추천에서 몇 장 떨어졌나', function () {

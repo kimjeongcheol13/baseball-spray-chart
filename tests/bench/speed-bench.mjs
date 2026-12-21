@@ -68,17 +68,27 @@ function measure(app, job) {
 }
 
 // ── 구속 계산(주인) ─────────────────────────────────────────────
-// page-experiments.js fillAutoSpeed · compute · speedEndEarly 와 같은 계산 → 잰 것 + { a, b(두 칸 시각), r(구속), early(걸음 오차마다 일찍 끊긴 것으로 봤나) }
+// 사람이 정답 프레임을 고른 칸: 그 순간 뒤 첫 프레임(「손을 떠난 · 미트에 닿은 첫 프레임」)의 가운데 — page-experiments.js 「지금 프레임」과 같다
+const tapAt = (eventS, fps) => ({ t: (Math.ceil(eventS * fps - 1e-6) + 0.5) / fps });
+
+// 손으로 고른 칸이 섞인 구속 { endOnly(끝만 손), startOnly(놓는 순간만 손), both(둘 다 손) } — 자동 칸은 찾은 그대로
+function tappedSpeeds(speed, { a, b }, { truth, fps }) {
+  const handA = tapAt(truth.tRel, fps), handB = tapAt(truth.tHit, fps);
+  return { endOnly: speed(a, handB), startOnly: speed(handA, b), both: speed(handA, handB) };
+}
+
+// page-experiments.js fillAutoSpeed · compute · speedEndEarly 와 같은 계산 → 잰 것 + { a, b(두 칸 시각), r(구속), tapped(사람이 정답 프레임을 골랐을 때), early(걸음 오차마다 일찍 끊긴 것으로 봤나) }
 function judge(app, m) {
   if (!m.found) return m;
   const slow = 1, { a, b } = app.autoSpeedMarks(m, { fps: m.fps, slow, stepS: m.stepS });
-  const r = app.pitchSpeed({ t1: a.t, t2: b.t, err1: a.err, err2: b.err, fps: m.fps, slow, distance: FLIGHT_M });
+  const speed = (p, q) => app.pitchSpeed({ t1: p.t, t2: q.t, err1: p.err, err2: q.err, fps: m.fps, slow, distance: FLIGHT_M });
+  const r = speed(a, b), tapped = tappedSpeeds(speed, { a, b }, m);
   const sizesEarly = (steps) => {
     const cam = app.cameraFromSteps(steps, 'pro');   // 0걸음 아래면 null — 앱도 그때는 안 거른다(speedSizesEarly)
     return Boolean(cam) && app.endBeforePlate({ balls: [...m.mid, m.end], tRelease: m.start.t, end: m.end, cameraM: cam.m, flightM: FLIGHT_M, slow });
   };
   const early = Object.fromEntries([0, ...STEP_ERRORS].map((d) => [d, sizesEarly(m.steps + d)]));
-  return { ...m, a: a.t, b: b.t, r, early };
+  return { ...m, a: a.t, b: b.t, r, tapped, early };
 }
 
 async function workerMain() {

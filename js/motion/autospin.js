@@ -3,7 +3,7 @@
 //  · 공 가운데가 1~2px 어긋나도 되게, 견줄 때 조금씩 밀어 가장 닮은 자리로 본다
 //  · 실밥이 보여야 잰다: 공 지름 MIN_BALL_PX 이상 · 초당 MIN_FPS 장 이상. 아니면 숫자를 만들지 않고 까닭만 돌려준다
 //  · 야구공 실밥은 반 바퀴마다 거의 같아 보이는 방향이 있다 — 그러면 반 바퀴를 한 바퀴로 봐 두 배로 나온다. 영상만으로는 못 가른다(화면 글로 알린다)
-import { SANE } from './experiments.js?v=8';
+import { SANE } from './experiments.js?v=9';
 
 export const PATCH = 24;          // 공 조각을 이 칸 수(가로 · 세로)로 맞춘다
 const CROP_OF_BALL = 1.5;         // 잘라 올 네모 = 공 지름 × 이만큼(밀어 볼 여유)

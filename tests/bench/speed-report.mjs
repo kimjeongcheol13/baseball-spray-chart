@@ -66,7 +66,7 @@ function q2Table(results) {
     return [name, share(ends, (r) => offered(r, d)), share(ends, (r) => offered(r, d) && isWrong(r)), ...errCells(shown)];
   });
   return [`끝을 가린 ${all.length}번 중 찾음 ${all.filter((r) => r.found).length} · 가림 탓에 일찍 끊김 ${ends.length}(아래 표의 분모) · 가리기 훨씬 전에 끊김 ${cut.length - ends.length}(뺌)`, '',
-    table(['걸음 수', '안 걸러짐(「맞아요」 누르면 나감)', `그대로 나가면 ${WRONG_KMH} km/h 넘게 틀림`, '오차 평균', '중앙 절대오차', '최대'], rows)].join('\n');
+    table(['걸음 수', '안 걸러짐(앱이 끝으로 추천)', `추천을 그대로 고르면 ${WRONG_KMH} km/h 넘게 틀림`, '오차 평균', '중앙 절대오차', '최대'], rows)].join('\n');
 }
 
 // Q3: 고른 시각 − 정답(ms) — 가림 없음. 도착보다 한참 먼저 끊긴 공은 몇 개인지만 세고 평균에서 뺀다
@@ -116,7 +116,7 @@ function pitchTable(results, grid, pitches) {
 export function report(everything, grid, title) {
   const big = everything.filter((r) => r.pitch === 'curveBig'), results = everything.filter((r) => r.pitch !== 'curveBig');
   const parts = [
-    ['조건별 표 (오차 · 범위는 걸음 수를 맞게 넣었을 때 안 걸러진 것만 — 「맞아요」를 누르면 나갈 숫자)', mainTable(results, grid)],
+    ['조건별 표 (오차 · 범위는 걸음 수를 맞게 넣었을 때 안 걸러진 것만 — 앱이 추천한 끝 시각 그대로 계산한 숫자)', mainTable(results, grid)],
     ['Q1 fps 마다 (가림 없음 · 걸음 수 안 넣음)', fpsTable(results, grid, null)],
     ['Q1 fps 마다 (가림 없음 · 걸음 수 맞게 넣음)', fpsTable(results, grid, 0)],
     ['Q2 끝을 가려 일찍 끊긴 공 (끝 0.05 · 0.1 · 0.15초)', q2Table(results)],

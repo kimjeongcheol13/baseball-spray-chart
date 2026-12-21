@@ -1,0 +1,31 @@
+// 동작 분석 — 다시 읽기에 횟수 · 시간 상한을 둔다(page-analyze.js 가 분석 한 번마다 새로 만든다)
+//  · 다시 읽기는 여러 규칙(릴리스 · 임팩트 앞뒤 · 반대 손 · 다른 타자 · 투수로)이 이어 부른다. 겹치면 끝이 없어 보였다
+//  · 처음 읽기는 세지 않는다. 시간도 처음 읽기가 끝난 때부터 잰다(처음 읽기는 「중단」으로만 멈춘다)
+//  · 상한에 걸리면 LimitError 를 던진다 → 부르는 쪽이 그때까지 읽은 것을 쓴다
+export const MAX_REREADS = 12;
+export const MAX_REREAD_MS = 180000;
+
+export class LimitError extends Error {}
+
+export function makeLimit(now = () => performance.now()) {
+  let reads = 0, firstDone = null, why = null;
+  const spent = () => (firstDone === null ? 0 : now() - firstDone);
+  const timeUp = () => {
+    if (spent() < MAX_REREAD_MS) return false;
+    why = why || 'time';
+    return true;
+  };
+  return {
+    // 선수 찾기 · 읽기를 하나 더 해도 되나 — 안 되면 던진다
+    check() {
+      if (reads > MAX_REREADS) why = why || 'count';
+      if (why || timeUp()) throw new LimitError(`다시 읽기 상한(${why})`);
+    },
+    begin() { this.check(); reads++; },   // 구간 하나를 엔진으로 읽기 시작한다
+    end() { if (firstDone === null) firstDone = now(); },
+    timeUp,
+    get rereads() { return Math.max(0, reads - 1); },   // 지금 몇 번째 다시 읽기인가(0 = 처음 읽기)
+    get seconds() { return spent() / 1000; },
+    get why() { return why; },   // 'count' | 'time' | null(안 걸림)
+  };
+}

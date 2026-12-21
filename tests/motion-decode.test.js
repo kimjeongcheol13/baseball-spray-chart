@@ -4,7 +4,7 @@
   var D;
 
   test('(준비) 풀기 모듈을 불러온다', async function () {
-    D = await import('/js/motion/decode.js?v=9');
+    D = await import('/js/motion/decode.js?v=10');
     ok(D.decodeAt && D.boxHeader && D.presentTimes && D.framesAt && D.decodeSpan && D.fragmentSamples, '모듈 로드');
   });
 
@@ -86,6 +86,13 @@
     eq(await D.decodeAt(new Blob([ftyp]), video, [0.1], each), false, 'moov 없음');
     eq(await D.decodeAt(null, video, [0.1], each), false, '파일 없음');
     eq(called, 0, 'each 안 부름');
+  });
+
+  test('돌려 찍은 각도: 폰이 적는 행렬 → 0 · 90 · 180 · 270, 뒤집기 · 늘리기 · 옮기기만 있으면 null(옮겨 읽기로)', function () {
+    var U = 65536, W = 0x40000000, m = function (a, b, c, d, x, y) { return [a * U, b * U, 0, c * U, d * U, 0, x * U, y * U, W]; };
+    eq([m(1, 0, 0, 1, 0, 0), m(0, 1, -1, 0, 1080, 0), m(-1, 0, 0, -1, 1920, 1080), m(0, -1, 1, 0, 0, 1920), undefined].map(D.turnOf), [0, 90, 180, 270, 0], '돌리기');
+    eq([m(-1, 0, 0, 1, 1920, 0), m(2, 0, 0, 2, 0, 0), m(1, 0, 0, 1, 10, 0)].map(D.turnOf), [null, null, null], '돌리기만이 아님');
+    eq(D.turnOf([0, U, 0, 4294967296 - U, 0, 0, 0, 0, W]), 90, '음수를 부호 없는 수로 읽어도');
   });
 
   test('파일에 적힌 초당 프레임: mp4 가 아니거나 위치표가 없으면 null(재생으로 잰 값을 쓴다)', async function () {

@@ -5,7 +5,7 @@
 //  · 화면의 영상 요소가 그 시각에 보여 주는 프레임(시각 t 이하에서 가장 늦게 시작하는 프레임)을 똑같이 고른다
 //  · 보통 mp4 와 조각난 mp4(유튜브 등에서 받은 영상: 프레임 위치표가 조각마다 있다)를 읽는다
 //  · 못 쓰는 경우는 false → 옮겨 읽기로 돌아간다:
-//    WebCodecs 없음 · mp4 가 아님 · 돌려 찍은 영상 · 크기가 다름 · 못 푸는 코덱 · 읽을 데이터가 너무 큼
+//    WebCodecs 없음 · mp4 가 아님 · 뒤집거나 늘린 영상 · 크기가 다름 · 못 푸는 코덱 · 읽을 데이터가 너무 큼
 //  · 12-02 확인: 영상 5개(보통 1 · 조각난 4) 3초 구간에서 옮겨 읽은 프레임과 픽셀까지 같았고,
 //    선수 네모 있음 · 없음 모두 관절 좌표가 같았다
 //  · mp4 상자 읽기는 mp4box.js(BSD-3-Clause). 쓸 때만 받는다. 버전은 고정한다
@@ -28,6 +28,8 @@ const GIVE_UP_AFTER = 4;
 // 한 번에 읽을 영상 데이터 상한(키프레임이 아주 드문 큰 파일에서 메모리가 터지지 않게)
 const MAX_SPAN_BYTES = 200 * 1024 * 1024;
 const IDENTITY = [65536, 0, 0, 0, 65536, 0, 0, 0, 0x40000000];
+// 폰을 세워 찍으면 그림은 누운 채 저장되고 「돌려서 보여라」만 적힌다. 적힌 행렬(a, b, c, d) → 시계 방향으로 돌릴 각도
+const TURNS = { '0,1,-1,0': 90, '-1,0,0,-1': 180, '0,-1,1,0': 270 };
 
 const withTimeout = (promise, ms, why) => Promise.race([
   promise,
@@ -257,21 +259,41 @@ function description(trak, DataStream, Endianness) {
 // 못 쓰는 까닭을 진단 정보(콘솔에도)에 남기고 null(옮겨 읽기로 읽는다)
 const skip = (why) => { diagVideo('decode', { used: '아니오', why }); return null; };
 
+// 트랙의 화면 행렬(tkhd) → 돌릴 각도 0 · 90 · 180 · 270, 돌리기만이 아니면(뒤집기 · 늘리기 · 밀기) null
+export function turnOf(matrix) {
+  if (!matrix || IDENTITY.every((x, i) => matrix[i] === x)) return 0;
+  return TURNS[[0, 1, 3, 4].map((i) => (matrix[i] | 0) / 65536).join()] || null;
+}
+
+// 풀린 프레임(width x height)을 보이는 방향으로 세우는 함수. 안 돌린 영상이면 프레임을 그대로 준다
+//  · 그림판 하나를 돌려 쓴다 — 다음 프레임을 세우면 앞 그림은 없어진다
+//  · 돌리기는 그릴 때마다 다시 건다 — GPU 가 끊겼다 돌아온 그림판은 돌리기를 잊는다
+function uprighter(turn, width, height) {
+  if (!turn) return (frame) => frame;
+  const canvas = document.createElement('canvas'), lying = turn !== 180;
+  canvas.width = lying ? height : width;
+  canvas.height = lying ? width : height;
+  const ctx = canvas.getContext('2d');
+  const turned = { 90: [0, 1, -1, 0, height, 0], 180: [-1, 0, 0, -1, width, height], 270: [0, -1, 1, 0, 0, width] }[turn];
+  return (frame) => { ctx.setTransform(...turned); ctx.drawImage(frame, 0, 0, width, height); return canvas; };
+}
+
 // 이 영상을 차례대로 풀 수 있는지 보고 준비한다 → 준비물 또는 null
 async function prepare(blob, video) {
   if (typeof VideoDecoder === 'undefined' || typeof EncodedVideoChunk === 'undefined') return skip('WebCodecs 없음');
   const opened = await openTrack(blob);
   if (!opened) return skip('mp4 영상 트랙을 못 찾음');
   const { track, trak, samples } = opened;
-  const turned = trak.tkhd.matrix && trak.tkhd.matrix.some((x, i) => x !== IDENTITY[i]);
+  const turn = turnOf(trak.tkhd.matrix);
   const { width, height } = track.video || {};
-  const sameSize = width === video.videoWidth && height === video.videoHeight;
+  const [w, h] = turn === 90 || turn === 270 ? [height, width] : [width, height];   // 세운 뒤의 크기
+  const sameSize = w === video.videoWidth && h === video.videoHeight;
   diagVideo('track', {
     codec: track.codec, coded: `${width}x${height}`, shown: `${video.videoWidth}x${video.videoHeight}`,
-    rotated: Boolean(turned), samples: samples.length,
+    rotated: turn === null ? '돌리기만이 아님' : turn, samples: samples.length,
   });
   if (!samples.length) return skip('프레임 위치표가 없음');
-  if (turned) return skip('돌려 찍은 영상');
+  if (turn === null) return skip('뒤집거나 늘린 영상');
   if (!sameSize) return skip(`크기가 다름 ${width}x${height}`);
   const { DataStream, Endianness } = await loadLib();
   const config = {
@@ -283,7 +305,7 @@ async function prepare(blob, video) {
   const { timescale, movie_timescale: movieTimescale, edits } = track;
   const starts = presentTimes(samples, { timescale, movieTimescale, edits });
   diagVideo('decode', { used: '예' });
-  return { config, samples, starts, timescale, width, height };
+  return { config, samples, starts, timescale, width, height, turn };
 }
 
 // 파일마다 준비는 한 번만(분석 · 다시 읽기마다 moof 를 다시 훑지 않게)
@@ -313,7 +335,7 @@ function countFail(blob) {
 // ── 풀기 ──────────────────────────────────────────────────────
 // times(초, 오름차순) 마다 그 시각의 프레임으로 each(k, frame, shownAt) 을 차례대로 부른다
 //  · shownAt = 그 칸에 실제로 쓰인 프레임이 화면에 나오기 시작하는 시각(초). 두 칸이 같은 값이면 같은 그림이다
-//  · each 가 끝나면 프레임을 닫는다
+//  · each 가 끝나면 프레임을 닫는다. 돌려 찍은 영상이면 frame 은 세워 그린 그림판이다(다음 칸에서 다시 쓴다)
 //  · 못 쓰는 영상 · 브라우저면 each 를 한 번도 부르지 않고 false
 //  · 끝까지 했으면 true, shouldStop 으로 멈췄으면 'stopped'
 //  · 도중에 디코더가 실패 · 멈추면 던진다(부른 쪽이 옮겨 읽기로 처음부터 다시 읽는다)
@@ -321,6 +343,7 @@ export async function decodeAt(blob, video, times, each, { shouldStop } = {}) {
   const prep = await prepareOnce(blob, video);
   const plan = prep && times.length ? planOf(prep, times) : null;
   if (!plan) return false;
+  plan.upright = uprighter(prep.turn, prep.width, prep.height);
   const before = pauses();
   try {
     const result = await runDecoder(blob, prep, plan, each, shouldStop);
@@ -428,7 +451,7 @@ async function handOver({ i, frame }, plan, each, order) {
     if (ks[0] <= order.lastK) throw new Error('풀린 프레임 순서가 어긋났다');
     for (const k of ks) {
       await untilVisible();   // 화면이 가려졌으면 돌아올 때까지 쉰다
-      await each(k, frame, plan.shownAt[k]);
+      await each(k, plan.upright(frame), plan.shownAt[k]);
     }
     order.lastK = ks[ks.length - 1];
     return ks.length;

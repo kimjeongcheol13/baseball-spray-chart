@@ -54,6 +54,7 @@ const KINDS = {
     askMitt: '공이 미트에 닿은 첫 프레임을 골라 주세요. 아래 확대 화면 가운데가 공이 있을 자리예요. 한 장씩 넘겨 보고 「이 프레임에서 닿았어요」를 누르면 구속이 나와요.',
     handMitt: '영상을 공이 미트에 닿는 프레임으로 옮기고 아래 「공이 포수 미트에 닿은 첫 프레임」의 「지금 프레임」을 눌러 주세요.',
     askEarly: '앱이 공을 끝까지 못 따라간 것 같아요. 아래 확대 화면을 뒤로 넘기며 공이 미트에 닿은 첫 프레임을 찾아 「이 프레임에서 닿았어요」를 눌러 주세요.',
+    tooFast: '구속이 150km/h를 넘게 나왔어요. 끝 프레임이나 놓는 순간을 다시 확인해 주세요.',
     notes: [
       '중계 슬로 리플레이는 몇 배 느린지 정해져 있지 않아요. 같은 공의 중계 구속을 넣으면 배속을 알려 주고, 그 배속으로 두면 같은 리플레이에서 회전수도 잴 수 있어요.',
       '날아간 거리 = 투구 거리(정식 18.44m · 리틀 14.02m)에서 공을 놓는 곳이 투수판보다 앞선 만큼(보통 1.5m 안팎)을 뺀 값이에요.',
@@ -130,7 +131,8 @@ const KINDS = {
 
 // probed = fps 를 잰(재는 중인) 영상 주소 · picked = 사람이 fps 를 직접 골랐다(잰 값으로 덮지 않는다)
 //  · shakeRef = 무브먼트 흔들림 기준 프레임 { t, frame }(처음 찍은 프레임, 지우면 없앤다)
-//  · mitt = 미트 프레임을 고르는 중(고른 뒤에도 다시 고를 수 있게 남긴다) { balls(찾은 공), first(추천 프레임), shown(확대 화면에 그린 프레임 | null) }
+//  · mitt = 미트 프레임을 고르는 중(고른 뒤 · 손 칸으로 간 뒤에도 다시 고를 수 있게 남긴다)
+//    { balls(찾은 공), end(앱이 추천한 끝 칸), first(추천 프레임), shown(확대 화면에 그린 프레임 | null), closed(「공이 안 보여요」로 접었다) }
 //  · ask = 파일 fps 를 못 읽어 사람에게 묻는 중(구속 · 회전수를 비운다 — fpsask.js)
 const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, ask: false, tracked: new Set(), shakeRef: null, cameraErr: 0, mitt: null };
 
@@ -575,10 +577,17 @@ function fillAutoSpeed(got) {
 
 // ── 미트 프레임 고르기(확대 화면) ─────────────────────────────
 const lastFrame = () => frameOf(el.video.duration) - 1;
+const mittOpen = () => Boolean(exp.mitt) && !exp.mitt.closed;
 
-// 영상을 추천 프레임(자동 끝 시각 뒤 첫 프레임)으로 옮기고 확대 화면을 연다
+// 찾은 공 · 추천 프레임(자동 끝 시각 뒤 첫 프레임)을 기억하고 확대 화면을 연다
 function openMitt(balls) {
-  exp.mitt = { balls, first: firstFrameAfter(exp.marks.b.t, fps(), lastFrame()), shown: null };
+  const end = exp.marks.b;
+  exp.mitt = { balls, end, first: firstFrameAfter(end.t, fps(), lastFrame()), shown: null, closed: false };
+  showFirstMitt();
+}
+
+// 영상을 추천 프레임으로 옮긴다(확대 화면은 다 옮기면 그린다)
+function showFirstMitt() {
   el.video.pause();
   el.video.currentTime = frameCenter(exp.mitt.first);
 }
@@ -589,13 +598,13 @@ function openMitt(balls) {
 function mittHere() {
   if (!el.video.paused) { el.video.pause(); return; }
   if (exp.mitt.shown === null) return;
-  exp.marks.b = { t: frameCenter(exp.mitt.shown) };
+  exp.marks.b = { t: frameCenter(exp.mitt.shown), zoomed: true };   // zoomed = 확대 화면에서 고른 끝(pickedTooFast)
   render();
 }
 
 // 영상을 틀었다 멈췄다: 멈춘 프레임으로 확대 화면을 다시 그린다(그릴 때까지 옛 그림을 고르지 못하게)
 function onPaused() {
-  if (!exp.mitt || !$('expBox').open) return;
+  if (!mittOpen() || !$('expBox').open) return;
   exp.mitt.shown = null;
   step(0);
 }
@@ -603,18 +612,28 @@ function onPaused() {
 // 「공이 안 보여요」: 추천한 끝을 지우고 손으로 찍는 칸으로 간다(놓는 순간은 그대로 둔다)
 function mittNo() {
   delete exp.marks.b;
-  exp.mitt = null;
+  exp.mitt.closed = true;
   $('expHand').open = true;
   render();   // 확대 화면이 접힌 뒤에 옮겨야 손 칸이 보이는 자리에 온다
   $('expHand').scrollIntoView({ block: 'center' });
+}
+
+// 「확대 화면에서 다시 고르기」: 손 칸에서 찍은 끝을 버리고 앱의 추천부터 다시 고른다(놓는 순간은 그대로 둔다)
+function mittBack() {
+  exp.marks.b = exp.mitt.end;
+  Object.assign(exp.mitt, { closed: false, shown: null });
+  showFirstMitt();
+  render();
+  $('expMittAsk').scrollIntoView({ block: 'center' });
 }
 
 const isPickedMitt = (frame) => Boolean(exp.marks.b) && !autoMitt() && frameOf(exp.marks.b.t) === frame;
 
 // 확대 화면을 지금 영상 프레임으로 그린다 — 옮기는 중이면 앞 그림을 두고, 다 옮기면(seeked) 다시 부른다
 function renderMitt() {
-  const v = el.video, canvas = $('mittZoom'), on = Boolean(exp.mitt && v.videoWidth) && !asking();
+  const v = el.video, canvas = $('mittZoom'), on = mittOpen() && v.videoWidth > 0 && !asking();
   $('expMittAsk').hidden = !on;
+  $('btnMittBack').hidden = !(exp.mitt && exp.mitt.closed && v.videoWidth > 0);
   if (!on || !canvas.clientWidth || v.seeking || v.readyState < 2) return;   // 다른 탭이면 폭이 0 — 돌아올 때 그린다
   const { balls, first } = exp.mitt, frame = Math.min(frameOf(v.currentTime), lastFrame()), t = frameCenter(frame);
   exp.mitt.shown = frame;
@@ -655,9 +674,12 @@ const endTooSoon = (r) => autoEnd() && (tooFast(r) || sizesSayEarly());
 // 앞 · 뒤 영상 구속 칸: 끝(b)이 아직 앱의 추천이다 — 사람이 프레임을 골라야 숫자를 보여 주고 저장한다
 const autoMitt = () => exp.kind === 'speed' && Boolean(exp.marks.b && exp.marks.b.auto);
 // 저절로 채운 미트 프레임이 홈 전이다(공을 놓쳤다): 평균이 너무 빠르거나, 걸음 수를 넣었으면 공 크기가 아직 홈 크기가 아니다
-const speedEndEarly = (r) => r.kmh > AUTO_END_KMH || speedSizesEarly();
-// 숨긴 결과(일찍 끊긴 자동 끝 공 · 아직 안 고른 미트 프레임) — 저장도 못 하게 한다
-const hiddenResult = (r) => Boolean(r) && (autoMitt() || (exp.kind === 'move' && endTooSoon(r)));
+const speedTooFast = (r) => r.kmh > AUTO_END_KMH;
+const speedEndEarly = (r) => speedTooFast(r) || speedSizesEarly();
+// 확대 화면에서 고른 구속이 너무 빠르다 — 고른 프레임이 이르거나 놓는 순간이 늦다(손 칸에서 찍은 끝은 안 막는다)
+const pickedTooFast = (r) => exp.kind === 'speed' && Boolean(exp.marks.b && exp.marks.b.zoomed) && speedTooFast(r);
+// 숨긴 결과(일찍 끊긴 자동 끝 공 · 아직 안 고른 미트 프레임 · 너무 빠르게 나온 고른 프레임) — 저장도 못 하게 한다
+const hiddenResult = (r) => Boolean(r) && (autoMitt() || pickedTooFast(r) || (exp.kind === 'move' && endTooSoon(r)));
 
 // 구속 칸은 투구 거리 칸이 없다 — 날아간 거리로 리그를 가른다(정식 16.94 · 리틀 12.52m)
 const leagueOf = (flightM) => (flightM < PITCH_DISTANCE.little ? 'little' : 'pro');
@@ -843,6 +865,10 @@ function renderResult(r) {
   if (autoMitt()) {   // 확대 화면 · 버튼은 아래 고정 칸(expMittAsk) — 그릴 때마다 새로 만들면 누르는 손가락이 헛돈다
     out.textContent = speedEndEarly(r) ? KINDS.speed.askEarly : KINDS.speed.askMitt;
     return [];
+  }
+  if (pickedTooFast(r)) {
+    out.textContent = KINDS.speed.tooFast;
+    return [slowCheck()].filter(Boolean);   // 촬영 속도를 잘못 고른 것일 수도 있다
   }
   if (r.why) {   // 저절로 찾은 공으로 회전수는 못 잰 까닭(아래 손 칸으로 잰다)
     out.textContent = SPIN_WHY[r.why];
@@ -1038,6 +1064,7 @@ export function startExperiments() {
   $('btnMittNext').addEventListener('click', () => step(1));
   $('btnMittHere').addEventListener('click', mittHere);
   $('btnMittNo').addEventListener('click', mittNo);
+  $('btnMittBack').addEventListener('click', mittBack);
   $('expNext').addEventListener('click', () => step(1));
   $('expFps').replaceChildren(...FPS_CHOICES.map((f) => { const o = node('option', '', `${f}fps`); o.value = String(f); return o; }));
   $('expFps').value = '30';

@@ -143,6 +143,9 @@
     eq(text('btnZoomBig'), '원래 크기로', '버튼 글');
     await go(5); await go(-5);
     near(crop.cx, moved.cx, '넘긴 뒤 가로'); near(crop.cy, moved.cy, '넘긴 뒤 세로'); near(crop.w, before.w / 2, '넘긴 뒤 배율');
+    await press('btnZoomBig');
+    near(crop.w, before.w, '원래 크기'); near(crop.cx, before.cx, '앱이 잡은 가운데로'); near(crop.cy, before.cy, '앱이 잡은 가운데로');
+    eq(text('btnZoomBig'), '더 크게', '버튼 글도 처음으로');
     expectAsking('①', [true, true], '눌러 봐도 고른 것은 아니다');
   });
 
@@ -194,6 +197,17 @@
     await turn('a');
     ok(/✓ 고름$/.test(text('zoomCap')), text('zoomCap'));
     ok(NUMBER.test(text('expResult')), '보기만 하면 숫자는 그대로');
+  });
+
+  test('숫자가 나온 뒤 「닿는 순간이 안 보여요」를 누르면 숫자와 저장이 닫히고, 돌아가면 다시 열린다', async function () {
+    var number = text('expResult');
+    await turn('b');
+    ok(NUMBER.test(number) && !$('stuffSave').disabled, '누르기 전에는 저장할 수 있다');
+    await press('btnZoomNo');
+    eq([NUMBER.test(text('expResult')), $('stuffSave').disabled], [false, true], '숫자 · 저장이 닫힌다');
+    await press('btnBlindBack');
+    eq([text('expResult'), $('stuffSave').disabled], [number, false], '돌아가면 그대로');
+    await turn('a');
   });
 
   test('150km/h 를 넘으면 숫자와 저장을 막는다 — 놓는 프레임을 늦게 골라도', async function () {

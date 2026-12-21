@@ -15,7 +15,7 @@ import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=43';
 import { showStuff, startStuff } from './page-stuff.js?v=42';
 import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto, retryAfterFps } from './page-autoball.js?v=23';
-import { firstFrameAfter, offsetFromFirst, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=3';
+import { firstFrameAfter, offsetFromFirst, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=4';
 import { paint } from './release-strip.js?v=29';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=4';
 
@@ -657,10 +657,11 @@ function onZoomTap(e) {
   renderZoom();
 }
 
-// 「더 크게」 ↔ 「원래 크기로」
+// 「더 크게」 ↔ 「원래 크기로」 — 되돌릴 때는 가운데도 앱이 잡은 자리로(잘못 눌렀을 때 돌아갈 길)
 function toggleBig() {
   const look = exp.zoom.looks[exp.zoom.key];
   look.big = !look.big;
+  if (!look.big) look.at = null;
   renderZoom();
 }
 

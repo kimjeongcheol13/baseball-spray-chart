@@ -8,7 +8,7 @@
   var BALLS = [0, 1, 2, 3, 4].map(function (i) { return { t: 1 + i / 10, x: 0.4 + i * 0.02, y: 0.2 + i * 0.05, rw: 5 / 1920 }; });
 
   test('(준비) 미트 확대 모듈을 불러온다', async function () {
-    Z = await import('/js/motion/mitt-zoom.js?v=3');
+    Z = await import('/js/motion/mitt-zoom.js?v=4');
     ok(typeof Z.zoomBox === 'function', '모듈 로드');
   });
 
@@ -54,6 +54,15 @@
     var ball = Z.releaseBox(BALLS, HD, { at: null, big: true });
     near(ball.x + ball.w / 2, 0.4, '안 눌렀으면 공이 가운데'); near(ball.y + ball.h / 2, 0.2, '안 눌렀으면 공이 가운데');
     near(Z.releaseBox(BALLS, HD, { at: { x: 0.999, y: 0 }, big: false }).y, 0, '위 끝');
+  });
+
+  test('아무리 작은 공이라도, 「더 크게」로 봐도 64px 보다 좁게 자르지 않는다', function () {
+    var big = { at: null, big: true }, small = function (r) { return [{ t: 1, x: 0.5, y: 0.5, rw: r / HD.width }]; };
+    near(Z.releaseBox(small(1), HD).w * HD.width, 64, '작은 공');
+    near(Z.releaseBox(small(2), HD, big).w * HD.width, 64, '88px 를 2배로');
+    near(Z.zoomBox(small(2), 1, HD, 1, big).h * HD.height, 64, '미트도 같다');
+    near(Z.releaseBox(small(4), HD, big).w * HD.width, 88, '176px 는 그대로 절반');
+    near(Z.releaseBox(small(1), { width: 80, height: 40 }).h, 1, '영상이 더 작으면 영상만큼');
   });
 
   test('추천에서 몇 장 떨어졌나', function () {

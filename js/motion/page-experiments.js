@@ -144,7 +144,7 @@ const KINDS = {
 //  · shakeRef = 무브먼트 흔들림 기준 프레임 { t, frame }(처음 찍은 프레임, 지우면 없앤다)
 //  · zoom = 놓는 · 미트 프레임을 고르는 중(고른 뒤 · 손 칸으로 간 뒤에도 다시 고를 수 있게 남긴다)
 //    { balls(찾은 공), auto(앱이 추천한 두 칸 { a, b }), first(추천 프레임 { a, b }), key(지금 차례 a 놓는 · b 미트),
-//      openedAt(그 차례를 연 때, ms), shown(확대 화면에 그린 프레임 | null), closed(「안 보여요」로 접었다) }
+//      seenAt(그 차례의 그림이 처음 보인 때, ms | null), shown(확대 화면에 그린 프레임 | null), closed(「안 보여요」로 접었다) }
 const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, ask: false, tracked: new Set(), shakeRef: null, cameraErr: 0, zoom: null };
 
 const kindsFor = (mode) => Object.keys(KINDS).filter((k) => KINDS[k].mode === mode);
@@ -596,7 +596,7 @@ const zoomOpen = () => Boolean(exp.zoom) && !exp.zoom.closed;
 const isSuggested = (key) => exp.kind === 'speed' && Boolean(exp.marks[key] && exp.marks[key].auto);
 const needsPick = () => isSuggested('a') || isSuggested('b');
 const isPicked = (key) => Boolean(exp.marks[key]) && !isSuggested(key);
-const DOUBLE_TAP_MS = 500;   // 차례가 바뀐 뒤 이만큼은 고르기를 안 받는다 — ① 을 두 번 톡톡 누르면 ② 가 앱의 추천으로 골라졌다
+const DOUBLE_TAP_MS = 500;   // 그 차례의 그림이 보인 뒤 이만큼은 고르기를 안 받는다 — ① 을 두 번 톡톡 누르면 ② 가 앱의 추천으로 골라졌다
 const showPart = (id) => $(id).scrollIntoView({ block: 'center' });
 
 // 찾은 공 · 추천 프레임(자동 시각 뒤 첫 프레임)을 기억하고 ① 부터 연다
@@ -608,7 +608,7 @@ function openZoom(balls) {
 
 // 그 차례의 확대 화면을 연다: 영상을 고른 프레임(아직이면 추천 프레임)으로 옮기고, 다 옮기면 그린다
 function showTurn(key) {
-  Object.assign(exp.zoom, { key, openedAt: performance.now(), shown: null, closed: false });
+  Object.assign(exp.zoom, { key, seenAt: null, shown: null, closed: false });
   el.video.pause();
   el.video.currentTime = isPicked(key) ? exp.marks[key].t : frameCenter(exp.zoom.first[key]);
 }
@@ -622,10 +622,10 @@ function afterPick(key) {
 // 「이 프레임에서 …」: 확대 화면에 보이는 프레임이 그 차례의 칸이 된다(손으로 찍은 칸)
 //  · 넘기는 중이면 영상 시각이 아니라 그려진 프레임을 쓴다 — 사람이 본 그림과 고른 프레임이 같아야 한다
 //  · 재생 중에는 확대 화면이 멈춰 있다 → 영상만 멈춘다(멈춘 프레임을 보고 다시 누른다)
-function pickHere() {
+function pickHere(e) {
   if (!el.video.paused) { el.video.pause(); return; }
-  const { key, openedAt, shown } = exp.zoom;
-  if (shown === null || performance.now() - openedAt < DOUBLE_TAP_MS) return;
+  const { key, seenAt, shown } = exp.zoom;
+  if (shown === null || e.timeStamp - seenAt < DOUBLE_TAP_MS) return;   // timeStamp = 누른 때(폰이 바빠 늦게 전해져도 맞다)
   exp.marks[key] = { t: frameCenter(shown), zoomed: true };   // zoomed = 확대 화면에서 고른 칸(pickedTooFast)
   afterPick(key);
 }
@@ -678,6 +678,7 @@ function renderZoom() {
   const { balls, first, key } = exp.zoom, frame = Math.min(frameOf(v.currentTime), lastFrame()), t = frameCenter(frame);
   const picked = isPicked(key) && frameOf(exp.marks[key].t) === frame;
   exp.zoom.shown = frame;
+  exp.zoom.seenAt ??= performance.now();
   paint(canvas, v, key === 'a' ? releaseBox(balls, videoSize()) : zoomBox(balls, t, videoSize(), options().slow));
   $('zoomCap').textContent = `${offsetFromFirst(frame, first[key])} · ${timeText(t)}${picked ? ' · ✓ 고름' : ''}`;
 }

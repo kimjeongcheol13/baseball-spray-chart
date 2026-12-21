@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/motion.css?v=39">
+<link rel="stylesheet" href="css/motion.css?v=40">
 </head>
 <body>
 <header class="mo-top">
@@ -216,6 +216,7 @@
       <details class="mo-exp-hand" id="expHand" open>
       <summary id="expHandTitle" hidden>직접 찍어서 재기 (자동으로 못 찾았을 때)</summary>
       <p class="mo-hint">영상을 한 프레임씩 넘기며 직접 찍어서 재요.</p>
+      <button type="button" class="mo-btn" id="btnMittBack" hidden>확대 화면에서 다시 고르기</button>
       <div class="mo-exp-row">
         <label class="mo-field">영상 초당 프레임
           <select id="expFps"></select>
@@ -231,9 +232,15 @@
       <div class="mo-exp-inputs" id="expInputs"></div>
       </details>
       <p class="mo-exp-result" id="expResult" role="status" aria-live="polite"></p>
-      <div class="mo-exp-ask" id="expMittAsk" role="group" aria-label="미트 프레임 확인" hidden>
-        <button type="button" class="mo-btn primary" id="btnMittYes">맞아요</button>
-        <button type="button" class="mo-btn" id="btnMittNo">아니에요 — 직접 찍을게요</button>
+      <div class="mo-mitt" id="expMittAsk" role="group" aria-label="미트 프레임 고르기" hidden>
+        <canvas id="mittZoom" role="img" aria-label="공이 있을 자리를 확대한 영상"></canvas>
+        <p class="mo-mitt-cap" id="mittCap" role="status" aria-live="polite"></p>
+        <div class="mo-mitt-step">
+          <button type="button" class="mo-btn" id="btnMittPrev">◀ 한 장 앞</button>
+          <button type="button" class="mo-btn" id="btnMittNext">한 장 뒤 ▶</button>
+        </div>
+        <button type="button" class="mo-btn primary" id="btnMittHere">이 프레임에서 닿았어요</button>
+        <button type="button" class="mo-btn" id="btnMittNo">공이 안 보여요 — 직접 찍을게요</button>
       </div>
       <ul class="mo-exp-notes" id="expNotes"></ul>
       <div class="mo-stuff">

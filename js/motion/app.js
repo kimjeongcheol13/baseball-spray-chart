@@ -20,8 +20,8 @@ import {
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
 } from './page-core.js?v=45';
 import { analyze, compute, markHandPicked, markModePicked } from './page-analyze.js?v=80';
-import { setView3d, startAudience } from './page-results.js?v=62';
-import { initStrip } from './release-strip.js?v=28';
+import { setView3d, startAudience } from './page-results.js?v=63';
+import { initStrip } from './release-strip.js?v=29';
 import { findMoments_ } from './page-find.js?v=64';
 import { loadLog } from './store.js?v=4';
 import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=91';
@@ -31,10 +31,10 @@ import { startMirrorStill } from './mirror-still.js?v=45';
 import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=37';
 import { startFolders, reveal } from './folders.js?v=1';
-import { saveReport } from './page-report.js?v=56';
+import { saveReport } from './page-report.js?v=57';
 import { startBatch } from './page-batch.js?v=51';
 import { startGroups } from './page-group.js?v=34';
-import { startExperiments } from './page-experiments.js?v=65';
+import { startExperiments } from './page-experiments.js?v=66';
 import { startMarks } from './page-marks.js?v=16';
 import { startClipSave } from './page-clipsave.js?v=16';
 import { startKino } from './page-kino.js?v=16';

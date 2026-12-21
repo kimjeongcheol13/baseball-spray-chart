@@ -22,8 +22,8 @@ import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 import { pitchClue, confirmsPitch } from './pitchlike.js?v=7';
 import { diagNewRun, diagNote, diagError, showDiag } from './diaglog.js?v=1';
-import { makeLimit, LimitError } from './readlimit.js?v=1';
-import { untilVisible, pauses, pausedMs, activeNow, gpuLost } from './pause.js?v=1';
+import { makeLimit, LimitError, capQuality } from './readlimit.js?v=1';
+import { untilVisible, flips, hiddenMs, seenNow, gpuLost } from './pause.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 let seen = new Map();                        // 영상 시각마다 찾은 사람들(같은 시각 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
@@ -40,12 +40,12 @@ const AIM_TOL_S = 0.1;   // 다시 읽은 데서 찾은 릴리스 · 임팩트�
 const LOST_MORE = 0.2;   // 장면에서 다시 고른 사람을 이만큼(프레임 비율) 더 자주 놓쳤으면 잘못 고른 것으로 본다(readShot)
 let press = 0;           // 「분석 시작」을 누른 횟수 — 읽은 것에 적어 두고, 앞서 눌렀을 때 읽은 것을 다시 썼는지 가린다
 let readLabel = '동작을 읽는 중…';   // 읽는 동안 상태 글(다시 읽을 때는 그렇다고 알린다)
-let limit = makeLimit(activeNow);   // 이번 분석의 다시 읽기 상한 — analyze() · measure() 가 새로 만든다
+let limit = makeLimit(seenNow);   // 이번 분석의 다시 읽기 상한 — analyze() · measure() 가 새로 만든다
 // 분석하는 동안의 상태 글 — 몇 번째 다시 읽기인지 앞에 붙인다
 const say = (text) => setStatus(limit.current ? `다시 읽기 ${limit.current}번째 · ${text}` : text);
 const unlessLimit = (fallback) => (e) => { if (e instanceof LimitError) return fallback; throw e; };   // 상한에 걸렸으면 fallback 을 쓴다
 class CutError extends Error {}   // 다른 앱에 다녀온 뒤 새 엔진으로 다시 읽어도 안 됐다 → 처음부터 다시 할지 묻는다
-const CUT_TEXT = '다른 앱에 다녀오는 동안 분석이 끊겨서 이어서 할 수 없어요. 처음부터 다시 할까요?';
+const CUT_TEXT = '다른 화면에 다녀오는 동안 분석이 끊겨서 이어서 할 수 없어요. 처음부터 다시 할까요?';
 const LIMIT_TEXT = ' · 다시 읽기가 길어져서 멈추고, 그때까지 읽은 동작으로 계산했어요';
 const LIMIT_FAIL_TEXT = '다시 읽기가 길어져서 분석을 멈췄어요. 분석 구간을 줄이거나 「선수 고르기」로 선수를 감싼 뒤 다시 눌러 주세요.';
 
@@ -57,8 +57,8 @@ export async function analyze() {
   clearResult();
   setBusy(true);
   press++;
-  limit = makeLimit(activeNow);
-  const seen0 = pauses(), rest0 = pausedMs();
+  limit = makeLimit(seenNow);
+  const seen0 = flips(), rest0 = hiddenMs();
   let got, step = 'start';   // step = 진단 정보에 남길 지금 단계
   try {
     diagNewRun({
@@ -83,13 +83,14 @@ export async function analyze() {
     return;
   } finally {
     noteRereads();
-    diagNote('pause', { count: pauses() - seen0, seconds: (pausedMs() - rest0) / 1000 });
+    diagNote('pause', { count: flips() - seen0, seconds: (hiddenMs() - rest0) / 1000 });
     setBusy(false);
   }
   const { first, last, hand, later } = got, { pitched, tried } = retry;
   if (pitched) opt = { ...opt, mode: 'pitch' };
   if (pitched) setMode('pitch', true);   // 끝까지 읽었을 때만 바꾼다 — 계산하는 compute() 가 고르는 칸(options())을 본다
   if (hand) { el.setup.elements.hand.value = hand; swappedTo = hand; }   // 끝까지 읽었을 때만 바꾼다(중단하면 그대로)
+  markLimited(last);
   showRead(last);
   keepPick(opt, last);
   const { picked } = last, reused = last.read.press !== press, fixed = last !== first;
@@ -113,6 +114,8 @@ export function startAgain() {
   el.again.addEventListener('click', analyze);
   el.againNo.addEventListener('click', () => { el.againRow.hidden = true; setStatus('분석을 중단했어요.'); });
 }
+// 이번 분석이 다시 읽기 상한에 걸렸는지 쓸 포즈에 적는다(evaluate 가 본다) — 같은 구간을 다시 분석해 안 걸렸으면 지워진다
+const markLimited = (got) => { got.read.clip.limited = Boolean(limit.why); };
 
 // 다시 읽기를 몇 번 · 얼마나 했는지 진단 정보에 남긴다
 const noteRereads = () => diagNote('reread', { count: limit.rereads, seconds: limit.seconds, limit: limit.why || '안 걸림' });
@@ -194,10 +197,11 @@ function notBatterIn({ read: { clip } }, opt) {
 //  → { result, spread, at(릴리스 · 임팩트 시각 · 영상 초 | null), other(감싼 선수 대신 다른 사람만 있었다) } | null(중단)
 //  · 부르는 쪽이 setBusy 를 켜고 끈다(한 구간마다 끄면 그 사이 다른 버튼이 눌린다)
 export async function measure(opt, range, hz) {
-  limit = makeLimit(activeNow);
+  limit = makeLimit(seenNow);
   const got = await readSettled(opt, range, hz).catch(unlessLimit('limit')).finally(noteRereads);
   if (got === 'limit') return { result: { ok: false, reason: 'limit' }, spread: null, at: null, other: false };   // 이 줄만 「분석 못 함」, 나머지는 이어 간다
   if (!got) return null;
+  markLimited(got.last);
   const { read: { clip }, region } = got.last, { result, spread } = evaluate(clip, opt, null);
   return { result, spread, at: result.ok ? frameTime(clip, result.events.main) : null, other: onlyOthers(result, clip, region) };
 }
@@ -408,11 +412,11 @@ function remember(keyOf, range, read) {
 // 엔진을 쓰는 일(run) 하나를 한다. 하는 동안 화면이 가려졌거나 GPU 가 끊겨 실패했으면 돌아온 뒤 새 엔진으로 그 일만 한 번 더 한다
 //  · 앞서 읽은 구간은 그대로 쓴다. 두 번째도 안 되면 CutError
 async function afterCut(run) {
-  const before = pauses();
+  const before = flips();
   try {
     return await run();
   } catch (e) {
-    if (pauses() === before && !gpuLost()) throw e;
+    if (flips() === before && !gpuLost()) throw e;
     diagError('cutRetry', e, { then: '새 엔진으로 하던 것만 다시' });
     await untilVisible();
     return run().catch((again) => { throw new CutError(String((again && again.message) || again)); });
@@ -475,11 +479,15 @@ function shotFrames(sampled, shot, hz, base) {
 // 남은 프레임들의 대표 초당 장 수(화면 재생 · 저장에 쓴다). 한 장뿐이면 읽을 때 쓰던 값
 
 // 남은 시간: 읽기마다 WARM_FRAMES 장째에 시계를 맞춘다(eta.js — 다시 읽기 · 시작 부풀림)
+//  · 화면이 가려지거나 돌아오면 빠르기가 달라진다(멈춰 있었을 수도 있다) → 그때 읽은 장(etaFrom)부터 새로 잰다
+let etaFrom = 0, etaFlips = 0;
 export function onProgress(done, total, frame) {
   setLiveFrame(frame);
   el.progress.value = done / total;
-  if (done === WARM_FRAMES) state.readStart = activeNow();
-  const left = secondsLeft(done, total, state.readStart, activeNow());
+  if (done <= etaFrom || flips() !== etaFlips) { etaFrom = done === 1 ? 0 : done; etaFlips = flips(); }
+  const read = done - etaFrom, now = performance.now();
+  if (read === WARM_FRAMES) state.readStart = now;
+  const left = secondsLeft(read, total - etaFrom, state.readStart, now);
   say(`${readLabel} ${done} / ${total} 프레임${left === null ? '' : ` · 약 ${left}초 남음`}`);
   draw();
 }
@@ -492,12 +500,13 @@ function inputOf(c, opt, eventIndex) {
 }
 
 // 포즈 → 지표 · 흔들림 폭(±) · 신뢰도 { result, spread } (분석이 안 됐으면 spread 는 null)
+//  · 다시 읽기 상한에 걸린 것(c.limited)은 「높음」이 되지 않는다
 //  · 흔들림이 값만큼 크면 신뢰도가 「낮음」이 된다 — 화면 · 저장 · 코치 · 한꺼번에 분석이 모두 이 값을 쓴다
 function evaluate(c, opt, eventIndex) {
   const input = inputOf(c, opt, eventIndex), result = analyzeMotion(input);
   if (!result.ok) return { result, spread: null };
   const spread = estimateSpread(input, result);
-  result.quality = spreadQuality(result, spread);
+  result.quality = capQuality(spreadQuality(result, spread), c.limited);
   return { result, spread };
 }
 

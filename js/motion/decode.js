@@ -10,7 +10,7 @@
 //    선수 네모 있음 · 없음 모두 관절 좌표가 같았다
 //  · mp4 상자 읽기는 mp4box.js(BSD-3-Clause). 쓸 때만 받는다. 버전은 고정한다
 import { diagVideo } from './diaglog.js?v=1';
-import { untilVisible, pauses } from './pause.js?v=1';
+import { flips } from './pause.js?v=1';
 
 // 저장소 vendor/ 에 넣은 mp4box.js(BSD-3-Clause) — 같은 사이트에서 받는다(vendor/README.md)
 const MP4BOX = new URL('../../vendor/mp4box-2.4.1/mp4box.all.mjs', import.meta.url).href;
@@ -344,13 +344,13 @@ export async function decodeAt(blob, video, times, each, { shouldStop } = {}) {
   const plan = prep && times.length ? planOf(prep, times) : null;
   if (!plan) return false;
   plan.upright = uprighter(prep.turn, prep.width, prep.height);
-  const before = pauses();
+  const before = flips();
   try {
     const result = await runDecoder(blob, prep, plan, each, shouldStop);
     fails.delete(blob);
     return result;
   } catch (e) {
-    if (pauses() === before) countFail(blob);   // 화면이 가려져 끊긴 것은 파일 탓이 아니다
+    if (flips() === before) countFail(blob);   // 화면이 가려져 끊긴 것은 파일 탓이 아니다
     throw e;
   }
 }
@@ -450,7 +450,6 @@ async function handOver({ i, frame }, plan, each, order) {
     const ks = plan.wanted.get(i);
     if (ks[0] <= order.lastK) throw new Error('풀린 프레임 순서가 어긋났다');
     for (const k of ks) {
-      await untilVisible();   // 화면이 가려졌으면 돌아올 때까지 쉰다
       await each(k, plan.upright(frame), plan.shownAt[k]);
     }
     order.lastK = ks[ks.length - 1];

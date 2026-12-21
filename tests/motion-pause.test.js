@@ -21,14 +21,27 @@
     eq(log, ['바로', '이어서', '이어서'], '돌아오면 기다리던 것 모두');
   });
 
-  test('쉰 횟수 · 시간: 시계(activeNow)는 쉰 만큼 멈춘다', async function () {
+  test('쉬는 일이 있을 때만 일시정지를 알린다 — 가려져도 계속 읽는 중이면 조용하다', async function () {
+    var P = await import('/js/motion/pause.js?v=1'), f = fake(), p = P.makePause(f.doc, f.now), told = [];
+    p.onPause(function (paused) { told.push(paused); });
+    f.set(true); f.set(false);
+    eq(told, [], '기다린 것이 없다');
+    f.set(true);
+    var waits = [p.untilVisible(), p.untilVisible()];
+    eq(told, [true], '여럿이 기다려도 한 번');
+    f.set(false);
+    await Promise.all(waits);
+    eq(told, [true, false], '돌아오면 이어서');
+  });
+
+  test('바뀐 횟수 · 화면이 보인 시간만 가는 시계(seenNow)', async function () {
     var P = await import('/js/motion/pause.js?v=1'), f = fake(), p = P.makePause(f.doc, f.now);
     f.at = 1000; f.set(true);
     f.at = 6000;
-    eq([p.pauses(), p.pausedMs(), p.activeNow()], [1, 5000, 1000], '쉬는 중');
+    eq([p.flips(), p.hiddenMs(), p.seenNow()], [1, 5000, 1000], '가려진 동안');
     f.set(true);   // 같은 알림이 두 번 와도 한 번
     f.set(false);
     f.at = 7000;
-    eq([p.pauses(), p.pausedMs(), p.activeNow()], [1, 5000, 2000], '돌아온 뒤');
+    eq([p.flips(), p.hiddenMs(), p.seenNow()], [2, 5000, 2000], '돌아온 뒤');
   });
 })();

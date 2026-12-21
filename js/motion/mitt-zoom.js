@@ -1,10 +1,10 @@
-// 동작 분석 — 구속 칸 「미트 프레임 고르기」 확대 화면의 규칙 (순수 함수 — 화면 없이 시험한다)
+// 동작 분석 — 구속 칸 「놓는 · 미트 프레임 고르기」 확대 화면의 규칙 (순수 함수 — 화면 없이 시험한다)
 //  · 공 = page-experiments.js 의 칸 모양 { t(영상 시각, 초), x, y(0~1, 그 프레임에 보인 자리), rw(반지름 ÷ 영상 폭, 잰 것만) } — 시각 순서
 
 const FIELD_BALLS = 22;      // 확대 화면 한 변 = 공 지름의 이만큼(약 1.6m) — 공이 보이면서 미트 · 포수 팔까지 들어온다
 const FIELD_PART = 1 / 5;    // 공 크기를 못 쟀을 때: 영상 짧은 변의 이만큼
 const MIN_FIELD_PX = 64;     // 이보다 좁게 자르면 크게 늘려도 얼룩만 보인다
-const SIZE_BALLS = 3;        // 공 크기는 끝에서 잰 공 이만큼의 가운데값(한 개가 얼룩이어도 덜 흔들린다)
+const SIZE_BALLS = 3;        // 공 크기는 그 순간에 가까운 잰 공 이만큼의 가운데값(한 개가 얼룩이어도 덜 흔들린다)
 const AHEAD_BALLS = 4;       // 끝 공 뒤 자리는 끝 공까지 이만큼 걸음의 빠르기로 곧게 잇는다
 const AHEAD_S = 0.2;         // 그렇게 잇는 것은 실제 시간 이만큼까지 — 그 뒤엔 공이 미트에 있다
 
@@ -29,19 +29,33 @@ export function ballAt(balls, t, slow = 1) {
   return between(before, last, Math.min(t, last.t + AHEAD_S * slow));
 }
 
-// 확대 화면 한 변(영상 픽셀)
-function fieldPx(balls, { width, height }) {
+// 확대 화면 한 변(영상 픽셀) · near = 그 순간에 가까운 잰 공(없으면 영상 크기로)
+const measured = (balls) => balls.filter((b) => b.rw > 0);
+function fieldPx(near, { width, height }) {
   const short = Math.min(width, height);
-  const sizes = balls.filter((b) => b.rw > 0).slice(-SIZE_BALLS).map((b) => b.rw * width).sort((p, q) => p - q);
+  const sizes = near.map((b) => b.rw * width).sort((p, q) => p - q);
   const px = sizes.length ? FIELD_BALLS * 2 * sizes[sizes.length >> 1] : FIELD_PART * short;
   return Math.max(Math.min(MIN_FIELD_PX, short), Math.min(short, px));
 }
 
-// t 의 프레임에서 잘라 보일 정사각형 { x, y, w, h }(0~1). 가운데 = 공이 있을 자리, 화면 밖으로는 안 나간다
-export function zoomBox(balls, t, size, slow = 1) {
-  const px = fieldPx(balls, size), w = px / size.width, h = px / size.height, at = ballAt(balls, t, slow);
-  return { x: inside(at.x, w), y: inside(at.y, h), w, h };
+// 잘라 보일 정사각형 { x, y, w, h }(0~1). 가운데 = 사람이 누른 자리(look.at) 아니면 공 자리(ball), 화면 밖으로는 안 나간다
+//  · look = 사람이 바꾼 보기 { at: { x, y } | null, big: 「더 크게」 }
+const BIG = 2;
+function boxAround(ball, px, size, { at, big }) {
+  const side = big ? px / BIG : px, center = at || ball, w = side / size.width, h = side / size.height;
+  return { x: inside(center.x, w), y: inside(center.y, h), w, h };
 }
+
+// 확대 화면에서 누른 자리(그림 안 0~1) → 영상에서의 자리(0~1)
+export const pointInBox = (box, u, v) => ({ x: box.x + box.w * u, y: box.y + box.h * v });
+
+const AS_IS = { at: null, big: false };
+
+// 미트 프레임: 가운데 = t 에 공이 있을 자리(공을 따라간다)
+export const zoomBox = (balls, t, size, slow = 1, look = AS_IS) => boxAround(ballAt(balls, t, slow), fieldPx(measured(balls).slice(-SIZE_BALLS), size), size, look);
+
+// 놓는 프레임: 가운데 = 공이 손을 떠나는 자리(첫 공). 넘겨도 안 움직인다 — 공이 손에서 멀어지는 게 보이게
+export const releaseBox = (balls, size, look = AS_IS) => boxAround(balls[0], fieldPx(measured(balls).slice(0, SIZE_BALLS), size), size, look);
 
 // 확대 화면 밑 글자: 추천한 프레임에서 몇 장 떨어졌나
 export function offsetFromFirst(frame, first) {

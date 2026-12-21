@@ -1,0 +1,46 @@
+// 동작 분석 — 구속 칸 미트 프레임 고르기 (js/motion/mitt-zoom.js): 추천 프레임 · 공이 있을 자리 · 확대할 네모
+(function () {
+  var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
+  var Z;
+  var near = function (got, want, why) { ok(Math.abs(got - want) < 1e-9, why + ': ' + got + ' ≈ ' + want); };
+  var HD = { width: 1920, height: 1080 };
+  // 오른쪽 아래로 고르게 가는 공 — 0.1초에 가로 0.02 · 세로 0.05
+  var BALLS = [0, 1, 2, 3, 4].map(function (i) { return { t: 1 + i / 10, x: 0.4 + i * 0.02, y: 0.2 + i * 0.05, rw: 5 / 1920 }; });
+
+  test('(준비) 미트 확대 모듈을 불러온다', async function () {
+    Z = await import('/js/motion/mitt-zoom.js?v=1');
+    ok(typeof Z.zoomBox === 'function', '모듈 로드');
+  });
+
+  test('추천 프레임: 끝 시각 뒤 첫 프레임, 영상 끝을 넘지 않는다', function () {
+    eq(Z.firstFrameAfter(1.95, 60, 179), 117, '프레임 경계면 그 프레임');
+    eq(Z.firstFrameAfter(1.951, 60, 179), 118, '경계를 조금 넘으면 다음 프레임');
+    eq(Z.firstFrameAfter(1.951, 60, 116), 116, '영상이 먼저 끝나면 마지막 프레임');
+  });
+
+  test('공이 있을 자리: 찾은 공 사이는 잇고, 끝 공 뒤는 가던 대로, 0.2초 뒤부터는 멈춘다', function () {
+    near(Z.ballAt(BALLS, 1.15).y, 0.275, '두 공 사이');
+    near(Z.ballAt(BALLS, 0.5).x, 0.4, '첫 공 앞');
+    near(Z.ballAt(BALLS, 1.5).y, 0.45, '끝 공 뒤 0.1초');
+    near(Z.ballAt(BALLS, 9).y, 0.5, '0.2초 뒤에서 멈춘다');
+    near(Z.ballAt(BALLS, 9, 4).y, 0.8, '4배 슬로모션이면 영상 0.8초까지');
+  });
+
+  test('확대 네모: 공이 가운데 · 픽셀로 정사각형 · 화면 밖으로 안 나간다', function () {
+    var b = Z.zoomBox(BALLS, 1.4, HD);
+    near(b.x + b.w / 2, 0.48, '가로 가운데');
+    near(b.y + b.h / 2, 0.4, '세로 가운데');
+    near(b.w * HD.width, b.h * HD.height, '정사각형');
+    near(b.w * HD.width, 220, '공 지름 10px 의 22배');
+    var edge = Z.zoomBox([{ t: 1, x: 0.99, y: 0.01 }], 1, HD);
+    near(edge.x + edge.w, 1, '오른쪽 끝');
+    near(edge.y, 0, '위 끝');
+    near(edge.w * HD.width, 216, '공 크기를 못 쟀으면 짧은 변의 1/5');
+  });
+
+  test('추천에서 몇 장 떨어졌나', function () {
+    eq(Z.offsetFromFirst(10, 10), '앱이 추천한 프레임');
+    eq(Z.offsetFromFirst(7, 10), '추천보다 3장 앞');
+    eq(Z.offsetFromFirst(12, 10), '추천보다 2장 뒤');
+  });
+})();

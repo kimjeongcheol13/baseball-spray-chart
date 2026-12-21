@@ -7,7 +7,7 @@
 import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=12';
 import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=7';
 import { THROW_LOOK, findThrow, throwMarks, throwScene } from './automove.js?v=8';
-import { spinOf } from './page-autospin.js?v=13';
+import { spinOf } from './page-autospin.js?v=14';
 import { SANE } from './experiments.js?v=8';
 import { decodeAt } from './decode.js?v=9';
 import { filedFps, pickedFps, needsFps } from './fpsask.js?v=5';

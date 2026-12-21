@@ -28,6 +28,7 @@ import {
 } from './page.js?v=45';
 import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=47';
 import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=82';
+import { capQuality } from './readlimit.js?v=1';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -302,7 +303,7 @@ async function recalcPatch(e) {
   if (!r.ok) return null;
   const raw = estimateSpread(input, r), spread = roundSpread(raw);
   // fps 도 고친다 — 겹친 칸을 빼면 실제 초당 장 수가 달라지고(60 → 30), 목록 · 비교 표의 순서 판정이 이 값을 쓴다(metrics.js entrySequenceText)
-  return { calc: ANALYSIS_V, fps: round2(r.fps), quality: spreadQuality(r, raw).level, ...sequenceOf(r), metrics: summarize(r), spread };
+  return { calc: ANALYSIS_V, fps: round2(r.fps), quality: capQuality(spreadQuality(r, raw), e.limited).level, ...sequenceOf(r), metrics: summarize(r), spread };
 }
 
 // 페이지를 열 때: 예전 규칙으로 계산한 기록을 다시 계산해 고쳐 두고, 로그인했으면 서버에도 고친다

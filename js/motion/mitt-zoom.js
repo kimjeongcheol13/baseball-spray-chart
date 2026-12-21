@@ -57,6 +57,14 @@ export const zoomBox = (balls, t, size, slow = 1, look = AS_IS) => boxAround(bal
 // 놓는 프레임: 가운데 = 공이 손을 떠나는 자리(첫 공). 넘겨도 안 움직인다 — 공이 손에서 멀어지는 게 보이게
 export const releaseBox = (balls, size, look = AS_IS) => boxAround(balls[0], fieldPx(measured(balls).slice(0, SIZE_BALLS), size), size, look);
 
+// 앱이 공을 못 찾아 사람이 자리를 잡을 때: 누르기 전에는 영상 전체(정사각형이라 위아래나 양옆이 영상 밖으로 나간다),
+// 누른 뒤에는 그 자리 — 두 차례가 같다
+export function handBox(size, look) {
+  if (look.at) return boxAround(look.at, fieldPx([], size), size, look);
+  const side = Math.max(size.width, size.height), w = side / size.width, h = side / size.height;
+  return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+}
+
 // 확대 화면 밑 글자: 추천한 프레임에서 몇 장 떨어졌나
 export function offsetFromFirst(frame, first) {
   if (frame === first) return '앱이 추천한 프레임';

@@ -65,6 +65,16 @@
     near(Z.releaseBox(small(1), { width: 80, height: 40 }).h, 1, '영상이 더 작으면 영상만큼');
   });
 
+  test('공을 못 찾은 영상: 누르기 전에는 영상 전체 · 누른 뒤에는 짧은 변의 1/5', function () {
+    var all = Z.handBox(HD, { at: null, big: false }), tall = Z.handBox({ width: 1080, height: 1920 }, { at: null, big: false });
+    eq([all.x, all.w], [0, 1], '가로 영상은 좌우가 꼭 맞는다');
+    near(all.y + all.h / 2, 0.5, '위아래 가운데'); near(all.w * HD.width, all.h * HD.height, '정사각형');
+    eq([tall.y, tall.h], [0, 1], '세로 영상은 위아래가 꼭 맞는다');
+    var at = Z.pointInBox(all, 0.5, 0.5), near1 = Z.handBox(HD, { at: at, big: false });
+    near(near1.x + near1.w / 2, 0.5, '누른 자리'); near(near1.w * HD.width, 216, '1/5');
+    near(Z.handBox(HD, { at: at, big: true }).w * HD.width, 108, '「더 크게」');
+  });
+
   test('추천에서 몇 장 떨어졌나', function () {
     eq(Z.offsetFromFirst(10, 10), '앱이 추천한 프레임');
     eq(Z.offsetFromFirst(7, 10), '추천보다 3장 앞');

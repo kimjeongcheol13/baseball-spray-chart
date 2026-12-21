@@ -24,7 +24,7 @@ const round = (v, step = 1) => Math.round(v / step) * step;
 // 두 영상 시각 사이 → { frames(영상 프레임 수), dt(실제 초) } | null(순서가 틀렸거나 너무 가깝다)
 export function span(t1, t2, fps, slow) {
   if (!(t2 > t1) || !(fps > 0) || !(slow > 0)) return null;
-  const frames = Math.round((t2 - t1) * fps);
+  const frames = Math.round((t2 - t1) * fps + 1e-6);   // 저절로 채운 끝은 반 프레임에 걸린다 — 셈 오차로 오르내리지 않게 올린다
   if (frames < MIN_FRAMES) return null;
   return { frames, dt: frames / (fps * slow) };
 }
@@ -32,19 +32,43 @@ export function span(t1, t2, fps, slow) {
 // 사건(공을 놓음 · 미트에 닿음)은 두 프레임 사이 어딘가에서 일어난다 → 양 끝 ±1 프레임의 실제 시간 범위
 const dtRange = (s, fps, slow) => [(s.frames - 1) / (fps * slow), (s.frames + 1) / (fps * slow)];
 
+// 구속 두 칸 사이의 실제 시간 { dt, lo, hi }(초)
+//  · 두 칸 다 손으로 찍음: 프레임 수로 센다(±1 프레임)
+//  · 하나라도 저절로 채움: 끝 시각이 프레임 가운데가 아니라 시각 그대로 쓰고, 칸마다 제 틀림을 더한다(손으로 찍은 칸 = 반 프레임)
+const tappedTimes = (s, fps, slow) => {
+  const [lo, hi] = dtRange(s, fps, slow);
+  return { dt: s.dt, lo, hi };
+};
+function autoTimes(videoS, errs, fps, slow) {
+  const tapped = 0.5 / fps, err = errs.reduce((sum, e) => sum + (e === null ? tapped : e), 0);
+  return { dt: videoS / slow, lo: (videoS - err) / slow, hi: (videoS + err) / slow };
+}
+
+// 저절로 찾은 놓는 순간 · 끝 공(automove.js throwMarks) → 구속 두 칸 { a, b } = { t, auto, err(pitchSpeed err1 · err2) } — t · err 는 영상 시각이라 나중에 「촬영 속도」를 바꿔도 맞다
+//  · stepS = 공을 본 간격(실제 초). 240fps 파일도 1/30초마다만 본다(automove.js MAX_FPS) → 두 칸의 틀림은 파일 프레임이 아니라 이 간격의 반
+//  · 끝: 미트에 닿은 순간은 마지막으로 본 공과 그다음 볼 차례 사이라 평균 반 칸 뒤다. 프레임 가운데로 맞추면 이미 반 프레임이 들어가니 모자란 만큼만 더한다(30fps 는 0)
+//    (합성 영상 · 가림 없음: 프레임 가운데로 맞추면 60fps 이상은 끝이 7~14ms 일러 구속이 4~5 km/h 빨랐다 — docs/SPEED_BENCH.md)
+//  · 놓는 순간은 찾을 때 이미 반 칸을 되돌렸다(automove.js BACK_STEPS) → 손으로 찍는 칸처럼 프레임 가운데에 맞추기만 한다
+export function autoSpeedMarks({ start, end }, { fps, slow, stepS }) {
+  const err = stepS * slow / 2, center = (t) => (Math.floor(t * fps + 1e-6) + 0.5) / fps;
+  return { a: { t: center(start.t), auto: true, err }, b: { t: center(end.t) + err - 0.5 / fps, auto: true, err } };
+}
+
 // 구속: 공을 놓은 시각 t1 → 미트에 닿은 시각 t2, 날아간 거리 distance(m) → km/h
 //  · 날아간 동안의 평균 속도라 구속계(놓는 순간의 최고 속도)보다 조금 낮게 나온다
-export function pitchSpeed({ t1, t2, fps, slow, distance }) {
+//  · err1 · err2 = 저절로 채운 칸의 틀림(영상 시각 초 — autoSpeedMarks). 손으로 찍은 칸은 넣지 않는다(반 프레임)
+export function pitchSpeed({ t1, t2, fps, slow, distance, err1 = null, err2 = null }) {
   const s = span(t1, t2, fps, slow);
   if (!s || !(distance > 0)) return null;
-  const [lo, hi] = dtRange(s, fps, slow), kmh = (dt) => distance / dt * MS_TO_KMH;
-  const value = kmh(s.dt);
+  const { dt, lo, hi } = err1 === null && err2 === null ? tappedTimes(s, fps, slow) : autoTimes(t2 - t1, [err1, err2], fps, slow);
+  if (!(lo > 0)) return null;   // 틀림이 비행 시간보다 크다 — 두 순간이 너무 가깝다
+  const kmh = (sec) => distance / sec * MS_TO_KMH, value = kmh(dt);
   return { kmh: round(value), low: round(kmh(hi)), high: round(kmh(lo)), frames: s.frames, sane: inRange(value, SANE.pitchKmh) };
 }
 
 // 슬로 배속 거꾸로 재기: 구속을 이미 알 때(중계 자막 · 구속계) → 이 영상이 실제로 몇 배 느린지 { slow, low, high } (소수 첫째 자리)
 //  · speed = 지금 「촬영 속도」(slow)로 잰 pitchSpeed 결과. 배속이 맞으면 잰 구속 = 아는 구속 → 실제 배속 = slow × 아는 구속 / 잰 구속
-//  · 범위는 ±1 프레임(pitchSpeed 의 low · high)에서 온다. 리플레이 도중 배속이 바뀌면(빨라졌다 느려짐) 맞지 않는다
+//  · 범위는 pitchSpeed 의 low · high 에서 온다. 리플레이 도중 배속이 바뀌면(빨라졌다 느려짐) 맞지 않는다
 //  · 구속계는 놓는 순간 값이라 날아간 동안 평균(잰 구속)보다 조금 크다 → 배속도 그만큼 조금 크게 나온다
 export function slowFromKnown(speed, slow, knownKmh) {
   if (!speed || !(slow > 0) || !(knownKmh > 0)) return null;

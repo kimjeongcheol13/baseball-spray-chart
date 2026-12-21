@@ -1,5 +1,5 @@
 // 구속 벤치마크(speed-bench.mjs)가 잰 것 → 표(마크다운). 재는 코드와 나눠 두어 표를 고쳐도 다시 재지 않는다.
-//  잰 것 한 줄: { fps, occ, steps, kmh, pitch, phase, truth, found, a, b(맞춘 두 시각), rawStart, rawEnd, r(pitchSpeed 결과), early(걸음 오차 → 일찍 끊긴 것으로 봤나) }
+//  잰 것 한 줄: { fps, occ, steps, kmh, pitch, phase, truth, found, start · end(찾은 그대로), a, b(구속 두 칸 시각), r(pitchSpeed 결과), early(걸음 오차 → 일찍 끊긴 것으로 봤나) }
 import { AIR, DRAG_K, OCCLUSIONS, PITCHES } from './pitch-synth.mjs';
 
 const WRONG_KMH = 5;          // 이만큼 넘게 틀리면 「틀린 숫자」
@@ -75,10 +75,10 @@ function q3Table(results, grid) {
     const all = results.filter((r) => r.fps === fps && r.occ === 'none' && r.found && r.r), kept = all.filter((r) => r.b > r.truth.tHit - COVER_SLACK_S);
     const ms = (f) => kept.map((r) => 1000 * f(r));
     const start = ms((r) => r.a - r.truth.tRel), end = ms((r) => r.b - r.truth.tHit), inFrames = (xs) => f1(meanOf(xs) * fps / 1000);
-    return [fps, kept.length, all.length - kept.length, f1(meanOf(start)), span(start), inFrames(start), f1(meanOf(ms((r) => r.rawStart - r.truth.tRel))),
-      f1(meanOf(end)), span(end), inFrames(end), f1(meanOf(ms((r) => r.rawEnd - r.truth.tHit)))];
+    return [fps, kept.length, all.length - kept.length, f1(meanOf(start)), span(start), inFrames(start), f1(meanOf(ms((r) => r.start.t - r.truth.tRel))),
+      f1(meanOf(end)), span(end), inFrames(end), f1(meanOf(ms((r) => r.end.t - r.truth.tHit)))];
   });
-  return table(['fps', '센 수', '중간에 끊겨 뺀 수', '놓는 순간 평균(ms)', '범위(ms)', '파일 프레임', '프레임에 맞추기 전(ms)', '끝 공 평균(ms)', '범위(ms)', '파일 프레임', '프레임에 맞추기 전(ms)'], rows);
+  return table(['fps', '센 수', '중간에 끊겨 뺀 수', '놓는 순간 평균(ms)', '범위(ms)', '파일 프레임', '찾은 그대로(ms)', '끝 공 평균(ms)', '범위(ms)', '파일 프레임', '찾은 그대로(ms)'], rows);
 }
 
 // Q4: 놓는 순간 속도 ÷ 날아간 동안 평균

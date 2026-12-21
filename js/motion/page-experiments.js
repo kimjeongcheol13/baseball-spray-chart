@@ -13,8 +13,8 @@ import {
 } from './experiments.js?v=8';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=45';
-import { showStuff, startStuff } from './page-stuff.js?v=43';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto, retryAfterFps } from './page-autoball.js?v=23';
+import { showStuff, startStuff } from './page-stuff.js?v=44';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto, retryAfterFps } from './page-autoball.js?v=24';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=6';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다

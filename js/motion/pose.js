@@ -350,6 +350,7 @@ export async function samplePoses(video, landmarker, opts) {
   }
 }
 
+const throwIfLost = () => { if (gpuLost()) throw new Error('GPU 가 끊겼다'); };
 // 읽는 동안(before = 시작할 때의 pauses()) 화면이 가려졌거나 GPU 가 끊겼나 — 그래서 실패했으면 느린 길로 가지 않고 던진다(page-analyze.js 가 새 엔진으로 다시 읽는다)
 const cutOff = (before) => pauses() !== before || gpuLost();
 
@@ -392,7 +393,7 @@ async function sampleIn(video, landmarker, { start, end, hz, region = null, blob
     // 엔진에 넘기는 시각 간격은 언제나 한 칸(1 / hz). 실제로 화면에 나온 간격을 쓰면 기기 속도에 따라 값이 달라진다
     const step = Math.max(1, Math.round(1000 / hz));
     const handle = (k, img, at) => {
-      if (gpuLost()) throw new Error('GPU 가 끊겼다');
+      throwIfLost();
       if (typeof at === 'number') shownAt[k] = at;
       lastTimestamp += step;
       const image = source(img);
@@ -487,6 +488,7 @@ export async function findPeople(video, landmarker, t, tiles) {
   if (!(await seekTo(video, t))) await seekTo(video, t);
   const people = [];
   for (const tile of tiles) {
+    throwIfLost();   // 끊긴 엔진은 「아무도 없음」이라고 답할 수 있다
     lastTimestamp += 1;   // IMAGE 모드도 엔진 안의 시각을 한 칸씩 쓴다 — 뒤의 VIDEO 읽기가 그보다 앞선 시각을 넘기면 엔진이 깨진다
     const found = landmarker.detect(makeSource(video, tile)()).landmarks || [];
     people.push(...found.filter((lm) => !tile || wholeIn(lm)).map((lm) => mapToFrame(lm, tile)));
@@ -524,6 +526,7 @@ export async function probeWindows(video, landmarker, windows, opts = {}) {
   const stopped = () => Boolean(shouldStop && shouldStop());
   const cut = () => { lastTimestamp += 1; landmarker.detectForVideo(BLANK, lastTimestamp); };   // 앞 구간의 추적을 끊는다
   const detect = (t, img) => {
+    throwIfLost();
     lastTimestamp += Math.max(1, Math.round(step * 1000));
     if (tap) tap(t, img || video);
     if (onFrame) onFrame();
@@ -532,6 +535,7 @@ export async function probeWindows(video, landmarker, windows, opts = {}) {
   };
   for (const [n, w] of windows.entries()) {
     if (stopped()) return null;
+    throwIfLost();   // 재생하며 읽다 끊긴 것은 여기서 던진다
     const decoded = blob ? await probeDecoded(video, w, step, blob, { cut, detect, stopped }) : null;
     if (stopped()) return null;
     out.push(decoded || await probePlayed(video, w, step, { cut, detect, stopped }));
@@ -554,6 +558,7 @@ async function probeDecoded(video, w, step, blob, { cut, detect, stopped }) {
       const result = await decodeAt(blob, video, times, each, { shouldStop: stopped });
       return result === true ? frames : null;
     } catch (e) {
+      if (gpuLost()) throw e;
       console.warn('[motion] 차례대로 풀어 후보를 확인하다 실패', e);
     }
   }

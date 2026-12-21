@@ -34,21 +34,33 @@ const dtRange = (s, fps, slow) => [(s.frames - 1) / (fps * slow), (s.frames + 1)
 
 // 구속 두 칸 사이의 실제 시간 { dt, lo, hi }(초)
 //  · 두 칸 다 손으로 찍음: 프레임 수로 센다(±1 프레임)
-//  · 하나라도 저절로 채움: 끝 시각이 프레임 가운데가 아니라 시각 그대로 쓰고, 칸마다 제 틀림을 더한다(손으로 찍은 칸 = 반 프레임)
+//  · 하나라도 저절로 채움: 끝 시각이 프레임 가운데가 아니라 시각 그대로 쓰고, 칸마다 제 틀림을 더한다
 const tappedTimes = (s, fps, slow) => {
   const [lo, hi] = dtRange(s, fps, slow);
   return { dt: s.dt, lo, hi };
 };
-function autoTimes(videoS, errs, fps, slow) {
-  const tapped = 0.5 / fps, err = errs.reduce((sum, e) => sum + (e === null ? tapped : e), 0);
+function autoTimes(a, b, slow) {
+  const videoS = b.t - a.t, err = a.err + b.err;
   return { dt: videoS / slow, lo: (videoS - err) / slow, hi: (videoS + err) / slow };
+}
+
+// 자동 칸과 손 칸이 섞였으면 시각 기준을 맞춘다. 칸 = { t, err(손으로 찍은 칸은 null) }
+//  · 자동 칸은 사건이 일어난 시각, 손 칸은 사건 뒤 「첫 프레임」의 가운데라 평균 한 프레임 늦다 → 손 칸을 한 프레임 앞당긴다
+//  · 둘 다 손이면 늦은 만큼이 서로 지워진다 → 그대로 둔다
+//  · 안 맞추면 끝만 손으로 찍었을 때 30fps 구속이 평균 5.5 km/h 낮다(docs/SPEED_BENCH.md 「사람이 끝 프레임을 직접 고른 경우」)
+const TAP_LATE_FRAMES = 1, TAP_ERR_FRAMES = 0.5;   // 손 칸이 사건보다 늦은 만큼 · 그 앞뒤 틀림
+const isTapped = (mark) => mark.err === null;
+const eventOf = (tap, fps) => ({ t: tap.t - TAP_LATE_FRAMES / fps, err: TAP_ERR_FRAMES / fps });
+function sameClock(a, b, fps) {
+  if (isTapped(a) === isTapped(b)) return [a, b];
+  return [a, b].map((m) => (isTapped(m) ? eventOf(m, fps) : m));
 }
 
 // 저절로 찾은 놓는 순간 · 끝 공(automove.js throwMarks) → 구속 두 칸 { a, b } = { t, auto, err(pitchSpeed err1 · err2) } — t · err 는 영상 시각이라 나중에 「촬영 속도」를 바꿔도 맞다
 //  · stepS = 공을 본 간격(실제 초). 240fps 파일도 1/30초마다만 본다(automove.js MAX_FPS) → 두 칸의 틀림은 파일 프레임이 아니라 이 간격의 반
 //  · 끝: 미트에 닿은 순간은 마지막으로 본 공과 그다음 볼 차례 사이라 평균 반 칸 뒤다. 프레임 가운데로 맞추면 이미 반 프레임이 들어가니 모자란 만큼만 더한다(30fps 는 0)
 //    (합성 영상 · 가림 없음: 프레임 가운데로 맞추면 60fps 이상은 끝이 7~14ms 일러 구속이 4~5 km/h 빨랐다 — docs/SPEED_BENCH.md)
-//  · 놓는 순간은 찾을 때 이미 반 칸을 되돌렸다(automove.js BACK_STEPS) → 손으로 찍는 칸처럼 프레임 가운데에 맞추기만 한다
+//  · 놓는 순간은 찾을 때 이미 반 칸을 되돌렸다(automove.js BACK_STEPS) → 더 옮기지 않고 프레임 가운데에 맞추기만 한다
 export function autoSpeedMarks({ start, end }, { fps, slow, stepS }) {
   const err = stepS * slow / 2, center = (t) => (Math.floor(t * fps + 1e-6) + 0.5) / fps;
   return { a: { t: center(start.t), auto: true, err }, b: { t: center(end.t) + err - 0.5 / fps, auto: true, err } };
@@ -56,11 +68,11 @@ export function autoSpeedMarks({ start, end }, { fps, slow, stepS }) {
 
 // 구속: 공을 놓은 시각 t1 → 미트에 닿은 시각 t2, 날아간 거리 distance(m) → km/h
 //  · 날아간 동안의 평균 속도라 구속계(놓는 순간의 최고 속도)보다 조금 낮게 나온다
-//  · err1 · err2 = 저절로 채운 칸의 틀림(영상 시각 초 — autoSpeedMarks). 손으로 찍은 칸은 넣지 않는다(반 프레임)
+//  · err1 · err2 = 저절로 채운 칸의 틀림(영상 시각 초 — autoSpeedMarks). 손으로 찍은 칸은 넣지 않는다(null)
 export function pitchSpeed({ t1, t2, fps, slow, distance, err1 = null, err2 = null }) {
-  const s = span(t1, t2, fps, slow);
+  const [a, b] = sameClock({ t: t1, err: err1 }, { t: t2, err: err2 }, fps), s = span(a.t, b.t, fps, slow);
   if (!s || !(distance > 0)) return null;
-  const { dt, lo, hi } = err1 === null && err2 === null ? tappedTimes(s, fps, slow) : autoTimes(t2 - t1, [err1, err2], fps, slow);
+  const { dt, lo, hi } = isTapped(a) ? tappedTimes(s, fps, slow) : autoTimes(a, b, slow);   // 맞춘 뒤엔 둘 다 손이거나 둘 다 아니다
   if (!(lo > 0)) return null;   // 틀림이 비행 시간보다 크다 — 두 순간이 너무 가깝다
   const kmh = (sec) => distance / sec * MS_TO_KMH, value = kmh(dt);
   return { kmh: round(value), low: round(kmh(hi)), high: round(kmh(lo)), frames: s.frames, sane: inRange(value, SANE.pitchKmh) };

@@ -115,7 +115,8 @@ export function poseFrames(cam, tRel, fps) {
 
 // ── 가림 ─────────────────────────────────────────────────────
 //  · end = 끝 몇 초를 투수 다리(밝은 회색 바지)가 가린다 — 왼쪽에서 휙 들어와 그대로 선다
-//  · mid = 날아가는 도중 0.1초(30fps 3장)를 못 본다 · tail = 미트에 잡힌 뒤 포수 몸 얼룩이 크게 뛴다
+//  · mid = 날아가는 도중 0.1초(30fps 3장)를 못 본다 · tail = 미트에 잡힌 뒤 포수 몸 얼룩이 크게 뛴다(앱이 대개 떼어 낸다)
+//  · late = 잡힌 뒤 공보다 조금 큰(1.2배) 흰 얼룩이 공이 가던 길로 조금 느리게(0.9배) lateS 초 더 간다 — 앱의 꼬리 떼기(꺾임 · 벗어남 · 커짐 · 빨라짐)에 안 걸리는 가장 어려운 꼴
 export const OCCLUSIONS = {
   none: { name: '없음' },
   end05: { name: '끝 0.05초', endS: 0.05 },
@@ -123,10 +124,14 @@ export const OCCLUSIONS = {
   end15: { name: '끝 0.15초', endS: 0.15 },
   mid3: { name: '중간 3장', midS: 0.1 },
   tail: { name: '잡힌 뒤 얼룩', tail: true },
+  late07: { name: '얼룩 따라감 0.07초', lateS: 0.07 },
+  late10: { name: '얼룩 따라감 0.1초', lateS: 0.1 },
+  late15: { name: '얼룩 따라감 0.15초', lateS: 0.15 },
 };
 const LEG_SPEED_PX = 3000, LEG_PAD_PX = 25;
 const MID_AT = 0.4;   // 중간 가림은 날아간 시간의 이 비율에서 시작
 const TAIL_S = 0.12, TAIL_V = { x: -90, y: 660 };   // 잡힌 뒤 얼룩: 이만큼 동안 이 빠르기(px/초)로 뛴다(automove.test 'tail' 과 같은 걸음)
+const LATE_R = 1.2, LATE_SPEED = 0.9;   // 따라가는 얼룩: 끝 공 반지름 · 화면 빠르기의 이만큼(미트가 공을 받아 밀리며 조금 느려진다)
 
 // 다리 네모 [x0, y0, x1, y1] 시각 t(놓은 뒤 초)마다 | null
 function legBox(scene, s) {
@@ -235,6 +240,7 @@ export function renderFrame(scene, i) {
   paintBlur(data, seenMoments(scene, i).map((s) => cam.toScreen(ballAt(flight, s))), BALL_RGB);
   if (occ.tail) paintBlur(data, tailBlob(scene, s0 + shutter / 2), BALL_RGB);
   const leg = legBox(scene, s0 + shutter / 2);
+  if (occ.lateS) paintBlur(data, lateMoments(scene, s0, shutter), BALL_RGB);
   if (leg) fillRect(data, leg[0], leg[1], leg[2] - leg[0], leg[3] - leg[1], LEG_RGB);
   addNoise(data, i * 7919 + Math.round(tRel * 1000));
   return { data, width: SIZE.width, height: SIZE.height };
@@ -245,6 +251,17 @@ function tailBlob(scene, s) {
   if (after < 0 || after > TAIL_S) return [];
   const e = scene.cam.toScreen(scene.flight.hit);
   return new Array(BLUR_N).fill(0).map(() => ({ x: e.x + TAIL_V.x * after, y: e.y + TAIL_V.y * after, r: Math.max(2, 1.5 * e.r) }));
+}
+
+// 공이 가던 길을 이어 가는 얼룩(셔터 동안 움직인 만큼 번진다)
+function lateMoments({ flight, cam, occ }, s0, shutter) {
+  const T = flight.hit.t, e = cam.toScreen(flight.hit), before = cam.toScreen(ballAt(flight, T - 0.01)), out = [];
+  const v = { x: LATE_SPEED * (e.x - before.x) / 0.01, y: LATE_SPEED * (e.y - before.y) / 0.01 };
+  for (let k = 0; k < BLUR_N; k++) {
+    const after = s0 + shutter * (k + 0.5) / BLUR_N - T;
+    if (after > 0 && after <= occ.lateS) out.push({ x: e.x + v.x * after, y: e.y + v.y * after, r: LATE_R * e.r });
+  }
+  return out;
 }
 
 function addNoise(data, offset) {

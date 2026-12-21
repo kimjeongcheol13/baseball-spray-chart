@@ -1,8 +1,9 @@
 // 구속 벤치마크(speed-bench.mjs)가 잰 것 → 표(마크다운). 재는 코드와 나눠 두어 표를 고쳐도 다시 재지 않는다.
-//  잰 것 한 줄: { fps, occ, steps, kmh, pitch, phase, truth, found, start · end(찾은 그대로), a, b(구속 두 칸 시각), r(pitchSpeed 결과), early(걸음 오차 → 일찍 끊긴 것으로 봤나) }
+//  잰 것 한 줄: { fps, occ, steps, kmh, pitch, phase, truth, found, start · end(찾은 그대로), a, b(구속 두 칸 시각), r(pitchSpeed 결과), tapped(사람이 정답 프레임을 골랐을 때), early(걸음 오차 → 일찍 끊긴 것으로 봤나) }
 import { AIR, DRAG_K, OCCLUSIONS, PITCHES } from './pitch-synth.mjs';
 
 const WRONG_KMH = 5;          // 이만큼 넘게 틀리면 「틀린 숫자」
+const TOO_FAST_KMH = 150;     // 끝이 자동일 때 앱이 숨기는 빠르기(page-experiments.js AUTO_END_KMH)
 const EARLY_CUT_S = 1 / 30;   // 끝 공이 도착보다 앱이 보는 한 칸 넘게 이르면 「일찍 끊김」
 const COVER_SLACK_S = 0.1;    // 가린 때보다 이만큼 넘게 먼저 끊겼으면 가림 탓이 아니다
 const END_S = { end05: 0.05, end10: 0.1, end15: 0.15 };
@@ -10,7 +11,7 @@ const END_S = { end05: 0.05, end10: 0.1, end15: 0.15 };
 // ── 한 줄 읽기 ────────────────────────────────────────────────
 // d = 넣은 걸음 수 − 정답, null = 안 넣음. 숫자를 못 낸 것(noNumber)은 걸러진 것과 따로 센다
 const noNumber = (r) => r.found && !r.r;
-const hidden = (r, d) => r.found && Boolean(r.r) && (r.r.kmh > 150 || (d !== null && Boolean(r.early[d])));
+const hidden = (r, d) => r.found && Boolean(r.r) && (r.r.kmh > TOO_FAST_KMH || (d !== null && Boolean(r.early[d])));
 const offered = (r, d) => r.found && Boolean(r.r) && !hidden(r, d);
 const errOf = (r) => r.r.kmh - r.truth.avgKmh;
 const isWrong = (r) => Math.abs(errOf(r)) > WRONG_KMH;
@@ -90,6 +91,18 @@ function q4Table(results) {
     table(['구종', '놓는 순간', '날아간 평균', '비', '날아간 시간(초)'], rows)].join('\n');
 }
 
+// Q5: 사람이 정답 프레임(그 순간 뒤 첫 프레임)을 골랐을 때 — 가림 없음, 찾은 공 모두
+//  · 「너무 빠름」 거르기는 끝이 자동일 때만 걸린다(page-experiments.js speedEndEarly) → (다)만 뺀다
+const TAPPED = { endOnly: '(가) 자동 놓는 순간 + 손 끝', both: '(나) 둘 다 손', startOnly: '(다) 손 놓는 순간 + 자동 끝' };
+function tappedTable(results, grid) {
+  const rows = Object.entries(TAPPED).flatMap(([key, name]) => grid.fps.map((fps) => {
+    const all = results.filter((r) => r.fps === fps && r.occ === 'none' && r.found).map((r) => ({ ...r, r: r.tapped[key] }))
+      .filter((r) => r.r && (key !== 'startOnly' || r.r.kmh <= TOO_FAST_KMH));
+    return [name, fps, all.length, ...errCells(all), f1(meanOf(all.map((r) => r.r.high - r.r.low))), share(all, inRange)];
+  }));
+  return table(['칸', 'fps', '센 수', '오차 평균', '중앙 절대오차', '최대', '범위 폭 평균', '범위가 정답 품음'], rows);
+}
+
 // 가림 없음을 구종 · 구속마다 쪼갠 것(fps 는 모두 합침)
 function pitchTable(results, grid, pitches) {
   const rows = [];
@@ -109,6 +122,7 @@ export function report(everything, grid, title) {
     ['Q2 끝을 가려 일찍 끊긴 공 (끝 0.05 · 0.1 · 0.15초)', q2Table(results)],
     ['Q3 자동으로 고른 시각 − 정답 (가림 없음 · 걸러진 것도 포함 · + 는 늦음)', q3Table(results, grid)],
     ['Q4 놓는 순간 ÷ 날아간 평균', q4Table(everything)],
+    ['Q5 사람이 정답 프레임을 골랐을 때 (가림 없음)', tappedTable(results, grid)],
     ['구종 · 구속마다 (가림 없음 · fps 모두 합침)', pitchTable(results, grid, grid.pitch)],
   ];
   if (big.length) parts.push(['낙차가 유난히 큰 커브 (가림 없음 · fps 모두 합침 · 위 표들에는 안 들어감)', pitchTable(big, grid, ['curveBig'])]);

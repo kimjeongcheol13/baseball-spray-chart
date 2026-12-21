@@ -9,9 +9,9 @@ import { parseLink } from './link.js?v=1';
 import { diagVideo, showDiag } from './diaglog.js?v=1';
 import { MAX_RANGE_S, el, state, setStatus, options, renderLines, fileRef, useVideo, setRange } from './page.js?v=45';
 import { fitCanvas, setRegion, clearClip } from './page-core.js?v=47';
-import { analyze, clearResult, resetHandPicked } from './page-analyze.js?v=81';
+import { analyze, clearResult, resetHandPicked } from './page-analyze.js?v=82';
 import { findMoments_ } from './page-find.js?v=66';
-import { finishLoad, clearRestore } from './page-records.js?v=92';
+import { finishLoad, clearRestore } from './page-records.js?v=93';
 
 // ── 영상 열기 ─────────────────────────────────────────────
 // 새 영상을 골랐다 — 앞의 분석은 지운다

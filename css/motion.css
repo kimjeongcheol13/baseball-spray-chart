@@ -415,7 +415,11 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-exp-input { display: grid; gap: 4px; max-width: 28em; }
 .mo-exp-result { margin: 12px 0 6px; font-size: 16px; font-weight: 700; color: var(--mo-ink); }
 .mo-exp-result:empty { display: none; }
-#expMittAsk:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.mo-mitt:not([hidden]) { display: grid; gap: 8px; width: 360px; max-width: 100%; margin: 0 0 12px; }
+.mo-mitt canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: 10px; border: 2px solid var(--mo-acc); background: #000; }
+.mo-mitt-cap { margin: 0; min-height: 1.5em; font-size: 13px; color: var(--mo-ink2); font-variant-numeric: tabular-nums; }
+.mo-mitt-step { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#btnMittBack { margin: 8px 0; }
 .mo-exp-notes { margin: 0 0 10px; padding-left: 18px; display: grid; gap: 4px; font-size: 12px; color: var(--mo-ink3); }
 .mo-exp-notes .warn { color: var(--mo-amber); }
 .mo-exp-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

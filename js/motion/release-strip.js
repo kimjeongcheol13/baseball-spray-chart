@@ -194,7 +194,7 @@ function waitFor(target, type) {
 }
 
 // box(화면 비율 네모) 부분만 화면에 보이는 크기 × 기기 화소 배율로 그린다(폰에서 흐리지 않게)
-function paint(canvas, video, r) {
+export function paint(canvas, video, r) {
   const sx = r.x * video.videoWidth, sy = r.y * video.videoHeight, sw = r.w * video.videoWidth, sh = r.h * video.videoHeight;
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.round((canvas.clientWidth || 90) * dpr);

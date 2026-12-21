@@ -3,12 +3,15 @@
 import { COLOR } from './overlay.js?v=19';
 import { createMirror } from './mirror.js?v=14';
 import { videoSig, copyNow } from './library.js?v=27';
-import { slowOf } from './scan.js?v=23';
+import { slowOf } from './scan.js?v=24';
 import { makeAwake } from './awake.js?v=1';
 import { diagNewVideo, diagClear } from './diaglog.js?v=1';
+import './pause.js?v=1';   // 아래보다 먼저 가려짐을 듣는다
 // page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)
 
 export const MAX_RANGE_S = 12;
+const PAUSED_TEXT = '일시정지 · 이 화면으로 돌아오면 이어서 해요.';
+const RESUMED_TEXT = '이어서 하는 중…';
 // 3D 보기 방향: [yaw, pitch, 설명]
 export const VIEWS = {
   front: [0, 0, '카메라에서 본 모습이에요. 영상과 같은 방향이에요.'],
@@ -44,7 +47,7 @@ export const el = {
   momentRow: $('momentRow'), momentText: $('momentText'), find: $('btnFind'), momentList: $('momentList'),
   pickRow: $('pickRow'), pick: $('btnPick'), pickClear: $('btnPickClear'), pickText: $('pickText'),
   // 분석 실행
-  analyze: $('btnAnalyze'), stop: $('btnStop'), progress: $('progress'), status: $('status'),
+  analyze: $('btnAnalyze'), stop: $('btnStop'), againRow: $('againRow'), again: $('btnAgain'), againNo: $('btnAgainNo'), progress: $('progress'), status: $('status'),
   // 결과
   results: $('results'), title: $('resultTitle'), quality: $('quality'), notes: $('notes'),
   tiles: $('tiles'), insights: $('insights'), refNote: $('refNote'), chart: $('chart'),
@@ -130,10 +133,25 @@ export function setStatus(text, bad = false) {
 
 // 분석 · 찾기 동안 화면이 저절로 꺼지지 않게 한다(awake.js) — awake.set 은 setBusy 에서만 부른다
 const awake = makeAwake();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') awake.resume(); });
+document.addEventListener('visibilitychange', () => {
+  if (state.busy) setStatus(document.hidden ? PAUSED_TEXT : RESUMED_TEXT);   // 읽기는 pause.js 가 쉬게 한다
+  if (!document.hidden) awake.resume();
+});
+
+// 폰이 다른 앱을 쓰는 동안 이 페이지를 통째로 닫았다 다시 열면 영상도 사라져 이을 수 없다 → 표시를 남겨 다시 열렸을 때 까닭을 알린다
+const BUSY_KEY = 'sl_motion_busy';
+function markBusy(busy) {
+  try { if (busy) sessionStorage.setItem(BUSY_KEY, '1'); else sessionStorage.removeItem(BUSY_KEY); } catch { /* 저장을 막은 브라우저 */ }
+}
+export function tellReopened() {
+  try { if (!sessionStorage.getItem(BUSY_KEY)) return; } catch { return; }
+  markBusy(false);
+  el.dropMsg.textContent = '분석하던 중에 화면이 다시 열려서 이어서 할 수 없어요. 영상을 다시 골라 처음부터 분석해 주세요.';
+}
 
 export function setBusy(busy) {
   state.busy = busy;
+  markBusy(busy);
   awake.set(busy);
   state.stopping = false;
   for (const part of [el.setup, el.transport, el.rangeRow, el.pickRow, el.momentRow, el.momentList]) part.inert = busy;

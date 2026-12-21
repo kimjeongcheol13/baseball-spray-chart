@@ -9,9 +9,10 @@ import { mapToFrame, cropBox } from './view.js?v=12';
 import { BOOST, blendResults, clampTo, worthZoom, keepZoomed } from './boost.js?v=1';
 import { wholeIn } from './autopick.js?v=18';
 import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=12';
-import { decodeAt, fileFps } from './decode.js?v=8';
+import { decodeAt, fileFps } from './decode.js?v=9';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
 import { diagVideo, diagNote, diagError } from './diaglog.js?v=1';
+import { untilVisible, pauses, watchGpu, gpuLost } from './pause.js?v=1';
 
 // 엔진 · 모델은 저장소 vendor/ 에 넣어 같은 사이트에서 받는다(출처 · 라이선스는 vendor/README.md).
 //  CDN 이 바쁘거나 막히면 분석이 시작도 못 했다 — 같은 사이트면 SW 캐시(sw.js VENDOR_CACHE)로 두 번째부터 인터넷 없이 돈다
@@ -23,6 +24,7 @@ const MODELS = {
   lite: `${MODEL_BASE}/pose_landmarker_lite.task`,
 };
 const SEEK_TIMEOUT_MS = 4000;
+const PAINT_TIMEOUT_MS = SEEK_TIMEOUT_MS;   // 옮긴 뒤 화면을 다시 그렸다는 신호가 이만큼 안 오면 못 옮긴 것으로 본다(화면이 가려지면 오지 않는다)
 const FPS_PROBE_FRAMES = 12;
 const FPS_PROBE_TIMEOUT_MS = 1500;
 
@@ -31,6 +33,8 @@ const PROBE_GUARD_MS = 8000;   // 후보 한 구간을 읽다 이만큼 더 걸�
 let lastTimestamp = 0;           // 엔진에 넘기는 시각은 계속 커져야 한다(다시 분석해도)
 
 async function build(model, gpuOnly) {
+  await untilVisible();   // 가려진 채 만들면 GPU 를 못 얻어 느린 CPU 엔진이 된다
+  watchGpu();
   const vision = await import(`${VISION}/vision_bundle.mjs`);
   const files = await vision.FilesetResolver.forVisionTasks(`${VISION}/wasm`);
   const options = (delegate) => ({ baseOptions: { modelAssetPath: MODELS[model], delegate }, runningMode: 'VIDEO', numPoses: 1 });
@@ -49,6 +53,7 @@ async function build(model, gpuOnly) {
 //    → 캐시에서 지워 다음 찾기 · 분석은 새 엔진으로 한다. 예전엔 새로고침 전까지 찾기 · 분석이 계속 실패했다(갤럭시 S22, 2026-12-04)
 export function loadLandmarker(model, slot = 'main') {
   if (!MODELS[model]) throw new Error('unknown model: ' + model);
+  if (gpuLost()) landmarkers.clear();   // GPU 가 끊겼다 — 만들어 둔 엔진은 이제 답을 못 낸다
   const key = model + ':' + slot;
   if (!landmarkers.has(key)) {
     const forget = () => { if (landmarkers.get(key) === pending) landmarkers.delete(key); };
@@ -149,13 +154,22 @@ function playedFps(video) {
   const key = video.currentSrc || video.src;
   const known = fpsOf.get(key);
   if (known instanceof Promise || known === FPS_CAP) return Promise.resolve(known);
-  const job = measureFps(video).then((fps) => {
+  const job = measureSeen(video).then((fps) => {
     const best = Math.max(fps || 0, known || 0);
     if (best && key) fpsOf.set(key, best); else fpsOf.delete(key);
     return best || DEFAULT_FPS;
   }).catch((e) => { console.warn('[motion] fps 를 못 쟀다', e); fpsOf.delete(key); return DEFAULT_FPS; });
   if (key) fpsOf.set(key, job);
   return job;
+}
+
+// 재는 동안 화면이 가려졌으면 프레임이 안 나와 못 잰다 → 돌아온 뒤 한 번 더 잰다
+async function measureSeen(video) {
+  await untilVisible();
+  const before = pauses(), fps = await measureFps(video);
+  if (fps || pauses() === before) return fps;
+  await untilVisible();
+  return measureFps(video);
 }
 
 // 잠깐 재생해 프레임 간격을 잰다(못 재면 null). 끝나면 멈춰 둔다
@@ -183,9 +197,11 @@ function measureFps(video) {
 }
 
 // 영상을 t 초로 옮기고 그 프레임이 그려질 때까지 기다린다. 제때 못 옮기면 false
-function seekTo(video, t) {
+async function seekTo(video, t) {
+  await untilVisible();
   return new Promise((resolve) => {
-    const end = (ok) => { clearTimeout(timer); video.removeEventListener('seeked', onSeeked); requestAnimationFrame(() => resolve(ok)); };
+    const painted = (ok) => { requestAnimationFrame(() => resolve(ok)); setTimeout(() => resolve(false), PAINT_TIMEOUT_MS); };
+    const end = (ok) => { clearTimeout(timer); video.removeEventListener('seeked', onSeeked); painted(ok); };
     const onSeeked = () => end(true);
     const timer = setTimeout(() => end(false), SEEK_TIMEOUT_MS);
     video.addEventListener('seeked', onSeeked);
@@ -321,16 +337,21 @@ export async function samplePoses(video, landmarker, opts) {
   const box = clampTo(cropBox(player, first.shot.from, first.shot.to, 1 / aspect), opts.region);   // 1 / aspect = 화소가 정사각형인 네모
   if (!worthZoom(box, opts.region)) return first;
   if (opts.onZoom) opts.onZoom();
+  const before = pauses();
   try {
     const zoomed = await sampleIn(video, landmarker, { ...opts, region: box, cutAt: first.cutAt });
     const read = zoomed.stopped || keepZoomed(zoomed, first, aspect) ? zoomed : first;
     diagNote('zoom', { used: read === zoomed ? '예' : '아니오' });
     return { ...read, degraded: Boolean(first.degraded || zoomed.degraded) };
   } catch (e) {
+    if (cutOff(before)) throw e;
     diagError('zoomFail', e, { then: '처음 읽은 것을 씀' });
     return { ...first, degraded: true };
   }
 }
+
+// 읽는 동안(before = 시작할 때의 pauses()) 화면이 가려졌거나 GPU 가 끊겼나 — 그래서 실패했으면 느린 길로 가지 않고 던진다(page-analyze.js 가 새 엔진으로 다시 읽는다)
+const cutOff = (before) => pauses() !== before || gpuLost();
 
 // 한 네모(region)로 구간을 읽는다 — samplePoses 의 설명 참고
 //  · cutAt = 앞선 읽기에서 화면이 바뀐 칸들. 주면 그대로 쓴다 — 잘라 낸 그림만 보면 바뀐 것을 놓치거나 잘못 안다
@@ -371,6 +392,7 @@ async function sampleIn(video, landmarker, { start, end, hz, region = null, blob
     // 엔진에 넘기는 시각 간격은 언제나 한 칸(1 / hz). 실제로 화면에 나온 간격을 쓰면 기기 속도에 따라 값이 달라진다
     const step = Math.max(1, Math.round(1000 / hz));
     const handle = (k, img, at) => {
+      if (gpuLost()) throw new Error('GPU 가 끊겼다');
       if (typeof at === 'number') shownAt[k] = at;
       lastTimestamp += step;
       const image = source(img);
@@ -410,10 +432,12 @@ async function sampleIn(video, landmarker, { start, end, hz, region = null, blob
   // 차례대로 풀어 읽기를 먼저 해 보고, 못 쓰거나 도중에 실패하면 옮겨 읽기로 처음부터 읽는다
   const readPass = async (poses) => {
     if (blob) {
+      const before = pauses();
       try {
         const decoded = await readOnce(poses, 'decode');
         if (decoded) return decoded;
       } catch (e) {
+        if (cutOff(before)) throw e;
         diagError('decodeFail', e, { then: '옮겨 읽기로 처음부터 다시 읽음' });
       }
     }

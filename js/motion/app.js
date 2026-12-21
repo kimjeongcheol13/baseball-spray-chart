@@ -8,37 +8,37 @@
 //      (서로 부르면 ?v= 가 줄줄이 오른다 — tests/motion-imports.test.js 가 막는다). 여기는 버튼을 잇고 시작만 한다
 //  · 화면의 칸(폴더 탭)은 folders.js 가 열고 닫는다 — 다른 파일이 닫힌 칸 안을 보여 주려면 reveal 을 부른다
 //  · 모듈 파일을 고치면 그 파일을 부르는 import 의 ?v= 와 motion.html 의 app.js?v= 를 함께 올린다
-import { startSync, rememberSendVideo } from './page-sync.js?v=48';
+import { startSync, rememberSendVideo } from './page-sync.js?v=49';
 import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { startDiag, diagVideo, showDiag } from './diaglog.js?v=1';
 import { canCapture } from './capture.js?v=1';
-import { VIEWS, el, state, setStatus, requestStop, setRangeEdge } from './page.js?v=43';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=88';
+import { VIEWS, el, state, setStatus, requestStop, setRangeEdge, tellReopened } from './page.js?v=44';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=89';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
-} from './page-core.js?v=45';
-import { analyze, compute, markHandPicked, markModePicked } from './page-analyze.js?v=79';
-import { setView3d, startAudience } from './page-results.js?v=62';
-import { initStrip } from './release-strip.js?v=28';
-import { findMoments_ } from './page-find.js?v=64';
+} from './page-core.js?v=46';
+import { analyze, compute, markHandPicked, markModePicked, startAgain } from './page-analyze.js?v=80';
+import { setView3d, startAudience } from './page-results.js?v=63';
+import { initStrip } from './release-strip.js?v=29';
+import { findMoments_ } from './page-find.js?v=65';
 import { loadLog } from './store.js?v=4';
-import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=90';
-import { exportJson } from './page-export.js?v=60';
-import { startCoach } from './page-coach.js?v=105';
-import { startMirrorStill } from './mirror-still.js?v=45';
+import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=91';
+import { exportJson } from './page-export.js?v=61';
+import { startCoach } from './page-coach.js?v=106';
+import { startMirrorStill } from './mirror-still.js?v=46';
 import { startTileFold } from './tile-fold.js?v=1';
-import { renderGames } from './page-games.js?v=37';
+import { renderGames } from './page-games.js?v=38';
 import { startFolders, reveal } from './folders.js?v=1';
-import { saveReport } from './page-report.js?v=56';
-import { startBatch } from './page-batch.js?v=50';
-import { startGroups } from './page-group.js?v=34';
-import { startExperiments } from './page-experiments.js?v=64';
-import { startMarks } from './page-marks.js?v=16';
-import { startClipSave } from './page-clipsave.js?v=16';
-import { startKino } from './page-kino.js?v=16';
-import { startDelay } from './page-delay.js?v=30';
+import { saveReport } from './page-report.js?v=57';
+import { startBatch } from './page-batch.js?v=51';
+import { startGroups } from './page-group.js?v=35';
+import { startExperiments } from './page-experiments.js?v=65';
+import { startMarks } from './page-marks.js?v=17';
+import { startClipSave } from './page-clipsave.js?v=17';
+import { startKino } from './page-kino.js?v=17';
+import { startDelay } from './page-delay.js?v=31';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다
@@ -70,6 +70,7 @@ function bindInput() {
     if (e.target.name === 'mode') markModePicked();
     if (changesResult(e.target)) compute(null); else draw();
   });
+  tellReopened();
 }
 
 // 영상 재생
@@ -101,6 +102,7 @@ function bindRange() {
   el.end.addEventListener('click', () => setRangeEdge('end'));
   el.analyze.addEventListener('click', analyze);
   el.stop.addEventListener('click', requestStop);
+  startAgain();
   el.pick.addEventListener('click', startPicking);
   el.pickClear.addEventListener('click', clearPick);
   el.overlay.addEventListener('pointerdown', onPickDown);

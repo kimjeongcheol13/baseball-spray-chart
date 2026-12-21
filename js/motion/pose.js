@@ -12,7 +12,7 @@ import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, lo
 import { decodeAt, fileFps } from './decode.js?v=9';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
 import { diagVideo, diagNote, diagError } from './diaglog.js?v=1';
-import { untilVisible, pauses, watchGpu, gpuLost } from './pause.js?v=1';
+import { untilVisible, flips, watchGpu, gpuLost } from './pause.js?v=1';
 
 // 엔진 · 모델은 저장소 vendor/ 에 넣어 같은 사이트에서 받는다(출처 · 라이선스는 vendor/README.md).
 //  CDN 이 바쁘거나 막히면 분석이 시작도 못 했다 — 같은 사이트면 SW 캐시(sw.js VENDOR_CACHE)로 두 번째부터 인터넷 없이 돈다
@@ -33,7 +33,6 @@ const PROBE_GUARD_MS = 8000;   // 후보 한 구간을 읽다 이만큼 더 걸�
 let lastTimestamp = 0;           // 엔진에 넘기는 시각은 계속 커져야 한다(다시 분석해도)
 
 async function build(model, gpuOnly) {
-  await untilVisible();   // 가려진 채 만들면 GPU 를 못 얻어 느린 CPU 엔진이 된다
   watchGpu();
   const vision = await import(`${VISION}/vision_bundle.mjs`);
   const files = await vision.FilesetResolver.forVisionTasks(`${VISION}/wasm`);
@@ -41,6 +40,7 @@ async function build(model, gpuOnly) {
   try {
     return await vision.PoseLandmarker.createFromOptions(files, options('GPU'));
   } catch (e) {
+    if (document.hidden) { await untilVisible(); return build(model, gpuOnly); }   // 폰은 가려진 동안 GPU 를 못 얻을 수 있다 → 돌아와서 다시(CPU 엔진으로 굳지 않게)
     if (gpuOnly) throw e;
     console.warn('[motion] GPU 로 엔진을 만들지 못해 CPU 로 다시 만든다', e);
     return vision.PoseLandmarker.createFromOptions(files, options('CPU'));
@@ -166,8 +166,8 @@ function playedFps(video) {
 // 재는 동안 화면이 가려졌으면 프레임이 안 나와 못 잰다 → 돌아온 뒤 한 번 더 잰다
 async function measureSeen(video) {
   await untilVisible();
-  const before = pauses(), fps = await measureFps(video);
-  if (fps || pauses() === before) return fps;
+  const before = flips(), fps = await measureFps(video);
+  if (fps || flips() === before) return fps;
   await untilVisible();
   return measureFps(video);
 }
@@ -337,7 +337,7 @@ export async function samplePoses(video, landmarker, opts) {
   const box = clampTo(cropBox(player, first.shot.from, first.shot.to, 1 / aspect), opts.region);   // 1 / aspect = 화소가 정사각형인 네모
   if (!worthZoom(box, opts.region)) return first;
   if (opts.onZoom) opts.onZoom();
-  const before = pauses();
+  const before = flips();
   try {
     const zoomed = await sampleIn(video, landmarker, { ...opts, region: box, cutAt: first.cutAt });
     const read = zoomed.stopped || keepZoomed(zoomed, first, aspect) ? zoomed : first;
@@ -351,8 +351,8 @@ export async function samplePoses(video, landmarker, opts) {
 }
 
 const throwIfLost = () => { if (gpuLost()) throw new Error('GPU 가 끊겼다'); };
-// 읽는 동안(before = 시작할 때의 pauses()) 화면이 가려졌거나 GPU 가 끊겼나 — 그래서 실패했으면 느린 길로 가지 않고 던진다(page-analyze.js 가 새 엔진으로 다시 읽는다)
-const cutOff = (before) => pauses() !== before || gpuLost();
+// 읽는 동안(before = 시작할 때의 flips()) 화면이 가려졌거나 GPU 가 끊겼나 — 그래서 실패했으면 느린 길로 가지 않고 던진다(page-analyze.js 가 새 엔진으로 다시 읽는다)
+const cutOff = (before) => flips() !== before || gpuLost();
 
 // 한 네모(region)로 구간을 읽는다 — samplePoses 의 설명 참고
 //  · cutAt = 앞선 읽기에서 화면이 바뀐 칸들. 주면 그대로 쓴다 — 잘라 낸 그림만 보면 바뀐 것을 놓치거나 잘못 안다
@@ -433,7 +433,7 @@ async function sampleIn(video, landmarker, { start, end, hz, region = null, blob
   // 차례대로 풀어 읽기를 먼저 해 보고, 못 쓰거나 도중에 실패하면 옮겨 읽기로 처음부터 읽는다
   const readPass = async (poses) => {
     if (blob) {
-      const before = pauses();
+      const before = flips();
       try {
         const decoded = await readOnce(poses, 'decode');
         if (decoded) return decoded;

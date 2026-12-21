@@ -7,6 +7,9 @@ export const MAX_REREAD_MS = 300000;
 
 export class LimitError extends Error {}
 
+// 상한에 걸려 그때까지 읽은 것(limited)으로 계산했으면 신뢰도 「높음」을 「보통」으로 낮춘다. 이미 보통 · 낮음이면 그대로
+export const capQuality = (quality, limited) => (limited && quality.level === 'high' ? { ...quality, level: 'mid' } : quality);
+
 export function makeLimit(now = () => performance.now()) {
   let reads = 0, reading = false, firstDone = null, why = null;
   const spent = () => (firstDone === null ? 0 : now() - firstDone);

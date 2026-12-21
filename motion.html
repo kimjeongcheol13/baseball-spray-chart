@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/motion.css?v=40">
+<link rel="stylesheet" href="css/motion.css?v=41">
 </head>
 <body>
 <header class="mo-top">
@@ -220,7 +220,7 @@
       <details class="mo-exp-hand" id="expHand" open>
       <summary id="expHandTitle" hidden>직접 찍어서 재기 (자동으로 못 찾았을 때)</summary>
       <p class="mo-hint">영상을 한 프레임씩 넘기며 직접 찍어서 재요.</p>
-      <button type="button" class="mo-btn" id="btnMittBack" hidden>확대 화면에서 다시 고르기</button>
+      <button type="button" class="mo-btn" id="btnZoomBack" hidden>확대 화면에서 다시 고르기</button>
       <div class="mo-exp-row">
         <label class="mo-field">영상 초당 프레임
           <select id="expFps"></select>
@@ -236,15 +236,21 @@
       <div class="mo-exp-inputs" id="expInputs"></div>
       </details>
       <p class="mo-exp-result" id="expResult" role="status" aria-live="polite"></p>
-      <div class="mo-mitt" id="expMittAsk" role="group" aria-label="미트 프레임 고르기" hidden>
-        <canvas id="mittZoom" role="img" aria-label="공이 있을 자리를 확대한 영상"></canvas>
-        <p class="mo-mitt-cap" id="mittCap" role="status" aria-live="polite"></p>
-        <div class="mo-mitt-step">
-          <button type="button" class="mo-btn" id="btnMittPrev">◀ 한 장 앞</button>
-          <button type="button" class="mo-btn" id="btnMittNext">한 장 뒤 ▶</button>
+      <div class="mo-zoom" id="expZoomAsk" role="group" aria-label="놓는 프레임 · 미트 프레임 고르기" hidden>
+        <div class="mo-zoom-turns" id="zoomTurns">
+          <button type="button" class="mo-btn" data-turn="a">① 놓는 프레임</button>
+          <button type="button" class="mo-btn" data-turn="b" id="btnTurnMitt">② 미트 프레임</button>
         </div>
-        <button type="button" class="mo-btn primary" id="btnMittHere">이 프레임에서 닿았어요</button>
-        <button type="button" class="mo-btn" id="btnMittNo">공이 안 보여요 — 직접 찍을게요</button>
+        <canvas id="zoomView" role="img" aria-label="공이 있을 자리를 확대한 영상"></canvas>
+        <p class="mo-zoom-cap" id="zoomCap" role="status" aria-live="polite"></p>
+        <div class="mo-zoom-steps" id="zoomSteps">
+          <button type="button" class="mo-btn" data-step="-5" aria-label="5장 앞으로">◀◀ 5장</button>
+          <button type="button" class="mo-btn" data-step="-1" aria-label="한 장 앞으로">◀ 1장</button>
+          <button type="button" class="mo-btn" data-step="1" aria-label="한 장 뒤로">1장 ▶</button>
+          <button type="button" class="mo-btn" data-step="5" aria-label="5장 뒤로">5장 ▶▶</button>
+        </div>
+        <button type="button" class="mo-btn primary" id="btnZoomHere"></button>
+        <button type="button" class="mo-btn" id="btnZoomNo"></button>
       </div>
       <ul class="mo-exp-notes" id="expNotes"></ul>
       <div class="mo-stuff">
@@ -595,7 +601,7 @@
     </div>
   </form>
 </dialog>
-<script type="module" src="js/motion/app.js?v=148"></script>
+<script type="module" src="js/motion/app.js?v=154"></script>
 <script>
 /* 서비스 워커 — 이 페이지로 바로 들어온 기기도 인터넷이 끊겼을 때 열린다 (index.html 과 같은 sw.js) */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });

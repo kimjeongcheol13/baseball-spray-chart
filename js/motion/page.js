@@ -6,7 +6,7 @@ import { videoSig, copyNow } from './library.js?v=27';
 import { slowOf } from './scan.js?v=24';
 import { makeAwake } from './awake.js?v=1';
 import { diagNewVideo, diagClear } from './diaglog.js?v=1';
-import './pause.js?v=1';   // 아래보다 먼저 가려짐을 듣는다
+import { onPause } from './pause.js?v=1';
 // page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)
 
 export const MAX_RANGE_S = 12;
@@ -87,7 +87,7 @@ export const state = {
   picking: false,      // 선수를 고르는 중
   drag: null,          // 끌고 있는 네모의 두 점
   clip: null,          // 뽑아 둔 포즈 { frames, times(칸마다의 영상 시각 · 초 | null), start, hz, aspect(영상 가로/세로),
-                       //            doubled(같은 그림 두 장씩 든 영상), missing(못 찾은 장 수), strays(엉뚱한 곳이라 뺀 장 수) }
+                       //            doubled(같은 그림 두 장씩 든 영상), missing(못 찾은 장 수), limited(다시 읽기 상한에 걸렸나), strays(엉뚱한 곳이라 뺀 장 수) }
   still: null,         // 영상 없이 볼 때 고른 프레임
   loop: null,          // 동작 반복 재생 구간
   // page-analyze.js — 분석 결과
@@ -134,9 +134,9 @@ export function setStatus(text, bad = false) {
 // 분석 · 찾기 동안 화면이 저절로 꺼지지 않게 한다(awake.js) — awake.set 은 setBusy 에서만 부른다
 const awake = makeAwake();
 document.addEventListener('visibilitychange', () => {
-  if (state.busy) setStatus(document.hidden ? PAUSED_TEXT : RESUMED_TEXT);   // 읽기는 pause.js 가 쉬게 한다
   if (!document.hidden) awake.resume();
 });
+onPause((paused) => { if (state.busy) setStatus(paused ? PAUSED_TEXT : RESUMED_TEXT); });   // 가려져도 계속 읽는 중이면 부르지 않는다(pause.js)
 
 // 폰이 다른 앱을 쓰는 동안 이 페이지를 통째로 닫았다 다시 열면 영상도 사라져 이을 수 없다 → 표시를 남겨 다시 열렸을 때 까닭을 알린다
 const BUSY_KEY = 'sl_motion_busy';
@@ -146,7 +146,7 @@ function markBusy(busy) {
 export function tellReopened() {
   try { if (!sessionStorage.getItem(BUSY_KEY)) return; } catch { return; }
   markBusy(false);
-  el.dropMsg.textContent = '분석하던 중에 화면이 다시 열려서 이어서 할 수 없어요. 영상을 다시 골라 처음부터 분석해 주세요.';
+  el.dropMsg.textContent = '분석하던 중에 화면이 새로 고쳐져서 이어서 할 수 없어요. 영상을 다시 골라 처음부터 분석해 주세요.';
 }
 
 // 「처음부터 다시 할까요?」 단추를 거둔다(다른 일을 시작했거나 다른 영상을 열었다)

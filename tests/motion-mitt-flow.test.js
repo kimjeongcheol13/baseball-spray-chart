@@ -1,4 +1,4 @@
-// 동작 분석 — 구속 칸 「미트 프레임 고르기」 화면 흐름 (js/motion/page-experiments.js + motion.html)
+// 동작 분석 — 구속 칸 「놓는 프레임 → 미트 프레임 고르기」 화면 흐름 (js/motion/page-experiments.js + motion.html)
 //  · 폰 폭 iframe 에 motion.html 화면을 그대로 넣고 page-experiments.js 를 돌린다
 //  · 가짜는 둘뿐이다: 공 찾기(page-autoball.js — 찾은 공을 정해 준다)와 영상 요소(시각만 옮겨지고 그림은 없다)
 (function () {
@@ -10,6 +10,11 @@
   var marks = function () { return [].map.call(win.document.querySelectorAll('#expSteps .mo-exp-got'), function (x) { return x.textContent; }); };
   var settle = function () { return T.sleep(60); };   // 옮기기(seeked) · 다시 그리기가 끝나게
   var press = async function (id) { $(id).click(); await settle(); };
+  var pick = async function () { await T.sleep(600); await press('btnZoomHere'); };   // 차례가 바뀐 바로 뒤에는 안 받는다(두 번 톡톡)
+  var go = async function (step) { win.document.querySelector('#zoomSteps [data-step="' + step + '"]').click(); await settle(); };
+  var turn = async function (key) { win.document.querySelector('#zoomTurns [data-turn="' + key + '"]').click(); await settle(); };
+  var handMark = async function (n) { win.document.querySelectorAll('#expSteps li')[n].querySelector('button').click(); await settle(); };
+  var NUMBER = /추정 · 약 \d+ km\/h/;
   var source = async function (path) { return (await fetch(path)).text(); };
   var urlIn = function (code, name) { return '/js/motion/' + code.match(new RegExp(name.replace('.', '\\.') + '\\?v=\\d+'))[0]; };
 
@@ -69,70 +74,117 @@
     win.__found = foundBalls();
     $('expBox').open = true;
     await settle();
-    ok(!$('expMittAsk').hidden, '확대 화면이 열린다');
+    ok(!$('expZoomAsk').hidden, '확대 화면이 열린다');
   });
 
-  function expectAsking(why) {
-    ok(!$('expMittAsk').hidden, why + ': 확대 화면이 보인다');
-    ok(!/km\/h/.test(text('expResult')), why + ': 숫자가 없다 — ' + text('expResult'));
+  // 숫자 · 저장이 없고, step(① | ②) 을 고르라고 한다. suggested = 아직 추천인 칸 번호
+  function expectAsking(step, suggested, why) {
+    ok(!$('expZoomAsk').hidden, why + ': 확대 화면이 보인다');
+    eq(text('expResult').charAt(0), step, why + ': 지금 차례');
+    ok(!NUMBER.test(text('expResult')), why + ': 숫자가 없다 — ' + text('expResult'));
     ok($('stuffSave').disabled, why + ': 저장을 못 한다');
-    ok(/^추천 /.test(marks()[1]), why + ': 끝 칸은 추천일 뿐이다 — ' + marks()[1]);
+    eq(marks().map(function (m) { return /^추천 /.test(m); }), suggested, why + ': 추천인 칸 — ' + marks().join(' / '));
+  }
+  // 보이던 프레임이 n 번째 칸에 손으로 찍은 것(✓)으로 들어간다
+  async function pickShown(n) {
+    var shown = text('zoomCap').match(/\d+번째 프레임/)[0];
+    await pick();
+    eq(marks()[n].indexOf('✓ ' + shown), 0, '보이던 ' + shown + ' → ' + marks()[n]);
   }
 
-  test('고르기 전에는 숫자도 저장도 없다 · 넘겨 봐도 그대로다 · 누르는 곳은 44px', async function () {
-    expectAsking('처음');
-    ok(/^앱이 추천한 프레임/.test(text('mittCap')), text('mittCap'));
-    await press('btnMittPrev');
-    ok(/^추천보다 1장 앞/.test(text('mittCap')), text('mittCap'));
-    expectAsking('한 장 앞');
-    await press('btnMittNext');
-    ok([].every.call($('expMittAsk').querySelectorAll('button'), function (b) { return b.getBoundingClientRect().height >= 44; }), '버튼 높이');
+  test('처음은 ① 놓는 프레임 — 숫자도 저장도 없고 ② 는 아직 못 연다 · 누르는 곳은 44px', async function () {
+    expectAsking('①', [true, true], '처음');
+    eq(text('zoomCap').indexOf('앱이 추천한 프레임 · 61번째 프레임'), 0, text('zoomCap'));
+    ok($('btnTurnMitt').disabled, '② 는 ① 다음이다');
+    ok([].every.call($('expZoomAsk').querySelectorAll('button'), function (b) { return b.getBoundingClientRect().height >= 44; }), '버튼 높이');
+    ok(win.document.documentElement.scrollWidth <= 390, '가로로 넘치지 않는다');
   });
 
-  test('고르면 보이는 프레임이 손으로 찍은 끝 칸이 되고, 숫자와 저장이 열린다', async function () {
-    await press('btnMittNext');
-    var shown = text('mittCap').match(/\d+번째 프레임/)[0];
-    await press('btnMittHere');
-    ok(marks()[1].indexOf('✓ ' + shown) === 0, '보이던 ' + shown + ' → ' + marks()[1]);
-    ok(/추정 · 약 \d+ km\/h/.test(text('expResult')), text('expResult'));
+  test('1장 · 5장씩 넘긴다', async function () {
+    await go(5);
+    eq(text('zoomCap').indexOf('추천보다 5장 뒤'), 0, text('zoomCap'));
+    await go(-5); await go(-1);
+    eq(text('zoomCap').indexOf('추천보다 1장 앞'), 0, text('zoomCap'));
+    expectAsking('①', [true, true], '넘겨 봐도');
+  });
+
+  test('① 을 고르면 놓는 칸이 손으로 찍은 칸이 되고 ② 로 넘어간다 — 아직 숫자는 없다', async function () {
+    await go(1);
+    await pickShown(0);
+    await press('btnZoomHere');
+    expectAsking('②', [false, true], '① 만 고름(바로 한 번 더 눌러도 ② 는 안 골라진다)');
+    eq(text('zoomCap').indexOf('앱이 추천한 프레임'), 0, '미트 추천 프레임부터: ' + text('zoomCap'));
+    eq($('btnZoomHere').textContent, '이 프레임에서 닿았어요', '버튼 글');
+  });
+
+  test('② 까지 고르면 숫자와 저장이 열린다 · ① 로 돌아가면 고른 프레임을 다시 보여 준다', async function () {
+    await go(1);
+    await pickShown(1);
+    ok(NUMBER.test(text('expResult')), text('expResult'));
     ok(!$('stuffSave').disabled, '저장할 수 있다');
+    await turn('a');
+    ok(/✓ 고름$/.test(text('zoomCap')), text('zoomCap'));
+    ok(NUMBER.test(text('expResult')), '보기만 하면 숫자는 그대로');
   });
 
-  test('고른 구속이 150km/h 를 넘으면 숫자와 저장을 막고 다시 확인하라고 한다', async function () {
-    for (var k = 0; k < 10; k++) await press('btnMittPrev');
-    await press('btnMittHere');
+  test('150km/h 를 넘으면 숫자와 저장을 막는다 — 놓는 프레임을 늦게 골라도', async function () {
+    await go(5); await go(5);
+    await pick();
     ok(/끝 프레임이나 놓는 순간을 다시 확인해 주세요/.test(text('expResult')), text('expResult'));
-    ok(!/약 \d+/.test(text('expResult')), '숫자가 없다');
-    ok($('stuffSave').disabled, '저장을 못 한다');
-    ok(!$('expMittAsk').hidden, '확대 화면에서 바로 다시 고를 수 있다');
+    ok(!NUMBER.test(text('expResult')) && $('stuffSave').disabled, '숫자 · 저장이 없다');
+    ok(!$('expZoomAsk').hidden, '확대 화면에서 바로 다시 고를 수 있다');
   });
 
-  test('같은 프레임을 손 칸에서 직접 찍으면 예전처럼 막지 않는다', async function () {
-    win.document.querySelectorAll('#expSteps li')[1].querySelector('button').click();
-    await settle();
-    ok(/추정 · 약 1[5-9]\d km\/h/.test(text('expResult')), text('expResult'));
+  test('한 칸이라도 확대 화면에서 골랐으면 막고, 두 칸 다 손 칸에서 찍으면 막지 않는다', async function () {
+    await turn('b');
+    await handMark(1);
+    ok(/150km\/h/.test(text('expResult')), '놓는 칸은 확대 화면에서 골랐다: ' + text('expResult'));
+    await turn('a');
+    await handMark(0);
+    ok(/추정 · 약 1[5-9]\d km\/h/.test(text('expResult')), '둘 다 손 칸: ' + text('expResult'));
   });
 
-  test('「공이 안 보여요」 → 손 칸 → 「확대 화면에서 다시 고르기」 → 추천 프레임부터 다시', async function () {
-    ok($('btnMittBack').hidden, '확대 화면이 있을 때는 돌아가는 버튼이 없다');
+  test('「공이 안 보여요」 → 손 칸 → 다시 확대 화면: 미트만 추천부터 다시, 놓는 칸은 그대로', async function () {
+    await turn('b');
+    ok($('btnZoomBack').hidden, '확대 화면이 있을 때는 돌아가는 버튼이 없다');
     var release = marks()[0];
-    await press('btnMittNo');
-    eq([$('expMittAsk').hidden, $('expHand').open, $('btnMittBack').hidden], [true, true, false], '손 칸');
-    eq(marks(), [release, ''], '끝 칸만 비운다');
-    ok($('btnMittBack').getBoundingClientRect().height >= 44, '돌아가는 버튼 높이');
-    await press('btnMittBack');
-    expectAsking('돌아온 뒤');
-    ok(/^앱이 추천한 프레임/.test(text('mittCap')), text('mittCap'));
-    eq([marks()[0], $('btnMittBack').hidden], [release, true], '놓는 순간은 그대로');
+    await press('btnZoomNo');
+    eq([$('expZoomAsk').hidden, $('expHand').open, $('btnZoomBack').hidden], [true, true, false], '손 칸');
+    eq(marks(), [release, ''], '미트 칸만 비운다');
+    ok($('btnZoomBack').getBoundingClientRect().height >= 44, '돌아가는 버튼 높이');
+    await press('btnZoomBack');
+    expectAsking('②', [false, true], '돌아온 뒤');
+    eq([marks()[0], $('btnZoomBack').hidden], [release, true], '놓는 칸은 그대로');
   });
 
-  test('fps 를 바꾸면 고른 것이 풀리고 다시 고르게 한다', async function () {
-    await press('btnMittHere');
-    ok(/추정 · 약 \d+ km\/h/.test(text('expResult')), '먼저 고른다');
+  test('「손이 안 보여요」 → 손 칸 → 다시 확대 화면 ① · 손 칸에서 놓는 순간을 찍으면 ② 로 이어진다', async function () {
+    await turn('a');
+    await press('btnZoomNo');
+    eq([$('expZoomAsk').hidden, marks()[0], $('stuffSave').disabled], [true, '', true], '손 칸');
+    ok(/손을 떠나는 프레임으로 옮기고/.test(text('expResult')), text('expResult'));
+    await press('btnZoomBack');
+    expectAsking('①', [true, true], '돌아온 뒤');
+    await press('btnZoomNo');
+    await handMark(0);
+    expectAsking('②', [false, true], '손 칸에서 놓는 순간을 찍은 뒤');
+  });
+
+  test('미트를 골랐어도 놓는 칸이 다시 추천이 되면 숫자와 저장이 닫힌다', async function () {
+    await pick();
+    ok(NUMBER.test(text('expResult')), '둘 다 고름: ' + text('expResult'));
+    await turn('a');
+    await press('btnZoomNo');
+    await press('btnZoomBack');
+    expectAsking('①', [true, false], '놓는 칸만 추천');
+  });
+
+  test('fps 를 바꾸면 고른 것이 풀리고 ① 부터 다시 고르게 한다', async function () {
+    await pick();
+    ok(NUMBER.test(text('expResult')), '먼저 고른다: ' + text('expResult'));
     $('expFps').value = '30';
     $('expFps').dispatchEvent(new win.Event('change', { bubbles: true }));
     await settle();
-    expectAsking('30fps 로 바꾼 뒤');
+    expectAsking('①', [true, true], '30fps 로 바꾼 뒤');
     frame.remove();
   });
 })();

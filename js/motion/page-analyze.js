@@ -22,7 +22,7 @@ import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 import { pitchClue, confirmsPitch } from './pitchlike.js?v=7';
 import { diagNewRun, diagNote, diagError, showDiag } from './diaglog.js?v=1';
-import { makeLimit, LimitError } from './readlimit.js?v=1';
+import { makeLimit, LimitError, capQuality } from './readlimit.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 let seen = new Map();                        // 영상 시각마다 찾은 사람들(같은 시각 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
@@ -84,6 +84,7 @@ export async function analyze() {
   if (pitched) opt = { ...opt, mode: 'pitch' };
   if (pitched) setMode('pitch', true);   // 끝까지 읽었을 때만 바꾼다 — 계산하는 compute() 가 고르는 칸(options())을 본다
   if (hand) { el.setup.elements.hand.value = hand; swappedTo = hand; }   // 끝까지 읽었을 때만 바꾼다(중단하면 그대로)
+  markLimited(last);
   showRead(last);
   keepPick(opt, last);
   const { picked } = last, reused = last.read.press !== press, fixed = last !== first;
@@ -97,6 +98,9 @@ export async function analyze() {
   if (r) reveal(el.results);
   if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), auto: picked, fps: Math.round(r.fps), reused, pitched, pitchTried: tried });
 }
+
+// 이번 분석이 다시 읽기 상한에 걸렸는지 쓸 포즈에 적는다(evaluate 가 본다) — 같은 구간을 다시 분석해 안 걸렸으면 지워진다
+const markLimited = (got) => { got.read.clip.limited = Boolean(limit.why); };
 
 // 다시 읽기를 몇 번 · 얼마나 했는지 진단 정보에 남긴다
 const noteRereads = () => diagNote('reread', { count: limit.rereads, seconds: limit.seconds, limit: limit.why || '안 걸림' });
@@ -182,6 +186,7 @@ export async function measure(opt, range, hz) {
   const got = await readSettled(opt, range, hz).catch(unlessLimit('limit')).finally(noteRereads);
   if (got === 'limit') return { result: { ok: false, reason: 'limit' }, spread: null, at: null, other: false };   // 이 줄만 「분석 못 함」, 나머지는 이어 간다
   if (!got) return null;
+  markLimited(got.last);
   const { read: { clip }, region } = got.last, { result, spread } = evaluate(clip, opt, null);
   return { result, spread, at: result.ok ? frameTime(clip, result.events.main) : null, other: onlyOthers(result, clip, region) };
 }
@@ -453,12 +458,13 @@ function inputOf(c, opt, eventIndex) {
 }
 
 // 포즈 → 지표 · 흔들림 폭(±) · 신뢰도 { result, spread } (분석이 안 됐으면 spread 는 null)
+//  · 다시 읽기 상한에 걸린 것(c.limited)은 「높음」이 되지 않는다
 //  · 흔들림이 값만큼 크면 신뢰도가 「낮음」이 된다 — 화면 · 저장 · 코치 · 한꺼번에 분석이 모두 이 값을 쓴다
 function evaluate(c, opt, eventIndex) {
   const input = inputOf(c, opt, eventIndex), result = analyzeMotion(input);
   if (!result.ok) return { result, spread: null };
   const spread = estimateSpread(input, result);
-  result.quality = spreadQuality(result, spread);
+  result.quality = capQuality(spreadQuality(result, spread), c.limited);
   return { result, spread };
 }
 

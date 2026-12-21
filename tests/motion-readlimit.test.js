@@ -33,4 +33,11 @@
     eq([m.timeUp(), m.why], [true, 'time'], '상한');
     ok(thrown(function () { m.check(); }) instanceof L.LimitError, '던진다');
   });
+
+  test('상한에 걸린 결과는 「높음」이 되지 않는다', async function () {
+    var L = await import('/js/motion/readlimit.js?v=1'), q = function (level) { return { level: level, notes: ['a'] }; };
+    eq(['high', 'mid', 'low'].map(function (l) { return L.capQuality(q(l), true).level; }), ['mid', 'mid', 'low'], '걸림');
+    eq(['high', 'mid', 'low'].map(function (l) { return L.capQuality(q(l), false).level; }), ['high', 'mid', 'low'], '안 걸림');
+    eq(L.capQuality(q('high'), true).notes, ['a'], '안내는 그대로');
+  });
 })();

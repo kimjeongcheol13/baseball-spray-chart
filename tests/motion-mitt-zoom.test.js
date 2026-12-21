@@ -1,4 +1,4 @@
-// 동작 분석 — 구속 칸 미트 프레임 고르기 (js/motion/mitt-zoom.js): 추천 프레임 · 공이 있을 자리 · 확대할 네모
+// 동작 분석 — 구속 칸 놓는 · 미트 프레임 고르기 (js/motion/mitt-zoom.js): 추천 프레임 · 공이 있을 자리 · 확대할 네모
 (function () {
   var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
   var Z;
@@ -8,7 +8,7 @@
   var BALLS = [0, 1, 2, 3, 4].map(function (i) { return { t: 1 + i / 10, x: 0.4 + i * 0.02, y: 0.2 + i * 0.05, rw: 5 / 1920 }; });
 
   test('(준비) 미트 확대 모듈을 불러온다', async function () {
-    Z = await import('/js/motion/mitt-zoom.js?v=1');
+    Z = await import('/js/motion/mitt-zoom.js?v=2');
     ok(typeof Z.zoomBox === 'function', '모듈 로드');
   });
 
@@ -36,6 +36,14 @@
     near(edge.x + edge.w, 1, '오른쪽 끝');
     near(edge.y, 0, '위 끝');
     near(edge.w * HD.width, 216, '공 크기를 못 쟀으면 짧은 변의 1/5');
+  });
+
+  test('놓는 프레임의 네모: 첫 공이 가운데 · 크기는 첫 공들로 — 멀어지며 작아진 공에 안 끌린다', function () {
+    var far = BALLS.map(function (b, i) { return Object.assign({}, b, { rw: i < 3 ? 10 / 1920 : 2 / 1920 }); });
+    var b = Z.releaseBox(far, HD);
+    near(b.x + b.w / 2, 0.4, '가로 가운데');
+    near(b.w * HD.width, 440, '놓을 때 공 지름 20px 의 22배');
+    near(Z.zoomBox(far, 1.4, HD).w * HD.width, 88, '미트 네모는 끝 공들로');
   });
 
   test('추천에서 몇 장 떨어졌나', function () {

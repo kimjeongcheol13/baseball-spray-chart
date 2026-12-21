@@ -5,7 +5,7 @@
   var at = function (frame, fps) { return (frame + 0.5) / fps; };   // 화면이 찍는 시각 = 프레임 가운데
 
   test('(준비) 실험 측정 모듈을 불러온다', async function () {
-    X = await import('/js/motion/experiments.js?v=8');
+    X = await import('/js/motion/experiments.js?v=9');
     ok(X.pitchSpeed && X.spinRate && X.launch && X.span, '모듈 로드');
     eq(X.DEFAULT_FLIGHT_M, 16.94, '기본 날아간 거리 = 18.44 − 1.5');
   });
@@ -46,13 +46,43 @@
     var auto = X.autoSpeedMarks({ start: { t: 1 }, end: { t: 1.5 } }, { fps: 240, slow: 1, stepS: 1 / 30 }), dt = auto.b.t - auto.a.t;
     var both = speed(240, auto.a, auto.b);
     eq([both.kmh, both.low, both.high], [kmh(dt), kmh(dt + 1 / 30), kmh(dt - 1 / 30)], '두 칸 다 자동(240fps): ±1/30초');
-    var hand = { t: at(360, 240) }, mixed = speed(240, auto.a, hand), dt2 = hand.t - auto.a.t, half = 1 / 60 + 0.5 / 240;
-    eq([mixed.kmh, mixed.low, mixed.high], [kmh(dt2), kmh(dt2 + half), kmh(dt2 - half)], '미트만 손으로 찍음: ±1/60초 + 반 프레임');
+    var hand = { t: at(360, 240) }, mixed = speed(240, auto.a, hand), dt2 = hand.t - 1 / 240 - auto.a.t, half = 1 / 60 + 0.5 / 240;
+    eq([mixed.kmh, mixed.low, mixed.high], [kmh(dt2), kmh(dt2 + half), kmh(dt2 - half)], '미트만 손으로 찍음: 한 프레임 앞당기고 ±1/60초 + 반 프레임');
     var m30 = X.autoSpeedMarks({ start: { t: 1 }, end: { t: 1.5 } }, { fps: 30, slow: 1, stepS: 1 / 30 });
     eq(speed(30, m30.a, m30.b), speed(30, { t: m30.a.t }, { t: m30.b.t }), '30fps 는 전과 같은 숫자');
     var slow4 = X.pitchSpeed({ t1: m30.a.t, t2: m30.b.t, err1: m30.a.err, err2: m30.b.err, fps: 30, slow: 4, distance: 16.94 });
     eq([slow4.kmh, slow4.low, slow4.high], [kmh(0.125), kmh(16 / 120), kmh(14 / 120)], '채운 뒤 「촬영 속도」를 4배로 바꾸면 틀림도 1/4');
     eq(speed(240, auto.a, { t: auto.a.t + 3 / 240 }), null, '틀림보다 가까운 두 순간은 계산하지 않는다');
+  });
+
+  // 사건 뒤 첫 프레임을 손으로 고른 칸 · 사건 시각 그대로인 자동 칸. 사건이 프레임 사이 어디든 고르게 오게 하고 평균 dt(초)를 본다
+  test('구속: 자동 칸과 손 칸이 섞여도 시각 기준이 같다(평균 비행 시간이 정답)', async function () {
+    var FLIGHT = 0.5, N = 20, tap = function (t, fps) { return { t: at(Math.ceil(t * fps - 1e-6), fps) }; };
+    var auto = function (t) { return { t: t, err: 1 / 60 }; };
+    var meanDt = function (fps, slow, first, second) {
+      var sum = 0;
+      for (var k = 0; k < N; k++) {
+        var t1 = 1 + (k + 0.5) / N / fps, t2 = t1 + FLIGHT * slow, a = first(t1, fps), b = second(t2, fps);
+        // 거리를 크게 주면 km/h 반올림이 평균을 흐리지 않는다
+        sum += 1e5 * 3.6 / X.pitchSpeed({ t1: a.t, t2: b.t, err1: a.err, err2: b.err, fps: fps, slow: slow, distance: 1e5 }).kmh;
+      }
+      return sum / N;
+    };
+    [[30, 1], [60, 1], [120, 1], [240, 1], [30, 8]].forEach(function (c) {
+      var name = c[0] + 'fps ' + c[1] + '배 ', right = function (dt) { return Math.abs(dt - FLIGHT) < 1e-4; };
+      ok(right(meanDt(c[0], c[1], auto, tap)), name + '놓는 순간 자동 + 끝 손');
+      ok(right(meanDt(c[0], c[1], tap, auto)), name + '놓는 순간 손 + 끝 자동');
+      ok(right(meanDt(c[0], c[1], tap, tap)), name + '둘 다 손(그대로)');
+    });
+  });
+
+  test('구속: 앱이 고른 끝 다음 프레임을 「닿은 첫 프레임」으로 찍으면 30fps 는 자동과 같은 숫자', async function () {
+    var m = X.autoSpeedMarks({ start: { t: 1 }, end: { t: 1.5 } }, { fps: 30, slow: 1, stepS: 1 / 30 });
+    var speed = function (b) { return X.pitchSpeed({ t1: m.a.t, t2: b.t, err1: m.a.err, err2: b.err, fps: 30, slow: 1, distance: 16.94 }).kmh; };
+    eq(speed({ t: at(46, 30) }), speed(m.b), '마지막으로 본 공이 45번 프레임 → 닿은 첫 프레임은 46번');
+    var mixed = X.pitchSpeed({ t1: m.a.t, t2: at(46, 30), err1: m.a.err, err2: null, fps: 30, slow: 1, distance: 16.94 });
+    eq(mixed.frames, 15, '화면에 적는 프레임 수도 맞춘 시각으로 센다');
+    eq(X.pitchSpeed({ t1: m.a.t, t2: at(32, 30), err1: m.a.err, err2: null, fps: 30, slow: 1, distance: 16.94 }), null, '맞추면 한 프레임뿐인 두 순간은 계산하지 않는다');
   });
 
   test('29.97fps 파일을 30fps 로 재도 저절로 잰 구속은 전과 같다(프레임 가운데끼리)', async function () {

@@ -42,8 +42,9 @@ let press = 0;           // 「분석 시작」을 누른 횟수 — 읽은 것�
 let readLabel = '동작을 읽는 중…';   // 읽는 동안 상태 글(다시 읽을 때는 그렇다고 알린다)
 let limit = makeLimit(activeNow);   // 이번 분석의 다시 읽기 상한 — analyze() · measure() 가 새로 만든다
 // 분석하는 동안의 상태 글 — 몇 번째 다시 읽기인지 앞에 붙인다
-const say = (text) => setStatus(limit.rereads ? `다시 읽기 ${limit.rereads}번째 · ${text}` : text);
+const say = (text) => setStatus(limit.current ? `다시 읽기 ${limit.current}번째 · ${text}` : text);
 const unlessLimit = (fallback) => (e) => { if (e instanceof LimitError) return fallback; throw e; };   // 상한에 걸렸으면 fallback 을 쓴다
+class CutError extends Error {}   // 다른 앱에 다녀온 뒤 새 엔진으로 다시 읽어도 안 됐다 → 처음부터 다시 할지 묻는다
 const CUT_TEXT = '다른 앱에 다녀오는 동안 분석이 끊겨서 이어서 할 수 없어요. 처음부터 다시 할까요?';
 const LIMIT_TEXT = ' · 다시 읽기가 길어져서 멈추고, 그때까지 읽은 동작으로 계산했어요';
 const LIMIT_FAIL_TEXT = '다시 읽기가 길어져서 분석을 멈췄어요. 분석 구간을 줄이거나 「선수 고르기」로 선수를 감싼 뒤 다시 눌러 주세요.';
@@ -57,7 +58,6 @@ export async function analyze() {
   setBusy(true);
   press++;
   limit = makeLimit(activeNow);
-  el.againRow.hidden = true;
   const seen0 = pauses(), rest0 = pausedMs();
   let got, step = 'start';   // step = 진단 정보에 남길 지금 단계
   try {
@@ -77,9 +77,9 @@ export async function analyze() {
     got = retry.got;
   } catch (e) {
     diagError('analyzeFail', e, { step });
-    if (pauses() !== seen0) { askAgain(); return; }   // 다른 앱에 다녀온 뒤 못 이었다
-    setStatus(e instanceof LimitError ? LIMIT_FAIL_TEXT : ENGINE_FAIL_TEXT, true);
     showDiag('diagCopy', true);
+    if (e instanceof CutError) { askAgain(); return; }
+    setStatus(e instanceof LimitError ? LIMIT_FAIL_TEXT : ENGINE_FAIL_TEXT, true);
     return;
   } finally {
     noteRereads();
@@ -128,7 +128,7 @@ async function readSettled(opt, range, hz, autoHand = false) {
     //  · 넓은 구간을 120 으로 읽으면 추적이 흔들려 틀린 릴리스를 골랐고, 다시 읽기가 그것을 못 고쳤다(Griffin 240fps, 2026-12-10)
     const first = await readRange(opt, range, Math.min(hz, FPS_CAP));
     if (!first) return null;
-    const settleWith = (o) => settle(o, first, hz).catch((e) => { console.warn('[motion] 다시 읽기 실패 — 처음 읽은 것으로', e); return first; });
+    const settleWith = (o) => settle(o, first, hz).catch((e) => { throwCut(e); console.warn('[motion] 다시 읽기 실패 — 처음 읽은 것으로', e); return first; });
     let last = await settleWith(opt);
     const hand = autoHand && last ? otherHand(opt, last) : null;
     if (hand) last = await settleWith({ ...opt, hand });
@@ -156,7 +156,7 @@ async function fromLaterBatter(opt, last, range, hz) {
     again: (out, t) => readFrom(opt, t, fixedAround(opt, eventOf(out, opt).t).end, hz),
     same: (a, b) => Math.abs(eventOf(a, opt).t - eventOf(b, opt).t) <= AIM_TOL_S * opt.slow,
     stopped: () => state.stopping,
-  }).catch((e) => { console.warn('[motion] 타자 다시 찾기 실패 — 처음 읽은 것으로', e); return null; });
+  }).catch((e) => { throwCut(e); console.warn('[motion] 타자 다시 찾기 실패 — 처음 읽은 것으로', e); return null; });
   if (!got) setRegion(last.region, last.regionAuto);
   else if (got.read.sure) laters.set(laterKey(opt, got.range, hz), got);
   return got;
@@ -293,7 +293,8 @@ async function readAround(opt, aim, first, at, hz) {
   const others = [];   // aim 과 다른 릴리스를 찾은 시각들(팔을 올리는 순간은 뺀다)
   let best = null;
   for (const w of wins) {
-    const read = sameRange(w, first.asked) && first.hz === hz ? first : await readRange(opt, w, hz);
+    const read = sameRange(w, first.asked) && first.hz === hz ? first : await readRange(opt, w, hz).catch(unlessLimit('limit'));
+    if (read === 'limit') break;   // 앞 칸을 제대로 읽었으면 그것을 쓴다
     if (!read) return null;
     const again = eventOf(read, opt);
     if (!again) continue;
@@ -361,6 +362,7 @@ async function findRegion(opt, range, hz) {
     const found = opt.mode === 'pitch' ? await findPitcher((tiles) => lookAround(opt, range, hz, tiles), videoAspect()) : await findBatter(look, videoAspect(), () => state.stopping);
     return found && found.region;
   } catch (e) {
+    throwCut(e);
     console.warn('[motion] 자동 선수 고르기 실패 — 화면 전체로 읽는다', e);
     return null;
   }
@@ -387,10 +389,12 @@ async function peopleAt(opt, t, tiles, step = '') {
   const key = [t, opt.model, tiles.length].join('|');
   if (seen.has(key)) return seen.get(key);
   limit.check();
-  say(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
-  const landmarker = await loadLandmarker(opt.model);
-  say(`분석할 선수를 찾는 중…${step}`);
-  const people = await findPeople(el.video, landmarker, t, tiles);
+  const people = await afterCut(async () => {
+    say(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
+    const landmarker = await loadLandmarker(opt.model);
+    say(`분석할 선수를 찾는 중…${step}`);
+    return findPeople(el.video, landmarker, t, tiles);
+  });
   seen.set(key, people);
   return people;
 }
@@ -400,6 +404,21 @@ function remember(keyOf, range, read) {
   reads.put(keyOf(range), read);
   if (read.range) reads.put(keyOf(read.range), { ...read, clip: { ...read.clip, cuts: 0 }, range: null });
 }
+
+// 엔진을 쓰는 일(run) 하나를 한다. 하는 동안 화면이 가려졌거나 GPU 가 끊겨 실패했으면 돌아온 뒤 새 엔진으로 그 일만 한 번 더 한다
+//  · 앞서 읽은 구간은 그대로 쓴다. 두 번째도 안 되면 CutError
+async function afterCut(run) {
+  const before = pauses();
+  try {
+    return await run();
+  } catch (e) {
+    if (pauses() === before && !gpuLost()) throw e;
+    diagError('cutRetry', e, { then: '새 엔진으로 하던 것만 다시' });
+    await untilVisible();
+    return run().catch((again) => { throw new CutError(String((again && again.message) || again)); });
+  }
+}
+const throwCut = (e) => { if (e instanceof CutError) throw e; };
 
 // 엔진을 준비해 지금 네모로 구간을 읽는다(pose.js samplePoses 의 결과 그대로)
 async function sampleRange(opt, range, hz) {
@@ -418,14 +437,8 @@ async function sampleRange(opt, range, hz) {
 //  · sure = 모든 칸을 제때 옮겨 읽었고 도중에 깨진 것도 없는지. 느린 기기에서 옮기기가 늦어 엉뚱한 그림을 읽었으면 기억하지 않는다(다시 누르면 새로 읽게)
 async function readPoses(opt, range, hz) {
   limit.begin();
-  const label = readLabel, before = pauses();
-  const sampled = await sampleRange(opt, range, hz).catch(async (e) => {
-    if (pauses() === before && !gpuLost()) throw e;
-    diagError('cutRetry', e, { then: '새 엔진으로 이 구간만 다시 읽음' });   // 앞서 읽은 구간은 그대로 쓴다
-    await untilVisible();
-    readLabel = label;
-    return sampleRange(opt, range, hz);
-  });
+  const label = readLabel;
+  const sampled = await afterCut(() => { readLabel = label; return sampleRange(opt, range, hz); });
   readLabel = label;
   diagNote('read', { why: label, start: range.start, end: range.end, hz, frames: sampled.frames.length, missing: sampled.missing,
     late: sampled.late, cuts: sampled.cuts, degraded: Boolean(sampled.degraded), stopped: Boolean(sampled.stopped) });

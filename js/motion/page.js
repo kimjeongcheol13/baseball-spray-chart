@@ -149,10 +149,14 @@ export function tellReopened() {
   el.dropMsg.textContent = '분석하던 중에 화면이 다시 열려서 이어서 할 수 없어요. 영상을 다시 골라 처음부터 분석해 주세요.';
 }
 
+// 「처음부터 다시 할까요?」 단추를 거둔다(다른 일을 시작했거나 다른 영상을 열었다)
+const hideAgain = () => { el.againRow.hidden = true; };
+
 export function setBusy(busy) {
   state.busy = busy;
   markBusy(busy);
   awake.set(busy);
+  if (busy) hideAgain();
   state.stopping = false;
   for (const part of [el.setup, el.transport, el.rangeRow, el.pickRow, el.momentRow, el.momentList]) part.inert = busy;
   el.analyze.disabled = busy;
@@ -193,6 +197,7 @@ export function showVideo(blob) {
 //    안드로이드 사진 선택기의 원본 파일은 10~25초 뒤 못 읽어 그때부터 「영상을 읽지 못함」이 났다(갤럭시 S22, 2026-12-04)
 //  · 기다리는 동안 앞 영상은 바로 내린다 — 남겨 두면 「분석 시작」 · 찾기가 앞 영상의 시각과 새 파일을 섞어 읽는다
 export function useVideo(ref) {
+  hideAgain();
   if (!ref.ready) { state.file = ref; diagNewVideo(ref); showVideo(ref.blob); return; }
   dropVideo();
   state.file = ref;

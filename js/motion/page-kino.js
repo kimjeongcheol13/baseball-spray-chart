@@ -5,8 +5,8 @@ import { KINO, spreadIndexes, withMoment, spreadTimes, gridOf, cellAt, kinoLabel
 import { cropBox } from './view.js?v=12';
 import { frameTime } from './timeaxis.js?v=1';
 import { download, canSend, send, stampName } from './fileout.js?v=1';
-import { focusSpan } from './page-marks.js?v=16';
-import { $, el, state, MODE_TEXT } from './page.js?v=43';
+import { focusSpan } from './page-marks.js?v=17';
+import { $, el, state, MODE_TEXT } from './page.js?v=44';
 import { track } from './usage.js?v=1';
 
 const ui = { make: $('btnKino'), send: $('btnKinoSend'), msg: $('markMsg') };

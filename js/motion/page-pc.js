@@ -2,14 +2,14 @@
 //  · 폰 화면(motion.html)과 상태를 나누지 않는다. 기록에 저장한 영상을 꺼내 쓰기만 하고, 저장하지는 않는다(엑셀로만 내려받는다)
 import { settleDuration } from './capture.js?v=1';
 import { drawOverlay } from './overlay.js?v=19';
-import { readSameBall } from './pairball.js?v=17';
+import { readSameBall } from './pairball.js?v=18';
 import { sameFile } from './pairup.js?v=1';
 import { hideResult, showResult } from './pc-result.js?v=8';
 import { readPlayers, samePerson } from './players.js?v=1';
 import { accountVideos, localVideos, openSaved } from './saved.js?v=10';
 import { setSlow } from './slow.js?v=1';
 import { hasSession } from './sync.js?v=7';
-import { measurePair, nearest } from './twocam-run.js?v=20';
+import { measurePair, nearest } from './twocam-run.js?v=21';
 
 const $ = (id) => document.getElementById(id);
 const STEP_S = 1 / 60;            // ◀ ▶ 한 번에 옮기는 시간(영상 초)

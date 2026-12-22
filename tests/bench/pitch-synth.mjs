@@ -1,4 +1,4 @@
-// 구속 벤치마크용 합성 투구 영상 — 투수 뒤 폰에서 찍은 것처럼 그린다(정답을 안다). 앱 코드는 부르지 않는다.
+// 구속 벤치마크용 합성 투구 영상 — 투수 뒤(놓는 프레임 벤치는 포수 뒤도) 폰에서 찍은 것처럼 그린다(정답을 안다). 앱 코드는 부르지 않는다.
 //  · tests/motion-automove.test.js 의 paint() 를 넓혔다: 공기 저항 · 중력 · 회전 힘으로 나는 공, 걸음 수만큼 뒤에 선 카메라,
 //    셔터 번짐 · 노이즈, 끝 가림(투수 다리) · 중간 가림 · 잡힌 뒤 얼룩
 //  · 프레임 i 는 영상 시각 i/fps 에 노출을 시작한다(앱도 그 시각으로 받는다)
@@ -70,8 +70,17 @@ export function throwBall(kmh, pitchKey) {
   };
 }
 
-// 놓은 뒤 s초 공 자리(m) | null(아직 안 놓았다 · 홈에 닿았다)
+// 놓기 전 손에 든 공(s < 0): 어깨를 도는 원을 따라 ARM_S 동안 빨라져 놓는 순간 공 빠르기가 된다. 그전에는 멈춰 있다
+//  · r = 어깨에서 잰 거리(m) — 공은 ARM_M, 손목은 그보다 안쪽(WRIST_M)
+const ARM_M = 0.7, WRIST_M = 0.55, ARM_S = 0.1;
+function onArm(flight, s, r) {
+  const u = Math.max(s, -ARM_S), turn = flight.releaseKmh / 3.6 / ARM_M * (u + u * u / (2 * ARM_S));
+  return { x: WORLD.releaseX, y: WORLD.releaseY - ARM_M + r * Math.cos(turn), z: WORLD.releaseZ + r * Math.sin(turn) };
+}
+
+// 놓은 뒤 s초 공 자리(m) | null(아직 안 놓았다 — flight.inHand 면 손에 든 자리 · 홈에 닿았다)
 export function ballAt(flight, s) {
+  if (s < 0 && flight.inHand) return onArm(flight, s, ARM_M);
   if (s < 0 || s > flight.hit.t) return null;
   const i = Math.min(Math.floor(s / DT), flight.pts.length - 1), a = flight.pts[i], b = flight.pts[i + 1] || flight.hit;
   const u = (s - a.t) / (b.t - a.t || 1);
@@ -85,32 +94,54 @@ const LOOK_HZ = 30;                    // 앱이 공을 보는 칸(automove.js M
 const poseHz = (fps) => Math.min(fps, 120);   // 앱이 뼈대를 읽는 빠르기(pose.js readFps · READ_CAP) — 30 · 60 · 120, 240fps 파일도 120
 const FOCAL_PX = 950;
 
-export function camera(steps) {
+// 포수 뒤 자리: 홈플레이트에서 뒤로 behindM → 렌즈 배율(투수가 뼈대를 읽을 만큼 크게 찍히는 값) · 높이 CATCHER_Y
+//  · 포수 · 심판을 피해 옆으로 비켜 선다(sideM, 3루 쪽 +). 한가운데 낮은 카메라면 공이 한참 화면에 멈춰 보여 앱이 못 찾는다
+export const CATCHER_ZOOM = { 4: 1, 6: 2, 10: 3 };
+const CATCHER_Y = 2;
+
+// view 'pitcher': 투수판에서 steps 걸음 뒤 · 'catcher': 홈플레이트 뒤에서 투수를 마주 본다(좌우가 뒤집힌다)
+export const camera = ({ view = 'pitcher', steps, behindM, sideM }) => (view === 'pitcher' ? behindPitcher(steps) : behindCatcher(behindM, sideM));
+
+function behindPitcher(steps) {
   const z = -steps * WORLD.stepM;
   const toScreen = (p) => {
     const d = p.z - z;
     return { x: SIZE.width / 2 + FOCAL_PX * p.x / d, y: SIZE.height / 2 - FOCAL_PX * (p.y - WORLD.camY) / d, r: FOCAL_PX * AIR.radiusM / d };
   };
-  return { steps, z, toScreen, staturePx: FOCAL_PX * WORLD.heightM / (WORLD.releaseZ - z) };
+  return { view: 'pitcher', steps, z, toScreen, staturePx: FOCAL_PX * WORLD.heightM / (WORLD.releaseZ - z) };
+}
+
+function behindCatcher(behindM, sideM) {
+  const z = WORLD.plateZ + behindM, focal = FOCAL_PX * CATCHER_ZOOM[behindM];
+  const slope = (p) => ({ x: (sideM - p.x) / (z - p.z), y: (CATCHER_Y - p.y) / (z - p.z) });
+  // 놓는 곳과 홈이 화면 가운데를 사이에 두게 겨눈다
+  const from = slope({ x: WORLD.releaseX, y: WORLD.releaseY, z: WORLD.releaseZ }), to = slope({ ...PITCHES.fast.aim, z: WORLD.plateZ });
+  const toScreen = (p) => {
+    const s = slope(p);
+    return { x: SIZE.width / 2 + focal * (s.x - (from.x + to.x) / 2), y: SIZE.height / 2 + focal * (s.y - (from.y + to.y) / 2), r: focal * AIR.radiusM / (z - p.z) };
+  };
+  return { view: 'catcher', z, toScreen, staturePx: focal * WORLD.heightM / (z - WORLD.releaseZ) };
 }
 
 // 뼈대 프레임들 — 앱이 읽는 빠르기(poseHz)로 한 장씩, 손목 둘은 그 시각의 정답 자리(automove.js throwScene 이 읽는 모양)
 //  → { frames, at(그 칸이 시작하는 영상 시각), main(릴리스가 든 칸) } — 앱도 칸의 시작 시각을 넘긴다(page-autoball.js pitchLook)
 //  · 던지는 손목은 놓기 전 앞으로(카메라에서 멀어지게) 뻗고, 놓은 뒤 글러브 쪽 아래로 내려간다(팔로 스루)
+//  · 손에 든 공을 그리면(flight.inHand) 놓기 전 손목은 그 공과 함께 돈다
+//  · poseEarlyS = 뼈대로 고른 릴리스가 정답보다 이른 시간(초)
 const WRIST_BEFORE = { x: 0, y: 0, z: 8 }, WRIST_AFTER = { x: -3, y: -4, z: 2 };   // m/s
 const POSE_SPAN_S = 0.1;   // 릴리스 칸 앞뒤로 몇 초
-export function poseFrames(cam, tRel, fps) {
+export function poseFrames({ cam, tRel, fps, flight, poseEarlyS }) {
   const unit = (p) => { const s = cam.toScreen(p); return { x: s.x / SIZE.width, y: s.y / SIZE.height }; };
   const hz = poseHz(fps), cell = Math.floor(tRel * hz + 1e-9), n = Math.round(POSE_SPAN_S * hz), frames = [], at = [];
   for (let k = -n; k <= n; k++) {
     const t = (cell + k) / hz, s = t - tRel, v = s < 0 ? WRIST_BEFORE : WRIST_AFTER;
     const image = new Array(33).fill(null);
     image[15] = unit({ x: WORLD.gloveX, y: WORLD.gloveY, z: WORLD.releaseZ });
-    image[16] = unit({ x: WORLD.releaseX + v.x * s, y: WORLD.releaseY + v.y * s, z: WORLD.releaseZ + v.z * s });
+    image[16] = unit(s < 0 && flight.inHand ? onArm(flight, s, WRIST_M) : { x: WORLD.releaseX + v.x * s, y: WORLD.releaseY + v.y * s, z: WORLD.releaseZ + v.z * s });
     frames.push({ image });
     at.push(t);
   }
-  return { frames, at, main: n };
+  return { frames, at, main: n - Math.round(poseEarlyS * hz) };
 }
 
 // ── 가림 ─────────────────────────────────────────────────────
@@ -170,8 +201,18 @@ export function background(cam) {
     fillRect(data, (i * 97) % 1330 - 30, (i * 61) % 740 - 10, 30, 18, c);
   }
   const a = cam.toScreen({ x: -0.55, y: 1.2, z: WORLD.plateZ + 0.3 }), b = cam.toScreen({ x: 0.55, y: 0.2, z: WORLD.plateZ + 0.3 });
-  fillRect(data, a.x, a.y, b.x - a.x, b.y - a.y, CATCHER_RGB);
+  fillRect(data, Math.min(a.x, b.x), a.y, Math.abs(b.x - a.x), b.y - a.y, CATCHER_RGB);
   return data;
+}
+
+// 투수 몸 네모 [x, y, w, h] · s = 놓은 뒤 초
+//  · 투수 뒤: 공 길 옆에서 움직인다 · 포수 뒤: 놓는 팔 바로 옆에 제 크기로(공이 몸 앞을 지나온다)
+const BODY_M = { left: -0.3, right: 0.25, speed: 0.5 };
+function bodyBox({ cam }, s) {
+  if (cam.view === 'pitcher') return [300 + 200 * (s + 0.15), 250, 120, SIZE.height - 250];
+  const at = (x, y) => cam.toScreen({ x: x - BODY_M.speed * s, y, z: WORLD.releaseZ });
+  const a = at(BODY_M.right, WORLD.heightM), b = at(BODY_M.left, 0);
+  return [a.x, a.y, b.x - a.x, b.y - a.y];
 }
 
 function fillRect(data, x, y, w, h, rgb) {
@@ -214,12 +255,13 @@ function noiseTable(seed) {
   return NOISE;
 }
 
-// 장면: { flight, cam, occ, tRel(영상 시각), fps, bg }
-export function makeScene({ kmh, pitch, steps, occ, fps, phase }) {
-  const flight = throwBall(kmh, pitch), cam = camera(steps);
+// 장면: { flight, cam, occ, tRel(영상 시각), fps, bg, poseEarlyS }
+//  · view · behindM · sideM = 카메라 자리(camera) · inHand = 놓기 전 손에 든 공도 그린다 · poseEarlyS = 뼈대 릴리스가 이른 시간
+export function makeScene({ kmh, pitch, view, steps, behindM, sideM, occ, fps, phase, inHand = false, poseEarlyS = 0 }) {
+  const flight = { ...throwBall(kmh, pitch), inHand }, cam = camera({ view, steps, behindM, sideM });
   // 놓는 순간이 앱이 보는 30fps 칸(automove.js MAX_FPS) 안 어디에 오나(phase 0~1) — 높은 fps 도 30fps 칸 전체에 고르게 퍼뜨린다
   const tRel = 1 + phase / LOOK_HZ;
-  return { flight, cam, occ: OCCLUSIONS[occ], tRel, fps, bg: background(cam), tHit: tRel + flight.hit.t };
+  return { flight, cam, occ: OCCLUSIONS[occ], tRel, fps, bg: background(cam), tHit: tRel + flight.hit.t, poseEarlyS };
 }
 
 // 프레임 i 가 찍는 동안의 공(셔터를 BLUR_N 번 나눠, 보이는 순간만 — 놓은 뒤 초)
@@ -236,7 +278,7 @@ function seenMoments(scene, i) {
 export function renderFrame(scene, i) {
   const { cam, flight, occ, tRel, fps } = scene, t0 = i / fps, s0 = t0 - tRel, shutter = SHUTTER_OF_FRAME / fps;
   const data = new Uint8ClampedArray(scene.bg);
-  fillRect(data, 300 + 200 * (s0 + 0.15), 250, 120, SIZE.height - 250, BODY_RGB);   // 투수 몸(공 길 옆에서 움직인다)
+  fillRect(data, ...bodyBox(scene, s0), BODY_RGB);
   paintBlur(data, seenMoments(scene, i).map((s) => cam.toScreen(ballAt(flight, s))), BALL_RGB);
   if (occ.tail) paintBlur(data, tailBlob(scene, s0 + shutter / 2), BALL_RGB);
   const leg = legBox(scene, s0 + shutter / 2);

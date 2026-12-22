@@ -14,7 +14,7 @@ import {
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=44';
 import { showStuff, startStuff } from './page-stuff.js?v=43';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, dropAuto, retryAfterFps } from './page-autoball.js?v=28';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, dropAuto, retryAfterFps } from './page-autoball.js?v=29';
 import { firstFrameAfter, handBox, offsetFromFirst, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=4';
 import { paint } from './release-strip.js?v=30';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=5';
@@ -62,19 +62,21 @@ const KINDS = {
         here: '이 프레임에서 손을 떠났어요', no: '손이 안 보여요 — 직접 찍을게요',
       },
       b: {
-        ask: ['② 공이 미트에 닿은 첫 프레임을 골라 주세요.', '포수 미트를 누르면 그곳이 가운데로 와요. 「더 크게」로 자세히 봐요.'],
+        ask: ['② 공이 미트에 닿은 첫 프레임을 골라 주세요.', '미트를 누르면 가운데로 와요. 가려서 안 보이면 「닿는 순간이 안 보여요」를 눌러요.'],
         hand: ['영상을 공이 미트에 닿는 프레임으로 옮겨 주세요.', '아래 「공이 포수 미트에 닿은 첫 프레임」의 「지금 프레임」을 누르면 돼요.'],
         blind: ['닿는 순간이 가려진 영상은 구속을 잴 수 없어요.', '포수 미트가 끝까지 보이게 찍은 영상으로 다시 해 보세요.'],
         here: '이 프레임에서 닿았어요', no: '닿는 순간이 안 보여요',
       },
     },
-    askEarly: ['② 앱이 공을 끝까지 못 따라간 것 같아요.', '뒤로 넘기며 미트에 닿은 첫 프레임을 찾아 주세요. ① 이 늦지 않은지도 봐 주세요.'],
+    askEarly: ['② 앱이 공을 끝까지 못 따라간 것 같아요.', '뒤로 넘기며 미트에 닿은 첫 프레임을 찾아요. 가려서 안 보이면 「닿는 순간이 안 보여요」를 눌러요.'],
     tooFast: ['구속이 150km/h를 넘게 나왔어요.', '끝 프레임이나 놓는 순간을 다시 확인해 주세요.'],
     notes: [
       '중계 슬로 리플레이는 몇 배 느린지 정해져 있지 않아요. 같은 공의 중계 구속을 넣으면 배속을 알려 주고, 그 배속으로 두면 같은 리플레이에서 회전수도 잴 수 있어요.',
       '날아간 거리 = 투구 거리(정식 18.44m · 리틀 14.02m)에서 공을 놓는 곳이 투수판보다 앞선 만큼(보통 1.5m 안팎)을 뺀 값이에요.',
       '구속계는 공을 놓는 순간의 가장 빠른 속도를 재요. 여기는 날아간 동안의 평균이라 조금 낮게 나와요.',
-      '투수부터 포수까지 한 화면에 들어오게 옆에서 찍어요. 프레임이 많을수록(슬로모션) 범위가 좁아져요.',
+      '옆에서 찍을 때: 투수부터 포수까지 한 화면에 들어오게 찍어요.',
+      '투수 뒤에서 찍을 때: 포수 미트가 투수 몸에 가리지 않게 옆으로 조금 비켜서 찍어요. 미트에 닿는 순간이 안 보이면 구속을 못 재요.',
+      '프레임이 많을수록(슬로모션) 범위가 좁아져요.',
     ],
   },
   spin: {
@@ -148,7 +150,7 @@ const KINDS = {
 //  · shakeRef = 무브먼트 흔들림 기준 프레임 { t, frame }(처음 찍은 프레임, 지우면 없앤다)
 //  · zoom = 놓는 · 미트 프레임을 고르는 중(고른 뒤 · 손 칸으로 간 뒤에도 다시 고를 수 있게 남긴다)
 //    { balls(찾은 공 | null 못 찾아 사람이 자리를 잡는다 — 그때는 auto · first 가 비어 있다), auto(앱이 추천한 두 칸 { a, b }), first(추천 프레임 { a, b }), key(지금 차례 a 놓는 · b 미트),
-//      seenAt(그 차례의 그림이 처음 보인 때, ms | null), shown(확대 화면에 그린 프레임 | null), box(그 그림이 영상의 어디인가),
+//      seenAt(그 차례의 그림이 처음 보인 때, ms | null), pickedAt(마지막으로 고른 때), shown(확대 화면에 그린 프레임 | null), box(그 그림이 영상의 어디인가),
 //      looks(차례마다 사람이 바꾼 보기 { a, b } — mitt-zoom.js 의 look), view('zoom' 확대 화면 | 'blind' 잴 수 없다는 안내 | 'hand' 손 칸으로 갔다) }
 const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, ask: false, tracked: new Set(), shakeRef: null, cameraErr: 0, zoom: null };
 
@@ -625,9 +627,10 @@ function openByHand() {
   showPart('expZoomAsk');
 }
 
+const asIs = () => ({ at: null, big: false });   // 사람이 아직 안 바꾼 보기
+
 function startZoom(found) {
-  const look = () => ({ at: null, big: false });
-  exp.zoom = { ...found, looks: { a: look(), b: look() } };
+  exp.zoom = { ...found, looks: { a: asIs(), b: asIs() } };
   showTurn('a');
 }
 
@@ -660,6 +663,7 @@ function pickHere(e) {
   if (!el.video.paused) { el.video.pause(); return; }
   if (!canPick(e.timeStamp)) return;   // timeStamp = 누른 때(폰이 바빠 늦게 전해져도 맞다)
   const { key, shown } = exp.zoom;
+  exp.zoom.pickedAt = e.timeStamp;
   exp.marks[key] = { t: frameCenter(shown), zoomed: true };   // zoomed = 확대 화면에서 고른 칸(pickedTooFast)
   afterPick(key);
 }
@@ -679,16 +683,34 @@ function onZoomTap(e) {
   renderZoom();
 }
 
+// 방금 골랐나: 고르면 저장하기 버튼이 나타나거나 사라져 누르던 자리에 다른 버튼이 온다 — 두 번 톡톡의 둘째는 안 받는다
+const justPicked = (e) => e.timeStamp - exp.zoom.pickedAt < DOUBLE_TAP_MS;
+
+// 「이 구속 저장하기」: 저장 칸으로 간다
+function onGoSave(e) {
+  if (justPicked(e)) return;
+  showPart('stuffSave');
+  $('stuffSave').focus({ preventScroll: true });
+}
+
+// 「영상 전체」: 손으로 연 화면에서 자리를 다시 잡는다
+function showWhole() {
+  exp.zoom.looks[exp.zoom.key] = asIs();
+  renderZoom();
+}
+
 // 「더 크게」 ↔ 「원래 크기로」 — 되돌릴 때는 가운데도 앱이 잡은 자리로(잘못 눌렀을 때 돌아갈 길)
+//  · 앱이 잡은 자리가 없으면 누른 자리에 둔다(처음으로 가는 것은 「영상 전체」)
 function toggleBig() {
   const look = exp.zoom.looks[exp.zoom.key];
   look.big = !look.big;
-  if (!look.big) look.at = null;
+  if (!look.big && !pickingByHand()) look.at = null;
   renderZoom();
 }
 
 // 「안 보여요」: 그 차례에 알릴 말이 있으면(미트가 가려진 영상은 못 잰다) 먼저 알리고, 없으면 바로 손 칸으로 간다
-function onCantSee() {
+function onCantSee(e) {
+  if (justPicked(e)) return;
   if (!KINDS.speed.turns[exp.zoom.key].blind) { leaveZoom(); return; }
   exp.zoom.view = 'blind';
   render();
@@ -749,13 +771,19 @@ function renderTurn() {
   $('btnZoomNo').textContent = turn.no;
   $('btnZoomBig').textContent = looks[key].big ? '원래 크기로' : '더 크게';
   $('btnZoomBig').disabled = !balls && !looks[key].at;   // 영상 전체를 보는 중 — 어디를 크게 볼지 먼저 누른다
+  $('btnZoomWhole').hidden = Boolean(balls) || !looks[key].at;
   $('zoomSeek').hidden = Boolean(balls);   // 추천 프레임이 없으면 어디로든 갈 수 있게 재생 막대를 함께 둔다
 }
 
-// 손 칸에서 확대 화면으로 가는 버튼: 공을 못 찾은 구속 영상이면 여는 버튼, 확대 화면에서 넘어왔으면 돌아가는 버튼
+// 확대 화면으로 가는 버튼 둘
+//  · 자동으로 못 찾은 바로 뒤: 안내 글 밑의 주황 버튼(btnZoomOpen, 손으로 찍기 시작하면 접는다) · 「자동으로 재기」는 보조 모양
+//  · 손 칸(btnZoomBack): 공을 못 찾은 구속 영상이면 여는 버튼, 확대 화면에서 넘어왔으면 돌아가는 버튼
 function renderToZoom() {
-  const b = $('btnZoomBack');
-  b.hidden = !(exp.kind === 'speed' && el.video.videoWidth > 0 && !asking() && (exp.zoom ? isView('hand') : !autoResult()));
+  const b = $('btnZoomBack'), usable = exp.kind === 'speed' && el.video.videoWidth > 0 && !asking();
+  const missed = usable && !exp.zoom && autoMissed(), offer = missed && !hasTapped();
+  $('btnZoomOpen').hidden = !offer;
+  $('btnAutoBall').classList.toggle('primary', !missed && !pickingByHand());
+  b.hidden = !(usable && !offer && (exp.zoom ? isView('hand') : !autoResult()));
   b.textContent = exp.zoom ? '확대 화면에서 다시 고르기' : '확대 화면으로 고르기';
 }
 
@@ -1244,7 +1272,9 @@ export function startExperiments() {
   $('btnZoomNo').addEventListener('click', onCantSee);
   $('zoomView').addEventListener('click', onZoomTap);
   $('btnZoomBig').addEventListener('click', toggleBig);
-  $('btnZoomSave').addEventListener('click', () => { showPart('stuffSave'); $('stuffSave').focus({ preventScroll: true }); });
+  $('btnZoomSave').addEventListener('click', onGoSave);
+  $('btnZoomWhole').addEventListener('click', showWhole);
+  $('btnZoomOpen').addEventListener('click', openByHand);
   $('btnBlindBack').addEventListener('click', closeBlind);
   $('btnBlindHand').addEventListener('click', leaveZoom);
   $('btnZoomBack').addEventListener('click', () => (exp.zoom ? backToZoom() : openByHand()));

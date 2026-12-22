@@ -38,7 +38,7 @@ const TEXT = {
   throwBusy: '던진 공을 따라가는 중…',
   throwFound: '놓는 순간 · 사이 공 · 마지막으로 보인 공을 노란 점으로 찍어 뒀어요. 이제 아래에서 홈플레이트(투수 뒤 화면은 투수판) 두 끝만 찍으면 휨이 나와요. 마지막 점이 홈(미트)에 닿는 프레임이 아니면 그 프레임으로 가서 공을 눌러 고쳐 주세요.',
   throwNone: '던진 공을 홈까지 따라가지 못했어요. 공이 배경 · 유니폼과 겹치지 않게, 삼각대나 펜스에 폰을 고정해 찍어 주세요. 아래 「직접 찍어서 재기」로 공을 눌러 잴 수 있어요.',
-  throwSpeedNone: '던진 공을 홈까지 따라가지 못했어요. 공이 화면에 보이면 아래 「직접 찍어서 재기」의 「확대 화면으로 고르기」로 잴 수 있어요.',
+  throwSpeedNone: '던진 공을 홈까지 따라가지 못했어요. 공이 화면에 보이면 아래 「확대 화면으로 고르기」로 잴 수 있어요.',
   throwSpeedFound: '던진 공을 찾았어요. 아래 안내를 따라 주세요.',
   throwSide: '무브먼트는 포수 뒤나 투수 뒤에서 찍은 영상에서 공을 자동으로 찾아요. 옆에서 찍은 영상은 아래 「직접 찍어서 재기」로 재 주세요.',
 };
@@ -200,6 +200,10 @@ export function autoThrow() {
   const j = inUse();
   return j && j.of.throwing ? { ...throwMarks(j.found, { size: j.size, slow: j.of.slow }), stepS: j.stepS, from: j } : null;
 }
+
+// 재 봤지만 공을 못 찾았나(영상을 못 읽은 것 · fps 를 물어보는 것은 아니다 — 다시 누르거나 고르면 된다)
+const MISSED = ['none', 'body'];
+export const autoMissed = () => isCurrent(job) && !job.dropped && MISSED.includes(job.say);
 
 // 찾은 공 자리(화면 비율 0~1)
 export function autoPoints() {

@@ -3,7 +3,7 @@
 //  · 표는 다 재면 바로 이 기기에 저장된다 — 이름 · 구종을 고치면 그때그때 저장한다(저장 단추가 따로 없다)
 import { track } from './usage.js?v=1';
 import { diagNewRun } from './diaglog.js?v=1';
-import { estimateFps } from './pose.js?v=51';
+import { estimateFps } from './pose.js?v=52';
 import { ANALYSIS_V, oldCalc } from './analyze.js?v=47';
 import { metricList, formatValue, entrySequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=28';
 import { loadSets, putSet, removeSet, updateSet, updateRow, MAX_SETS } from './setbook.js?v=1';

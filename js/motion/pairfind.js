@@ -7,7 +7,7 @@
 //  · 던지는 손을 바꿔 읽기 · 타석에 늦게 들어온 타자 찾기(page-analyze.js)는 하지 않는다 → 사용자가 손을 고르고 선수를 감싼다
 import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=47';
 import { lookTimes, readAutoBox } from './autopick.js?v=18';
-import { FPS_CAP, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=51';
+import { FPS_CAP, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=52';
 import { findBatter } from './findbatter.js?v=15';
 import { findPitcher } from './findpitcher.js?v=9';
 import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=26';

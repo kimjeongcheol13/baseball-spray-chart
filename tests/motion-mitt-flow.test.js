@@ -19,6 +19,8 @@
   var pick = async function () { await T.sleep(600); await press('btnZoomHere'); };   // 차례가 바뀐 바로 뒤에는 안 받는다(두 번 톡톡)
   var cantSee = async function () { await T.sleep(600); await press('btnZoomNo'); };   // 고른 바로 뒤에는 안 받는다
   var go = function (step) { return tap(win.document.querySelector('#zoomSteps [data-step="' + step + '"]'), step + '장'); };
+  var EARLY = 6;   // ① 은 앱이 본 놓는 순간(61번째)보다 0.1초 앞에서 열린다 — 60fps 6장
+  var toSeen = async function () { await go(5); await go(1); };   // 첫 화면 → 앱이 본 놓는 순간
   var turn = function (key) { return tap(win.document.querySelector('#zoomTurns [data-turn="' + key + '"]'), '차례 ' + key); };
   var handMark = function (n) { return tap(win.document.querySelectorAll('#expSteps li')[n].querySelector('button'), '손 칸 ' + n); };
   var openHand = async function () { if (!$('expHand').open) await press('expHandTitle'); };   // 접힌 손 칸을 편다
@@ -171,9 +173,10 @@
     eq(marks()[n].indexOf('✓ ' + shown), 0, '보이던 ' + shown + ' → ' + marks()[n]);
   }
 
-  test('처음은 ① 놓는 프레임 — 숫자도 저장도 없고 ② 는 아직 못 연다 · 누르는 곳은 44px', async function () {
+  test('처음은 ① 놓는 프레임, 앱이 본 놓는 순간보다 0.1초 앞 — 숫자도 저장도 없고 ② 는 아직 못 연다 · 누르는 곳은 44px', async function () {
     expectAsking('①', [true, true], '처음');
-    eq(text('zoomCap').indexOf('앱이 추천한 프레임 · 61번째 프레임'), 0, text('zoomCap'));
+    eq(text('zoomCap').indexOf('앱이 본 놓는 순간보다 ' + EARLY + '장 앞 · 55번째 프레임'), 0, text('zoomCap'));
+    ok(/앞으로\(▶\) 넘기며 공이 손을 떠난 첫 프레임을 찾아요\. 이미 떠나 있으면 뒤로\(◀\) 돌아가요/.test(text('expResult')), text('expResult'));
     ok($('btnTurnMitt').disabled, '② 는 ① 다음이다');
     ok($('zoomSeek').hidden && $('btnZoomWhole').hidden, '추천이 있으면 재생 막대 · 「영상 전체」는 없다');
     ok(win.__mayStart, '고르기 전에 분석이 바뀌면 처음부터 다시 찾는다');
@@ -181,11 +184,13 @@
     ok(win.document.documentElement.scrollWidth <= 390, '가로로 넘치지 않는다');
   });
 
-  test('1장 · 5장씩 넘긴다', async function () {
+  test('1장 · 5장씩 넘긴다 — 앱이 본 놓는 순간에 오면 그림 밑에 알린다', async function () {
+    await toSeen();
+    eq(text('zoomCap').indexOf('앱이 본 놓는 순간 · 61번째 프레임'), 0, text('zoomCap'));
     await go(5);
-    eq(text('zoomCap').indexOf('추천보다 5장 뒤'), 0, text('zoomCap'));
+    eq(text('zoomCap').indexOf('앱이 본 놓는 순간보다 5장 뒤'), 0, text('zoomCap'));
     await go(-5); await go(-1);
-    eq(text('zoomCap').indexOf('추천보다 1장 앞'), 0, text('zoomCap'));
+    eq(text('zoomCap').indexOf('앱이 본 놓는 순간보다 1장 앞'), 0, text('zoomCap'));
     expectAsking('①', [true, true], '넘겨 봐도');
   });
 
@@ -260,6 +265,53 @@
     await turn('a');
     ok(/✓ 고름$/.test(text('zoomCap')), text('zoomCap'));
     ok(NUMBER.test(text('expResult')), '보기만 하면 숫자는 그대로');
+  });
+
+  // 결과 밑 알림의 글(없으면 빈 글자)
+  var farNote = function () { var n = $('expResult').querySelector('small.warn'); return n ? n.textContent : ''; };
+  // 앱이 본 놓는 순간에서 gap 장 떨어진 프레임을 ① 로 고른다
+  async function pickRelease(gap) {
+    $('video').currentTime = (61 + gap + 0.5) / FPS;
+    await settle();
+    await pick();
+  }
+
+  test('① 을 앱이 본 놓는 순간과 많이 다르게 고르면 결과 밑에 알린다 — 숫자와 저장은 그대로', async function () {
+    for (var gap of [-4, 0, 2]) {
+      await pickRelease(gap);
+      eq([NUMBER.test(text('expResult')), farNote()], [true, ''], gap + '장: 알리지 않는다');
+    }
+    for (var far of [[-5, '5장 앞을'], [3, '3장 뒤를']]) {
+      await pickRelease(far[0]);
+      eq(farNote(), '앱이 본 놓는 순간보다 ' + far[1] + ' 골랐어요. 공이 손을 떠난 첫 프레임이 맞는지 한 번 더 봐 주세요.', far[0] + '장');
+      ok(NUMBER.test(text('expResult')) && !$('stuffSave').disabled && !$('btnZoomSave').hidden, '막지 않는다: ' + text('expResult'));
+    }
+    await handMark(0);
+    ok(/3장 뒤를 골랐어요/.test(farNote()), '손 칸에서 찍은 ① 도 알린다: ' + farNote());
+    await pickRelease(1);
+    eq(farNote(), '', '다시 고르면 사라진다');
+  });
+
+  test('느리게 재생되는 파일은 실제 시간으로 센다 — 4배면 24장 앞에서 열리고, 알림은 9장 뒤부터', async function () {
+    var slow = win.document.querySelector('[name=slow]'), before = slow.value;
+    var flight = win.document.querySelector('#expInputs [data-key=flight]'), meters = flight.value;
+    var setSlowTo = async function (value, distance) {   // 거리도 줄인다 — 4배 빨라진 구속이 150km/h 에 막히지 않게
+      flight.value = distance;
+      slow.value = value;
+      slow.dispatchEvent(new win.Event('change', { bubbles: true }));
+      await settle();
+    };
+    await setSlowTo('4', '3');
+    eq(slow.value, '4', '4배 칸이 있다');
+    await pickRelease(8);
+    eq(farNote(), '', '8장 뒤는 1/30초');
+    await pickRelease(9);
+    ok(/9장 뒤를 골랐어요/.test(farNote()), '9장 뒤: ' + text('expResult'));
+    await cantSee(); await press('btnZoomBack');
+    eq(text('zoomCap').indexOf('앱이 본 놓는 순간보다 24장 앞 · 37번째 프레임'), 0, text('zoomCap'));
+    await setSlowTo(before, meters);
+    await pickRelease(1);
+    await turn('a');
   });
 
   test('숫자가 나온 뒤 「닿는 순간이 안 보여요」를 누르면 숫자와 저장이 닫히고, 돌아가면 다시 열린다', async function () {
@@ -376,6 +428,8 @@
     await press('expClear');
     ok($('expZoomAsk').hidden, '「처음부터 다시」 뒤에는 다시 잴 때까지 확대 화면이 없다');
     await search(foundBalls(1.35));
+    await go(1); await go(1); await go(1);   // 30fps 는 3장 앞에서 열린다 → 앱이 본 놓는 순간
+    eq(text('zoomCap').indexOf('앱이 본 놓는 순간 · '), 0, text('zoomCap'));
     await pick();
     ok(/끝까지 못 따라간/.test(text('expResult')), text('expResult'));
     ok(/미트에 닿은 첫 프레임을 찾아요\. 안 보이면 「닿는 순간이 안 보여요」를 눌러요/.test(text('expResult')), '무엇을 찾는지 · 안 보이는 영상 안내');
@@ -424,7 +478,8 @@
     expectAsking('①', [false, false], '연 뒤');
     eq([win.__dropped, win.__mayStart], [true, false], '찾던 것은 그만두고, 저절로 다시 찾아 지우지 않는다');
     eq([marks(), frameNo(), crop], [['', ''], 48, 'whole'], '손 칸에서 찍은 것은 버리고 지금 프레임 · 영상 전체');
-    ok(!/추천/.test(text('zoomCap') + text('expResult')), '추천이라는 말이 없다: ' + text('zoomCap'));
+    ok(!/추천|앱이 본/.test(text('zoomCap') + text('expResult')), '추천이라는 말이 없다: ' + text('zoomCap'));
+    ok(/투수 손을 누르면 그곳이 가운데로 와요/.test(text('expResult')), '안내도 그대로: ' + text('expResult'));
     ok($('btnZoomBack').hidden && $('btnTurnMitt').disabled && $('btnZoomBig').disabled, '② · 「더 크게」는 아직 못 누른다');
     ok(!$('zoomSeek').hidden && $('zoomSeek').getBoundingClientRect().height >= 44, '재생 막대');
     ok(win.document.documentElement.scrollWidth <= 390, '가로로 넘치지 않는다');
@@ -466,6 +521,7 @@
     await pickShown(1);
     ok(NUMBER.test(text('expResult')) && !$('stuffSave').disabled && !$('btnZoomSave').hidden, '숫자 · 저장: ' + text('expResult'));
     ok(!$('btnZoomWhole').hidden, '고른 뒤에도 영상 전체로 갈 수 있다');
+    eq(farNote(), '', '앱이 본 놓는 순간이 없으니 알림도 없다');
   });
 
   test('손으로 연 화면에서도 「닿는 순간이 안 보여요」 안내 · 150km/h 막기가 같다', async function () {

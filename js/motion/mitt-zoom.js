@@ -70,3 +70,28 @@ export function offsetFromFirst(frame, first) {
   if (frame === first) return '앱이 추천한 프레임';
   return `추천보다 ${Math.abs(frame - first)}장 ${frame < first ? '앞' : '뒤'}`;
 }
+
+// ── ① 놓는 프레임: 여는 자리 · 많이 다르게 골랐다는 알림 ──
+//  · fps = 실제 1초에 찍은 장 수(파일 fps × 촬영 속도 배수) — 느리게 재생되는 파일도 같은 실제 시간으로 잰다
+//  · first = 앱이 본 놓는 순간(firstFrameAfter)
+const EARLY_OPEN_S = 0.1;    // 이만큼 앞에서 연다 — 합성 벤치에서 정답이 모두 이 뒤에 있었다(docs/SPEED_BENCH.md)
+const FAR_LATE_S = 1 / 30;   // 이보다 더 뒤를 고르면 알린다 — 정답이 거기 있던 투구는 1.7%
+const FAR_EARLY_S = 2 / 30;  // 이보다 더 앞을 고르면 알린다 — 첫 화면에서 넘기지 않고 고른 것도 걸린다
+const SLIP = 1e-6;           // 셈 오차로 한 장 오르내리지 않게
+
+export const openFrame = (first, fps) => Math.max(0, first - Math.ceil(EARLY_OPEN_S * fps - SLIP));
+
+const SEEN = '앱이 본 놓는 순간';
+
+// 확대 화면 밑 글자: 앱이 본 놓는 순간에서 몇 장 떨어졌나
+export function offsetFromRelease(frame, first) {
+  if (frame === first) return SEEN;
+  return `${SEEN}보다 ${Math.abs(frame - first)}장 ${frame < first ? '앞' : '뒤'}`;
+}
+
+// 고른 ① 이 앱이 본 놓는 순간과 많이 다르면 알릴 글 | null
+export function farPickText(frame, first, fps) {
+  const gap = frame - first;
+  if (gap <= FAR_LATE_S * fps + SLIP && gap >= -FAR_EARLY_S * fps - SLIP) return null;
+  return `${offsetFromRelease(frame, first)}${gap < 0 ? '을' : '를'} 골랐어요. 공이 손을 떠난 첫 프레임이 맞는지 한 번 더 봐 주세요.`;
+}

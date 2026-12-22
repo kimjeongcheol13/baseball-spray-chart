@@ -15,7 +15,7 @@ import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=44';
 import { showStuff, startStuff } from './page-stuff.js?v=43';
 import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=31';
-import { firstFrameAfter, handBox, offsetFromFirst, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=4';
+import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, openFrame, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
 import { paint } from './release-strip.js?v=30';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=5';
 
@@ -56,7 +56,7 @@ const KINDS = {
     //    · blind = 「안 보여요」를 눌렀을 때 먼저 알릴 말(없으면 바로 손 칸) · here · no = 두 버튼 글
     turns: {
       a: {
-        ask: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', '가운데가 공이 손을 떠나는 자리예요. 그림을 누르면 그곳이 가운데로 와요.'],
+        ask: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', '앞으로(▶) 넘기며 공이 손을 떠난 첫 프레임을 찾아요. 이미 떠나 있으면 뒤로(◀) 돌아가요.'],
         find: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', '투수 손을 누르면 그곳이 가운데로 와요. 막대와 버튼으로 넘겨요.'],
         hand: ['영상을 공이 손을 떠나는 프레임으로 옮겨 주세요.', '아래 「공이 손을 떠난 첫 프레임」의 「지금 프레임」을 누르면 돼요.'],
         here: '이 프레임에서 손을 떠났어요', no: '손이 안 보여요 — 직접 찍을게요',
@@ -157,6 +157,7 @@ const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, a
 const kindsFor = (mode) => Object.keys(KINDS).filter((k) => KINDS[k].mode === mode);
 const kind = () => KINDS[exp.kind];
 const fps = () => Number($('expFps').value);
+const shotFps = () => fps() * options().slow;   // 실제 1초에 찍은 장 수
 const frameOf = (t) => Math.floor(t * fps() + 1e-6);
 // 프레임 가운데 시각(경계에 서면 브라우저마다 앞 · 뒤 프레임이 갈린다)
 // ponytail: 고른 fps 의 고른 간격으로 본다 — 29.97 · 가변 fps 영상은 수 초 뒤 한 프레임씩 어긋날 수 있다. 문제되면 rVFC mediaTime 으로 실제 프레임에 맞출 것
@@ -601,7 +602,7 @@ function fillAutoBalls() {
 }
 
 // 두 칸의 시각과 틀림은 experiments.js autoSpeedMarks 가 정한다 — 다시 찍으면 그 칸을 바꾼다
-//  · 두 칸은 추천일 뿐이다 — 확대 화면을 추천 프레임으로 열고, 사람이 고른 프레임으로 바꾼다
+//  · 두 칸은 추천일 뿐이다 — 확대 화면을 열어(showTurn) 사람이 고른 프레임으로 바꾼다
 function fillAutoSpeed(got) {
   Object.assign(exp.marks, autoSpeedMarks(got, { fps: fps(), slow: options().slow, stepS: got.stepS }));
   $('expHand').open = true;   // 채운 두 칸의 시각이 보이게(구속은 자동 칸이라 평소엔 접혀 있다)
@@ -641,13 +642,19 @@ function startZoom(found) {
   showTurn('a');
 }
 
-// 그 차례의 확대 화면을 연다: 영상을 고른 프레임(아직이면 추천 프레임, 추천이 없으면 지금 프레임)으로 옮기고, 다 옮기면 그린다
+// 아직 안 고른 차례를 열 프레임: ① 은 추천보다 앞(앞으로만 넘기면 되게), ② 는 추천, 추천이 없으면 지금 프레임
+function startFrame(key) {
+  const { balls, first } = exp.zoom;
+  if (!balls) return Math.min(frameOf(el.video.currentTime), lastFrame());
+  return key === 'a' ? openFrame(first.a, shotFps()) : first[key];
+}
+
+// 그 차례의 확대 화면을 연다: 영상을 고른 프레임(아직이면 startFrame)으로 옮기고, 다 옮기면 그린다
 function showTurn(key) {
-  const { first } = exp.zoom, now = Math.min(frameOf(el.video.currentTime), lastFrame());
   exp.zoom.key = key;
   openView();
   el.video.pause();
-  el.video.currentTime = isPicked(key) ? exp.marks[key].t : frameCenter(first[key] ?? now);
+  el.video.currentTime = isPicked(key) ? exp.marks[key].t : frameCenter(startFrame(key));
 }
 
 // 확대 화면을 (다시) 편다 — 그림이 보일 때까지, 보이고 DOUBLE_TAP_MS 까지는 고르지 못한다
@@ -815,6 +822,13 @@ function paintBox(canvas, v, box) {
   canvas.getContext('2d').drawImage(v, -box.x / box.w * side, -box.y / box.h * side, side / box.w, side / box.h);
 }
 
+// 그림 밑 글자의 앞부분: 추천에서 몇 장 떨어졌나(추천이 없으면 빈 글자)
+function offsetText(frame) {
+  const { balls, first, key } = exp.zoom;
+  if (!balls) return '';
+  return `${key === 'a' ? offsetFromRelease(frame, first.a) : offsetFromFirst(frame, first[key])} · `;
+}
+
 // 확대 화면을 지금 영상 프레임으로 그린다 — 옮기는 중이면 앞 그림을 두고, 다 옮기면(seeked) 다시 부른다
 function renderZoom() {
   const v = el.video, canvas = $('zoomView'), usable = v.videoWidth > 0 && !asking(), on = isView('zoom') && usable;
@@ -825,7 +839,7 @@ function renderZoom() {
   renderTurn();
   renderReady();
   if (!canvas.clientWidth || v.seeking || v.readyState < 2) return;   // 다른 탭이면 폭이 0 — 돌아올 때 그린다
-  const { balls, first, key } = exp.zoom, frame = Math.min(frameOf(v.currentTime), lastFrame()), t = frameCenter(frame);
+  const { key } = exp.zoom, frame = Math.min(frameOf(v.currentTime), lastFrame()), t = frameCenter(frame);
   const picked = isPicked(key) && frameOf(exp.marks[key].t) === frame;
   exp.zoom.shown = frame;
   if (exp.zoom.seenAt === null) {
@@ -836,7 +850,7 @@ function renderZoom() {
   exp.zoom.box = boxNow(t);
   paintBox(canvas, v, exp.zoom.box);
   renderSeek(frame);
-  $('zoomCap').textContent = `${balls ? offsetFromFirst(frame, first[key]) + ' · ' : ''}${timeText(t)}${picked ? ' · ✓ 고름' : ''}`;
+  $('zoomCap').textContent = `${offsetText(frame)}${timeText(t)}${picked ? ' · ✓ 고름' : ''}`;
 }
 
 // 찾은 공은 재기 첫 프레임을 기준으로 흔들림을 쟀다 → 손으로 찍는 기준(shakeRef)으로 옮길 양 { sx, sy }
@@ -1062,6 +1076,13 @@ function pickText(r) {
   return key === 'b' && r && speedEndEarly(r) ? KINDS.speed.askEarly : turn.ask;
 }
 
+// 고른 ① 이 앱이 본 놓는 순간과 많이 다르면 숫자 밑에 붙일 알림 [] | [글] — 막지는 않는다
+function farPickNote() {
+  if (!exp.zoom || !exp.zoom.balls) return [];   // 손으로 연 화면은 앱이 본 순간이 없다
+  const text = farPickText(frameOf(exp.marks.a.t), exp.zoom.first.a, shotFps());
+  return text ? [node('small', 'warn', text)] : [];
+}
+
 function renderResult(r) {
   const out = $('expResult');
   if (asking()) {
@@ -1091,7 +1112,7 @@ function renderResult(r) {
   }
   const [text, warn] = resultText(r);
   out.textContent = `추정 · ${text}`;
-  if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r));
+  if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r), ...farPickNote());
   if (!exp.tracked.has(exp.kind)) { exp.tracked.add(exp.kind); track('motion_experiment', { kind: exp.kind }); }
   return warn;
 }
@@ -1185,7 +1206,7 @@ function markText(s, mark) {
   if (!mark || (s.multi && !mark.length)) return '';
   if (s.multi) return `✓ ${mark.length}개 찍음`;
   if (s.place) return '✓ 찍음';
-  if (isSuggested(s.key)) return `추천 ${timeText(frameCenter(exp.zoom.first[s.key]))}`;   // 확대 화면과 같은 프레임 · 같은 초
+  if (isSuggested(s.key)) return `추천 ${timeText(frameCenter(exp.zoom.first[s.key]))}`;   // 그림 밑 글자가 가리키는 추천 프레임 · 같은 초
   return '✓ ' + timeText(mark.t);
 }
 

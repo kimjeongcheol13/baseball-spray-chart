@@ -71,6 +71,8 @@
     f.at += 1000; f.tell('freeze'); f.at += 100000; f.tell('resume'); f.at += 1000; f.set(false);
     await wait;
     eq([p.stops(), p.stoppedMs()], [2, 222000], '기다리다 얼었다');
+    f.set(true); f.at += 200000; f.tell('freeze'); f.tell('resume'); f.set(false);
+    eq([p.stops(), p.stoppedMs()], [3, 422000], '신호가 풀릴 때에야 왔다');
   });
 
   test('말없이 멈추는 브라우저(아이폰) · 절전: 시계가 크게 건너뛰면 언 것으로 본다', async function () {

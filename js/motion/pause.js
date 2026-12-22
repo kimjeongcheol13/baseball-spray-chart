@@ -12,8 +12,14 @@ export function makePause(doc = document, now = () => performance.now(), every =
   let hidden = doc.hidden, changes = 0, waiting = [], tell = () => {};
   let total = 0, stops = 0, stoppedAt = null, last = now(), timer = null;
   const why = new Set();   // 지금 멈춰 있는 까닭 'wait' · 'freeze' — 겹치면 한 번으로 센다
+  // 마지막으로 살아 있던 때부터 지금까지가 너무 길면 그 시간(ms), 아니면 0
+  const silentMs = () => {
+    const at = now(), gap = at - last;
+    last = at;
+    return gap < gapLimit(doc) ? 0 : gap;
+  };
   const stop = (reason) => {
-    if (!why.size) { stoppedAt = now(); stops++; }
+    if (!why.size) { total += silentMs(); stoppedAt = last; stops++; }   // 바쁠 때는 「얼었다」 신호가 풀릴 때에야 온다 → 그 앞의 조용한 시간도 넣는다
     why.add(reason);
   };
   const go = (reason) => {
@@ -22,9 +28,8 @@ export function makePause(doc = document, now = () => performance.now(), every =
     total += last - stoppedAt;
   };
   const beat = () => {
-    const at = now(), gap = at - last;
-    last = at;
-    if (why.size || gap < gapLimit(doc)) return;
+    const gap = silentMs();
+    if (why.size || !gap) return;
     stops++;
     total += gap;
   };

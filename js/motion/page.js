@@ -3,12 +3,15 @@
 import { COLOR } from './overlay.js?v=19';
 import { createMirror } from './mirror.js?v=14';
 import { videoSig, copyNow } from './library.js?v=27';
-import { slowOf } from './scan.js?v=23';
+import { slowOf } from './scan.js?v=24';
 import { makeAwake } from './awake.js?v=1';
 import { diagNewVideo, diagClear } from './diaglog.js?v=1';
+import { onPause } from './pause.js?v=1';
 // page-*.js 는 이 파일을 부르지만, 이 파일은 page-*.js 를 부르지 않는다(서로 부르면 ?v= 를 줄줄이 올려야 한다)
 
 export const MAX_RANGE_S = 12;
+const PAUSED_TEXT = '일시정지 · 이 화면으로 돌아오면 이어서 해요.';
+const RESUMED_TEXT = '이어서 하는 중…';
 // 3D 보기 방향: [yaw, pitch, 설명]
 export const VIEWS = {
   front: [0, 0, '카메라에서 본 모습이에요. 영상과 같은 방향이에요.'],
@@ -44,7 +47,7 @@ export const el = {
   momentRow: $('momentRow'), momentText: $('momentText'), find: $('btnFind'), momentList: $('momentList'),
   pickRow: $('pickRow'), pick: $('btnPick'), pickClear: $('btnPickClear'), pickText: $('pickText'),
   // 분석 실행
-  analyze: $('btnAnalyze'), stop: $('btnStop'), progress: $('progress'), status: $('status'),
+  analyze: $('btnAnalyze'), stop: $('btnStop'), againRow: $('againRow'), again: $('btnAgain'), againNo: $('btnAgainNo'), progress: $('progress'), status: $('status'),
   // 결과
   results: $('results'), title: $('resultTitle'), quality: $('quality'), notes: $('notes'),
   tiles: $('tiles'), insights: $('insights'), refNote: $('refNote'), chart: $('chart'),
@@ -84,7 +87,7 @@ export const state = {
   picking: false,      // 선수를 고르는 중
   drag: null,          // 끌고 있는 네모의 두 점
   clip: null,          // 뽑아 둔 포즈 { frames, times(칸마다의 영상 시각 · 초 | null), start, hz, aspect(영상 가로/세로),
-                       //            doubled(같은 그림 두 장씩 든 영상), missing(못 찾은 장 수), strays(엉뚱한 곳이라 뺀 장 수) }
+                       //            doubled(같은 그림 두 장씩 든 영상), missing(못 찾은 장 수), limited(다시 읽기 상한에 걸렸나), strays(엉뚱한 곳이라 뺀 장 수) }
   still: null,         // 영상 없이 볼 때 고른 프레임
   loop: null,          // 동작 반복 재생 구간
   // page-analyze.js — 분석 결과
@@ -130,11 +133,30 @@ export function setStatus(text, bad = false) {
 
 // 분석 · 찾기 동안 화면이 저절로 꺼지지 않게 한다(awake.js) — awake.set 은 setBusy 에서만 부른다
 const awake = makeAwake();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') awake.resume(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) awake.resume();
+});
+onPause((paused) => { if (state.busy) setStatus(paused ? PAUSED_TEXT : RESUMED_TEXT); });   // 가려져도 계속 읽는 중이면 부르지 않는다(pause.js)
+
+// 폰이 다른 앱을 쓰는 동안 이 페이지를 통째로 닫았다 다시 열면 영상도 사라져 이을 수 없다 → 표시를 남겨 다시 열렸을 때 까닭을 알린다
+const BUSY_KEY = 'sl_motion_busy';
+function markBusy(busy) {
+  try { if (busy) sessionStorage.setItem(BUSY_KEY, '1'); else sessionStorage.removeItem(BUSY_KEY); } catch { /* 저장을 막은 브라우저 */ }
+}
+export function tellReopened() {
+  try { if (!sessionStorage.getItem(BUSY_KEY)) return; } catch { return; }
+  markBusy(false);
+  el.dropMsg.textContent = '분석하던 중에 화면이 새로 고쳐져서 이어서 할 수 없어요. 영상을 다시 골라 처음부터 분석해 주세요.';
+}
+
+// 「처음부터 다시 할까요?」 단추를 거둔다(다른 일을 시작했거나 다른 영상을 열었다)
+const hideAgain = () => { el.againRow.hidden = true; };
 
 export function setBusy(busy) {
   state.busy = busy;
+  markBusy(busy);
   awake.set(busy);
+  if (busy) hideAgain();
   state.stopping = false;
   for (const part of [el.setup, el.transport, el.rangeRow, el.pickRow, el.momentRow, el.momentList]) part.inert = busy;
   el.analyze.disabled = busy;
@@ -175,6 +197,7 @@ export function showVideo(blob) {
 //    안드로이드 사진 선택기의 원본 파일은 10~25초 뒤 못 읽어 그때부터 「영상을 읽지 못함」이 났다(갤럭시 S22, 2026-12-04)
 //  · 기다리는 동안 앞 영상은 바로 내린다 — 남겨 두면 「분석 시작」 · 찾기가 앞 영상의 시각과 새 파일을 섞어 읽는다
 export function useVideo(ref) {
+  hideAgain();
   if (!ref.ready) { state.file = ref; diagNewVideo(ref); showVideo(ref.blob); return; }
   dropVideo();
   state.file = ref;

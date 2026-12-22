@@ -4,7 +4,7 @@
   var F, L;
 
   test('(준비) 모듈을 불러온다', async function () {
-    F = await import('/js/motion/fpsask.js?v=4');
+    F = await import('/js/motion/fpsask.js?v=5');
     L = await import('/js/motion/diaglog.js?v=1');
     eq(F.ASK_FPS, [30, 60, 120, 240], '고를 수 있는 값');
   });

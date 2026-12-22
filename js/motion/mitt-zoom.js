@@ -3,7 +3,7 @@
 
 const FIELD_BALLS = 22;      // 확대 화면 한 변 = 공 지름의 이만큼(약 1.6m) — 공이 보이면서 미트 · 포수 팔까지 들어온다
 const FIELD_PART = 1 / 5;    // 공 크기를 못 쟀을 때: 영상 짧은 변의 이만큼
-const MIN_FIELD_PX = 64;     // 이보다 좁게 자르면 크게 늘려도 얼룩만 보인다
+const MIN_FIELD_PX = 64;     // 「더 크게」로 봐도 이보다 좁게는 안 자른다 — 크게 늘려도 얼룩만 보인다
 const SIZE_BALLS = 3;        // 공 크기는 그 순간에 가까운 잰 공 이만큼의 가운데값(한 개가 얼룩이어도 덜 흔들린다)
 const AHEAD_BALLS = 4;       // 끝 공 뒤 자리는 끝 공까지 이만큼 걸음의 빠르기로 곧게 잇는다
 const AHEAD_S = 0.2;         // 그렇게 잇는 것은 실제 시간 이만큼까지 — 그 뒤엔 공이 미트에 있다
@@ -34,15 +34,15 @@ const measured = (balls) => balls.filter((b) => b.rw > 0);
 function fieldPx(near, { width, height }) {
   const short = Math.min(width, height);
   const sizes = near.map((b) => b.rw * width).sort((p, q) => p - q);
-  const px = sizes.length ? FIELD_BALLS * 2 * sizes[sizes.length >> 1] : FIELD_PART * short;
-  return Math.max(Math.min(MIN_FIELD_PX, short), Math.min(short, px));
+  return sizes.length ? FIELD_BALLS * 2 * sizes[sizes.length >> 1] : FIELD_PART * short;
 }
 
 // 잘라 보일 정사각형 { x, y, w, h }(0~1). 가운데 = 사람이 누른 자리(look.at) 아니면 공 자리(ball), 화면 밖으로는 안 나간다
 //  · look = 사람이 바꾼 보기 { at: { x, y } | null, big: 「더 크게」 }
 const BIG = 2;
 function boxAround(ball, px, size, { at, big }) {
-  const side = big ? px / BIG : px, center = at || ball, w = side / size.width, h = side / size.height;
+  const short = Math.min(size.width, size.height), side = Math.min(short, Math.max(MIN_FIELD_PX, big ? px / BIG : px));
+  const center = at || ball, w = side / size.width, h = side / size.height;
   return { x: inside(center.x, w), y: inside(center.y, h), w, h };
 }
 
@@ -56,6 +56,14 @@ export const zoomBox = (balls, t, size, slow = 1, look = AS_IS) => boxAround(bal
 
 // 놓는 프레임: 가운데 = 공이 손을 떠나는 자리(첫 공). 넘겨도 안 움직인다 — 공이 손에서 멀어지는 게 보이게
 export const releaseBox = (balls, size, look = AS_IS) => boxAround(balls[0], fieldPx(measured(balls).slice(0, SIZE_BALLS), size), size, look);
+
+// 앱이 공을 못 찾아 사람이 자리를 잡을 때: 누르기 전에는 영상 전체(정사각형이라 위아래나 양옆이 영상 밖으로 나간다),
+// 누른 뒤에는 그 자리 — 두 차례가 같다
+export function handBox(size, look) {
+  if (look.at) return boxAround(look.at, fieldPx([], size), size, look);
+  const side = Math.max(size.width, size.height), w = side / size.width, h = side / size.height;
+  return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+}
 
 // 확대 화면 밑 글자: 추천한 프레임에서 몇 장 떨어졌나
 export function offsetFromFirst(frame, first) {

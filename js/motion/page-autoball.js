@@ -38,6 +38,7 @@ const TEXT = {
   throwBusy: '던진 공을 따라가는 중…',
   throwFound: '놓는 순간 · 사이 공 · 마지막으로 보인 공을 노란 점으로 찍어 뒀어요. 이제 아래에서 홈플레이트(투수 뒤 화면은 투수판) 두 끝만 찍으면 휨이 나와요. 마지막 점이 홈(미트)에 닿는 프레임이 아니면 그 프레임으로 가서 공을 눌러 고쳐 주세요.',
   throwNone: '던진 공을 홈까지 따라가지 못했어요. 공이 배경 · 유니폼과 겹치지 않게, 삼각대나 펜스에 폰을 고정해 찍어 주세요. 아래 「직접 찍어서 재기」로 공을 눌러 잴 수 있어요.',
+  throwSpeedNone: '던진 공을 홈까지 따라가지 못했어요. 공이 화면에 보이면 아래 「직접 찍어서 재기」의 「확대 화면으로 고르기」로 잴 수 있어요.',
   throwSpeedFound: '던진 공을 찾았어요. 아래 안내를 따라 주세요.',
   throwSide: '무브먼트는 포수 뒤나 투수 뒤에서 찍은 영상에서 공을 자동으로 찾아요. 옆에서 찍은 영상은 아래 「직접 찍어서 재기」로 재 주세요.',
 };
@@ -45,8 +46,8 @@ const TEXT = {
 const PITCH_SAY = { ready: 'pitchReady', busy: 'pitchBusy', found: 'pitchFound', none: 'pitchNone' };
 // 무브먼트 칸은 공 찾기 글을 쓴다
 const THROW_SAY = { ready: 'throwReady', busy: 'throwBusy', found: 'throwFound', none: 'throwNone' };
-// 앞 · 뒤 영상의 구속 칸도 홈까지 가는 공을 찾는다 — 찾은 뒤 글만 다르다(두 칸에 채운다)
-const THROW_SPEED_SAY = { ...THROW_SAY, found: 'throwSpeedFound' };
+// 앞 · 뒤 영상의 구속 칸도 홈까지 가는 공을 찾는다 — 찾은 뒤(두 칸에 채운다) · 못 찾은 뒤 글만 다르다
+const THROW_SPEED_SAY = { ...THROW_SAY, found: 'throwSpeedFound', none: 'throwSpeedNone' };
 // 영상 종류 때문에 못 재는 글 — 다시 눌러도 같아 버튼을 끈다(눌러도 아무 일 없어 보이지 않게)
 const NO_RETRY = ['pitchDepth', 'throwSide'];
 

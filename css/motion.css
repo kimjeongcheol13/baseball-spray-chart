@@ -419,16 +419,16 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-zoom:not([hidden]) { display: grid; gap: 8px; width: 360px; max-width: 100%; margin: 0 0 12px; }
 .mo-zoom canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: 10px; border: 2px solid var(--mo-acc); background: #000; cursor: pointer; touch-action: manipulation; }
 .mo-zoom .mo-btn[aria-disabled="true"] { opacity: .45; cursor: default; }
-.mo-zoom-under { display: flex; align-items: center; gap: 8px; }
+.mo-zoom-under { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mo-zoom-under .mo-btn { flex: none; }
-.mo-zoom-cap { flex: 1; margin: 0; min-height: 1.5em; font-size: 13px; color: var(--mo-ink2); font-variant-numeric: tabular-nums; }
+.mo-zoom-cap { flex: 1 1 110px; margin: 0; min-height: 1.5em; font-size: 13px; color: var(--mo-ink2); font-variant-numeric: tabular-nums; }
 .mo-zoom-turns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mo-zoom-turns .mo-btn[aria-pressed="true"] { background: var(--mo-ink); color: var(--mo-bg); }
 .mo-zoom-turns .done::after { content: '✓'; margin-left: 4px; }
 .mo-zoom input[type="range"] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--mo-acc); }
 .mo-zoom-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .mo-zoom-steps .mo-btn { padding-inline: 4px; }
-#btnZoomBack { margin: 8px 0; }
+#btnZoomBack, #btnZoomOpen { margin: 8px 0; }
 .mo-exp-notes { margin: 0 0 10px; padding-left: 18px; display: grid; gap: 4px; font-size: 12px; color: var(--mo-ink3); }
 .mo-exp-notes .warn { color: var(--mo-amber); }
 .mo-exp-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

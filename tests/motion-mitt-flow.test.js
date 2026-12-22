@@ -7,7 +7,7 @@
   var FPS = 60, DURATION = 3, RELEASE = 1, LAST_BALL = 1.5;
   var frame, win;
   var $ = function (id) { return win.document.getElementById(id); };
-  var text = function (id) { return $(id).textContent; };
+  var text = function (id) { return $(id).textContent.replace(/\u00a0/g, ' '); };   // 버튼 이름 안의 줄이 안 바뀌는 빈칸도 빈칸으로
   var marks = function () { return [].map.call(win.document.querySelectorAll('#expSteps .mo-exp-got'), function (x) { return x.textContent; }); };
   var settle = function () { return T.sleep(60); };   // 옮기기(seeked) · 다시 그리기가 끝나게
   var tap = async function (b, name) {   // 화면에서 누를 수 있는 것만 누른다
@@ -43,10 +43,24 @@
       return draw.apply(this, arguments);
     };
   }
-  // 안내: 첫 문장은 크게, 나머지는 작은 글씨 두 줄 안
+  // 글에서 「버튼 이름」마다 몇 줄에 걸쳐 있나
+  function nameLines(small) {
+    var words = small.firstChild, range = win.document.createRange();
+    return Array.from(words.data.matchAll(/「[^」]*」/g), function (m) {
+      range.setStart(words, m.index); range.setEnd(words, m.index + m[0].length);
+      return range.getClientRects().length;
+    });
+  }
+  // 안내: 첫 문장은 크게, 나머지는 작은 글씨 두 줄 안 · 「버튼 이름」은 한 줄에 — 보통 폰(390px)과 작은 폰(360px)에서
   function expectShortGuide(why) {
     var small = $('expResult').querySelector('small'), css = win.getComputedStyle(small);
-    ok(small.getBoundingClientRect().height <= 2 * parseFloat(css.lineHeight) + 1, why + ': 두 줄 안 — ' + small.textContent);
+    [360, 390].forEach(function (width) {
+      frame.style.width = width + 'px';
+      var at = why + ' ' + width + 'px: ';
+      eq(win.document.documentElement.clientWidth, width, at + '화면 폭');
+      ok(small.getBoundingClientRect().height <= 2 * parseFloat(css.lineHeight) + 1, at + '두 줄 안 — ' + small.textContent);
+      ok(nameLines(small).every(function (n) { return n === 1; }), at + '버튼 이름이 안 끊긴다 — ' + small.textContent);
+    });
     ok(parseFloat(css.fontSize) < parseFloat(win.getComputedStyle($('expResult')).fontSize), why + ': 작은 글씨');
   }
   var NUMBER = /추정 · 약 \d+ km\/h/;
@@ -57,8 +71,9 @@
     + 'export { none as autoLaunch, none as autoSpin, none as retryAfterFps };'
     + 'export const showAutoBall = (on, mayStart) => { window.__mayStart = mayStart; };'   // 저절로 다시 찾아도 된다고 했나
     + 'export const startAutoBall = (hooks) => { window.__hooks = hooks; };'
-    + 'export const dropAuto = () => { window.__dropped = true; window.__missed = false; window.__found = null; };'   // 진짜처럼 찾은 공도 버린다
-    + 'export const autoMissed = () => Boolean(window.__missed);'
+    + 'export const dropAuto = () => { window.__dropped = true; window.__found = null; };'   // 진짜처럼 찾은 공도 버린다
+    + 'export const restartAuto = () => { window.__dropped = !window.__missed; window.__found = null; };'
+    + 'export const autoMissed = () => Boolean(window.__missed) && !window.__dropped;'
     + 'export const autoSpeed = () => window.__speed || null;'
     + 'export const autoPoints = () => [];'
     + 'export const autoThrow = () => window.__found;';
@@ -77,6 +92,7 @@
     win.__hooks.onStart();
     win.__found = found;
     win.__missed = !found;
+    win.__dropped = false;
     win.__hooks.onChange();
     await settle();
   }
@@ -98,7 +114,8 @@
     var imports = {};
     Object.keys(stubs).forEach(function (url) { imports[location.origin + url] = 'data:text/javascript,' + encodeURIComponent(stubs[url]); });
     var map = '<base href="/"><script type="importmap">' + JSON.stringify({ imports: imports }) + '</' + 'script>';
-    return html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<head[^>]*>/, function (head) { return head + map; });
+    var phone = '<style>html { scrollbar-width: none; }</style>';   // 폰은 스크롤바가 자리를 안 차지한다
+    return html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<head[^>]*>/, function (head) { return head + map + phone; });
   }
 
   async function openPage(html) {
@@ -199,7 +216,7 @@
     eq([$('btnZoomHere').getAttribute('aria-disabled'), win.getComputedStyle($('btnZoomHere')).opacity], ['false', '1'], '0.5초 뒤에는 또렷하다');
     eq(text('zoomCap').indexOf('앱이 추천한 프레임'), 0, '미트 추천 프레임부터: ' + text('zoomCap'));
     eq($('btnZoomHere').textContent, '이 프레임에서 닿았어요', '버튼 글');
-    ok(/가려서 안 보이면 「닿는 순간이 안 보여요」를 눌러요/.test(text('expResult')), '가려진 영상 안내: ' + text('expResult'));
+    ok(/와요\. 안 보이면 「닿는 순간이 안 보여요」를 눌러요/.test(text('expResult')), '안 보이는 영상 안내: ' + text('expResult'));
     eq(['옆에서 찍을 때', '투수 뒤에서 찍을 때'].map(function (w) { return text('expNotes').split(w).length - 1; }), [1, 1], '찍는 자리 안내는 한 줄씩');
   });
 
@@ -361,7 +378,7 @@
     await search(foundBalls(1.35));
     await pick();
     ok(/끝까지 못 따라간/.test(text('expResult')), text('expResult'));
-    ok(/미트에 닿은 첫 프레임을 찾아요\. 가려서 안 보이면 「닿는 순간이 안 보여요」를 눌러요/.test(text('expResult')), '무엇을 찾는지 · 가려진 영상 안내');
+    ok(/미트에 닿은 첫 프레임을 찾아요\. 안 보이면 「닿는 순간이 안 보여요」를 눌러요/.test(text('expResult')), '무엇을 찾는지 · 안 보이는 영상 안내');
     expectAsking('②', [false, true], '일찍 끊긴 영상');
   });
 
@@ -378,6 +395,8 @@
     ok($('btnZoomBack').hidden, '손 칸에는 같은 버튼을 또 두지 않는다');
     $('autoBall').hidden = false;
     ok(b.getBoundingClientRect().height >= 44, '버튼 높이');
+    await press('expClear');
+    ok(!b.hidden && !$('btnAutoBall').classList.contains('primary'), '「처음부터 다시」를 눌러도 그대로다');
     await kind('회전수');
     eq([b.hidden, $('btnZoomBack').hidden, $('btnAutoBall').classList.contains('primary')], [true, true, true], '회전수 칸에는 없다');
     await kind('구속');
@@ -385,23 +404,22 @@
     await handMark(0);
     eq([b.hidden, $('btnZoomBack').hidden, $('btnAutoBall').classList.contains('primary')], [true, false, false], '손으로 찍기 시작하면 찍은 것을 지우는 주황 버튼은 접는다');
     await press('expClear');
-    eq([b.hidden, $('btnZoomBack').hidden], [true, false], '「처음부터 다시」 뒤에는 손 칸의 버튼으로 연다');
-    await search(null);
+    eq([b.hidden, $('btnZoomBack').hidden, marks()], [false, true, ['', '']], '「처음부터 다시」를 누르면 찍은 것을 지우고 못 찾은 바로 뒤로');
     await press('btnZoomOpen');
-    expectAsking('①', [false, false], '「자동으로 재기」를 다시 눌러도 못 찾아 연 뒤');
+    expectAsking('①', [false, false], '자동을 다시 돌리지 않고 바로 연 뒤');
     ok(b.hidden && !$('btnAutoBall').classList.contains('primary'), '고르는 동안 주황 버튼은 고르기 하나다');
   });
 
   test('공을 못 찾으면 손 칸에 「확대 화면으로 고르기」 — 지금 영상 위치에서 ① 이 영상 전체로 열린다', async function () {
     $('expFps').value = String(FPS);
     await press('expClear');
+    eq([$('expZoomAsk').hidden, $('btnZoomOpen').hidden], [true, false], '고르던 중에 「처음부터 다시」를 눌러도 못 찾은 바로 뒤로');
     await openHand();
-    eq([$('expZoomAsk').hidden, $('btnZoomBack').hidden, text('btnZoomBack')], [true, false, '확대 화면으로 고르기'], '손 칸의 버튼');
-    ok($('btnZoomBack').getBoundingClientRect().height >= 44, '버튼 높이');
     $('video').currentTime = 0.8;
     await settle();
     await handMark(1);
-    win.__dropped = false;
+    eq([$('expZoomAsk').hidden, $('btnZoomBack').hidden, text('btnZoomBack')], [true, false, '확대 화면으로 고르기'], '손 칸의 버튼');
+    ok($('btnZoomBack').getBoundingClientRect().height >= 44, '버튼 높이');
     await press('btnZoomBack');
     expectAsking('①', [false, false], '연 뒤');
     eq([win.__dropped, win.__mayStart], [true, false], '찾던 것은 그만두고, 저절로 다시 찾아 지우지 않는다');
@@ -475,7 +493,8 @@
     await handMark(0);
     expectAsking('②', [false, false], '① 을 손 칸에서 찍은 뒤');
     await press('expClear');
-    eq([$('expZoomAsk').hidden, text('btnZoomBack'), marks()], [true, '확대 화면으로 고르기', ['', '']], '처음부터 다시');
+    eq([$('expZoomAsk').hidden, $('btnZoomOpen').hidden, marks()], [true, false, ['', '']], '처음부터 다시');
+    win.__missed = false;
     win.__speed = { auto: true, kmh: 120, low: 115, high: 125, deg: 0, balls: 6, cm: 180, sane: true };
     $('video').dispatchEvent(new win.Event('seeked'));
     ok($('btnZoomBack').hidden, '옆 영상에서 자동으로 잰 구속이 있으면 버튼이 없다');
@@ -554,12 +573,47 @@
     real.state.result = Object.assign({}, real.state.result, { view: 'depth' });
   });
 
-  test('「처음부터 다시」 뒤 · 다른 영상으로 바꾼 뒤에는 거짓 — 주황 버튼도 없다', async function () {
-    eq([await searchWith({}), openShown()], [true, true], '먼저 못 찾는다');
-    await openHand();
+  // 맨 아래까지 내려가 「처음부터 다시」를 누른다
+  async function restart() {
+    $('expClear').scrollIntoView();
+    ok($('btnAutoBall').getBoundingClientRect().bottom < 0, '위의 자동 칸은 화면 밖에 있다');
     await press('expClear');
-    eq([real.auto.autoMissed(), openShown(), $('btnZoomBack').checkVisibility()], [false, false, true], '「처음부터 다시」 뒤에는 손 칸의 버튼만 있다');
-    ok(await searchWith({}), '다시 재면 또 참');
+  }
+  // 못 찾은 바로 뒤의 화면: 안내 글과 주황 버튼이 눈앞에 보인다
+  function expectMissedScreen(why) {
+    var box = $('btnZoomOpen').getBoundingClientRect();
+    eq([real.auto.autoMissed(), openShown(), $('expZoomAsk').hidden], [true, true, true], why);
+    ok(/홈까지 따라가지 못했어요/.test(text('autoMsg')), why + ': ' + text('autoMsg'));
+    ok($('autoMsg').getBoundingClientRect().top >= 0 && box.bottom <= win.innerHeight, why + ': 화면 안에 있다 — ' + box.bottom);
+  }
+
+  test('못 찾은 영상은 「처음부터 다시」를 눌러도 못 찾은 바로 뒤 그대로 — 손 칸이 접혀 있어도, 확대 화면에서 고르던 중이어도', async function () {
+    await searchWith({});
+    ok(!$('expHand').open, '손 칸은 접혀 있다');
+    await restart();
+    expectMissedScreen('바로 누른 뒤');
+    await press('btnZoomOpen');
+    eq([real.auto.autoMissed(), $('expZoomAsk').hidden], [false, false], '바로 고를 수 있다');
+    await pick();
+    await restart();
+    expectMissedScreen('고르던 중에 누른 뒤');
+  });
+
+  test('공을 찾은 영상 · 재는 중에는 「처음부터 다시」 뒤에 못 찾은 것이 되지 않는다', async function () {
+    await searchWith({ __ball: FOUND });
+    await press('expClear');
+    eq([real.auto.autoMissed(), openShown(), $('btnZoomBack').checkVisibility()], [false, false, true], '찾은 영상은 손 칸의 버튼만 있다');
+    var finish;
+    await searchWith({ __read: new Promise(function (r) { finish = r; }) });
+    await press('expClear');
+    finish(true);
+    await settle();
+    eq([real.auto.autoMissed(), openShown()], [false, false], '재는 중에 누르면 그만둔다');
+  });
+
+  test('다른 영상으로 바꾼 뒤에는 거짓 — 주황 버튼도 없다', async function () {
+    eq([await searchWith({}), openShown()], [true, true], '먼저 못 찾는다');
+    await press('expClear');
     var before = real.state.result;
     Object.assign(real.state, { result: null, clip: null });
     $('video').dispatchEvent(new win.Event('loadedmetadata'));

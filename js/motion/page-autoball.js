@@ -51,7 +51,7 @@ const THROW_SPEED_SAY = { ...THROW_SAY, found: 'throwSpeedFound', none: 'throwSp
 // 영상 종류 때문에 못 재는 글 — 다시 눌러도 같아 버튼을 끈다(눌러도 아무 일 없어 보이지 않게)
 const NO_RETRY = ['pitchDepth', 'throwSide'];
 
-// 지금 재는(잰) 것 { of(무엇을 쟀나), say(TEXT 열쇠), size, found, forward, staturePx, feet(앞 · 뒤 영상), dropped(손으로 찍어 안 씀) }
+// 지금 재는(잰) 것 { of(무엇을 쟀나), say(TEXT 열쇠), size, found, forward, staturePx, feet(앞 · 뒤 영상), dropped(손으로 찍거나 처음부터 다시 해서 안 씀) }
 let job = null;
 let hooks = { onStart() {}, onChange() {} };
 let wantThrow = false;   // 홈까지 가는 공을 찾는 칸: 'move'(무브먼트) · 'speed'(앞 · 뒤 영상의 구속) | false
@@ -216,9 +216,14 @@ export function retryAfterFps() {
   if (job && job.of.mode === 'pitch') job = null;
 }
 
-// 저절로 잰 것을 쓰지 않는다(손으로 찍기 시작 · 처음부터 다시) — 다시 쓰려면 버튼을 누른다
+// 저절로 잰 것을 쓰지 않는다(손으로 찍기 시작 · 확대 화면을 손으로 열기) — 다시 쓰려면 버튼을 누른다
 export function dropAuto() {
   if (job) job.dropped = true;
+}
+
+// 「처음부터 다시」: 찾은 것 · 찾던 것은 버리고, 못 찾은 영상(autoMissed)은 못 찾은 바로 뒤로 되돌린다(다시 재도 또 못 찾는다)
+export function restartAuto() {
+  if (job) job.dropped = !MISSED.includes(job.say);
 }
 
 // ── 칸 ───────────────────────────────────────────────────────

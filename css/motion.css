@@ -425,6 +425,7 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-zoom-turns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mo-zoom-turns .mo-btn[aria-pressed="true"] { background: var(--mo-ink); color: var(--mo-bg); }
 .mo-zoom-turns .done::after { content: '✓'; margin-left: 4px; }
+.mo-zoom input[type="range"] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--mo-acc); }
 .mo-zoom-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .mo-zoom-steps .mo-btn { padding-inline: 4px; }
 #btnZoomBack { margin: 8px 0; }

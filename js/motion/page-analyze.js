@@ -22,6 +22,7 @@ import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 import { pitchClue, confirmsPitch } from './pitchlike.js?v=7';
 import { diagNewRun, diagNote, diagError, showDiag } from './diaglog.js?v=1';
+import { makeLimit, LimitError, capQuality } from './readlimit.js?v=1';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 let seen = new Map();                        // 영상 시각마다 찾은 사람들(같은 시각 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
@@ -38,6 +39,12 @@ const AIM_TOL_S = 0.1;   // 다시 읽은 데서 찾은 릴리스 · 임팩트�
 const LOST_MORE = 0.2;   // 장면에서 다시 고른 사람을 이만큼(프레임 비율) 더 자주 놓쳤으면 잘못 고른 것으로 본다(readShot)
 let press = 0;           // 「분석 시작」을 누른 횟수 — 읽은 것에 적어 두고, 앞서 눌렀을 때 읽은 것을 다시 썼는지 가린다
 let readLabel = '동작을 읽는 중…';   // 읽는 동안 상태 글(다시 읽을 때는 그렇다고 알린다)
+let limit = makeLimit();   // 이번 분석의 다시 읽기 상한 — analyze() · measure() 가 새로 만든다
+// 분석하는 동안의 상태 글 — 몇 번째 다시 읽기인지 앞에 붙인다
+const say = (text) => setStatus(limit.current ? `다시 읽기 ${limit.current}번째 · ${text}` : text);
+const unlessLimit = (fallback) => (e) => { if (e instanceof LimitError) return fallback; throw e; };   // 상한에 걸렸으면 fallback 을 쓴다
+const LIMIT_TEXT = ' · 다시 읽기가 길어져서 멈추고, 그때까지 읽은 동작으로 계산했어요';
+const LIMIT_FAIL_TEXT = '다시 읽기가 길어져서 분석을 멈췄어요. 분석 구간을 줄이거나 「선수 고르기」로 선수를 감싼 뒤 다시 눌러 주세요.';
 
 export const ENGINE_FAIL_TEXT = '분석 엔진을 불러오거나 실행하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
 
@@ -47,6 +54,7 @@ export async function analyze() {
   clearResult();
   setBusy(true);
   press++;
+  limit = makeLimit();
   let got, step = 'start';   // step = 진단 정보에 남길 지금 단계
   try {
     diagNewRun({
@@ -65,16 +73,18 @@ export async function analyze() {
     got = retry.got;
   } catch (e) {
     diagError('analyzeFail', e, { step });
-    setStatus(ENGINE_FAIL_TEXT, true);
+    setStatus(e instanceof LimitError ? LIMIT_FAIL_TEXT : ENGINE_FAIL_TEXT, true);
     showDiag('diagCopy', true);
     return;
   } finally {
+    noteRereads();
     setBusy(false);
   }
   const { first, last, hand, later } = got, { pitched, tried } = retry;
   if (pitched) opt = { ...opt, mode: 'pitch' };
   if (pitched) setMode('pitch', true);   // 끝까지 읽었을 때만 바꾼다 — 계산하는 compute() 가 고르는 칸(options())을 본다
   if (hand) { el.setup.elements.hand.value = hand; swappedTo = hand; }   // 끝까지 읽었을 때만 바꾼다(중단하면 그대로)
+  markLimited(last);
   showRead(last);
   keepPick(opt, last);
   const { picked } = last, reused = last.read.press !== press, fixed = last !== first;
@@ -83,10 +93,17 @@ export async function analyze() {
   if (r && reused) setStatus(el.status.textContent + REUSED_TEXT);
   if (r && picked) setStatus(`${el.status.textContent} · ${AUTO_PICK_TEXT}`);
   if (r && fixed) setStatus(el.status.textContent + (later ? LATER_TEXT : FIXED_TEXT));
+  if (r && limit.why) setStatus(el.status.textContent + LIMIT_TEXT);
   // 결과는 영상 카드 아래에 생긴다 → 폰에서는 화면 두 장 넘게 아래라 끝난 줄 모르기 쉽다. 새로 분석했을 때만 결과로 내려간다(기록 불러오기 · 좌우 바꾸기는 그대로)
   if (r) reveal(el.results);
   if (r) track('motion_analyze', { mode: r.mode, quality: r.quality.level, picked: Boolean(state.region), auto: picked, fps: Math.round(r.fps), reused, pitched, pitchTried: tried });
 }
+
+// 이번 분석이 다시 읽기 상한에 걸렸는지 쓸 포즈에 적는다(evaluate 가 본다) — 같은 구간을 다시 분석해 안 걸렸으면 지워진다
+const markLimited = (got) => { got.read.clip.limited = Boolean(limit.why); };
+
+// 다시 읽기를 몇 번 · 얼마나 했는지 진단 정보에 남긴다
+const noteRereads = () => diagNote('reread', { count: limit.rereads, seconds: limit.seconds, limit: limit.why || '안 걸림' });
 
 // 구간을 읽고 릴리스 · 임팩트 앞뒤를 다시 읽는다 → { first(처음 읽은 것), last(쓸 것), hand(바꾼 손 'L' | 'R' | null), later(뒤에 나온 타자를 읽었나) } | null(중단)
 //  · autoHand: 던지는 손이 반대로 보이면 반대 손으로 다시 읽는다(「분석 시작」만 — 한꺼번에 분석은 표의 손 그대로 잰다)
@@ -165,8 +182,11 @@ function notBatterIn({ read: { clip } }, opt) {
 //  → { result, spread, at(릴리스 · 임팩트 시각 · 영상 초 | null), other(감싼 선수 대신 다른 사람만 있었다) } | null(중단)
 //  · 부르는 쪽이 setBusy 를 켜고 끈다(한 구간마다 끄면 그 사이 다른 버튼이 눌린다)
 export async function measure(opt, range, hz) {
-  const got = await readSettled(opt, range, hz);
+  limit = makeLimit();
+  const got = await readSettled(opt, range, hz).catch(unlessLimit('limit')).finally(noteRereads);
+  if (got === 'limit') return { result: { ok: false, reason: 'limit' }, spread: null, at: null, other: false };   // 이 줄만 「분석 못 함」, 나머지는 이어 간다
   if (!got) return null;
+  markLimited(got.last);
   const { read: { clip }, region } = got.last, { result, spread } = evaluate(clip, opt, null);
   return { result, spread, at: result.ok ? frameTime(clip, result.events.main) : null, other: onlyOthers(result, clip, region) };
 }
@@ -222,7 +242,7 @@ const missedInBox = ({ read: { clip }, region }, opt) => {
 async function readShot(opt, whole, hz) {
   const picked = await pickAuto(opt, whole.range, hz);
   if (state.stopping) return null;
-  const shot = picked ? await readRange(opt, whole.range, hz) : whole;
+  const shot = picked ? await readRange(opt, whole.range, hz).catch(unlessLimit(whole)) : whole;
   if (!shot) return null;
   if (!picked || lostShare(shot) > lostShare(whole) + LOST_MORE) { setRegion(whole.region, whole.regionAuto); return whole; }
   const clip = { ...shot.read.clip, cuts: whole.read.clip.cuts };   // 화면이 바뀌었다는 안내는 남긴다
@@ -262,7 +282,8 @@ async function readAround(opt, aim, first, at, hz) {
   const others = [];   // aim 과 다른 릴리스를 찾은 시각들(팔을 올리는 순간은 뺀다)
   let best = null;
   for (const w of wins) {
-    const read = sameRange(w, first.asked) && first.hz === hz ? first : await readRange(opt, w, hz);
+    const read = sameRange(w, first.asked) && first.hz === hz ? first : await readRange(opt, w, hz).catch(unlessLimit('limit'));
+    if (read === 'limit') break;   // 앞 칸을 제대로 읽었으면 그것을 쓴다
     if (!read) return null;
     const again = eventOf(read, opt);
     if (!again) continue;
@@ -355,9 +376,10 @@ const inFrame = (t, hz) => (Math.floor(t * hz + 1e-6) + 0.4) / hz;
 async function peopleAt(opt, t, tiles, step = '') {
   const key = [t, opt.model, tiles.length].join('|');
   if (seen.has(key)) return seen.get(key);
-  setStatus(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
+  limit.check();
+  say(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
   const landmarker = await loadLandmarker(opt.model);
-  setStatus(`분석할 선수를 찾는 중…${step}`);
+  say(`분석할 선수를 찾는 중…${step}`);
   const people = await findPeople(el.video, landmarker, t, tiles);
   seen.set(key, people);
   return people;
@@ -372,20 +394,23 @@ function remember(keyOf, range, read) {
 // 엔진으로 구간의 포즈를 읽는다 → { clip(setClip 에 넣을 것), range(장면이 바뀌어 줄인 구간 · 아니면 null), sure, press }, 중단했으면 null
 //  · sure = 모든 칸을 제때 옮겨 읽었고 도중에 깨진 것도 없는지. 느린 기기에서 옮기기가 늦어 엉뚱한 그림을 읽었으면 기억하지 않는다(다시 누르면 새로 읽게)
 async function readPoses(opt, range, hz) {
-  setStatus(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
+  limit.begin();
+  say(`분석 엔진을 불러오는 중… (처음 한 번만 받아요 · 약 ${DOWNLOAD_MB[opt.model]}MB)`);
   const landmarker = await loadLandmarker(opt.model);
-  setStatus('동작을 읽는 중…');
+  say('동작을 읽는 중…');
   const label = readLabel;
   const sampled = await samplePoses(el.video, landmarker, {
     start: range.start, end: range.end, hz, region: state.region, blob: state.file && state.file.blob, onProgress,
     onZoom: () => { readLabel = '선수를 크게 보고 한 번 더 읽는 중…'; },
-    onRetry: () => setStatus('네모 안의 다른 사람이 잡혔어요. 감싼 선수를 다시 찾는 중…'),
-    shouldStop: () => state.stopping,
+    onRetry: () => say('네모 안의 다른 사람이 잡혔어요. 감싼 선수를 다시 찾는 중…'),
+    shouldStop: () => state.stopping || limit.timeUp(),
   });
   readLabel = label;
   diagNote('read', { why: label, start: range.start, end: range.end, hz, frames: sampled.frames.length, missing: sampled.missing,
     late: sampled.late, cuts: sampled.cuts, degraded: Boolean(sampled.degraded), stopped: Boolean(sampled.stopped) });
+  if (sampled.stopped && !state.stopping) limit.check();   // 「중단」이 아니라 시간 상한으로 멈췄다 → 던진다
   if (sampled.stopped) return null;
+  limit.end();
   // 구간 안에서 화면이 바뀌었으면 가장 긴 장면만 남기고, 구간 표시도 그 장면으로 줄인다
   const shot = sampled.shot || { from: 0, to: sampled.frames.length - 1 };
   const one = shotFrames(sampled, shot, hz, range.start);
@@ -421,7 +446,7 @@ export function onProgress(done, total, frame) {
   el.progress.value = done / total;
   if (done === WARM_FRAMES) state.readStart = performance.now();
   const left = secondsLeft(done, total, state.readStart, performance.now());
-  setStatus(`${readLabel} ${done} / ${total} 프레임${left === null ? '' : ` · 약 ${left}초 남음`}`);
+  say(`${readLabel} ${done} / ${total} 프레임${left === null ? '' : ` · 약 ${left}초 남음`}`);
   draw();
 }
 
@@ -433,12 +458,13 @@ function inputOf(c, opt, eventIndex) {
 }
 
 // 포즈 → 지표 · 흔들림 폭(±) · 신뢰도 { result, spread } (분석이 안 됐으면 spread 는 null)
+//  · 다시 읽기 상한에 걸린 것(c.limited)은 「높음」이 되지 않는다
 //  · 흔들림이 값만큼 크면 신뢰도가 「낮음」이 된다 — 화면 · 저장 · 코치 · 한꺼번에 분석이 모두 이 값을 쓴다
 function evaluate(c, opt, eventIndex) {
   const input = inputOf(c, opt, eventIndex), result = analyzeMotion(input);
   if (!result.ok) return { result, spread: null };
   const spread = estimateSpread(input, result);
-  result.quality = spreadQuality(result, spread);
+  result.quality = capQuality(spreadQuality(result, spread), c.limited);
   return { result, spread };
 }
 
@@ -488,8 +514,8 @@ async function retryAsPitch(opt, got, hz) {
   const asPitch = { ...opt, mode: 'pitch' };
   diagNote('pitchTry', { clue });   // 타자로 읽은 것이 투구처럼 보여 투수로 다시 읽는다
   readLabel = clue === 'yes' ? PITCH_READ_TEXT : PITCH_TRY_TEXT;
-  const read = await readSettled(asPitch, { ...state.range }, hz, true);
-  const sure = Boolean(read) && (clue === 'yes' || pitchConfirmed({ ...asPitch, hand: read.hand || asPitch.hand }, read.last));
+  const read = await readSettled(asPitch, { ...state.range }, hz, true).catch(unlessLimit('limit'));   // 상한이면 타자로 읽은 것을 그대로 쓴다
+  const sure = Boolean(read) && read !== 'limit' && (clue === 'yes' || pitchConfirmed({ ...asPitch, hand: read.hand || asPitch.hand }, read.last));
   if (sure) return { got: read, pitched: true, tried: clue === 'maybe' };
   setRegion(got.last.region, got.last.regionAuto);
   return read ? { got, pitched: false, tried: true } : null;

@@ -27,7 +27,8 @@ import {
   fileRef, useVideo, dropVideo, setRange,
 } from './page.js?v=43';
 import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=45';
-import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=79';
+import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=80';
+import { capQuality } from './readlimit.js?v=1';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
 export const MB = (bytes) => Math.max(1, Math.round(bytes / 1e6));
@@ -79,7 +80,7 @@ export async function pruneLibrary() {
 export async function save() {
   const r = state.result, c = state.clip;
   if (!r || !c) return;
-  const entry = { id: Date.now(), at: new Date().toISOString(), name: el.player.value.trim(), mode: r.mode, hand: r.hand, fps: round2(r.fps), calc: ANALYSIS_V, quality: r.quality.level,
+  const entry = { id: Date.now(), at: new Date().toISOString(), name: el.player.value.trim(), mode: r.mode, hand: r.hand, fps: round2(r.fps), calc: ANALYSIS_V, quality: r.quality.level, ...(c.limited && { limited: true }),   // limited = 다시 읽기 상한에 걸린 분석 — 다시 열어 계산해도 「높음」이 안 되게
     ...sequenceOf(r), metrics: summarize(r), spread: roundSpread(state.spread), framing: roundFraming(state.framing), range: clipRange(c), hasData: false, video: null };
   if (!addEntry(entry)) { el.saveMsg.textContent = '저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'; return; }
   track('motion_save', { mode: entry.mode, quality: entry.quality });
@@ -124,7 +125,7 @@ export async function loadEntry(e) {
   setRegion(null);   // 앞 영상에서 그린 선수 네모 · 찾은 순간은 이 기록의 영상과 맞지 않는다
   el.setup.elements.mode.value = e.mode; el.setup.elements.hand.value = e.hand; markHandPicked(); markModePicked(); setSlow(el.setup.elements.slow, slowOf(clip.slow));
   const frames = unpackFrames(clip), offset = video ? video.offset : 0;   // 다른 기기에서 받은 영상은 분석 구간만 담겨 있어 시간을 그만큼 당긴다
-  setClip({ frames, start: clip.start - offset, times: shiftTimes(clip.times, offset), hz: clip.hz, aspect: clip.aspect, missing: frames.filter((f) => !f.world).length });
+  setClip({ frames, start: clip.start - offset, times: shiftTimes(clip.times, offset), hz: clip.hz, aspect: clip.aspect, missing: frames.filter((f) => !f.world).length, limited: Boolean(e.limited) });
   state.restore = { range: shiftRange(e.range, offset), eventIndex: clip.eventIndex, name: e.name };
   state.loadedId = e.id; state.attaching = null;   // 「영상 다시 고르기」로 붙인 영상을 이 기록에 저장할 때 쓴다
   el.player.value = e.name || '';
@@ -302,7 +303,7 @@ async function recalcPatch(e) {
   if (!r.ok) return null;
   const raw = estimateSpread(input, r), spread = roundSpread(raw);
   // fps 도 고친다 — 겹친 칸을 빼면 실제 초당 장 수가 달라지고(60 → 30), 목록 · 비교 표의 순서 판정이 이 값을 쓴다(metrics.js entrySequenceText)
-  return { calc: ANALYSIS_V, fps: round2(r.fps), quality: spreadQuality(r, raw).level, ...sequenceOf(r), metrics: summarize(r), spread };
+  return { calc: ANALYSIS_V, fps: round2(r.fps), quality: capQuality(spreadQuality(r, raw), e.limited).level, ...sequenceOf(r), metrics: summarize(r), spread };
 }
 
 // 페이지를 열 때: 예전 규칙으로 계산한 기록을 다시 계산해 고쳐 두고, 로그인했으면 서버에도 고친다

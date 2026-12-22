@@ -9,10 +9,10 @@ import { mapToFrame, cropBox } from './view.js?v=12';
 import { BOOST, blendResults, clampTo, worthZoom, keepZoomed } from './boost.js?v=1';
 import { wholeIn } from './autopick.js?v=18';
 import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=12';
-import { decodeAt, fileFps } from './decode.js?v=9';
+import { decodeAt, fileFps } from './decode.js?v=11';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
 import { diagVideo, diagNote, diagError } from './diaglog.js?v=1';
-import { untilVisible, flips, watchGpu, gpuLost } from './pause.js?v=1';
+import { untilVisible, flips, watchGpu, gpuLost } from './pause.js?v=2';
 
 // 엔진 · 모델은 저장소 vendor/ 에 넣어 같은 사이트에서 받는다(출처 · 라이선스는 vendor/README.md).
 //  CDN 이 바쁘거나 막히면 분석이 시작도 못 했다 — 같은 사이트면 SW 캐시(sw.js VENDOR_CACHE)로 두 번째부터 인터넷 없이 돈다

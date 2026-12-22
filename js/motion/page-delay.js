@@ -8,8 +8,8 @@ import { chooseMime } from './capture.js?v=1';
 import { canCut, MIN_VIDEO_BYTES } from './cut.js?v=2';
 import { stampName, extOf } from './fileout.js?v=1';
 import { reveal } from './folders.js?v=1';
-import { openVideo } from './page-input.js?v=90';
-import { $, el } from './page.js?v=44';
+import { openVideo } from './page-input.js?v=92';
+import { $, el } from './page.js?v=46';
 import { track } from './usage.js?v=1';
 
 const ui = {

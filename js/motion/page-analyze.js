@@ -6,24 +6,24 @@ import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } 
 import { WRIST_SEEN_MIN } from './rules.js?v=16';
 import { LM, visible } from './landmarks.js?v=10';
 import { estimateSpread, spreadQuality } from './spread.js?v=44';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=49';
-import { findBatter } from './findbatter.js?v=13';
-import { findPitcher } from './findpitcher.js?v=7';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=51';
+import { findBatter } from './findbatter.js?v=15';
+import { findPitcher } from './findpitcher.js?v=9';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
 import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=18';
 import { FAIL_TEXT } from './metrics.js?v=28';
 import { dropStrays } from './track.js?v=12';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=44';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=46';
-import { renderResult, clearViews } from './page-results.js?v=64';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=46';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=48';
+import { renderResult, clearViews } from './page-results.js?v=66';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 import { pitchClue, confirmsPitch } from './pitchlike.js?v=7';
 import { diagNewRun, diagNote, diagError, showDiag } from './diaglog.js?v=1';
 import { makeLimit, LimitError, capQuality } from './readlimit.js?v=1';
-import { untilVisible, flips, hiddenMs, seenNow, gpuLost } from './pause.js?v=1';
+import { untilVisible, flips, stops, stoppedMs, runningNow, gpuLost } from './pause.js?v=2';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
 let seen = new Map();                        // 영상 시각마다 찾은 사람들(같은 시각 · 엔진이면 다시 찾지 않는다). reads 와 같이 비운다
@@ -40,7 +40,7 @@ const AIM_TOL_S = 0.1;   // 다시 읽은 데서 찾은 릴리스 · 임팩트�
 const LOST_MORE = 0.2;   // 장면에서 다시 고른 사람을 이만큼(프레임 비율) 더 자주 놓쳤으면 잘못 고른 것으로 본다(readShot)
 let press = 0;           // 「분석 시작」을 누른 횟수 — 읽은 것에 적어 두고, 앞서 눌렀을 때 읽은 것을 다시 썼는지 가린다
 let readLabel = '동작을 읽는 중…';   // 읽는 동안 상태 글(다시 읽을 때는 그렇다고 알린다)
-let limit = makeLimit(seenNow);   // 이번 분석의 다시 읽기 상한 — analyze() · measure() 가 새로 만든다
+let limit = makeLimit(runningNow);   // 이번 분석의 다시 읽기 상한 — analyze() · measure() 가 새로 만든다
 // 분석하는 동안의 상태 글 — 몇 번째 다시 읽기인지 앞에 붙인다
 const say = (text) => setStatus(limit.current ? `다시 읽기 ${limit.current}번째 · ${text}` : text);
 const unlessLimit = (fallback) => (e) => { if (e instanceof LimitError) return fallback; throw e; };   // 상한에 걸렸으면 fallback 을 쓴다
@@ -57,8 +57,8 @@ export async function analyze() {
   clearResult();
   setBusy(true);
   press++;
-  limit = makeLimit(seenNow);
-  const seen0 = flips(), rest0 = hiddenMs();
+  limit = makeLimit(runningNow);
+  const stops0 = stops(), stopped0 = stoppedMs();
   let got, step = 'start';   // step = 진단 정보에 남길 지금 단계
   try {
     diagNewRun({
@@ -83,7 +83,7 @@ export async function analyze() {
     return;
   } finally {
     noteRereads();
-    diagNote('pause', { count: flips() - seen0, seconds: (hiddenMs() - rest0) / 1000 });
+    diagNote('pause', { count: stops() - stops0, seconds: (stoppedMs() - stopped0) / 1000 });
     setBusy(false);
   }
   const { first, last, hand, later } = got, { pitched, tried } = retry;
@@ -197,7 +197,7 @@ function notBatterIn({ read: { clip } }, opt) {
 //  → { result, spread, at(릴리스 · 임팩트 시각 · 영상 초 | null), other(감싼 선수 대신 다른 사람만 있었다) } | null(중단)
 //  · 부르는 쪽이 setBusy 를 켜고 끈다(한 구간마다 끄면 그 사이 다른 버튼이 눌린다)
 export async function measure(opt, range, hz) {
-  limit = makeLimit(seenNow);
+  limit = makeLimit(runningNow);
   const got = await readSettled(opt, range, hz).catch(unlessLimit('limit')).finally(noteRereads);
   if (got === 'limit') return { result: { ok: false, reason: 'limit' }, spread: null, at: null, other: false };   // 이 줄만 「분석 못 함」, 나머지는 이어 간다
   if (!got) return null;

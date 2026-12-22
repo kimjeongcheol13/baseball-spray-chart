@@ -10,7 +10,7 @@
 //    선수 네모 있음 · 없음 모두 관절 좌표가 같았다
 //  · mp4 상자 읽기는 mp4box.js(BSD-3-Clause). 쓸 때만 받는다. 버전은 고정한다
 import { diagVideo } from './diaglog.js?v=1';
-import { flips } from './pause.js?v=1';
+import { flips } from './pause.js?v=2';
 
 // 저장소 vendor/ 에 넣은 mp4box.js(BSD-3-Clause) — 같은 사이트에서 받는다(vendor/README.md)
 const MP4BOX = new URL('../../vendor/mp4box-2.4.1/mp4box.all.mjs', import.meta.url).href;

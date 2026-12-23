@@ -8,7 +8,7 @@
   var BALLS = [0, 1, 2, 3, 4].map(function (i) { return { t: 1 + i / 10, x: 0.4 + i * 0.02, y: 0.2 + i * 0.05, rw: 5 / 1920 }; });
 
   test('(준비) 미트 확대 모듈을 불러온다', async function () {
-    Z = await import('/js/motion/mitt-zoom.js?v=4');
+    Z = await import('/js/motion/mitt-zoom.js?v=5');
     ok(typeof Z.zoomBox === 'function', '모듈 로드');
   });
 
@@ -77,7 +77,24 @@
 
   test('추천에서 몇 장 떨어졌나', function () {
     eq(Z.offsetFromFirst(10, 10), '앱이 추천한 프레임');
-    eq(Z.offsetFromFirst(7, 10), '추천보다 3장 앞');
-    eq(Z.offsetFromFirst(12, 10), '추천보다 2장 뒤');
+    eq(Z.offsetFromFirst(7, 10), '추천보다 3장 전');
+    eq(Z.offsetFromFirst(12, 10), '추천보다 2장 후');
+  });
+
+  test('많이 다르게 골랐다는 알림: 1/30초 넘게 후 · 2/30초 넘게 전부터', function () {
+    var first = 100;
+    [[30, 2, 3], [60, 3, 5], [120, 5, 9], [240, 9, 17]].forEach(function (row) {
+      var fps = row[0], late = row[1], early = row[2], on = function (gap) { return Z.farPickText(first + gap, first, fps) !== null; };
+      eq([on(late - 1), on(late)], [false, true], fps + 'fps ' + late + '장 후부터');
+      eq([on(1 - early), on(-early)], [false, true], fps + 'fps ' + early + '장 전부터');
+      ok(!on(0), fps + 'fps 같은 프레임');
+    });
+    eq(Z.farPickText(103, 100, 60), '앱이 본 놓는 순간보다 3장 늦게 골랐어요. 공이 손을 떠난 첫 프레임이 맞는지 한 번 더 봐 주세요.');
+    eq(Z.farPickText(95, 100, 60).indexOf('앱이 본 놓는 순간보다 5장 일찍 골랐어요.'), 0, '일찍');
+  });
+
+  test('① 그림 밑 글자: 앱이 본 놓는 순간에서 몇 장 떨어졌나', function () {
+    eq([Z.offsetFromRelease(10, 10), Z.offsetFromRelease(4, 10), Z.offsetFromRelease(11, 10)],
+      ['앱이 본 놓는 순간', '앱이 본 놓는 순간보다 6장 전', '앱이 본 놓는 순간보다 1장 후']);
   });
 })();

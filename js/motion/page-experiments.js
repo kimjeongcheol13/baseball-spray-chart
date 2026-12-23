@@ -15,7 +15,7 @@ import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=46';
 import { showStuff, startStuff } from './page-stuff.js?v=45';
 import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=33';
-import { firstFrameAfter, handBox, offsetFromFirst, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=4';
+import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
 import { paint } from './release-strip.js?v=32';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=7';
 
@@ -39,7 +39,7 @@ const SPIN_WHY = {
 // 잴 것 — steps: 찍을 차례(tap = 영상에서 공 · 끝점을 누른다, 아니면 지금 프레임 시각만 · place = 자리만 쓰고 시각은 안 쓴다
 //   · multi = 여러 번 찍어 목록으로 모은다 · ball = 누른 곳 둘레에서 공을 찾아 가운데로 맞춘다), inputs: 같이 적을 숫자 칸, ready: 계산해 볼 만큼 찍었나, fail: 그런데도 계산이 안 될 때 안내
 const PAIR = (m) => m.a && m.b;
-const PAIR_FAIL = '두 프레임이 너무 가깝거나 순서가 바뀌었어요. 뒤 프레임을 2프레임 이상 뒤에서 찍어 주세요.';
+const PAIR_FAIL = '두 프레임이 너무 가깝거나 순서가 바뀌었어요. 둘째 프레임은 첫째보다 2장 이상 후여야 해요.';
 const KINDS = {
   speed: {
     mode: 'pitch', label: '구속',
@@ -56,7 +56,7 @@ const KINDS = {
     //    · blind = 「안 보여요」를 눌렀을 때 먼저 알릴 말(없으면 바로 손 칸) · here · no = 두 버튼 글
     turns: {
       a: {
-        ask: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', '가운데가 공이 손을 떠나는 자리예요. 그림을 누르면 그곳이 가운데로 와요.'],
+        ask: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', '공이 아직 손에 있으면 ▶, 이미 떠났으면 ◀로 넘겨 처음 떠난 장을 찾아요.'],
         find: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', '투수 손을 누르면 그곳이 가운데로 와요. 막대와 버튼으로 넘겨요.'],
         hand: ['영상을 공이 손을 떠나는 프레임으로 옮겨 주세요.', '아래 「공이 손을 떠난 첫 프레임」의 「지금 프레임」을 누르면 돼요.'],
         here: '이 프레임에서 손을 떠났어요', no: '손이 안 보여요 — 직접 찍을게요',
@@ -68,7 +68,7 @@ const KINDS = {
         here: '이 프레임에서 닿았어요', no: '닿는 순간이 안 보여요',
       },
     },
-    askEarly: ['② 앱이 공을 끝까지 못 따라간 것 같아요.', '뒤로 넘기며 미트에 닿은 첫 프레임을 찾아요. 안 보이면 「닿는 순간이 안 보여요」를 눌러요.'],
+    askEarly: ['② 앱이 공을 끝까지 못 따라간 것 같아요.', '▶로 넘기며 미트에 닿은 첫 프레임을 찾아요. 안 보이면 「닿는 순간이 안 보여요」를 눌러요.'],
     tooFast: ['구속이 150km/h를 넘게 나왔어요.', '끝 프레임이나 놓는 순간을 다시 확인해 주세요.'],
     notes: [
       '중계 슬로 리플레이는 몇 배 느린지 정해져 있지 않아요. 같은 공의 중계 구속을 넣으면 배속을 알려 주고, 그 배속으로 두면 같은 리플레이에서 회전수도 잴 수 있어요.',
@@ -815,6 +815,13 @@ function paintBox(canvas, v, box) {
   canvas.getContext('2d').drawImage(v, -box.x / box.w * side, -box.y / box.h * side, side / box.w, side / box.h);
 }
 
+// 그림 밑 글자의 앞부분: 추천에서 몇 장 떨어졌나(추천이 없으면 빈 글자)
+function offsetText(frame) {
+  const { balls, first, key } = exp.zoom;
+  if (!balls) return '';
+  return `${key === 'a' ? offsetFromRelease(frame, first.a) : offsetFromFirst(frame, first[key])} · `;
+}
+
 // 확대 화면을 지금 영상 프레임으로 그린다 — 옮기는 중이면 앞 그림을 두고, 다 옮기면(seeked) 다시 부른다
 function renderZoom() {
   const v = el.video, canvas = $('zoomView'), usable = v.videoWidth > 0 && !asking(), on = isView('zoom') && usable;
@@ -825,7 +832,7 @@ function renderZoom() {
   renderTurn();
   renderReady();
   if (!canvas.clientWidth || v.seeking || v.readyState < 2) return;   // 다른 탭이면 폭이 0 — 돌아올 때 그린다
-  const { balls, first, key } = exp.zoom, frame = Math.min(frameOf(v.currentTime), lastFrame()), t = frameCenter(frame);
+  const { key } = exp.zoom, frame = Math.min(frameOf(v.currentTime), lastFrame()), t = frameCenter(frame);
   const picked = isPicked(key) && frameOf(exp.marks[key].t) === frame;
   exp.zoom.shown = frame;
   if (exp.zoom.seenAt === null) {
@@ -836,7 +843,7 @@ function renderZoom() {
   exp.zoom.box = boxNow(t);
   paintBox(canvas, v, exp.zoom.box);
   renderSeek(frame);
-  $('zoomCap').textContent = `${balls ? offsetFromFirst(frame, first[key]) + ' · ' : ''}${timeText(t)}${picked ? ' · ✓ 고름' : ''}`;
+  $('zoomCap').textContent = `${offsetText(frame)}${timeText(t)}${picked ? ' · ✓ 고름' : ''}`;
 }
 
 // 찾은 공은 재기 첫 프레임을 기준으로 흔들림을 쟀다 → 손으로 찍는 기준(shakeRef)으로 옮길 양 { sx, sy }
@@ -1062,6 +1069,14 @@ function pickText(r) {
   return key === 'b' && r && speedEndEarly(r) ? KINDS.speed.askEarly : turn.ask;
 }
 
+// 고른 ① 이 앱이 본 놓는 순간과 많이 다르면 숫자 밑에 붙일 알림 [] | [글] — 막지는 않는다
+function farPickNote() {
+  if (!exp.zoom || !exp.zoom.balls) return [];   // 손으로 연 화면은 앱이 본 순간이 없다
+  const shotFps = fps() * options().slow;   // 실제 1초에 찍은 장 수
+  const text = farPickText(frameOf(exp.marks.a.t), exp.zoom.first.a, shotFps);
+  return text ? [node('small', 'warn', text)] : [];
+}
+
 function renderResult(r) {
   const out = $('expResult');
   if (asking()) {
@@ -1091,7 +1106,7 @@ function renderResult(r) {
   }
   const [text, warn] = resultText(r);
   out.textContent = `추정 · ${text}`;
-  if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r));
+  if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r), ...farPickNote());
   if (!exp.tracked.has(exp.kind)) { exp.tracked.add(exp.kind); track('motion_experiment', { kind: exp.kind }); }
   return warn;
 }

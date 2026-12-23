@@ -7,6 +7,20 @@
   var source = async function (path) { return (await fetch(path)).text(); };
   var urlIn = function (code, name) { return code.match(new RegExp(name.replace('.', '\\.') + '\\?v=\\d+'))[0]; };
 
+  // 메모리에서 바로 읽는 Blob: 진짜 Blob 은 읽기를 다른 프로세스에 맡기는데, 그 사이 가상 시계가 수십 초씩 앞서가 GitHub 에서 예산(600초)을 다 썼다
+  //  · 진짜 Blob 으로 읽는 것은 첫 테스트에서 한 번 본다
+  var RealBlob = window.Blob;
+  function bytesOf(part) { return part instanceof MemoryBlob ? part.bytes : part; }
+  function MemoryBlob(parts, options) {
+    this.bytes = new Uint8Array(parts.reduce(function (n, part) { return n + bytesOf(part).length; }, 0));
+    parts.reduce(function (at, part) { this.bytes.set(bytesOf(part), at); return at + bytesOf(part).length; }.bind(this), 0);
+    this.size = this.bytes.length;
+    this.type = (options && options.type) || '';
+  }
+  MemoryBlob.prototype.slice = function (from, to) { return new MemoryBlob([this.bytes.slice(from, to)]); };
+  MemoryBlob.prototype.arrayBuffer = async function () { return this.bytes.slice().buffer; };
+  window.Blob = MemoryBlob;
+
   // ── 영상 파일 만들기 ──
   function u16(n) { return [(n >> 8) & 255, n & 255]; }
   function u32(n) { return u16(n >>> 16).concat(u16(n & 65535)); }
@@ -59,6 +73,8 @@
     eq(await D.fileFps(mp4(240, 60)), 240, 'mp4 240');
     eq(await P.estimateFps(mp4(240, 60)), 120, '240 은 120 으로 읽는다');
     eq(await P.estimateFps(mp4(30, 60)), 30, 'mp4 30');
+    window.Blob = RealBlob;
+    try { eq(await P.estimateFps(new Blob([mp4(30, 60).bytes])), 30, '진짜 Blob'); } finally { window.Blob = MemoryBlob; }
     eq(await P.estimateFps(webm(60, 90)), 60, 'webm 60 — 간격이 16 · 17 로 섞여도');
     eq(await P.estimateFps(webm(30, 90)), 30, 'webm 30');
     eq(Math.round(await D.fileFps(webm(240, 90))), 240, 'webm 240 도 60 으로 깎지 않는다');
@@ -126,6 +142,7 @@
     document.body.append(frame);
     await loaded;
     var win = frame.contentWindow, app = await source('/js/motion/app.js');
+    win.Blob = MemoryBlob;
     return { frame: frame, win: win, load: function (name) { return win.eval('import("' + base + urlIn(app, name) + '")'); } };
   }
   function giveVideo(page, blob) {

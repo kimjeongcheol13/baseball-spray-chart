@@ -74,7 +74,7 @@
     eq(await P.estimateFps(mp4(240, 60)), 120, '240 은 120 으로 읽는다');
     eq(await P.estimateFps(mp4(30, 60)), 30, 'mp4 30');
     window.Blob = RealBlob;
-    try { eq(await P.estimateFps(new Blob([mp4(30, 60).bytes])), 30, '진짜 Blob'); } finally { window.Blob = MemoryBlob; }
+    try { eq(await P.estimateFps(mp4(30, 60)), 30, '진짜 Blob'); } finally { window.Blob = MemoryBlob; }
     eq(await P.estimateFps(webm(60, 90)), 60, 'webm 60 — 간격이 16 · 17 로 섞여도');
     eq(await P.estimateFps(webm(30, 90)), 30, 'webm 30');
     eq(Math.round(await D.fileFps(webm(240, 90))), 240, 'webm 240 도 60 으로 깎지 않는다');

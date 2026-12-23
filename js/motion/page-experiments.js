@@ -15,7 +15,7 @@ import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=44';
 import { showStuff, startStuff } from './page-stuff.js?v=43';
 import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=31';
-import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, openFrame, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
+import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
 import { paint } from './release-strip.js?v=30';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=5';
 
@@ -39,7 +39,7 @@ const SPIN_WHY = {
 // 잴 것 — steps: 찍을 차례(tap = 영상에서 공 · 끝점을 누른다, 아니면 지금 프레임 시각만 · place = 자리만 쓰고 시각은 안 쓴다
 //   · multi = 여러 번 찍어 목록으로 모은다 · ball = 누른 곳 둘레에서 공을 찾아 가운데로 맞춘다), inputs: 같이 적을 숫자 칸, ready: 계산해 볼 만큼 찍었나, fail: 그런데도 계산이 안 될 때 안내
 const PAIR = (m) => m.a && m.b;
-const PAIR_FAIL = '두 프레임이 너무 가깝거나 순서가 바뀌었어요. 뒤 프레임을 2프레임 이상 뒤에서 찍어 주세요.';
+const PAIR_FAIL = '두 프레임이 너무 가깝거나 순서가 바뀌었어요. 둘째 프레임은 첫째보다 2장 이상 후여야 해요.';
 const KINDS = {
   speed: {
     mode: 'pitch', label: '구속',
@@ -56,7 +56,7 @@ const KINDS = {
     //    · blind = 「안 보여요」를 눌렀을 때 먼저 알릴 말(없으면 바로 손 칸) · here · no = 두 버튼 글
     turns: {
       a: {
-        ask: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', '앞으로(▶) 넘기며 공이 손을 떠난 첫 프레임을 찾아요. 이미 떠나 있으면 뒤로(◀) 돌아가요.'],
+        ask: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', '공이 아직 손에 있으면 ▶, 이미 떠났으면 ◀로 넘겨 처음 떠난 장을 찾아요.'],
         find: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', '투수 손을 누르면 그곳이 가운데로 와요. 막대와 버튼으로 넘겨요.'],
         hand: ['영상을 공이 손을 떠나는 프레임으로 옮겨 주세요.', '아래 「공이 손을 떠난 첫 프레임」의 「지금 프레임」을 누르면 돼요.'],
         here: '이 프레임에서 손을 떠났어요', no: '손이 안 보여요 — 직접 찍을게요',
@@ -68,7 +68,7 @@ const KINDS = {
         here: '이 프레임에서 닿았어요', no: '닿는 순간이 안 보여요',
       },
     },
-    askEarly: ['② 앱이 공을 끝까지 못 따라간 것 같아요.', '뒤로 넘기며 미트에 닿은 첫 프레임을 찾아요. 안 보이면 「닿는 순간이 안 보여요」를 눌러요.'],
+    askEarly: ['② 앱이 공을 끝까지 못 따라간 것 같아요.', '▶로 넘기며 미트에 닿은 첫 프레임을 찾아요. 안 보이면 「닿는 순간이 안 보여요」를 눌러요.'],
     tooFast: ['구속이 150km/h를 넘게 나왔어요.', '끝 프레임이나 놓는 순간을 다시 확인해 주세요.'],
     notes: [
       '중계 슬로 리플레이는 몇 배 느린지 정해져 있지 않아요. 같은 공의 중계 구속을 넣으면 배속을 알려 주고, 그 배속으로 두면 같은 리플레이에서 회전수도 잴 수 있어요.',
@@ -157,7 +157,6 @@ const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, a
 const kindsFor = (mode) => Object.keys(KINDS).filter((k) => KINDS[k].mode === mode);
 const kind = () => KINDS[exp.kind];
 const fps = () => Number($('expFps').value);
-const shotFps = () => fps() * options().slow;   // 실제 1초에 찍은 장 수
 const frameOf = (t) => Math.floor(t * fps() + 1e-6);
 // 프레임 가운데 시각(경계에 서면 브라우저마다 앞 · 뒤 프레임이 갈린다)
 // ponytail: 고른 fps 의 고른 간격으로 본다 — 29.97 · 가변 fps 영상은 수 초 뒤 한 프레임씩 어긋날 수 있다. 문제되면 rVFC mediaTime 으로 실제 프레임에 맞출 것
@@ -602,7 +601,7 @@ function fillAutoBalls() {
 }
 
 // 두 칸의 시각과 틀림은 experiments.js autoSpeedMarks 가 정한다 — 다시 찍으면 그 칸을 바꾼다
-//  · 두 칸은 추천일 뿐이다 — 확대 화면을 열어(showTurn) 사람이 고른 프레임으로 바꾼다
+//  · 두 칸은 추천일 뿐이다 — 확대 화면을 추천 프레임으로 열고, 사람이 고른 프레임으로 바꾼다
 function fillAutoSpeed(got) {
   Object.assign(exp.marks, autoSpeedMarks(got, { fps: fps(), slow: options().slow, stepS: got.stepS }));
   $('expHand').open = true;   // 채운 두 칸의 시각이 보이게(구속은 자동 칸이라 평소엔 접혀 있다)
@@ -642,19 +641,13 @@ function startZoom(found) {
   showTurn('a');
 }
 
-// 아직 안 고른 차례를 열 프레임: ① 은 추천보다 앞(앞으로만 넘기면 되게), ② 는 추천, 추천이 없으면 지금 프레임
-function startFrame(key) {
-  const { balls, first } = exp.zoom;
-  if (!balls) return Math.min(frameOf(el.video.currentTime), lastFrame());
-  return key === 'a' ? openFrame(first.a, shotFps()) : first[key];
-}
-
-// 그 차례의 확대 화면을 연다: 영상을 고른 프레임(아직이면 startFrame)으로 옮기고, 다 옮기면 그린다
+// 그 차례의 확대 화면을 연다: 영상을 고른 프레임(아직이면 추천 프레임, 추천이 없으면 지금 프레임)으로 옮기고, 다 옮기면 그린다
 function showTurn(key) {
+  const { first } = exp.zoom, now = Math.min(frameOf(el.video.currentTime), lastFrame());
   exp.zoom.key = key;
   openView();
   el.video.pause();
-  el.video.currentTime = isPicked(key) ? exp.marks[key].t : frameCenter(startFrame(key));
+  el.video.currentTime = isPicked(key) ? exp.marks[key].t : frameCenter(first[key] ?? now);
 }
 
 // 확대 화면을 (다시) 편다 — 그림이 보일 때까지, 보이고 DOUBLE_TAP_MS 까지는 고르지 못한다
@@ -1079,7 +1072,8 @@ function pickText(r) {
 // 고른 ① 이 앱이 본 놓는 순간과 많이 다르면 숫자 밑에 붙일 알림 [] | [글] — 막지는 않는다
 function farPickNote() {
   if (!exp.zoom || !exp.zoom.balls) return [];   // 손으로 연 화면은 앱이 본 순간이 없다
-  const text = farPickText(frameOf(exp.marks.a.t), exp.zoom.first.a, shotFps());
+  const shotFps = fps() * options().slow;   // 실제 1초에 찍은 장 수
+  const text = farPickText(frameOf(exp.marks.a.t), exp.zoom.first.a, shotFps);
   return text ? [node('small', 'warn', text)] : [];
 }
 
@@ -1206,7 +1200,7 @@ function markText(s, mark) {
   if (!mark || (s.multi && !mark.length)) return '';
   if (s.multi) return `✓ ${mark.length}개 찍음`;
   if (s.place) return '✓ 찍음';
-  if (isSuggested(s.key)) return `추천 ${timeText(frameCenter(exp.zoom.first[s.key]))}`;   // 그림 밑 글자가 가리키는 추천 프레임 · 같은 초
+  if (isSuggested(s.key)) return `추천 ${timeText(frameCenter(exp.zoom.first[s.key]))}`;   // 확대 화면과 같은 프레임 · 같은 초
   return '✓ ' + timeText(mark.t);
 }
 

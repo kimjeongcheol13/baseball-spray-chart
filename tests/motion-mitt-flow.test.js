@@ -19,8 +19,6 @@
   var pick = async function () { await T.sleep(600); await press('btnZoomHere'); };   // 차례가 바뀐 바로 뒤에는 안 받는다(두 번 톡톡)
   var cantSee = async function () { await T.sleep(600); await press('btnZoomNo'); };   // 고른 바로 뒤에는 안 받는다
   var go = function (step) { return tap(win.document.querySelector('#zoomSteps [data-step="' + step + '"]'), step + '장'); };
-  var EARLY = 6;   // ① 은 앱이 본 놓는 순간(61번째)보다 0.1초 앞에서 열린다 — 60fps 6장
-  var toSeen = async function () { await go(5); await go(1); };   // 첫 화면 → 앱이 본 놓는 순간
   var turn = function (key) { return tap(win.document.querySelector('#zoomTurns [data-turn="' + key + '"]'), '차례 ' + key); };
   var handMark = function (n) { return tap(win.document.querySelectorAll('#expSteps li')[n].querySelector('button'), '손 칸 ' + n); };
   var openHand = async function () { if (!$('expHand').open) await press('expHandTitle'); };   // 접힌 손 칸을 편다
@@ -53,7 +51,7 @@
       return range.getClientRects().length;
     });
   }
-  // 안내: 첫 문장은 크게, 나머지는 작은 글씨 두 줄 안 · 「버튼 이름」은 한 줄에 — 보통 폰(390px)과 작은 폰(360px)에서
+  // 작은 글씨(안내 · 알림)는 두 줄 안 · 「버튼 이름」은 한 줄에 — 보통 폰(390px)과 작은 폰(360px)에서
   function expectShortGuide(why) {
     var small = $('expResult').querySelector('small'), css = win.getComputedStyle(small);
     [360, 390].forEach(function (width) {
@@ -173,24 +171,24 @@
     eq(marks()[n].indexOf('✓ ' + shown), 0, '보이던 ' + shown + ' → ' + marks()[n]);
   }
 
-  test('처음은 ① 놓는 프레임, 앱이 본 놓는 순간보다 0.1초 앞 — 숫자도 저장도 없고 ② 는 아직 못 연다 · 누르는 곳은 44px', async function () {
+  test('처음은 ① 놓는 프레임, 앱이 본 놓는 순간부터 — 숫자도 저장도 없고 ② 는 아직 못 연다 · 누르는 곳은 44px', async function () {
     expectAsking('①', [true, true], '처음');
-    eq(text('zoomCap').indexOf('앱이 본 놓는 순간보다 ' + EARLY + '장 앞 · 55번째 프레임'), 0, text('zoomCap'));
-    ok(/앞으로\(▶\) 넘기며 공이 손을 떠난 첫 프레임을 찾아요\. 이미 떠나 있으면 뒤로\(◀\) 돌아가요/.test(text('expResult')), text('expResult'));
+    eq(text('zoomCap').indexOf('앱이 본 놓는 순간 · 61번째 프레임'), 0, text('zoomCap'));
+    ok(/공이 아직 손에 있으면 ▶, 이미 떠났으면 ◀로 넘겨 처음 떠난 장을 찾아요\.$/.test(text('expResult')), text('expResult'));
     ok($('btnTurnMitt').disabled, '② 는 ① 다음이다');
     ok($('zoomSeek').hidden && $('btnZoomWhole').hidden, '추천이 있으면 재생 막대 · 「영상 전체」는 없다');
     ok(win.__mayStart, '고르기 전에 분석이 바뀌면 처음부터 다시 찾는다');
     ok([].every.call($('expZoomAsk').querySelectorAll('button:not([hidden])'), function (b) { return b.getBoundingClientRect().height >= 44; }), '버튼 높이');
     ok(win.document.documentElement.scrollWidth <= 390, '가로로 넘치지 않는다');
+    var names = [].map.call($('expBox').querySelectorAll('[data-step], #expPrev, #expNext'), function (x) { return x.getAttribute('aria-label'); });
+    eq(names, ['5장 이전', '한 장 이전', '한 장 다음', '5장 다음', '한 프레임 이전', '한 프레임 다음'], '화면 읽기용 이름도 「앞으로 · 뒤로」를 안 쓴다');
   });
 
-  test('1장 · 5장씩 넘긴다 — 앱이 본 놓는 순간에 오면 그림 밑에 알린다', async function () {
-    await toSeen();
-    eq(text('zoomCap').indexOf('앱이 본 놓는 순간 · 61번째 프레임'), 0, text('zoomCap'));
+  test('1장 · 5장씩 넘긴다 — 앱이 본 놓는 순간에서 몇 장 전 · 후인지 그림 밑에 알린다', async function () {
     await go(5);
-    eq(text('zoomCap').indexOf('앱이 본 놓는 순간보다 5장 뒤'), 0, text('zoomCap'));
+    eq(text('zoomCap').indexOf('앱이 본 놓는 순간보다 5장 후'), 0, text('zoomCap'));
     await go(-5); await go(-1);
-    eq(text('zoomCap').indexOf('앱이 본 놓는 순간보다 1장 앞'), 0, text('zoomCap'));
+    eq(text('zoomCap').indexOf('앱이 본 놓는 순간보다 1장 전'), 0, text('zoomCap'));
     expectAsking('①', [true, true], '넘겨 봐도');
   });
 
@@ -281,18 +279,19 @@
       await pickRelease(gap);
       eq([NUMBER.test(text('expResult')), farNote()], [true, ''], gap + '장: 알리지 않는다');
     }
-    for (var far of [[-5, '5장 앞을'], [3, '3장 뒤를']]) {
+    for (var far of [[-5, '5장 일찍'], [3, '3장 늦게']]) {
       await pickRelease(far[0]);
       eq(farNote(), '앱이 본 놓는 순간보다 ' + far[1] + ' 골랐어요. 공이 손을 떠난 첫 프레임이 맞는지 한 번 더 봐 주세요.', far[0] + '장');
+      expectShortGuide('알림 ' + far[1]);
       ok(NUMBER.test(text('expResult')) && !$('stuffSave').disabled && !$('btnZoomSave').hidden, '막지 않는다: ' + text('expResult'));
     }
     await handMark(0);
-    ok(/3장 뒤를 골랐어요/.test(farNote()), '손 칸에서 찍은 ① 도 알린다: ' + farNote());
+    ok(/3장 늦게 골랐어요/.test(farNote()), '손 칸에서 찍은 ① 도 알린다: ' + farNote());
     await pickRelease(1);
     eq(farNote(), '', '다시 고르면 사라진다');
   });
 
-  test('느리게 재생되는 파일은 실제 시간으로 센다 — 4배면 24장 앞에서 열리고, 알림은 9장 뒤부터', async function () {
+  test('느리게 재생되는 파일은 실제 시간으로 센다 — 4배면 알림은 9장 늦게부터', async function () {
     var slow = win.document.querySelector('[name=slow]'), before = slow.value;
     var flight = win.document.querySelector('#expInputs [data-key=flight]'), meters = flight.value;
     var setSlowTo = async function (value, distance) {   // 거리도 줄인다 — 4배 빨라진 구속이 150km/h 에 막히지 않게
@@ -304,11 +303,11 @@
     await setSlowTo('4', '3');
     eq(slow.value, '4', '4배 칸이 있다');
     await pickRelease(8);
-    eq(farNote(), '', '8장 뒤는 1/30초');
+    eq(farNote(), '', '8장 후는 1/30초');
     await pickRelease(9);
-    ok(/9장 뒤를 골랐어요/.test(farNote()), '9장 뒤: ' + text('expResult'));
+    ok(/9장 늦게 골랐어요/.test(farNote()), '9장 후: ' + text('expResult'));
     await cantSee(); await press('btnZoomBack');
-    eq(text('zoomCap').indexOf('앱이 본 놓는 순간보다 24장 앞 · 37번째 프레임'), 0, text('zoomCap'));
+    eq(text('zoomCap').indexOf('앱이 본 놓는 순간 · 61번째 프레임'), 0, '4배여도 추천에서 열린다: ' + text('zoomCap'));
     await setSlowTo(before, meters);
     await pickRelease(1);
     await turn('a');
@@ -424,15 +423,14 @@
     eq(text('btnZoomBig'), '더 크게', '보기도 처음으로');
   });
 
-  test('공이 일찍 끊긴 영상은 ② 에서 뒤로 넘겨 보라고 알린다', async function () {
+  test('공이 일찍 끊긴 영상은 ② 에서 ▶로 넘겨 보라고 알린다', async function () {
     await press('expClear');
     ok($('expZoomAsk').hidden, '「처음부터 다시」 뒤에는 다시 잴 때까지 확대 화면이 없다');
     await search(foundBalls(1.35));
-    await go(1); await go(1); await go(1);   // 30fps 는 3장 앞에서 열린다 → 앱이 본 놓는 순간
     eq(text('zoomCap').indexOf('앱이 본 놓는 순간 · '), 0, text('zoomCap'));
     await pick();
     ok(/끝까지 못 따라간/.test(text('expResult')), text('expResult'));
-    ok(/미트에 닿은 첫 프레임을 찾아요\. 안 보이면 「닿는 순간이 안 보여요」를 눌러요/.test(text('expResult')), '무엇을 찾는지 · 안 보이는 영상 안내');
+    ok(/▶로 넘기며 미트에 닿은 첫 프레임을 찾아요\. 안 보이면 「닿는 순간이 안 보여요」를 눌러요/.test(text('expResult')), '무엇을 찾는지 · 안 보이는 영상 안내');
     expectAsking('②', [false, true], '일찍 끊긴 영상');
   });
 

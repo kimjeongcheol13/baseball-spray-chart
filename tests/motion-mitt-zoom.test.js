@@ -77,31 +77,24 @@
 
   test('추천에서 몇 장 떨어졌나', function () {
     eq(Z.offsetFromFirst(10, 10), '앱이 추천한 프레임');
-    eq(Z.offsetFromFirst(7, 10), '추천보다 3장 앞');
-    eq(Z.offsetFromFirst(12, 10), '추천보다 2장 뒤');
+    eq(Z.offsetFromFirst(7, 10), '추천보다 3장 전');
+    eq(Z.offsetFromFirst(12, 10), '추천보다 2장 후');
   });
 
-  test('① 을 여는 자리: 앱이 본 놓는 순간보다 0.1초 앞(장 수는 올림), 영상 처음보다 앞이면 처음', function () {
-    var early = [24, 25, 30, 50, 60, 120, 240].map(function (fps) { return 100 - Z.openFrame(100, fps); });
-    eq(early, [3, 3, 3, 5, 6, 12, 24], 'fps 마다 앞당긴 장 수');
-    eq([Z.openFrame(6, 60), Z.openFrame(5, 60), Z.openFrame(0, 240)], [0, 0, 0], '영상 처음');
-  });
-
-  test('많이 다르게 골랐다는 알림: 1/30초 넘게 뒤 · 2/30초 넘게 앞부터', function () {
+  test('많이 다르게 골랐다는 알림: 1/30초 넘게 후 · 2/30초 넘게 전부터', function () {
     var first = 100;
     [[30, 2, 3], [60, 3, 5], [120, 5, 9], [240, 9, 17]].forEach(function (row) {
       var fps = row[0], late = row[1], early = row[2], on = function (gap) { return Z.farPickText(first + gap, first, fps) !== null; };
-      eq([on(late - 1), on(late)], [false, true], fps + 'fps ' + late + '장 뒤부터');
-      eq([on(1 - early), on(-early)], [false, true], fps + 'fps ' + early + '장 앞부터');
+      eq([on(late - 1), on(late)], [false, true], fps + 'fps ' + late + '장 후부터');
+      eq([on(1 - early), on(-early)], [false, true], fps + 'fps ' + early + '장 전부터');
       ok(!on(0), fps + 'fps 같은 프레임');
-      ok(Z.farPickText(Z.openFrame(first, fps), first, fps), fps + 'fps 첫 화면에서 넘기지 않고 고른 것');
     });
-    eq(Z.farPickText(103, 100, 60), '앱이 본 놓는 순간보다 3장 뒤를 골랐어요. 공이 손을 떠난 첫 프레임이 맞는지 한 번 더 봐 주세요.');
-    eq(Z.farPickText(95, 100, 60).indexOf('앱이 본 놓는 순간보다 5장 앞을 골랐어요.'), 0, '앞');
+    eq(Z.farPickText(103, 100, 60), '앱이 본 놓는 순간보다 3장 늦게 골랐어요. 공이 손을 떠난 첫 프레임이 맞는지 한 번 더 봐 주세요.');
+    eq(Z.farPickText(95, 100, 60).indexOf('앱이 본 놓는 순간보다 5장 일찍 골랐어요.'), 0, '일찍');
   });
 
   test('① 그림 밑 글자: 앱이 본 놓는 순간에서 몇 장 떨어졌나', function () {
     eq([Z.offsetFromRelease(10, 10), Z.offsetFromRelease(4, 10), Z.offsetFromRelease(11, 10)],
-      ['앱이 본 놓는 순간', '앱이 본 놓는 순간보다 6장 앞', '앱이 본 놓는 순간보다 1장 뒤']);
+      ['앱이 본 놓는 순간', '앱이 본 놓는 순간보다 6장 전', '앱이 본 놓는 순간보다 1장 후']);
   });
 })();

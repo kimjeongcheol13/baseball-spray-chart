@@ -39,7 +39,7 @@ export function diffRuns(before, after) {
 
 const count = (run, re) => [...run.values()].reduce((sum, r) => sum + [...(r.diag || '').matchAll(re)].reduce((n, m) => n + Number(m[1] ?? 1), 0), 0);
 
-// 한 번 잰 것의 요약 → { done(끝난 영상 수), unfinished(못 끝낸 영상), old(무시한 옛 신호), late(옮기기 시간 초과), stalls(디코더가 도중에 실패) }
+// 한 번 잰 것의 요약 → { done(끝난 영상 수), unfinished(못 끝낸 영상), old(무시한 옛 신호), late(옮기기 시간 초과), stalls(디코더가 도중에 실패), noFps(파일의 초당 장수를 못 읽음) }
 export function summarize(run) {
   const all = [...run.values()];
   return {
@@ -48,6 +48,7 @@ export function summarize(run) {
     old: count(run, /^seek: .*\bold=(\d+)/gm),
     late: count(run, /^seek: .*\bok=false/gm),
     stalls: count(run, /^decodeFail: /gm),
+    noFps: count(run, /^fps: file=\(못 읽음\)/gm),
   };
 }
 
@@ -60,7 +61,7 @@ export function judge(runs, clips = CLIPS) {
   const fail = (line) => { ok = false; lines.push(`✘ ${line}`); };
   for (const [name, run] of runs) {
     const s = summarize(run);
-    lines.push(`${name}: 끝난 영상 ${s.done}/${clips} · 무시한 옛 신호 ${s.old} · 옮기기 시간 초과 ${s.late} · 디코더 실패 ${s.stalls}`);
+    lines.push(`${name}: 끝난 영상 ${s.done}/${clips} · 무시한 옛 신호 ${s.old} · 옮기기 시간 초과 ${s.late} · 디코더 실패 ${s.stalls} · 초당 장수 못 읽음 ${s.noFps}`);
     if (s.done !== clips) fail(`${name}: 끝난 영상이 ${clips}개가 아니다 — 비교를 믿을 수 없다`);
     s.unfinished.forEach((key) => lines.push(`    못 끝냄 ${shortName(key)}`));
   }

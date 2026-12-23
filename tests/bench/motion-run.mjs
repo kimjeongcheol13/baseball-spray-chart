@@ -121,12 +121,23 @@ const DONE = `document.getElementById('btnStop').hidden && !/중…|^준비하�
 const STARTED = `!document.getElementById('btnStop').hidden || !document.getElementById('results').hidden`;
 const OPENED = `!document.getElementById('stageCard').hidden && document.getElementById('video').videoWidth > 0`;
 
+// 앱이 영상을 고르면 받는 라이브러리(mp4box)를 미리 받아 둔다. 같은 주소라 앱은 받아 둔 것을 쓴다
+//  · 앱은 10초 안에 못 받으면 파일의 초당 장수 대신 재생으로 잰 값(최대 60)을 쓴다. 노트북이 바쁘면 240fps 영상이 60 이 됐다(2026-12-23)
+const LOAD_LIB = `(async () => {
+  const at = performance.getEntriesByType('resource').map((x) => x.name).find((x) => x.includes('/js/motion/decode.js'));
+  const lib = at && (await (await fetch(at)).text()).match(/'([^']*vendor\\/mp4box[^']*)'/);
+  if (lib) await import(new URL(lib[1], at).href);
+  return Boolean(lib);
+})()`;
+
 // 새 화면에 영상을 넣는다
 async function openClip({ send, ev, until }, port, { mode, clip }) {
+  await ev('window.__old = true');   // 바쁘면 새 화면이 늦게 뜬다 — 앞 영상의 화면을 새 화면으로 잘못 보지 않게
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/motion.html` });
   await wait(1200);
-  await until(`document.readyState === 'complete' && Boolean(document.querySelector('input[name=mode][value=${mode}]'))`, 15000);
+  await until(`!window.__old && document.readyState === 'complete' && Boolean(document.querySelector('input[name=mode][value=${mode}]'))`, 15000);
   await wait(700);
+  if (!await ev(LOAD_LIB)) throw new Error('decode.js 에서 mp4box 주소를 못 찾았다');
   await ev(`document.querySelector('input[name=mode][value=${mode}]').click()`);
   const { root } = await send('DOM.getDocument'), { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '#file' });
   for (let i = 0; i < 5; i++) {

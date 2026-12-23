@@ -47,8 +47,8 @@
     var D = await load();
     var again = D.parseRun('{"mode":"bat","clip":"a","over":true}\n{"mode":"bat","clip":"a","over":false,"print":"x"}\n{"mode":"bat","cl');
     eq([again.size, D.summarize(again).done], [1, 1], '나중 것만, 쓰다 만 줄은 버린다');
-    var diag = 'seek: s=1 · t=2 · old=2 · ok=true\nseek: s=3 · t=4 · old=1 · ok=false\ndecodeFail: s=5 · error=Error: 디코더가 멈췄다';
+    var diag = 'seek: s=1 · t=2 · old=2 · ok=true\nseek: s=3 · t=4 · old=1 · ok=false\ndecodeFail: s=5 · error=Error: 디코더가 멈췄다\nfps: file=(못 읽음) · read=60 · from=재생';
     var s = D.summarize(run(D, 1, function (i, r) { r.diag = diag; }));
-    eq([s.old, s.late, s.stalls], [3, 1, 1], '옛 신호 · 시간 초과 · 디코더 실패');
+    eq([s.old, s.late, s.stalls, s.noFps], [3, 1, 1, 1], '옛 신호 · 시간 초과 · 디코더 실패 · 초당 장수 못 읽음');
   });
 })();

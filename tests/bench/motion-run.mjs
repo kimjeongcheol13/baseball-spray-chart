@@ -10,7 +10,8 @@ import { createHash } from 'node:crypto';
 const LIMIT_MS = Number(process.env.LIMIT) || 480000;   // 영상 하나를 기다리는 시간. 4분이면 옮겨 읽기로 간 긴 영상이 빈 값이 된다(h/oh_mil_18)
 const WARMUP_MS = 15000;      // 새 크롬의 첫 영상은 이만큼만 돌리고 버린다(엔진 준비가 섞인다)
 const PER_CHROME = 20;
-const START_TRIES = 3;        // 크롬이 안 뜨면 이만큼 다시 띄운다
+const REPLY_MS = 60000;       // 크롬이 이만큼 답이 없으면 탭이 죽은 것으로 본다(탭이 죽어도 연결은 살아 있어 답이 영영 안 온다)
+const CHROME_TRIES = 3;       // 한 묶음에서 크롬이 안 뜨거나 죽으면 이만큼까지 새로 띄워 남은 것을 잰다
 const MIN_FREE_MB = 1000;     // 남은 메모리가 이보다 적으면 새 크롬을 띄우기 전에 기다린다
 const CHROME = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean).find((p) => fs.existsSync(p));
@@ -65,7 +66,7 @@ async function pageUrl(profile) {
     await wait(200);
     try {
       const port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0];
-      const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page');
+      const page = (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json()).find((x) => x.type === 'page');
       if (page) return page.webSocketDebuggerUrl;
     } catch { /* 아직 안 떴다 */ }
   }
@@ -75,18 +76,20 @@ async function pageUrl(profile) {
 async function connect(url) {
   const ws = new WebSocket(url), waiting = new Map();
   let id = 0;
-  const drop = () => { waiting.forEach(({ reject }) => reject(new Error('크롬과 끊겼다'))); waiting.clear(); };
+  const drop = () => { waiting.forEach(({ reject, timer }) => { clearTimeout(timer); reject(new Error('크롬이 답하지 않거나 끊겼다')); }); waiting.clear(); };
+  const hang = () => { ws.close(); drop(); };   // 끊어 두면 뒤따르는 명령도 바로 실패한다
   ws.addEventListener('close', drop);
   ws.addEventListener('message', ({ data }) => {
     const m = JSON.parse(data), w = waiting.get(m.id);
     if (!w) return;
     waiting.delete(m.id);
+    clearTimeout(w.timer);
     if (m.error) w.reject(new Error(m.error.message)); else w.resolve(m.result);
   });
   await new Promise((resolve, reject) => { ws.addEventListener('open', resolve); ws.addEventListener('error', () => reject(new Error('크롬에 붙지 못했다'))); });
   const send = (method, params = {}) => new Promise((resolve, reject) => {
     if (ws.readyState !== WebSocket.OPEN) { reject(new Error('크롬과 끊겼다')); return; }
-    waiting.set(++id, { resolve, reject });
+    waiting.set(++id, { resolve, reject, timer: setTimeout(hang, REPLY_MS) });
     ws.send(JSON.stringify({ id, method, params }));
   });
   const ev = async (expression) => {
@@ -154,28 +157,33 @@ async function memory() {
   }
 }
 
-// 크롬을 새로 띄운다. 안 뜨면 START_TRIES 번까지
-async function freshChrome() {
-  for (let i = 1; ; i++) {
-    await memory();
-    try { return await openChrome(); } catch (e) {
-      if (i >= START_TRIES) throw e;
-      console.warn(`  ${e.message} — 다시 띄운다(${i}/${START_TRIES})`);
-    }
-  }
-}
-
-// 크롬 하나로 jobs 를 잰다. 잰 것마다 save()
-async function runChunk(port, jobs, save) {
-  const page = await freshChrome();
+// 크롬 하나로 left 를 앞에서부터 잰다. 잰 것은 left 에서 뺀다
+async function runChrome(port, left, save) {
+  await memory();
+  const page = await openChrome();
   try {
     await page.send('Page.enable');
     await page.send('DOM.enable');
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
-    await analyze(page, port, jobs[0], WARMUP_MS);
-    for (const job of jobs) save(await analyze(page, port, job, LIMIT_MS));
+    await analyze(page, port, left[0], WARMUP_MS);
+    while (left.length) {
+      save(await analyze(page, port, left[0], LIMIT_MS));
+      left.shift();
+    }
   } finally {
     await page.close();
+  }
+}
+
+// 한 묶음을 다 잰다. 크롬이 깨지면 새로 띄워 남은 것을 잰다 — 하던 영상은 맨 뒤로 보내, 그 영상 때문이어도 나머지는 재게 한다
+async function runChunk(port, chunk, save) {
+  const left = [...chunk];
+  for (let i = 1; left.length; i++) {
+    try { await runChrome(port, left, save); } catch (e) {
+      if (i >= CHROME_TRIES) throw e;
+      console.warn(`  ${path.basename(left[0].clip)}: ${e.message} — 크롬을 새로 띄운다(${i}/${CHROME_TRIES})`);
+      left.push(left.shift());
+    }
   }
 }
 

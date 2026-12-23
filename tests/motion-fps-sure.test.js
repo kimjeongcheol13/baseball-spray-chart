@@ -44,6 +44,11 @@
     }
     return new Blob([new Uint8Array(out)], { type: 'video/webm' });
   }
+  // done() 이 참이 될 때까지 기다린다(가상 시간 2분까지). 가상 시계는 진짜 일(파일 읽기 · 모듈 불러오기)보다 앞서갈 수 있어,
+  //  기다리는 사이마다 진짜로 하나 받아서 그 일이 끝날 틈을 준다
+  async function until(done) {
+    for (var i = 0; i < 40 && !done(); i++) { await T.sleep(3000); await source('/tests/harness.js?wait=' + i); }
+  }
   async function failOf(promise) {
     try { return { value: await promise }; } catch (e) { return { error: e }; }
   }
@@ -160,7 +165,8 @@
 
   test('「실험 측정」: 장수를 읽는 동안 · 못 받은 동안은 손으로 다 찍어도 숫자 · 저장이 없고, 인터넷이 돌아오면 저절로 읽는다', async function () {
     var at = await openPage('/js/motion/'), $ = function (id) { return at.win.document.getElementById(id); };
-    var hold = true;   // 돌아온 뒤에는 바로 답한다 — 진짜로 받으면 노트북이 바쁠 때 가상 시계가 앞서가 받기가 여러 번 시간을 넘긴다
+    await at.win.eval('import("/vendor/mp4box-2.4.1/mp4box.all.mjs")');   // 끊기는 것은 아래 가짜 fetch 가 맡는다 — 진짜 불러오기는 미리 끝내 둔다
+    var hold = true;
     at.win.fetch = function () { return hold ? new Promise(function (_, no) { setTimeout(no, 5000, new Error('끊김')); }) : Promise.resolve(new Response('')); };
     var page = await at.load('page.js'), app = await at.load('page-experiments.js'), now = 0;
     giveVideo(page, mp4(240, 60));
@@ -181,12 +187,12 @@
     await T.sleep(1000);
     blank('읽는 동안');
     ok(/읽고 있어요/.test($('expResult').textContent), $('expResult').textContent);
-    await T.sleep(20000);
+    await until(function () { return /인터넷이 연결되면/.test($('expResult').textContent); });
     markBoth();
     blank('못 받은 동안');
     ok(/인터넷이 연결되면/.test($('expResult').textContent), $('expResult').textContent);
     hold = false;
-    for (var i = 0; i < 40 && $('expFps').value === '30'; i++) await T.sleep(3000);
+    await until(function () { return $('expFps').value !== '30'; });
     eq($('expFps').value, '240', '저절로 읽은 값');
     markBoth();
     ok(/km/.test($('expResult').textContent), '이제 숫자가 나온다 — ' + $('expResult').textContent);

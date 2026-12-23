@@ -64,6 +64,8 @@ export function renderStrip() {
 }
 
 const NO_SWING_HINT = '스윙을 찾지 못해 임팩트를 고르지 않았어요. 가운데는 움직임이 가장 빨랐던 때예요. 스윙이 있으면 배트에 공이 맞는 그림을 눌러 주세요. 멀리 있으면 영상을 그 순간으로 옮기고 「지금 프레임을 임팩트로」를 눌러 주세요.';
+// 그림 밑 글자. 임팩트를 고르지 않았으면 가운데를 「고른 순간」이라고 하지 않는다
+const labelText = (i, main) => (i === main && state.result.events.noSwing ? '빨랐던 때' : offsetText(i, main));
 const hintText = (r) => (r.events.noSwing ? NO_SWING_HINT : `가운데가 앱이 고른 ${momentName(r)} 순간이에요. ${LOOK_FOR[r.mode]} 그림이 아니면 맞는 그림을 눌러 주세요.`);
 
 // 손으로 고른 순간이 앞발 착지와 맞지 않으면 알린다 — 공을 놓는 것 · 배트에 맞는 것은 앞발이 땅에 닿은 뒤다
@@ -134,7 +136,7 @@ function cell(i, r, dt) {
   button.type = 'button';
   if (i === main) button.setAttribute('aria-current', 'true');
   button.setAttribute('aria-label', i !== main ? `${Math.abs(i - main)}프레임 ${i < main ? '앞' : '뒤'}을 ${ev}로` : confirm ? `이 그림을 ${ev}로` : `지금 고른 ${ev} 순간`);
-  button.append(canvas, node('span', '', offsetText(i, main)), node('small', '', secondsText(dt)));
+  button.append(canvas, node('span', '', labelText(i, main)), node('small', '', secondsText(dt)));
   button.addEventListener('click', () => { if (i !== main || confirm) onPick(i); });
   return { i, button, canvas };
 }

@@ -11,11 +11,18 @@
 //  · mp4 상자 읽기는 mp4box.js(BSD-3-Clause). 쓸 때만 받는다. 버전은 고정한다
 import { diagVideo } from './diaglog.js?v=1';
 import { flips } from './pause.js?v=2';
+import { isWebm, webmFps } from './webmfps.js?v=1';
 
 // 저장소 vendor/ 에 넣은 mp4box.js(BSD-3-Clause) — 같은 사이트에서 받는다(vendor/README.md)
 const MP4BOX = new URL('../../vendor/mp4box-2.4.1/mp4box.all.mjs', import.meta.url).href;
-// 이 안에 못 받으면(인터넷 없음 등) 옮겨 읽기로
+// mp4box.all.mjs 가 부르는 파일들(vendor/ 를 새 판으로 바꾸면 같이 바꾼다 — tests/motion-fps-sure.test.js 가 견준다)
+export const MP4BOX_PARTS = ['styp-9TIZZDLN.mjs', 'rolldown-runtime-w6R9maHv.mjs'];
+// 풀기는 이 안에 못 받으면(인터넷 없음 등) 옮겨 읽기로
 const LIB_TIMEOUT_MS = 10000;
+// 받기: 한 번에 이만큼 기다려 보고, 안 오면 앞의 것도 계속 받으면서 새로 한 번 더 받아 본다
+const LIB_TRIES = 3;
+const LIB_TRY_MS = 20000;
+const LIB_PAUSE_MS = 1000;
 // 엔진이 따라올 때까지 디코더에 미리 넣어 두는 조각 수
 const FEED_AHEAD = 6;
 // 아직 엔진에 안 넣은 풀린 프레임을 이만큼까지만 들고 있는다(프레임을 오래 쥐면 디코더가 멈춘다)
@@ -33,9 +40,40 @@ const withTimeout = (promise, ms, why) => Promise.race([
   promise,
   new Promise((_, no) => setTimeout(() => no(new Error(why)), ms)),
 ]);
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// mp4box.js 를 못 받았다 — 영상은 멀쩡할 수 있으니 「못 읽는 영상」과 가른다(pose.js estimateFps)
+export class LibError extends Error {}
+
+// 파일을 fetch 로 다 받은 뒤에 부른다: import 는 한 번 실패하면 새로고침 전까지 다시 안 받는 브라우저가 있다
+async function importLib() {
+  const urls = [MP4BOX, ...MP4BOX_PARTS.map((name) => new URL(name, MP4BOX).href)];
+  await Promise.all(urls.map(async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${res.status} ${url}`);
+    await res.arrayBuffer();
+  }));
+  return import(MP4BOX);
+}
+
+async function tryLib() {
+  const tries = [];
+  while (tries.length < LIB_TRIES) {
+    if (tries.length) await sleep(LIB_PAUSE_MS);
+    tries.push(importLib());
+    try {
+      return await withTimeout(Promise.any(tries), LIB_TRY_MS, '시간 초과');
+    } catch (e) {
+      const last = e.errors ? e.errors[e.errors.length - 1] : e;
+      diagVideo('mp4box', { failed: tries.length, error: last.message });
+    }
+  }
+  throw new LibError('mp4box.js 를 못 받았다');
+}
 let lib = null;
-const loadLib = () => (lib ||= withTimeout(import(MP4BOX), LIB_TIMEOUT_MS, 'mp4box.js 를 못 받았다')
-  .catch((e) => { lib = null; throw e; }));
+const loadLib = () => (lib ||= tryLib().catch((e) => { lib = null; throw e; }));
+// 화면을 열 때 미리 받아 둔다(app.js · page-pc.js) — 영상을 고르기 전에 받아 두면 인터넷이 느려도 초당 장수를 읽는다
+export const warmLib = () => { loadLib().catch((e) => console.warn('[motion] mp4box 를 미리 못 받았다 — 쓸 때 다시 받는다', e)); };
 
 // ── 순수 계산(테스트 가능) ─────────────────────────────────────
 // 맨 위 상자 머리 하나: bytes = 상자 시작부터 16바이트 → { type, size }(size 0 = 파일 끝까지)
@@ -178,28 +216,30 @@ async function findBoxes(blob) {
   const found = { moofs: [] };
   for (let at = 0; at + 8 <= blob.size;) {
     const { type, size } = boxHeader(await readBytes(blob, at, Math.min(blob.size, at + 16)));
-    if (!/^[ -~]{4}$/.test(type)) return null;   // mp4 상자가 아니다(webm 등)
+    if (!/^[ -~]{4}$/.test(type)) break;   // mp4 상자가 아니다(webm 등 · 파일 끝에 붙은 빈 바이트)
     const length = size === 0 ? blob.size - at : size;
     if (type === 'ftyp' || type === 'moov') found[type] = { start: at, size: length };
     if (type === 'moof') found.moofs.push({ start: at, size: length });
-    if (length < 8) return null;
+    if (length < 8) break;
     at += length;
   }
   return found.moov ? found : null;
 }
 
 // moov(와 조각들의 moof)만 읽어 영상 트랙을 꺼낸다 → { track, trak, samples(풀기 순서) } 또는 null
-async function openTrack(blob) {
+//  · loading = mp4box.js 받기(얼마나 기다릴지는 부르는 쪽이 정한다)
+async function openTrack(blob, loading) {
   const boxes = await findBoxes(blob);
   if (!boxes) return null;
-  const { createFile, MP4BoxBuffer } = await loadLib();
-  const file = createFile();
-  let info = null;
-  file.onReady = (i) => { info = i; };
   // ftyp · moov 만 이어 붙여 파일 맨 앞인 것처럼 넣는다(프레임 위치표 stco 는 파일 기준 절대 위치라 그대로 맞다)
+  //  · 라이브러리를 기다리기 전에 읽는다: 기다리는 동안 폰이 고른 파일을 더 못 읽게 될 수 있다
   const parts = [boxes.ftyp, boxes.moov].filter(Boolean);
   const slices = parts.map((b) => blob.slice(b.start, b.start + b.size));
   const head = new Uint8Array(await new Blob(slices).arrayBuffer());
+  const { createFile, MP4BoxBuffer } = await loading();
+  const file = createFile();
+  let info = null;
+  file.onReady = (i) => { info = i; };
   file.appendBuffer(MP4BoxBuffer.fromArrayBuffer(head.buffer, 0));
   file.flush();
   const track = info && info.videoTracks[0];
@@ -226,14 +266,22 @@ async function fragmentsOf(blob, moofs, file, trackId) {
   return out;
 }
 
-// 파일에 적힌 초당 프레임(프레임 길이의 가운데 값) → 숫자 또는 null(못 읽음)
-//  · 재생하며 재면(pose.js) 화면이 그리는 만큼(60)까지만 보인다. 폰 슬로모션 원본(120 · 240fps)은 이것으로 안다
+// WebM(화면 녹화 등)은 앞부분만 읽어 안다
+const WEBM_HEAD_BYTES = 16 * 1024 * 1024;
+async function webmFileFps(blob) {
+  if (!isWebm(await readBytes(blob, 0, 4))) return null;
+  return webmFps(await readBytes(blob, 0, WEBM_HEAD_BYTES));
+}
+
+// 파일에 적힌 초당 프레임(프레임 길이의 가운데 값) → 숫자 또는 null(못 읽는 영상). mp4box.js 를 못 받았으면 LibError 를 던진다
+//  · 재생하며 재면 화면이 그리는 만큼(60)까지만 보이고 바쁘면 더 작게 나온다. 폰 슬로모션 원본(120 · 240fps)은 이것으로 안다
 export async function fileFps(blob) {
-  const opened = await openTrack(blob).catch((e) => {
+  const opened = await openTrack(blob, loadLib).catch((e) => {
     diagVideo('fileFps', { error: `${e && e.name}: ${e && e.message}` });
+    if (e instanceof LibError) throw e;
     return null;
   });
-  if (!opened) return null;
+  if (!opened) return webmFileFps(blob).catch(() => null);
   const lengths = opened.samples.map((x) => x.duration).filter((d) => d > 0).sort((a, b) => a - b);
   if (lengths.length < 10) {
     diagVideo('fileFps', { error: `프레임 길이 ${lengths.length}개뿐` });
@@ -260,7 +308,7 @@ const skip = (why) => { diagVideo('decode', { used: '아니오', why }); return 
 // 이 영상을 차례대로 풀 수 있는지 보고 준비한다 → 준비물 또는 null
 async function prepare(blob, video) {
   if (typeof VideoDecoder === 'undefined' || typeof EncodedVideoChunk === 'undefined') return skip('WebCodecs 없음');
-  const opened = await openTrack(blob);
+  const opened = await openTrack(blob, () => withTimeout(loadLib(), LIB_TIMEOUT_MS, 'mp4box.js 를 아직 못 받았다'));
   if (!opened) return skip('mp4 영상 트랙을 못 찾음');
   const { track, trak, samples } = opened;
   const turned = trak.tkhd.matrix && trak.tkhd.matrix.some((x, i) => x !== IDENTITY[i]);

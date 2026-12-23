@@ -124,7 +124,7 @@
   });
 
   test('타자 찾는 차례: 크게 찍힌 타자는 한 번만 · 멀리 찍혔으면 작은 조각까지 · 그만두면 더 보지 않는다', async function () {
-    var F = await import('/js/motion/findbatter.js?v=15'), P = await import('/js/motion/pose.js?v=52');
+    var F = await import('/js/motion/findbatter.js?v=17'), P = await import('/js/motion/pose.js?v=54');
     var again = null;   // 다시 볼 때 쓴 조각들
     var run = async function (seen, stopped) {   // seen = 작은 · 다시 보기(중간 + 큰) · 아주 작은 조각에서 잡히는 사람들 → [고른 사람의 자리, 본 횟수]
       var looks = 0;
@@ -234,7 +234,7 @@
   });
 
   test('투구 찾는 차례(findpitcher.js): 고르면 한 번만 보고 · 포수 뒤 영상이면 작은 조각으로 더 봐서 먼 투수', async function () {
-    var F = await import('/js/motion/findpitcher.js?v=9');
+    var F = await import('/js/motion/findpitcher.js?v=11');
     async function run(big, tiny) {
       var asked = [];
       var got = await F.findPitcher(function (tiles) { asked.push(tiles.length > 8 ? 'tiny' : 'big'); return Promise.resolve(asked.length > 1 ? tiny : big); }, ASPECT);

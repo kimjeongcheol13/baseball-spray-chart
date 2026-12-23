@@ -2,22 +2,22 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=47';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=49';
 import { WRIST_SEEN_MIN } from './rules.js?v=16';
 import { LM, visible } from './landmarks.js?v=10';
-import { estimateSpread, spreadQuality } from './spread.js?v=44';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=52';
-import { findBatter } from './findbatter.js?v=15';
-import { findPitcher } from './findpitcher.js?v=9';
+import { estimateSpread, spreadQuality } from './spread.js?v=46';
+import { loadLandmarker, estimateFps, FpsError, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=54';
+import { findBatter } from './findbatter.js?v=17';
+import { findPitcher } from './findpitcher.js?v=11';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
 import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=18';
 import { FAIL_TEXT } from './metrics.js?v=28';
 import { dropStrays } from './track.js?v=12';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=46';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=48';
-import { renderResult, clearViews } from './page-results.js?v=66';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=48';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=50';
+import { renderResult, clearViews } from './page-results.js?v=68';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 import { pitchClue, confirmsPitch } from './pitchlike.js?v=7';
@@ -49,7 +49,26 @@ const CUT_TEXT = '다른 화면에 다녀오는 동안 분석이 끊겨서 이�
 const LIMIT_TEXT = ' · 다시 읽기가 길어져서 멈추고, 그때까지 읽은 동작으로 계산했어요';
 const LIMIT_FAIL_TEXT = '다시 읽기가 길어져서 분석을 멈췄어요. 분석 구간을 줄이거나 「선수 고르기」로 선수를 감싼 뒤 다시 눌러 주세요.';
 
-export const ENGINE_FAIL_TEXT = '분석 엔진을 불러오거나 실행하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
+const ENGINE_FAIL_TEXT = '분석 엔진을 불러오거나 실행하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
+// 분석하다 난 오류 → 화면에 보여 줄 까닭(한꺼번에 분석도 쓴다)
+export function whyFailed(e) {
+  if (e instanceof FpsError) return e.message;
+  return e instanceof LimitError ? LIMIT_FAIL_TEXT : ENGINE_FAIL_TEXT;
+}
+
+// 지금 영상을 읽을 초당 프레임 | null(기다리는 동안 「중단」을 눌렀거나 영상이 바뀌었다). 모르면 던진다(pose.js FpsError)
+//  · 필요한 파일이 안 오면 1분까지 기다린다 → 그동안에도 「중단」이 듣게 한다
+const WAIT_STEP_MS = 200;
+export async function videoHz() {
+  const file = state.file, reading = estimateFps(file && file.blob);
+  const live = () => !state.stopping && state.file === file;
+  const pause = () => new Promise((done) => setTimeout(done, WAIT_STEP_MS));
+  let hz = await Promise.race([reading, pause()]);
+  if (!hz) setStatus('영상 정보를 읽는 중…');
+  while (!hz && live()) hz = await Promise.race([reading, pause()]);
+  reading.catch(() => {});   // 중단한 뒤의 실패는 알리지 않는다
+  return live() ? hz : null;
+}
 
 export async function analyze() {
   if (state.busy || !el.video.videoWidth) return;
@@ -67,7 +86,8 @@ export async function analyze() {
     });
     setStatus('준비하는 중…');
     step = 'fps';
-    const hz = await estimateFps(el.video, state.file && state.file.blob);
+    const hz = await videoHz();
+    if (!hz) { setStatus('분석을 중단했어요.'); return; }
     diagNote('fps', { hz, slow: opt.slow, fps: hz * opt.slow });
     step = 'read';
     got = await readSettled(opt, { ...state.range }, hz, true);
@@ -79,7 +99,7 @@ export async function analyze() {
     diagError('analyzeFail', e, { step });
     showDiag('diagCopy', true);
     if (e instanceof CutError) { askAgain(); return; }
-    setStatus(e instanceof LimitError ? LIMIT_FAIL_TEXT : ENGINE_FAIL_TEXT, true);
+    setStatus(whyFailed(e), true);
     return;
   } finally {
     noteRereads();

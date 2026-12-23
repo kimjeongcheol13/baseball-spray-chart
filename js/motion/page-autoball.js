@@ -7,13 +7,13 @@
 import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=13';
 import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=8';
 import { THROW_LOOK, findThrow, throwMarks, throwScene } from './automove.js?v=9';
-import { spinOf } from './page-autospin.js?v=16';
+import { spinOf } from './page-autospin.js?v=18';
 import { SANE } from './experiments.js?v=9';
-import { decodeAt } from './decode.js?v=11';
-import { filedFps, pickedFps, needsFps } from './fpsask.js?v=7';
+import { decodeAt } from './decode.js?v=12';
+import { filedFps, pickedFps, needsFps } from './fpsask.js?v=9';
 import { frameCell } from './timeaxis.js?v=1';
-import { seekHidden, withHiddenVideo } from './page-kino.js?v=19';
-import { $, el, state, options } from './page.js?v=46';
+import { seekHidden, withHiddenVideo } from './page-kino.js?v=21';
+import { $, el, state, options } from './page.js?v=48';
 
 const HEIGHT_KEY = 'sl_motion_height';
 const HEIGHT_CM = [80, 230];

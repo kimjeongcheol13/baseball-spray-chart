@@ -65,6 +65,17 @@ const chrome = findChrome();
 
 // 도는 파일 → 페이지가 POST /__result 로 보낸 결과(harness.js publish). 받으면 그 브라우저를 바로 닫는다(runFile)
 const posted = new Map();
+// 앱이 부르는 라이브러리(vendor/mp4box-*)만 제대로 안 오는 주소 — 나머지는 저장소 그대로다(tests/motion-fps-sure.test.js)
+//  · /__lib-none/… 끝내 안 온다 · /__lib-flaky/… 파일마다 처음 한 번은 실패한다
+const LIB_TROUBLE = /^\/__lib-(none|flaky)(\/.*)$/;
+const flaked = new Set();
+function libTrouble(pathname) {
+  const [, kind, rest] = pathname.match(LIB_TROUBLE) || [null, null, pathname];
+  if (!kind || !rest.startsWith('/vendor/mp4box')) return { rest, blocked: false };
+  const blocked = kind === 'none' || !flaked.has(rest);
+  flaked.add(rest);
+  return { rest, blocked };
+}
 const server = http.createServer((req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
@@ -80,7 +91,9 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'content-type': MIME['.html'] });
       return res.end(testPage(f));
     }
-    const f = path.resolve(ROOT, '.' + decodeURIComponent(url.pathname));
+    const { rest, blocked } = libTrouble(decodeURIComponent(url.pathname));
+    if (blocked) { res.writeHead(503); return res.end(); }
+    const f = path.resolve(ROOT, '.' + rest);
     if (!f.startsWith(ROOT + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' });
     fs.createReadStream(f).pipe(res);
@@ -91,6 +104,7 @@ const port = server.address().port;
 
 // 파일 하나를 새 브라우저(새 프로필)에서 돌린다 → { file, fail } (돌리지 못함 — 이유) 또는 { file, results, vms }
 async function runFile(file) {
+  flaked.clear();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'sl-test-'));
   // 파일에 「// @window 폭,높이」 줄이 있으면 그 크기 창으로 띄운다(휴대폰 화면 배치가 필요한 파일만 — 없으면 브라우저 기본 창, 윈도우에서 754×424)
   // 윈도우 헤드리스는 창 테두리 몫으로 높이를 ~156px 빼고 폭은 최소 ~526px 로 늘린다(리눅스는 준 그대로) → 파일이 innerWidth/innerHeight 로 전제를 확인할 것

@@ -9,7 +9,7 @@
   function fakeVideo(stuck) {
     var v = Object.assign(document.createElement('canvas'), { width: 40, height: 30 }), t = 0, seeks = 0;
     var seek = function (x) { if (stuck && stuck(++seeks)) return; t = x; setTimeout(function () { v.dispatchEvent(new Event('seeked')); }, 5); };
-    Object.defineProperty(v, 'currentTime', { get: function () { return t; }, set: seek });
+    Object.defineProperty(v, 'currentTime', { configurable: true, get: function () { return t; }, set: seek });
     v.videoWidth = 40; v.videoHeight = 30; v.pause = function () {};
     // 재생하며 읽으면 옆 프레임 그림이 들어간다 — 읽는 동안 재생하면 실패로 적는다
     v.played = 0; v.play = function () { v.played++; return Promise.resolve(); }; v.requestVideoFrameCallback = function () { v.played++; return 0; };
@@ -124,6 +124,42 @@
     eq(await P.estimateFps(clip('blob:fps-d')), 60, '다시 재서 60');
     steps = [2];
     eq(await P.estimateFps(clip('blob:fps-d')), 60, '60 이 된 뒤엔 그대로');
+  });
+
+  // 크롬처럼: 옮기는 중에 또 옮기면 앞 것의 seeked 가 먼저 온다(그때 seeking 은 아직 true, 그림은 옛 자리). shown = 지금 보이는 그림의 시각
+  function lagVideo(lost) {
+    var v = fakeVideo(), asked = 0;
+    v.seeking = false; v.shown = 0;
+    Object.defineProperty(v, 'currentTime', { get: function () { return asked; }, set: function (x) {
+      var pending = v.seeking;
+      asked = x; v.seeking = true;
+      if (pending) setTimeout(function () { v.dispatchEvent(new Event('seeked')); }, 5);
+      if (!lost) setTimeout(function () { if (asked !== x) return; v.shown = x; v.seeking = false; v.dispatchEvent(new Event('seeked')); }, 60);
+    } });
+    return v;
+  }
+  // 앞 옮기기(2초)를 던져 둔 채 1초의 사람을 찾는다 → 엔진이 본 그림의 시각들 · 그 사이 남은 진단 기록
+  async function pickWhileMoving(lost) {
+    var D = await import('/js/motion/diaglog.js?v=1'), video = lagVideo(lost), saw = [], raf = window.requestAnimationFrame;
+    var engine = { setOptions: async function () {}, detect: function () { saw.push(video.shown); return { landmarks: [] }; } };
+    window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 4); };
+    D.diagNewRun({});
+    video.currentTime = 2;
+    try { await P.findPeople(video, engine, 1, [null]); } finally { window.requestAnimationFrame = raf; }
+    return { saw: saw, log: D.diagText().split('\n').filter(function (l) { return l.indexOf('seek:') === 0; }) };
+  }
+
+  test('옮기기: 앞 옮기기의 늦은 신호는 무시하고 진짜 신호를 기다린다 · 무시한 것을 진단에 남긴다', async function () {
+    var got = await pickWhileMoving(false);
+    eq(got.saw, [1], '옛 그림이 아니라 1초의 그림을 본다');
+    eq(got.log.length, 1, '기록 한 줄');
+    ok(/old=1 · ok=true/.test(got.log[0]), '진짜 신호로 끝났다: ' + got.log[0]);
+  });
+
+  test('옮기기: 진짜 신호가 끝내 안 오면 시간이 다 돼 끝났다고 진단에 남긴다', async function () {
+    var got = await pickWhileMoving(true);
+    eq(got.log.length, 2, '한 번 더 해 보고 끝난다');
+    ok(/ok=false/.test(got.log[0]) && /ok=false/.test(got.log[1]), got.log.join(' / '));
   });
 
   // 파일에 적힌 fps 는 재생으로 재지 않고 바로 쓴다(폰이 바쁠 때 60fps 를 30 으로 재던 것, 2026-12-12) · 파일을 못 읽으면 재생으로 잰다

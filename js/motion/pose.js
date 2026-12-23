@@ -198,16 +198,21 @@ function measureFps(video) {
 }
 
 // 영상을 t 초로 옮기고 그 프레임이 그려질 때까지 기다린다. 제때 못 옮기면 false
+//  · 앞에서 던져 둔 옮기기(decodeAndDetect)의 「다 옮겼다」가 늦게 오면 이번 것으로 알고, 옛 그림에서 선수를 골라 같은 영상의 숫자가 가끔 달라졌다
+//    (fence_20 13번 중 3번, 2026-12-22) → 아직 옮기는 중(video.seeking)에 온 신호는 앞 것이니 무시하고 진짜 신호를 기다린다
 async function seekTo(video, t) {
   await untilVisible();
-  return new Promise((resolve) => {
+  let old = 0;   // 무시한 앞 신호 수
+  const ok = await new Promise((resolve) => {
     const painted = (ok) => { requestAnimationFrame(() => resolve(ok)); setTimeout(() => resolve(false), PAINT_TIMEOUT_MS); };
     const end = (ok) => { clearTimeout(timer); video.removeEventListener('seeked', onSeeked); painted(ok); };
-    const onSeeked = () => end(true);
+    const onSeeked = () => { if (video.seeking) old++; else end(true); };
     const timer = setTimeout(() => end(false), SEEK_TIMEOUT_MS);
     video.addEventListener('seeked', onSeeked);
     video.currentTime = t;
   });
+  if (old || !ok) diagNote('seek', { t, old, ok });   // ok=false 는 시간이 다 돼 끝났다
+  return ok;
 }
 
 const RETRY_BELOW = 0.6;   // 한 사람만 찾게 읽었을 때 감싼 선수를 찾은 프레임이 이 비율보다 적고, 다른 사람이 잡힌 프레임이 있으면 여러 사람으로 다시 읽는다

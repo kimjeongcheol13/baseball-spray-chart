@@ -3,14 +3,14 @@
 //  · fps = 실제 시간 기준 초당 표본 수 (슬로모션 영상이면 표본 수 × 배속)
 //  · times = 프레임마다의 실제 시각(초). 주면 간격이 고르지 않아도 맞게 잰다(timeaxis.js) — 없으면 fps 로 고른 간격
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
-import { LM, sides, visible, squatting, feetOut, upsideDown } from './landmarks.js?v=10';
+import { LM, sides, visible, squatting, feetOut, upsideDown } from './landmarks.js?v=11';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
 import { BOOST, smoothPeaks } from './boost.js?v=1';
 import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN, GRIP_GAP, GRIP_SHARE, BAT_SIDE_GAP, BAT_STANCE_S, BAT_SWING_S,
-  BAT_HELD_SHARE, BAT_HANDS_LOW, BAT_PLATE_GAP, BAT_BEHIND, FEET_OUT_SHARE, UPSIDE_SHARE, WRIST_SEEN_MIN } from './rules.js?v=16';
+  BAT_HELD_SHARE, BAT_HANDS_LOW, BAT_PLATE_GAP, BAT_BEHIND, FEET_OUT_SHARE, UPSIDE_SHARE, WRIST_SEEN_MIN, SWING_HAND_MIN } from './rules.js?v=17';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
-import { framingOf, FRAMING_RULES } from './framing.js?v=21';
+import { framingOf, FRAMING_RULES } from './framing.js?v=22';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
 //  · 9: 앞 · 뒤에서 찍은 영상(투수 뒤 중계 · 타자 정면)은 최대 분리각 · 보폭 · 앞 거리를 비움(cameraView, 2026-12-13) — 투구 · 타격 모두
@@ -36,6 +36,7 @@ import { framingOf, FRAMING_RULES } from './framing.js?v=21';
 //    (2026-12-18 손목을 놓친 스윙은 몸통이 가장 빨리 돈 순간을 임팩트로(swingByTrunk) — 타격 영상 104개 중 1개만 달라져 판은 그대로 둠)
 //    (2026-12-20 손목이 거의 안 보이면(rules.js WRIST_SEEN_MIN) 손 속도 · 순간 · 손목 숫자를 비움(wristHidden) — 덤프 160개 중 타자가 아닌 읽기 1개만 달라져 판은 그대로 둠.
 //     그 전에 저장한 그런 기록은 다시 저장할 때까지 예전 숫자가 남는다)
+//    (2026-12-23 스윙이 없는 타격 읽기는 숫자를 비움(noSwing) — 그런 읽기만 달라져 판은 그대로 둠)
 export const ANALYSIS_V = 13;
 const BAT_CALC_V = 13;           // 타격 숫자가 마지막으로 달라진 판
 const PITCH_CALC_V = 13;         // 투구 숫자가 마지막으로 달라진 판
@@ -795,6 +796,16 @@ function handEvent(frames, mode, side, sigma, axis, valid, rot) {
   return { speed, rise, first, peak, auto: rise ? backToTop(rise, peak, axis) : peak };
 }
 
+// 타격인데 손이 스윙만큼 빠르지 않았다(rules.js SWING_HAND_MIN) → 앱은 임팩트를 고르지 않는다: 그 순간에 기댄 숫자를 모두 비우고 noSwing 을 단다
+//  · events.main(움직임이 가장 빨랐던 칸)은 남긴다 — 화면이 처음 보여 줄 자리다. 사용자가 순간을 직접 정하면(eventIndex) 평소처럼 잰다
+function unpicked(result) {
+  const { quality, metrics } = result;
+  const events = { ...result.events, noSwing: true, plant: null, plantByAuto: false, pelvisPeak: null, trunkPeak: null, handPeak: null };
+  const sequence = { order: [], proximalToDistal: null, pelvisToTrunkMs: null, resolutionMs: metrics.sequence.resolutionMs };
+  return { ...result, events, metrics: { ...blank(metrics, Object.keys(metrics)), sequence },
+    quality: { ...quality, level: 'low', momentLost: true, notes: ['noSwing', ...quality.notes] } };
+}
+
 // mode = 'bat' | 'pitch' · hand = 'R' | 'L' · aspect = 영상 가로/세로 · eventIndex = 임팩트 · 릴리스 프레임을 직접 정할 때
 //  · smoothScale: 평활 폭에 곱하는 배수(기본 1) · jumps: 앞선 계산 결과의 jumps(튀어서 뺀 프레임). 둘 다 흔들림 폭을 잴 때(spread.js)만 준다
 export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 1, eventIndex = null, smoothScale = 1, jumps = null }) {
@@ -861,7 +872,8 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   if (batHand && batHand !== hand) { quality.notes.push('otherSide'); quality.level = 'low'; }   // 앞다리 숫자가 반대 다리 것이다
   if (doubt) { quality.notes.push(doubt); quality.level = 'low'; }
   if (eventIndex === null && tooTiny(frames, aspect)) { quality.notes.push('tiny'); quality.level = 'low'; }   // 순간을 직접 정했으면 붙이지 않는다
-  return { ok: true, raising, mode, hand, fps: axis.fps, view, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, jumps: rot.jumps, events, metrics: hideWrist(hideDepth(hideSpin(metrics, axis.fps), view), blind, lost), quality };
+  const result = { ok: true, raising, mode, hand, fps: axis.fps, view, window: win, series: { pelvisVel, trunkVel, separation, handSpeed }, jumps: rot.jumps, events, metrics: hideWrist(hideDepth(hideSpin(metrics, axis.fps), view), blind, lost), quality };
+  return mode === 'bat' && eventIndex === null && !lost && handSpeed[main] < SWING_HAND_MIN ? unpicked(result) : result;
 }
 
 // 골반 · 몸통 회전 속도를 비운다

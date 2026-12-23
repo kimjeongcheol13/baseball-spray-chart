@@ -3,10 +3,10 @@
 //  · 규칙으로 못 고치는 투구가 남았다: 투수 바로 뒤에서 찍어 공을 놓는 순간 엔진이 투수 다리 + 포수 상체를 한 사람으로 잇거나,
 //    흐려진 팔을 놓쳐 팔을 젖힌 순간을 고른다(투구 42개 중 4개, 2026-12-09). 사람이 한 번 보고 누르면 확실히 고쳐진다
 //  · 그림은 따로 띄운 영상에서 뽑는다 — 보고 있는 영상 · 선 그림은 움직이지 않는다
-import { el, state, node, options } from './page.js?v=46';
-import { eventName, momentName } from './metrics.js?v=28';
+import { el, state, node, options } from './page.js?v=47';
+import { eventName, momentName } from './metrics.js?v=29';
 import { frameTime } from './timeaxis.js?v=1';
-import { cropBox } from './view.js?v=12';
+import { cropBox } from './view.js?v=13';
 import { SIDE, stripIndexes, offsetText, secondsText } from './strip-frames.js?v=1';
 
 const SHIFT = 5;           // ◀ ▶ 한 번에 옮기는 프레임 수
@@ -63,7 +63,8 @@ export function renderStrip() {
   if (stripWidth) draw();
 }
 
-const hintText = (r) => `가운데가 앱이 고른 ${momentName(r)} 순간이에요. ${LOOK_FOR[r.mode]} 그림이 아니면 맞는 그림을 눌러 주세요.`;
+const NO_SWING_HINT = '스윙을 찾지 못해 임팩트를 고르지 않았어요. 가운데는 움직임이 가장 빨랐던 때예요. 스윙이 있으면 배트에 공이 맞는 그림을 눌러 주세요. 멀리 있으면 영상을 그 순간으로 옮기고 「지금 프레임을 임팩트로」를 눌러 주세요.';
+const hintText = (r) => (r.events.noSwing ? NO_SWING_HINT : `가운데가 앱이 고른 ${momentName(r)} 순간이에요. ${LOOK_FOR[r.mode]} 그림이 아니면 맞는 그림을 눌러 주세요.`);
 
 // 손으로 고른 순간이 앞발 착지와 맞지 않으면 알린다 — 공을 놓는 것 · 배트에 맞는 것은 앞발이 땅에 닿은 뒤다
 //  · 착지가 고른 순간 뒤에 있으면(analyze.js plantFor 가 앱이 고른 순간 기준으로 찾은 착지) 몇 초 뒤인지
@@ -97,7 +98,7 @@ function draw() {
   const r = state.result, c = state.clip, main = r.events.main, turn = ++drawing;
   const idx = stripIndexes(center, c.frames.length);
   const slow = options().slow;   // 슬로모션이면 영상 시간 ÷ 배속 = 실제 시간(compute 와 같은 칸을 읽는다)
-  const cells = idx.map((i) => cell(i, main, r.mode, (frameTime(c, i) - frameTime(c, main)) / slow));
+  const cells = idx.map((i) => cell(i, r, (frameTime(c, i) - frameTime(c, main)) / slow));
   const row = $('mainStripRow');
   row.replaceChildren(...cells.map((x) => x.button));
   centerPicked(row);
@@ -124,13 +125,17 @@ function centerPicked(row) {
   row.scrollLeft = picked ? picked.offsetLeft - row.offsetLeft - (row.clientWidth - picked.offsetWidth) / 2 : 0;
 }
 
-function cell(i, main, mode, dt) {
+// 가운데 그림(앱이 고른 순간)도 누를 수 있나 — 앱이 못 믿겠다고 한 순간이면 「이 그림이 맞다」고 직접 정할 수 있게
+const canConfirm = (r) => r.events.auto && ['noSwing', 'momentSplit'].some((k) => r.quality.notes.includes(k));
+
+function cell(i, r, dt) {
+  const { main } = r.events, ev = eventName(r.mode), confirm = canConfirm(r);
   const button = node('button', 'mo-strip-cell'), canvas = node('canvas');
   button.type = 'button';
   if (i === main) button.setAttribute('aria-current', 'true');
-  button.setAttribute('aria-label', i === main ? `지금 고른 ${eventName(mode)} 순간` : `${Math.abs(i - main)}프레임 ${i < main ? '앞' : '뒤'}을 ${eventName(mode)}로`);
+  button.setAttribute('aria-label', i !== main ? `${Math.abs(i - main)}프레임 ${i < main ? '앞' : '뒤'}을 ${ev}로` : confirm ? `이 그림을 ${ev}로` : `지금 고른 ${ev} 순간`);
   button.append(canvas, node('span', '', offsetText(i, main)), node('small', '', secondsText(dt)));
-  button.addEventListener('click', () => { if (i !== main) onPick(i); });
+  button.addEventListener('click', () => { if (i !== main || confirm) onPick(i); });
   return { i, button, canvas };
 }
 

@@ -6,7 +6,7 @@
 //  · 크기는 선수 키로, 위아래는 「두 폰이 옆으로 기울지 않았다」로 정한다(앞뒤로 숙인 것은 괜찮다)
 //  · 입력 view = { frames: [{ image, world }], times(프레임마다의 실제 시각 · 초), aspect(가로 ÷ 세로) }
 //  · 출력 프레임은 한 대 분석과 같은 모양({ world, image })이라 analyze.js 가 그대로 잰다
-import { LM } from './landmarks.js?v=10';
+import { LM } from './landmarks.js?v=11';
 import { fillGaps, smooth } from './signal.js?v=6';
 import { add, apply, bestRotation, cross, dot, eigenSymmetric, leastSquares, minus, multiply, norm, rotationOf, times as scaled, transpose, unit } from './linalg.js?v=1';
 

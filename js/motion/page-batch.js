@@ -3,19 +3,19 @@
 //  · 표는 다 재면 바로 이 기기에 저장된다 — 이름 · 구종을 고치면 그때그때 저장한다(저장 단추가 따로 없다)
 import { track } from './usage.js?v=1';
 import { diagNewRun } from './diaglog.js?v=1';
-import { estimateFps } from './pose.js?v=52';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=47';
-import { metricList, formatValue, entrySequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=28';
+import { estimateFps } from './pose.js?v=53';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=48';
+import { metricList, formatValue, entrySequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=29';
 import { loadSets, putSet, removeSet, updateSet, updateRow, MAX_SETS } from './setbook.js?v=1';
-import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, typesIn, listCells, averageCells } from './batch.js?v=30';
+import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, typesIn, listCells, averageCells } from './batch.js?v=31';
 import { openFolder, reveal } from './folders.js?v=1';
 import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
-import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=46';
-import { setRegion } from './page-core.js?v=48';
-import { analyze, measure, clearResult, markHandPicked, markModePicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=83';
-import { foundMoments } from './page-find.js?v=67';
-import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=37';
+import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=47';
+import { setRegion } from './page-core.js?v=49';
+import { analyze, measure, clearResult, markHandPicked, markModePicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=84';
+import { foundMoments } from './page-find.js?v=68';
+import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=38';
 
 // ── 차례로 재기 ─────────────────────────────────────────────
 export async function runBatch() {

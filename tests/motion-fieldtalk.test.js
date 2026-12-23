@@ -11,8 +11,8 @@
   var byLabel = function (rows) { var o = {}; rows.forEach(function (r) { o[r.label] = r.text; }); return o; };
 
   test('(준비) 현장 말 모듈을 불러온다', async function () {
-    F = await import('/js/motion/fieldtalk.js?v=22');
-    R = await import('/js/motion/report.js?v=46');
+    F = await import('/js/motion/fieldtalk.js?v=23');
+    R = await import('/js/motion/report.js?v=47');
     ok(F.headline && F.talkRows, '모듈 로드');
   });
 
@@ -26,7 +26,7 @@
   });
 
   test('꼬임 · 빠르기: 전력분석용 풀이(insight.js)와 같은 경계 — 두 화면이 엇갈리지 않는다', async function () {
-    var I = await import('/js/motion/insight.js?v=26');
+    var I = await import('/js/motion/insight.js?v=27');
     var twist = function (sep) { return byLabel(F.talkRows(result('pitch', { maxSeparation: sep }), null))['꼬임']; };
     var line = function (sep) { return I.summaryLines(result('pitch', { maxSeparation: sep }), null).map(function (l) { return l.text; }).join(' '); };
     [[0.7, '거의 같이', '한 덩어리'], [14.6, '늦게 따라왔어요', '뒤따라'], [35, '늦게 따라왔어요', '뒤따라'], [35.6, '크게 먼저', '크게 먼저']].forEach(function (c) {
@@ -65,6 +65,11 @@
     var two = F.talkRows(result('pitch'), null, { rivals: [1.2, 1.6] }).filter(function (r) { return r.label === '이번 영상'; })[0];
     eq([two.tone, two.text], ['warn', '영상 상태가 보통이에요. 공 놓는 순간이 두 곳으로 보여서 몸 모양은 다를 수 있어요.'], '순간 후보가 둘');
     eq(byLabel(F.talkRows(result('pitch'), null, { still: { from: 20, to: 22 } }))['꼬임'], '카메라 각도 때문에 이번 영상의 꼬임은 믿기 어려워요.', '분리각 그대로');
+    var empty = F.talkRows(result('bat', {}, { level: 'low', notes: ['noSwing'] }), null);
+    eq(empty.map(function (r) { return r.label; }), ['이번 영상'], '스윙이 없으면 몸 이야기를 하지 않는다');
+    ok(F.headline(result('bat', {}, { level: 'low', notes: ['noSwing'] })).text.indexOf('직접 골라') > 0, '스윙이 없으면 직접 고르라고 안내');
+    var split = byLabel(F.talkRows(result('bat', {}, { level: 'low', notes: ['momentSplit'] }), null, { rivals: [1, 2] }))['이번 영상'];
+    ok(split.indexOf('맞히는 순간이 다르게 잡혔어요') > 0 && split.indexOf('두 곳으로') < 0, '읽을 때마다 순간이 다르면 직접 고르라고 한 번만: ' + split);
     var none = F.talkRows(result('pitch', {}, { level: 'low', notes: ['noRotation'] }), null);
     eq(none.map(function (r) { return r.label; }), ['이번 영상'], '회전 없음');
   });

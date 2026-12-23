@@ -2,25 +2,25 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=47';
-import { WRIST_SEEN_MIN } from './rules.js?v=16';
-import { LM, visible } from './landmarks.js?v=10';
-import { estimateSpread, spreadQuality } from './spread.js?v=44';
-import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=52';
-import { findBatter } from './findbatter.js?v=15';
-import { findPitcher } from './findpitcher.js?v=9';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=48';
+import { WRIST_SEEN_MIN, SWING_HAND_MIN, MOMENT_SPLIT_S } from './rules.js?v=17';
+import { LM, visible } from './landmarks.js?v=11';
+import { estimateSpread, spreadQuality, momentQuality } from './spread.js?v=45';
+import { loadLandmarker, estimateFps, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=53';
+import { findBatter } from './findbatter.js?v=16';
+import { findPitcher } from './findpitcher.js?v=10';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=18';
-import { FAIL_TEXT } from './metrics.js?v=28';
-import { dropStrays } from './track.js?v=12';
+import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=19';
+import { FAIL_TEXT } from './metrics.js?v=29';
+import { dropStrays } from './track.js?v=13';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=46';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=48';
-import { renderResult, clearViews } from './page-results.js?v=66';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=47';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=49';
+import { renderResult, clearViews } from './page-results.js?v=67';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
-import { pitchClue, confirmsPitch } from './pitchlike.js?v=7';
+import { pitchClue, confirmsPitch } from './pitchlike.js?v=8';
 import { diagNewRun, diagNote, diagError, showDiag } from './diaglog.js?v=1';
 import { makeLimit, LimitError, capQuality } from './readlimit.js?v=1';
 import { untilVisible, flips, stops, stoppedMs, runningNow, gpuLost } from './pause.js?v=2';
@@ -38,6 +38,7 @@ const LATER_TEXT = ' · 처음 읽은 사람이 타자가 아닌 것 같아, 뒤
 const SWING_ROOM_S = 0.7;   // 타자를 다시 찾을 때: 구간 끝까지 이만큼(실제 시간 초)은 남아야 스윙이 들어간다
 const AIM_TOL_S = 0.1;   // 다시 읽은 데서 찾은 릴리스 · 임팩트가 이보다 멀면 다른 순간으로 본다 (실제 시간 초) · 칸 경계 판단 폭
 const LOST_MORE = 0.2;   // 장면에서 다시 고른 사람을 이만큼(프레임 비율) 더 자주 놓쳤으면 잘못 고른 것으로 본다(readShot)
+let readNow = [];        // 이번 readSettled 가 읽은 것들(clip) — 순간이 읽을 때마다 다른지 본다(noteMoments)
 let press = 0;           // 「분석 시작」을 누른 횟수 — 읽은 것에 적어 두고, 앞서 눌렀을 때 읽은 것을 다시 썼는지 가린다
 let readLabel = '동작을 읽는 중…';   // 읽는 동안 상태 글(다시 읽을 때는 그렇다고 알린다)
 let limit = makeLimit(runningNow);   // 이번 분석의 다시 읽기 상한 — analyze() · measure() 가 새로 만든다
@@ -126,6 +127,7 @@ async function readSettled(opt, range, hz, autoHand = false) {
   const known = knownLater(opt, range, hz);
   if (known) return { first: known, last: known, hand: null, later: true };
   wholeOnly = false;
+  readNow = [];
   try {
     // 처음 읽기는 릴리스 · 임팩트 자리만 찾는다 → 60 까지만. 슬로모션 빠르기(hz)는 다시 읽을 때만 쓴다
     //  · 넓은 구간을 120 으로 읽으면 추적이 흔들려 틀린 릴리스를 골랐고, 다시 읽기가 그것을 못 고쳤다(Griffin 240fps, 2026-12-10)
@@ -136,11 +138,25 @@ async function readSettled(opt, range, hz, autoHand = false) {
     const hand = autoHand && last ? otherHand(opt, last) : null;
     if (hand) last = await settleWith({ ...opt, hand });
     const later = last && await fromLaterBatter(opt, last, first.range, hz);   // 화면이 바뀌었으면 남긴 장면 안에서만 찾는다
-    return last && !state.stopping ? { first, last: later || last, hand, later: Boolean(later) } : null;
+    if (!last || state.stopping) return null;
+    noteMoments(later || last, { ...opt, hand: hand || opt.hand });
+    return { first, last: later || last, hand, later: Boolean(later) };
   } finally {
     readLabel = '동작을 읽는 중…';
   }
 }
+
+// 이번에 읽은 것마다 앱이 고른 순간을 쓸 읽기(last)에 적는다 → evaluate 가 서로 얼마나 다른지 본다
+//  · 누를 때마다 새로 적는다 — 읽어 둔 것을 다시 써도 앞서 다른 구간에서 고른 순간이 남지 않게
+//  · 팔을 올리는 중을 고른 읽기(raising)는 앱이 스스로 바로잡으므로 뺀다
+function noteMoments(last, opt) {
+  const { seen } = last.read.clip, { mode, hand } = opt, found = [...new Set(readNow)].map((clip) => eventOf({ read: { clip } }, opt));
+  const times = new Set(found.filter((f) => f && !f.raising).map((f) => f.t));
+  seen.splice(0, seen.length, ...seen.filter((s) => !sameSide(s, opt)), ...[...times].map((t) => ({ mode, hand, t })));
+}
+
+// 같은 동작 · 같은 손으로 고른 순간인가. 타격은 두 손목 가운데로 재서 좌우를 바꿔도 순간이 같다
+const sameSide = (s, { mode, hand }) => s.mode === mode && (mode === 'bat' || s.hand === hand);
 
 // 타격: 읽은 사람(last)이 타자가 아니면 구간(range) 뒤쪽에서 타자를 찾아 그때부터 읽는다 → 쓸 읽기 | null(타자였음 · 못 찾음 · 중단)
 //  · 타자가 아닐 때만 하므로 제대로 읽은 영상은 느려지지 않는다. 사용자가 네모를 그렸거나 지웠으면 하지 않는다
@@ -238,6 +254,7 @@ async function readIn(opt, range, hz, src, picked) {
   const read = reads.get(keyOf(range)) || await readPoses(opt, range, hz);
   if (!read) return null;
   if (read.sure) remember(keyOf, range, read);
+  readNow.push(read.clip);
   return { read, asked: range, range: read.range || range, region: state.region, regionAuto: state.regionAuto, picked, hz };
 }
 
@@ -458,7 +475,7 @@ async function readPoses(opt, range, hz) {
     frames: kept.frames, times: one.times, hz: one.hz, aspect, doubled: one.repeats > one.frames.length / 2,   // 절반쯤 빠졌을 때만 — 59.94fps 를 60 칸으로 읽으면 1000칸에 한 번쯤 같은 프레임을 두 번 읽는다
     start: one.times[0],
     missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped,
-    others: sampled.others || 0, cuts: sampled.cuts || 0,
+    others: sampled.others || 0, cuts: sampled.cuts || 0, seen: [],
   };
   return { clip, range: shotRange, sure: !sampled.late && !sampled.degraded, press };
 }
@@ -501,13 +518,28 @@ function inputOf(c, opt, eventIndex) {
 
 // 포즈 → 지표 · 흔들림 폭(±) · 신뢰도 { result, spread } (분석이 안 됐으면 spread 는 null)
 //  · 다시 읽기 상한에 걸린 것(c.limited)은 「높음」이 되지 않는다
+//  · 읽을 때마다 순간이 달랐으면 「낮음」 — 사용자가 순간을 직접 정했으면(eventIndex) 보지 않는다
 //  · 흔들림이 값만큼 크면 신뢰도가 「낮음」이 된다 — 화면 · 저장 · 코치 · 한꺼번에 분석이 모두 이 값을 쓴다
 function evaluate(c, opt, eventIndex) {
   const input = inputOf(c, opt, eventIndex), result = analyzeMotion(input);
   if (!result.ok) return { result, spread: null };
   const spread = estimateSpread(input, result);
+  const at = frameTime(c, result.events.main), others = (c.seen || []).filter((s) => sameSide(s, opt)).map((s) => s.t);
+  const auto = eventIndex === null && !result.quality.momentLost;
   result.quality = capQuality(spreadQuality(result, spread), c.limited);
+  if (auto) result.quality = momentQuality(result.quality, at, others, opt.slow);
+  diagMoment(result, at, others, opt);
   return { result, spread };
+}
+
+// 고른 순간과 그것을 믿을 근거를 진단 정보에 남긴다: 손 속도(m/초, 기준 SWING_HAND_MIN) · 읽을 때마다 고른 순간(영상 초, 기준 MOMENT_SPLIT_S)
+function diagMoment({ events, series }, at, others, { slow }) {
+  const picked = !events.auto ? '직접' : events.noSwing ? '안 고름' : events.byTrunk ? '몸통으로 어림' : '자동';
+  diagNote('moment', {
+    at, picked, 'hand(m/s)': series.handSpeed[events.main], 'handMin(m/s)': SWING_HAND_MIN,
+    reads: others.map((t) => t.toFixed(2)).join('/') || '(없음)',
+    'gap(s)': Math.max(0, ...others.map((t) => Math.abs(t - at) / slow)), 'gapMax(s)': MOMENT_SPLIT_S,
+  });
 }
 
 // 네모 안에 사람은 있었지만 감싼 선수는 아니었다 — 다른 사람을 대신 분석하지 않고 그렇게 알린다

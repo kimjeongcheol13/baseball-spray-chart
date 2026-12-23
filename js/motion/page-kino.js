@@ -2,23 +2,23 @@
 //  · 분석한 영상이면 선수 주변만 잘라 크게, 사진 밑에 임팩트 · 릴리스 기준 시간을 적는다. 분석 안 한 영상은 분석 구간을 화면 전체로
 //  · 장면은 따로 띄운 영상에서 뽑는다 — 보고 있는 영상은 움직이지 않는다
 import { KINO, spreadIndexes, withMoment, spreadTimes, gridOf, cellAt, kinoLabel } from './kinogram.js?v=1';
-import { cropBox } from './view.js?v=12';
+import { cropBox } from './view.js?v=13';
+import { momentName } from './metrics.js?v=29';
 import { frameTime } from './timeaxis.js?v=1';
 import { download, canSend, send, stampName } from './fileout.js?v=1';
-import { focusSpan } from './page-marks.js?v=19';
-import { $, el, state, MODE_TEXT } from './page.js?v=46';
+import { focusSpan } from './page-marks.js?v=20';
+import { $, el, state, MODE_TEXT } from './page.js?v=47';
 import { track } from './usage.js?v=1';
 
 const ui = { make: $('btnKino'), send: $('btnKinoSend'), msg: $('markMsg') };
 const FONT = "-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
-const EVENT = { bat: '임팩트', pitch: '릴리스' };
 let made = null;
 
 // 뽑을 장면들 → [{ time(영상 초), label }]
 function shots() {
   const span = focusSpan(), r = state.result, c = state.clip;
   if (!span.frames) return spreadTimes(span.from, span.to).map((time) => ({ time, label: `${time.toFixed(2)}초` }));
-  return withMoment(spreadIndexes(span.frames.from, span.frames.to), r.events.main).map((i) => ({ time: frameTime(c, i), label: kinoLabel((i - r.events.main) / r.fps, r.events.byTrunk ? '몸통 회전 최고' : EVENT[r.mode]) }));   // 손목이 가려 몸통으로 어림한 순간(analyze.js byTrunk)
+  return withMoment(spreadIndexes(span.frames.from, span.frames.to), r.events.main).map((i) => ({ time: frameTime(c, i), label: kinoLabel((i - r.events.main) / r.fps, momentName(r)) }));   // 손목이 가려 몸통으로 어림한 순간(analyze.js byTrunk)
 }
 
 // 잘라 낼 네모(영상 비율 0~1) — 분석한 영상이면 선수 주변, 아니면 화면 전체

@@ -731,7 +731,7 @@
   // ── 안내 글이 실제로 되는 길을 가리키나 ──
   var NO_PLAYER = /선수를 찾지 (못했어요|못해)/, NOT_YET = '위에서 영상을 열고 「분석 시작」을 누르면, 그다음엔 저절로 재요.';
   var emptyClip = function () { return Object.assign(clip(), { frames: Array.from({ length: 120 }, function () { return { world: null, image: null }; }) }); };
-  // 화면을 이 분석으로 바꾸고 상자를 닫았다 열어 칸 name 을 본다(분석을 누르면 다른 탭으로 가서 상자가 닫힌다) → 자동 칸의 글
+  // 화면을 이 분석으로 바꾸고 상자를 닫았다 열어 칸 name 을 본다 → 자동 칸의 글
   async function guideFor(name, given) {
     Object.assign(real.state, given);
     $('expBox').open = false;
@@ -746,15 +746,14 @@
     var before = real.state.result, analyze = await win.eval('import("' + urlIn(await source('/js/motion/app.js'), 'page-analyze.js') + '")');
     for (var name of ['구속', '회전수', '무브먼트']) {
       eq([await guideFor(name, { result: null, clip: null }), openShown()], [NOT_YET, false], name + ': 아직 안 눌렀다');
-      eq([await guideFor(name, { result: null, clip: clip() }), openShown()], [NOT_YET, false], name + ': 다시 누르고 중단했다(앞서 읽은 것만 남았다)');
       real.state.clip = emptyClip();
-      analyze.compute(null);   // 분석이 끝났는데 아무도 없다
-      ok(NO_PLAYER.test(await guideFor(name, {})), name + ': ' + text('autoMsg'));
+      analyze.compute(null);   // 분석이 끝났는데 아무도 없다 — 상자는 열어 둔 채
+      ok(NO_PLAYER.test(text('autoMsg')), name + ': 바로 바뀐다 — ' + text('autoMsg'));
       eq([openShown(), /확대 화면으로 고르기/.test(text('autoMsg')), $('btnAutoBall').disabled], [name === '구속', name === '구속', true], name + ': 버튼');
-      real.state.busy = true;
-      eq(await guideFor(name, {}), NOT_YET, name + ': 다시 분석하는 중');
-      real.state.busy = false;
+      analyze.clearResult();   // 「분석 시작」을 다시 눌렀다(그 뒤 중단하면 이 상태로 남는다)
+      eq([text('autoMsg'), openShown()], [NOT_YET, false], name + ': 다시 누르고 중단했다');
     }
+    analyze.compute(null);
     await guideFor('구속', {});
     await press('btnZoomOpen');
     ok($('expZoomAsk').checkVisibility(), '확대 화면이 열린다');

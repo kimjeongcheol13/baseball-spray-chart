@@ -641,9 +641,9 @@ export function compute(eventIndex) {
   swappedTo = null;   // 실패해도 다음 계산에 남지 않게 먼저 지운다
   if (!c) return;
   const { result, spread } = evaluate(c, opt, eventIndex);
-  c.failed = result.ok ? null : result.reason;   // 끝까지 읽고도 계산하지 못한 까닭 — 중단했거나 아직 안 누른 것과 가린다(page-autoball.js autoNoPlayer)
   if (!result.ok) {
     clearResult();
+    markFailed(c, result.reason);
     noteFail(result, c);
     setStatus(onlyOthers(result, c, state.region) ? NO_WRAPPED_TEXT : FAIL_TEXT[result.reason] || '분석하지 못했어요.', true);
     return;
@@ -666,6 +666,13 @@ export function compute(eventIndex) {
   seekToFrame(result.events.main);
 }
 
+// 끝까지 읽고도 계산하지 못한 까닭을 읽은 영상에 적는다(null = 지운다) — 중단했거나 아직 안 누른 것과 가린다(page-autoball.js autoNoPlayer)
+//  · 실험 측정 칸은 열린 채일 수 있어 폼의 change 로 다시 그리게 한다(setMode 와 같다)
+function markFailed(clip, reason) {
+  clip.failed = reason;
+  el.setup.dispatchEvent(new Event('change'));
+}
+
 // 계산하지 못했다 — 까닭과 몸통 · 손목이 보인 비율을 진단 정보에 남기고 복사 버튼을 띄운다
 function noteFail(result, c) {
   diagNote('fail', {
@@ -686,6 +693,7 @@ export function clearResult() {
   showDiag('diagCopy', false);
   openFolder('foldSummary');   // 다음 결과는 「한눈에」부터 보인다
   state.result = null; state.spread = null;
+  if (state.clip && state.clip.failed) markFailed(state.clip, null);   // 다시 누른 뒤 중단해도 앞의 까닭이 남지 않게
   clearViews();
   clearLoop();
   el.view3dNote.textContent = '';

@@ -122,7 +122,7 @@ const STARTED = `!document.getElementById('btnStop').hidden || !document.getElem
 const OPENED = `!document.getElementById('stageCard').hidden && document.getElementById('video').videoWidth > 0`;
 
 // 앱이 영상을 고르면 받는 라이브러리(mp4box)를 미리 받아 둔다. 같은 주소라 앱은 받아 둔 것을 쓴다
-//  · 앱은 10초 안에 못 받으면 파일의 초당 장수 대신 재생으로 잰 값(최대 60)을 쓴다. 노트북이 바쁘면 240fps 영상이 60 이 됐다(2026-12-23)
+//  · 2026-12-23 전의 앱은 10초 안에 못 받으면 파일의 초당 장수 대신 재생으로 잰 값(최대 60)을 쓴다. 노트북이 바쁘면 240fps 영상이 60 이 됐다(2026-12-23)
 const LOAD_LIB = `(async () => {
   const at = performance.getEntriesByType('resource').map((x) => x.name).find((x) => x.includes('/js/motion/decode.js'));
   const lib = at && (await (await fetch(at)).text()).match(/'([^']*vendor\\/mp4box[^']*)'/);

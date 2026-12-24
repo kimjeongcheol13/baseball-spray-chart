@@ -5,7 +5,7 @@
 //  · 못 찾으면 숫자를 만들지 않는다(null)
 //  · 앞 · 뒤에서 찍은 영상(forward = 0)은 들어오는 공 길 없이 나가는 공만 잇고, 숫자는 입체로 푼다(balldepth.js)
 //  · 프레임 꺼내기 · 화면은 page-autoball.js, 손으로 찍어 재는 계산은 experiments.js
-import { LM, sides, visible } from './landmarks.js?v=11';
+import { LM, sides, visible } from './landmarks.js?v=13';
 import { frameCell } from './timeaxis.js?v=1';
 import { BALL_RADIUS_M, GRAVITY, SANE, ballRadiusAt, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=11';
 import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=8';

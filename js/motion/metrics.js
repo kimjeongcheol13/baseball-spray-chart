@@ -1,5 +1,5 @@
 // 동작 분석 — 지표 이름 · 단위 · 설명 (화면 · 저장 · 이미지가 같은 정의를 쓴다)
-import { MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS, seqFpsOk, WRIST_SEEN_MIN } from './rules.js?v=17';
+import { MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS, seqFpsOk, WRIST_SEEN_MIN } from './rules.js?v=19';
 const EVENT = { bat: '임팩트', pitch: '릴리스' };
 
 const ROTATION = [

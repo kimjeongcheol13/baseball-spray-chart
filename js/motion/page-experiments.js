@@ -4,7 +4,7 @@
 //  · 찍은 것은 이 화면에만 둔다(저장 · 전송 없음). 영상을 바꾸면 지운다
 //  · page.js 의 state 는 읽기만 한다(분석했으면 그때 잰 fps 를 쓴다). 화면의 영상은 넘기기 · 찍기 말고는 건드리지 않는다
 import { track } from './usage.js?v=1';
-import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=53';
+import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=55';
 import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, autoSpeedMarks, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
@@ -12,12 +12,12 @@ import {
   cameraFromSteps, cameraFromBalls, blendCameras, behindRubber, endBeforePlate, PITCH_DISTANCE,
 } from './experiments.js?v=9';
 import { setSlow } from './slow.js?v=1';
-import { $, el, state, node, options, setStatus } from './page.js?v=47';
-import { showStuff, startStuff } from './page-stuff.js?v=46';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=34';
+import { $, el, state, node, options, setStatus } from './page.js?v=49';
+import { showStuff, startStuff } from './page-stuff.js?v=48';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=36';
 import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
-import { paint } from './release-strip.js?v=33';
-import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=8';
+import { paint } from './release-strip.js?v=35';
+import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=10';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
 const AUTO = { launch: autoLaunch, speed: autoSpeed, spin: autoSpin };
@@ -147,12 +147,13 @@ const KINDS = {
 };
 
 // probed = fps 를 잰(재는 중인) 영상 주소 · picked = 사람이 fps 를 직접 골랐다(잰 값으로 덮지 않는다)
+//  · unknown = 아직 fps 를 모르는 까닭(UNKNOWN_TEXT 의 열쇠) | null(안다) — 모르는 동안은 숫자를 비운다
 //  · shakeRef = 무브먼트 흔들림 기준 프레임 { t, frame }(처음 찍은 프레임, 지우면 없앤다)
 //  · zoom = 놓는 · 미트 프레임을 고르는 중(고른 뒤 · 손 칸으로 간 뒤에도 다시 고를 수 있게 남긴다)
 //    { balls(찾은 공 | null 못 찾아 사람이 자리를 잡는다 — 그때는 auto · first 가 비어 있다), auto(앱이 추천한 두 칸 { a, b }), first(추천 프레임 { a, b }), key(지금 차례 a 놓는 · b 미트),
 //      seenAt(그 차례의 그림이 처음 보인 때, ms | null), pickedAt(마지막으로 고른 때), shown(확대 화면에 그린 프레임 | null), box(그 그림이 영상의 어디인가),
 //      looks(차례마다 사람이 바꾼 보기 { a, b } — mitt-zoom.js 의 look), view('zoom' 확대 화면 | 'blind' 잴 수 없다는 안내 | 'hand' 손 칸으로 갔다) }
-const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, ask: false, tracked: new Set(), shakeRef: null, cameraErr: 0, zoom: null };
+const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, unknown: null, tracked: new Set(), shakeRef: null, cameraErr: 0, zoom: null };
 
 const kindsFor = (mode) => Object.keys(KINDS).filter((k) => KINDS[k].mode === mode);
 const kind = () => KINDS[exp.kind];
@@ -165,72 +166,71 @@ const timeText = (t) => `${frameOf(t)}번째 프레임 · ${t.toFixed(3)}초`;
 const fmt = (n) => n.toLocaleString('ko-KR');
 
 // ── 영상 fps ─────────────────────────────────────────────────
-// 숨긴 영상으로 잰다(page-input.js checkOpen 과 같은 방법) — 화면의 영상을 재생 · 이동하면 보던 프레임 · 분석이 흐트러진다
-async function measureFps(url) {
-  const probe = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: url });
-  try {
-    await new Promise((resolve, reject) => {
-      probe.addEventListener('loadeddata', resolve, { once: true });
-      probe.addEventListener('error', reject, { once: true });
-    });
-    return await estimateFps(probe);
-  } finally {
-    probe.removeAttribute('src'); probe.load();
-  }
-}
+// 1초에 몇 장인지 모르는 동안은 숫자를 하나도 내지 않는다(exp.unknown) — 처음 값(30)이나 어림한 값으로 계산하지 않게
+const UNKNOWN_TEXT = {
+  reading: '이 영상이 1초에 몇 장인지 읽고 있어요.',
+  ask: '촬영 fps를 골라 주세요 — 파일에서 읽지 못해 숫자를 비워 뒀어요.',
+  offline: '필요한 파일을 받지 못해서, 이 영상이 1초에 몇 장인지 몰라 숫자를 비워 뒀어요. 인터넷이 연결되면 저절로 다시 읽어요.',
+};
+const PROBE_AGAIN_MS = 10000;   // 파일을 못 받았을 때 이만큼 뒤에 다시 읽어 본다
+const fpsUnknown = () => Boolean(exp.unknown);
 
-// 파일에 60 보다 빠르다고 적혀 있으면 그 값, 아니면 분석했을 때 잰 값 · 숨긴 영상으로 잰 값. 영상마다 한 번
-//  · 분석은 슬로모션을 120 까지만 읽는다(pose.js READ_CAP) → 분석한 값을 쓰면 240fps 파일이 120 으로 잡혀 범위가 두 배로 넓었다
+// 영상마다 한 번 읽는다(필요한 파일을 못 받았으면 받을 때까지 되풀이한다)
 async function probeFps() {
   const url = state.url;
   if (!url || exp.probed === url) return;
   exp.probed = url;
   try {
-    const blob = state.file && state.file.blob;
-    const ask = await needsFps(blob), asked = pickedFps(blob);
-    if (url !== state.url) return;
-    if (asked && !exp.picked) { showPicked(asked); render(); return; }   // 이 파일은 전에 골랐다(같은 파일을 다시 열었다)
-    if (ask && !exp.picked) { exp.ask = true; render(); }   // 구속 · 회전수만 비운다 — 다른 칸은 아래처럼 잰 값으로
-    const filed = await fastFileFps(blob);
-    const measured = filed ? { fps: filed, doubled: false } : state.clip ? { fps: state.clip.hz, doubled: Boolean(state.clip.doubled) } : await realFps(url);
-    if (url === state.url && !exp.picked) setFps(measured.fps, measured.doubled);
+    const blob = state.file && state.file.blob, ask = await needsFps(blob), asked = pickedFps(blob);
+    const read = ask || asked ? null : await fpsInFile(blob);
+    if (url !== state.url || exp.picked) return;
+    if (asked) showPicked(asked);   // 이 파일은 전에 골랐다(같은 파일을 다시 열었다)
+    else if (ask) exp.unknown = 'ask';
+    else setFps(read.fps, read.doubled);
   } catch (err) {
-    console.warn('[motion] 실험 측정: 초당 프레임을 재지 못했어요', err);
+    console.warn('[motion] 실험 측정: 초당 프레임을 읽지 못했어요', err);
+    if (url !== state.url || exp.picked) return;
+    exp.unknown = 'offline';
+    exp.probed = null;
+    setTimeout(() => { if ($('expBox').open) probeFps(); }, PROBE_AGAIN_MS);
   }
+  render();
 }
 
-// 숨긴 영상으로 잰 fps → { fps, doubled }. 같은 그림이 두 장씩 든 영상이면 실제로 바뀌는 그림 간격(반)으로 본다(pose.js looksDoubled)
+// 파일에 적힌 fps → { fps, doubled }. 같은 그림이 두 장씩 든 영상이면 실제로 바뀌는 그림 간격(반)으로 본다(pose.js looksDoubled)
 //  · 구속 · 회전수 범위는 「그림이 바뀌는 간격」으로 정해진다 — 60 으로 두면 범위가 실제보다 좁게 나왔다(KBO 유튜브 영상, 2026-12-03)
-async function realFps(url) {
-  const fps = await measureFps(url), blob = state.file && state.file.blob;
-  if (!blob || !(el.video.duration > 0)) return { fps, doubled: false };
+//  · 분석은 슬로모션을 120 까지만 읽는다(pose.js READ_CAP) → 분석한 값을 쓰면 240fps 파일이 120 으로 잡혀 범위가 두 배로 넓었다
+//  · 저장한 기록의 값(clip.hz)은 쓰지 않는다: 예전에 재생하며 어림한 값일 수 있다. 두 장씩 든 영상인지만 방금 한 분석에서 가져온다
+async function fpsInFile(blob) {
+  const fast = await fastFileFps(blob), clip = state.clip;
+  if (fast) return { fps: fast, doubled: false };
+  if (clip && clip.doubled) return { fps: clip.hz, doubled: true };
+  const fps = await estimateFps(blob), checked = clip && clip.doubled === false;
+  if (checked || !(el.video.duration > 0)) return { fps, doubled: false };
   const doubled = await looksDoubled(blob, el.video, fps, el.video.duration / 2).catch(() => null) === true;
   return { fps: doubled ? fps / 2 : fps, doubled };
 }
 
-const FPS_NOTE = '120 · 240fps 로 찍어 보통 빠르기로 재생되는 파일이면 여기서 직접 골라 주세요(파일에 적힌 값을 못 읽으면 자동으로는 60까지만 재요). '
+const FPS_NOTE = '120 · 240fps 로 찍어 보통 빠르기로 재생되는 파일이면 여기서 직접 골라 주세요(파일에 잘못 적혔을 수 있어요). '
   + '느리게 재생되는 슬로모션 파일이면 여기는 그대로 두고 위 「촬영 속도」에서 배수만 골라요 — 둘 다 바꾸면 두 번 계산돼요.';
 
 const DOUBLED_NOTE = '같은 그림이 두 장씩 든 영상이라 실제로 그림이 바뀌는 간격(절반)으로 골랐어요. ';
 function setFps(measured, doubled = false) {
+  exp.unknown = null;
   const pick = FPS_CHOICES.reduce((best, f) => (Math.abs(f - measured) < Math.abs(best - measured) ? f : best));
-  $('expFpsNote').textContent = `자동으로 잰 값은 초당 ${Math.round(measured)}프레임이에요. ${doubled ? DOUBLED_NOTE : ''}${FPS_NOTE}`;
+  $('expFpsNote').textContent = `파일에서 읽은 값은 초당 ${Math.round(measured)}프레임이에요. ${doubled ? DOUBLED_NOTE : ''}${FPS_NOTE}`;
   if ($('expFps').value !== String(pick)) { $('expFps').value = String(pick); clearMarks(); }
 }
 
-// 파일 fps 를 못 읽었을 때: 구속 · 회전수는 비우고 촬영 fps 를 묻는다(다른 칸은 하던 대로). 고르면 그 값으로 다시 잰다
-const ASKS = new Set(['speed', 'spin']);
-const ASK_TEXT = '촬영 fps를 골라 주세요 — 파일에서 읽지 못해 구속 · 회전수는 비워 뒀어요.';
-const asking = () => exp.ask && ASKS.has(exp.kind);
-
+// 파일 fps 를 못 읽었을 때 촬영 fps 를 묻는다. 고르면 그 값으로 다시 잰다
 function renderAsk() {
-  $('expAskFps').hidden = !asking() || !$('expBox').open;
+  $('expAskFps').hidden = exp.unknown !== 'ask' || !$('expBox').open;
 }
 
 // 고른 값을 칸 · 안내 · 진단에 적는다
 function showPicked(f) {
   pickFps(state.file && state.file.blob, f);
-  exp.ask = false;
+  exp.unknown = null;
   exp.picked = true;
   $('expFps').value = String(f);
   $('expFpsNote').textContent = `고른 촬영 fps(${f})로 재요. ${FPS_NOTE}`;
@@ -245,7 +245,7 @@ function onAskPicked(f) {
 
 // 찍은 시각은 그때 fps 의 프레임 가운데라, fps 를 바꾸면 범위가 틀어진다 → 처음부터 다시 찍는다
 function onFpsPicked() {
-  if (exp.ask) { onAskPicked(fps()); return; }   // 묻는 중에 위 칸에서 골라도 같은 것
+  if (fpsUnknown()) { onAskPicked(fps()); return; }   // 묻는(읽는) 중에 위 칸에서 골라도 같은 것
   if (pickedFps(state.file && state.file.blob)) showPicked(fps());   // 고른 값을 고쳤다 — 저절로 잰 회전수도 그 값으로
   exp.picked = true;
   clearMarks();
@@ -786,7 +786,7 @@ function renderTurn() {
 //  · 자동으로 못 찾은 바로 뒤: 안내 글 밑의 주황 버튼(btnZoomOpen, 손으로 찍기 시작하면 접는다) · 「자동으로 재기」는 보조 모양
 //  · 손 칸(btnZoomBack): 공을 못 찾은 구속 영상이면 여는 버튼, 확대 화면에서 넘어왔으면 돌아가는 버튼
 function renderToZoom() {
-  const b = $('btnZoomBack'), usable = exp.kind === 'speed' && el.video.videoWidth > 0 && !asking();
+  const b = $('btnZoomBack'), usable = exp.kind === 'speed' && el.video.videoWidth > 0 && !fpsUnknown();
   const missed = usable && !exp.zoom && autoMissed(), offer = missed && !hasTapped();
   $('btnZoomOpen').hidden = !offer;
   $('btnAutoBall').classList.toggle('primary', !missed && !pickingByHand());
@@ -824,7 +824,7 @@ function offsetText(frame) {
 
 // 확대 화면을 지금 영상 프레임으로 그린다 — 옮기는 중이면 앞 그림을 두고, 다 옮기면(seeked) 다시 부른다
 function renderZoom() {
-  const v = el.video, canvas = $('zoomView'), usable = v.videoWidth > 0 && !asking(), on = isView('zoom') && usable;
+  const v = el.video, canvas = $('zoomView'), usable = v.videoWidth > 0 && !fpsUnknown(), on = isView('zoom') && usable;
   $('expZoomAsk').hidden = !on;
   $('zoomBlind').hidden = !(isView('blind') && usable);
   renderToZoom();
@@ -921,7 +921,7 @@ const usedMarks = (m) => [m.p, m.q, m.rp, m.rq, m.start, ...foundMids(m), m.end]
 const pitchPath = (m) => [m.start, ...foundMids(m), m.end].map(steady);
 
 function compute() {
-  if (asking()) return null;
+  if (fpsUnknown()) return null;
   const m = exp.marks, base = { fps: fps(), slow: options().slow };
   if (!kind().ready(m)) return autoResult();   // 손으로 다 찍었으면 그 값이 이긴다
   if (exp.kind === 'speed') return pitchSpeed({ ...base, t1: m.a.t, t2: m.b.t, err1: m.a.err, err2: m.b.err, distance: inputValue('flight') });
@@ -1079,8 +1079,8 @@ function farPickNote() {
 
 function renderResult(r) {
   const out = $('expResult');
-  if (asking()) {
-    out.textContent = ASK_TEXT;
+  if (fpsUnknown()) {
+    out.textContent = UNKNOWN_TEXT[exp.unknown];
     return [];
   }
   const pick = pickText(r);
@@ -1263,7 +1263,7 @@ function renderLive() {
   const r = hasVideo ? compute() : null, warn = hasVideo ? renderResult(r) : [];
   renderZoom();
   renderNext(Boolean(r) && r.sane && !hiddenResult(r));   // 저장할 수 있는 구속일 때만(stuff.js ballValue 와 같은 잣대)
-  const fail = asking() ? ASK_TEXT : r || !hasVideo || !k.ready(exp.marks) ? null : failText();
+  const fail = fpsUnknown() ? UNKNOWN_TEXT[exp.unknown] : r || !hasVideo || !k.ready(exp.marks) ? null : failText();
   showStuff(exp.kind, hiddenResult(r) ? null : r, { fail, fps: fps(), slow: options().slow });   // 저장 버튼은 보여 준 결과로만 켠다
   $('expNotes').replaceChildren(...[...warn.map((w) => node('li', 'warn', w)), ...k.notes.map((n) => node('li', '', n))]);
   renderMarks();
@@ -1273,8 +1273,8 @@ function renderLive() {
 function onNewVideo() {
   exp.probed = null;
   exp.picked = false;
-  exp.ask = false;
-  $('expFps').value = '30';   // 재기 전 기본(가장 흔한 폰 영상)
+  exp.unknown = state.url ? 'reading' : null;
+  $('expFps').value = '30';   // 읽기 전 모양만(가장 흔한 폰 영상)
   $('expFpsNote').textContent = '';
   renderKinds();
   clearMarks();

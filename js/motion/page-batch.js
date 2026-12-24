@@ -3,19 +3,18 @@
 //  · 표는 다 재면 바로 이 기기에 저장된다 — 이름 · 구종을 고치면 그때그때 저장한다(저장 단추가 따로 없다)
 import { track } from './usage.js?v=1';
 import { diagNewRun } from './diaglog.js?v=1';
-import { estimateFps } from './pose.js?v=53';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=48';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=50';
 import { metricList, formatValue, entrySequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=29';
 import { loadSets, putSet, removeSet, updateSet, updateRow, MAX_SETS } from './setbook.js?v=1';
-import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, typesIn, listCells, averageCells } from './batch.js?v=31';
+import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, typesIn, listCells, averageCells } from './batch.js?v=33';
 import { openFolder, reveal } from './folders.js?v=1';
 import { downloadXlsx } from './xlsx.js?v=1';
 import { setSlow } from './slow.js?v=1';
-import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=47';
-import { setRegion } from './page-core.js?v=49';
-import { analyze, measure, clearResult, markHandPicked, markModePicked, ENGINE_FAIL_TEXT } from './page-analyze.js?v=84';
-import { foundMoments } from './page-find.js?v=68';
-import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=38';
+import { ROLE_TEXT, sideText, $, el, state, node, sec, options, setStatus, setBusy, setRange } from './page.js?v=49';
+import { setRegion } from './page-core.js?v=51';
+import { analyze, measure, clearResult, markHandPicked, markModePicked, videoHz, whyFailed } from './page-analyze.js?v=86';
+import { foundMoments } from './page-find.js?v=70';
+import { drawTable, metricHeads, averageRow, countText, renderGroups } from './page-group.js?v=40';
 
 // ── 차례로 재기 ─────────────────────────────────────────────
 export async function runBatch() {
@@ -28,11 +27,11 @@ export async function runBatch() {
   diagNewRun({ batch: moments.length, mode: opt.mode, hand: opt.hand, slow: opt.slow, model: opt.model });
   setBusy(true);
   $('batchCard').inert = true;   // 도는 동안 표를 고치면 다음 줄을 저장할 때 덮어쓴다
-  let failed = false, stopped = false;
+  let failed = '', stopped = false;   // failed = 실패한 까닭(화면에 보여 줄 글)
   try {
-    const hz = await estimateFps(el.video, state.file && state.file.blob);
+    const hz = await videoHz();
     let warm = null;   // 첫 줄이 끝난 때 — 첫 줄은 엔진 예열로 몇 배 걸려 남은 시간 셈에 넣지 않는다
-    for (const m of moments) {
+    for (const m of hz ? moments : []) {
       tellProgress(set.rows.length, moments.length, warm);
       const got = await measure(opt, m.range, hz);
       if (!got || state.url !== url) break;   // 멈췄거나, 그사이 다른 영상이 열렸다(저장한 기록 불러오기 · 화면 녹화 끝)
@@ -44,7 +43,7 @@ export async function runBatch() {
     stopped = state.stopping;
   } catch (e) {
     console.error('[motion] 한꺼번에 분석 실패', e);
-    failed = true;
+    failed = whyFailed(e);
   } finally {
     if (state.url === url) { setRegion(before.region, before.auto); setRange(before.range); }
     setBusy(false);
@@ -92,7 +91,7 @@ function say(text, bad = false) {
 
 function finish({ set, kept, total, failed, stopped }) {
   const n = set.rows.length;
-  if (!n) { setStatus(failed ? ENGINE_FAIL_TEXT : '분석을 중단했어요.', failed); return; }
+  if (!n) { setStatus(failed || '분석을 중단했어요.', Boolean(failed)); return; }
   if (!kept) { removeSet(set.id); unsaved.unshift(set); }   // 앞의 몇 줄만 저장된 표가 따로 남지 않게
   track('motion_batch', { mode: set.mode, rows: n, ok: set.rows.filter(counts).length, stopped });
   openSet(set.id);
@@ -100,8 +99,9 @@ function finish({ set, kept, total, failed, stopped }) {
   const part = n < total ? ` ${total}곳 중 ${n}곳까지만 했어요${failed ? '(중간에 분석 엔진이 멈췄어요)' : ''}.` : '';
   const warn = kept ? '' : ' 이 표는 저장하지 못했어요(저장 공간이 모자라거나 다른 창에서 지웠어요). 닫기 전에 엑셀로 저장해 주세요.';
   const text = `${n}곳을 분석해 표로 만들었어요(「기록」의 「한꺼번에 분석한 표」).${part}${warn}`;
-  setStatus(text, !kept || failed);
-  say(text, !kept || failed);   // 표는 「기록」 칸에 있어 상태 줄이 안 보인다
+  const bad = !kept || Boolean(failed);
+  setStatus(text, bad);
+  say(text, bad);   // 표는 「기록」 칸에 있어 상태 줄이 안 보인다
   openFolder('foldBatch');
   if (kept) reveal($('logCard')); else reveal($('batchMsg'), { behavior: 'smooth', block: 'center' });   // 저장 못 했다는 알림은 표 아래에 있다
 }

@@ -4,12 +4,12 @@
 //  · 기본은 full · VIDEO 모드. 실제 실내 타격장 스윙 42프레임에서 잰 값(2026-11-22): full 이 heavy 보다 관절을 더 잡았고(평균 28.8 대 22.0개)
 //    4배 빨랐다. VIDEO 모드의 손목은 IMAGE 모드의 한 프레임 전보다 같은 프레임에 더 가까워 지연이 없었고, 사람을 찾은 프레임도 많았다(29 대 18).
 //    검출 기준을 0.3 으로 낮추면 오히려 덜 찾았다(23프레임) — 기본값(0.5)을 둔다
-import { DEFAULT_FPS, fpsFromMediaTimes, snapFps } from './signal.js?v=6';
+import { snapFps } from './signal.js?v=7';
 import { mapToFrame, cropBox } from './view.js?v=13';
 import { BOOST, blendResults, clampTo, worthZoom, keepZoomed } from './boost.js?v=1';
 import { wholeIn } from './autopick.js?v=19';
 import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=13';
-import { decodeAt, fileFps } from './decode.js?v=11';
+import { decodeAt, fileFps } from './decode.js?v=12';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
 import { diagVideo, diagNote, diagError } from './diaglog.js?v=1';
 import { untilVisible, flips, watchGpu, gpuLost } from './pause.js?v=2';
@@ -25,8 +25,6 @@ const MODELS = {
 };
 const SEEK_TIMEOUT_MS = 4000;
 const PAINT_TIMEOUT_MS = SEEK_TIMEOUT_MS;   // 옮긴 뒤 화면을 다시 그렸다는 신호가 이만큼 안 오면 못 옮긴 것으로 본다(화면이 가려지면 오지 않는다)
-const FPS_PROBE_FRAMES = 12;
-const FPS_PROBE_TIMEOUT_MS = 1500;
 
 const landmarkers = new Map();   // 모델 이름 → 만들어 둔 엔진(Promise)
 const PROBE_GUARD_MS = 8000;   // 후보 한 구간을 읽다 이만큼 더 걸리면 그만둔다
@@ -108,11 +106,6 @@ function dropOnError(lm, drop) {
   return lm;
 }
 
-// 영상(주소)마다 잰 fps — 한 번 60 으로 재면 그 뒤로는 다시 재지 않고 같은 값을 쓴다
-//  · 분석마다 다시 재면, 바쁠 때 잰 값이 달라져(60 · 30) 같은 영상 · 같은 구간인데 숫자가 달라졌다(2026-12-02)
-//  · 바쁘면 작게만 나오므로 지금까지 잰 값 중 큰 쪽을 기억하고, 60(최대)이 아니면 다음에 또 잰다
-//  · 재는 중이면 그 결과를 함께 기다린다(같은 영상을 두 곳에서 동시에 재지 않게)
-const fpsOf = new Map();
 export const FPS_CAP = 60;
 
 // 슬로모션 원본은 이 빠르기로 읽는다 — 240 으로 읽은 정답을 솎으면 120 은 대부분 2~5%(deGrom 골반만 19%), 60 은 4~12% 낮았다(투구 5개, 2026-12-10).
@@ -120,26 +113,35 @@ export const FPS_CAP = 60;
 const READ_CAP = 120;
 const fileFpsOf = new WeakMap();
 
-// 읽을 초당 프레임: 파일(blob)에 적힌 값(readFps), 파일을 못 읽으면 재생으로 잰 값
-//  · 재생으로 재는 값은 기기가 바쁘면 작게 나온다(240fps 파일이 50 으로 잡혔다, 2026-12-10) → 파일 값을 먼저 본다
-//  · 60 이하도 파일 값을 쓴다. 재생으로 재면 폰이 바쁠 때(엔진을 받는 중) 60fps 영상을 30 으로 재서
-//    회전 속도가 통째로 비었다(갤럭시 S22 · 투구 영상 6곳 모두, 2026-12-12). 파일을 못 읽으면(webm 등) 재생으로 잰다
-export async function estimateFps(video, blob = null) {
-  const filed = await fileFpsOnce(blob);
-  const fps = filed ? readFps(filed) : await playedFps(video);
-  if (blob) diagVideo('fps', { file: filed || '(못 읽음)', read: fps, from: filed ? '파일' : '재생' });
+// 초당 장수를 모른다 → 분석하지 않는다. message 를 그대로 화면에 보여 준다
+export class FpsError extends Error {}
+const NO_LIB_TEXT = '분석에 필요한 파일을 받지 못해서, 이 영상이 1초에 몇 장인지 알 수 없어요. 틀린 숫자가 나올 수 있어 분석을 멈췄어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
+const NO_FPS_TEXT = '이 영상 파일에서 1초에 몇 장인지 읽을 수 없어요. 틀린 숫자가 나올 수 있어 분석을 멈췄어요. 폰에 찍힌 원본 영상(MP4 · MOV)을 넣어 주세요.';
+function noFps(text, why) {
+  diagVideo('fps', { file: '(못 읽음)', why });
+  return new FpsError(text);
+}
+
+// 읽을 초당 프레임: 파일(blob)에 적힌 값(readFps). 끝내 못 읽으면 FpsError 를 던진다 — 어림한 값으로 숫자를 내지 않는다
+//  · 전에는 못 읽으면 재생하며 쟀다. 최대 60 이고 기기가 바쁘면 더 작게 나와, 240fps 파일의 골반이 955 → 740 으로 알림 없이 바뀌었다(deGrom, 2026-12-23)
+export async function estimateFps(blob) {
+  const filed = await fileFpsOnce(blob).catch((e) => { throw noFps(NO_LIB_TEXT, e.message); });
+  if (!filed) throw noFps(NO_FPS_TEXT, '못 읽는 영상');
+  const fps = readFps(filed);
+  diagVideo('fps', { file: filed, read: fps, from: '파일' });
   return fps;
 }
 // 파일에 적힌 fps → 읽을 빠르기: 슬로모션(60 의 1.1배 초과)은 반올림해 READ_CAP 까지, 그 밖은 흔한 값(59.94 → 60 · 29.97 → 30)
 export const readFps = (filed) => (filed > FPS_CAP * 1.1 ? Math.min(READ_CAP, Math.round(filed)) : snapFps(filed));
-// 같은 파일은 한 번만 읽는다(동시에 불러도 하나). 못 읽은 것(null)은 기억하지 않고 다음에 다시 읽는다
+// 파일에 적힌 fps | null(못 읽는 영상) · mp4box.js 를 못 받았으면 던진다(decode.js LibError)
+//  · 같은 파일은 한 번만 읽는다(동시에 불러도 하나). 못 읽은 것은 기억하지 않고 다음에 다시 읽는다
 //  · 바쁠 때 mp4box 받기가 시간을 넘겨 한 번 실패하면, 그 null 이 남아 240fps 파일을 끝까지 30 으로 읽었다(2026-12-19)
 export const fileFpsOnce = (blob) => {
   if (!blob) return Promise.resolve(null);
   if (!fileFpsOf.has(blob)) {
-    const read = fileFps(blob).catch(() => null);
+    const read = fileFps(blob), forget = () => fileFpsOf.delete(blob);
     fileFpsOf.set(blob, read);
-    read.then((fps) => { if (!fps) fileFpsOf.delete(blob); });
+    read.then((fps) => { if (!fps) forget(); }, forget);
   }
   return fileFpsOf.get(blob);
 };
@@ -148,53 +150,6 @@ export const fileFpsOnce = (blob) => {
 export async function fastFileFps(blob) {
   const filed = await fileFpsOnce(blob);
   return filed && filed > FPS_CAP * 1.1 ? Math.round(filed) : null;
-}
-
-// 영상 fps 를 추정한다(못 재면 30 — 이때는 기억하지 않고 다음에 다시 잰다)
-function playedFps(video) {
-  const key = video.currentSrc || video.src;
-  const known = fpsOf.get(key);
-  if (known instanceof Promise || known === FPS_CAP) return Promise.resolve(known);
-  const job = measureSeen(video).then((fps) => {
-    const best = Math.max(fps || 0, known || 0);
-    if (best && key) fpsOf.set(key, best); else fpsOf.delete(key);
-    return best || DEFAULT_FPS;
-  }).catch((e) => { console.warn('[motion] fps 를 못 쟀다', e); fpsOf.delete(key); return DEFAULT_FPS; });
-  if (key) fpsOf.set(key, job);
-  return job;
-}
-
-// 재는 동안 화면이 가려졌으면 프레임이 안 나와 못 잰다 → 돌아온 뒤 한 번 더 잰다
-async function measureSeen(video) {
-  await untilVisible();
-  const before = flips(), fps = await measureFps(video);
-  if (fps || flips() === before) return fps;
-  await untilVisible();
-  return measureFps(video);
-}
-
-// 잠깐 재생해 프레임 간격을 잰다(못 재면 null). 끝나면 멈춰 둔다
-function measureFps(video) {
-  if (typeof video.requestVideoFrameCallback !== 'function') return Promise.resolve(null);
-  return new Promise((resolve) => {
-    const times = [];
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      video.pause();
-      resolve(fpsFromMediaTimes(times));
-    };
-    const onFrame = (now, meta) => {
-      if (done) return;
-      times.push(meta.mediaTime);
-      if (times.length >= FPS_PROBE_FRAMES) finish(); else video.requestVideoFrameCallback(onFrame);
-    };
-    const timer = setTimeout(finish, FPS_PROBE_TIMEOUT_MS);
-    video.requestVideoFrameCallback(onFrame);
-    video.play().catch((e) => { console.warn('[motion] fps 추정용 재생이 막혔다', e); finish(); });
-  });
 }
 
 // 영상을 t 초로 옮기고 그 프레임이 그려질 때까지 기다린다. 제때 못 옮기면 false

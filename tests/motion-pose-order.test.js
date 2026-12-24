@@ -35,7 +35,7 @@
   }
 
   test('(준비) 포즈 모듈을 불러온다', async function () {
-    P = await import('/js/motion/pose.js?v=53');
+    P = await import('/js/motion/pose.js?v=55');
     ok(P.samplePoses, '모듈 로드');
   });
 
@@ -98,34 +98,6 @@
     ok(out[0].length >= 2 && out[0].every(function (f) { return Object.keys(f).join() === 't'; }), 't 만 남음');
   });
 
-  // fps 재기: 바빠서 프레임을 건너뛴 60fps 영상도 60 으로 · 같은 영상(주소)은 한 번만 재고 그 값을 다시 쓴다
-  test('fps: 건너뛴 프레임이 많아도 60 · 같은 영상은 다시 재생하지 않고 같은 값', async function () {
-    var steps = [1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2], plays = 0;
-    function clip(src) {
-      var t = 0, k = 0;
-      return { src: src, currentSrc: src, pause: function () {}, play: function () { plays++; return Promise.resolve(); },
-        requestVideoFrameCallback: function (cb) { setTimeout(function () { t += (k ? steps[(k - 1) % steps.length] : 0) / 60; k++; cb(0, { mediaTime: t }); }, 1); } };
-    }
-    eq(await P.estimateFps(clip('blob:fps-a')), 60, '건너뛴 60fps');
-    eq(await P.estimateFps(clip('blob:fps-a')), 60, '같은 영상 다시');
-    eq(plays, 1, '두 번째는 재생하지 않음');
-    var none = { src: 'blob:fps-b', currentSrc: 'blob:fps-b', pause: function () {}, play: function () { plays++; return Promise.resolve(); }, requestVideoFrameCallback: function () {} };
-    eq(await P.estimateFps(none), 30, '못 재면 30');
-    await P.estimateFps(none);
-    eq(plays, 3, '못 잰 값은 기억하지 않고 다음에 다시 잰다');
-    // 동시에 부르면 한 번만 잰다
-    var both = await Promise.all([P.estimateFps(clip('blob:fps-c')), P.estimateFps(clip('blob:fps-c'))]);
-    eq(both.join(','), '60,60', '동시에 둘');
-    eq(plays, 4, '동시에 불러도 한 번만 재생');
-    // 바빠서 전부 건너뛰어 30 으로 잰 뒤 다음에 60 으로 재면 60 으로 올라가고, 다시 내려가지 않는다
-    steps = [2];
-    eq(await P.estimateFps(clip('blob:fps-d')), 30, '바쁠 때 30');
-    steps = [1];
-    eq(await P.estimateFps(clip('blob:fps-d')), 60, '다시 재서 60');
-    steps = [2];
-    eq(await P.estimateFps(clip('blob:fps-d')), 60, '60 이 된 뒤엔 그대로');
-  });
-
   // 크롬처럼: 옮기는 중에 또 옮기면 앞 것의 seeked 가 먼저 온다(그때 seeking 은 아직 true, 그림은 옛 자리). shown = 지금 보이는 그림의 시각
   function lagVideo(lost) {
     var v = fakeVideo(), asked = 0;
@@ -162,31 +134,7 @@
     ok(/ok=false/.test(got.log[0]) && /ok=false/.test(got.log[1]), got.log.join(' / '));
   });
 
-  // 파일에 적힌 fps 는 재생으로 재지 않고 바로 쓴다(폰이 바쁠 때 60fps 를 30 으로 재던 것, 2026-12-12) · 파일을 못 읽으면 재생으로 잰다
-  test('fps: 파일에 적힌 값은 흔한 값으로 맞추고, 슬로모션은 120 까지 · 파일을 못 읽으면 재생으로 잰다', async function () {
+  test('fps: 파일에 적힌 값은 흔한 값으로 맞추고, 슬로모션은 120 까지', async function () {
     eq([59.94, 60, 29.97, 30, 25, 66, 120, 240].map(P.readFps), [60, 60, 30, 30, 25, 60, 120, 120], '파일 값 → 읽을 빠르기');
-    var plays = 0, t = 0;
-    var video = { src: 'blob:fps-e', currentSrc: 'blob:fps-e', pause: function () {}, play: function () { plays++; return Promise.resolve(); },
-      requestVideoFrameCallback: function (cb) { setTimeout(function () { t += 1 / 30; cb(0, { mediaTime: t }); }, 1); } };
-    var webm = new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 0x42, 0xf7, 0x81, 0x01, 0x42, 0xf2, 0x81])]);
-    eq(await P.estimateFps(video, webm), 30, 'webm 은 재생으로 잰 값');
-    eq(plays, 1, '재생해서 쟀다');
-  });
-
-  // 파일을 한 번 못 읽었다고 그 null 을 기억하면 안 된다 — 바쁠 때 mp4box 받기가 한 번 실패해 240fps 파일을 끝까지 30 으로 읽었다(2026-12-19)
-  test('fps: 파일을 못 읽은 것은 기억하지 않고 다음에 다시 읽는다 · 동시에 부르면 한 번만 읽는다', async function () {
-    var t = 0;
-    var video = { src: 'blob:fps-f', currentSrc: 'blob:fps-f', pause: function () {}, play: function () { return Promise.resolve(); },
-      requestVideoFrameCallback: function (cb) { setTimeout(function () { t += 1 / 30; cb(0, { mediaTime: t }); }, 1); } };
-    var webm = new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 0x42, 0xf7, 0x81, 0x01, 0x42, 0xf2, 0x81])]);
-    var reads = 0;
-    var file = { size: webm.size, type: '', slice: function (a, b) { reads++; return webm.slice(a, b); } };
-    eq(await P.estimateFps(video, file), 30, '처음: 못 읽어서 재생으로 잰 값');
-    var first = reads;
-    ok(first > 0, '파일을 읽어 봤다');
-    await P.estimateFps(video, file);
-    eq(reads, first * 2, '두 번째도 파일을 다시 읽어 본다');
-    await Promise.all([P.estimateFps(video, file), P.estimateFps(video, file)]);
-    eq(reads, first * 3, '동시에 둘을 불러도 파일은 한 번만 읽는다');
   });
 })();

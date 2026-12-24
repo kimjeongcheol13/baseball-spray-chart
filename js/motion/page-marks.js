@@ -6,8 +6,8 @@ import { TOOL_POINTS, addPathPoint, handTrail, keyMoments, momentText, putSite, 
 import { drawMarks } from './marks-draw.js?v=9';
 import { loopRange } from './view.js?v=13';
 import { frameCell } from './timeaxis.js?v=1';
-import { currentIndex, stagePoint } from './page-core.js?v=49';
-import { $, el, state, options, node } from './page.js?v=47';
+import { currentIndex, stagePoint } from './page-core.js?v=51';
+import { $, el, state, options, node } from './page.js?v=49';
 import { track } from './usage.js?v=1';
 
 const STORE_KEY = 'sl_motion_marks';

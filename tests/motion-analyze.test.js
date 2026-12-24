@@ -42,7 +42,7 @@
   var run = function (o) { return A.analyzeMotion(Object.assign({ frames: clip(o.fps, o.hand, o.turn), mode: 'pitch', hand: 'R', fps: o.fps, aspect: 1 }, o)); };
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
-    A = await import('/js/motion/analyze.js?v=48'); G = await import('/js/motion/geometry.js?v=3'); S = await import('/js/motion/signal.js?v=6');
+    A = await import('/js/motion/analyze.js?v=50'); G = await import('/js/motion/geometry.js?v=3'); S = await import('/js/motion/signal.js?v=7');
     M = await import('/js/motion/metrics.js?v=29'); ST = await import('/js/motion/store.js?v=4');
     TA = await import('/js/motion/timeaxis.js?v=1');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog && TA.timeAxis, '모듈 로드');
@@ -74,14 +74,15 @@
     eq(S.argMax(sm), 3, '피크 자리');
     eq(S.derivative([0, 1, 2, 3], 0.5), [2, 2, 2, 2], '미분');
     var times = function (f) { var a = [], i; for (i = 0; i < 12; i++) a.push(i / f); return a; };
-    eq([S.fpsFromMediaTimes(times(30)), S.fpsFromMediaTimes(times(29.97)), S.fpsFromMediaTimes(times(60)), S.fpsFromMediaTimes(times(240)), S.fpsFromMediaTimes([0, 0])], [30, 30, 60, 60, null], 'fps');
+    var fps = function (list) { var f = S.fpsFromMediaTimes(list); return f && Math.round(f * 100) / 100; };
+    eq([fps(times(30)), fps(times(29.97)), fps(times(60)), fps(times(240)), fps([0, 0])], [30, 29.97, 60, 240, null], 'fps — 60 을 넘어도 그대로');
     // 바빠서 프레임을 건너뛰어도(간격이 두 배인 것이 절반 넘어도) 가장 짧은 간격 근처로 잰다
     var t = 0, skipped = [0].concat([1, 2, 2, 2, 1, 2, 2, 2, 1, 2].map(function (k) { t += k / 60; return t; }));
-    eq(S.fpsFromMediaTimes(skipped), 60, '건너뛴 60fps');
+    eq(fps(skipped), 60, '건너뛴 60fps');
     var u = 0, odd = [0].concat([0.033, 0.033, 0.017, 0.033, 0.033, 0.033, 0.033].map(function (g) { u += g; return u; }));
-    eq(S.fpsFromMediaTimes(odd), 30, '혼자 짧은 간격 하나는 무시');
+    eq(S.snapFps(fps(odd)), 30, '혼자 짧은 간격 하나는 무시');
     var w = 0, jitter = [0].concat([0.033, 0.017, 0.050, 0.033, 0.017, 0.050, 0.033, 0.033, 0.033, 0.033, 0.033].map(function (g) { w += g; return w; }));
-    eq(S.fpsFromMediaTimes(jitter), 30, '일찍 · 늦게 흔들린 30fps 는 60 이 아님');
+    eq(S.snapFps(fps(jitter)), 30, '일찍 · 늦게 흔들린 30fps 는 60 이 아님');
   });
 
   test('120fps: 골반 675 · 몸통 1031°/s 가 ±10% 안, 순서는 골반 › 몸통 › 손, 간격 40ms', async function () {
@@ -284,7 +285,7 @@
     var swing = clip(120).map(hide).map(function (f, i) { var a = rad(180 * step((i + 0.5) / 120, 0.5, 0.12)), w = f.world.slice(); w[15] = { x: 0.6 * Math.cos(a), y: -0.5 - 0.6 * Math.sin(a), z: -0.1, visibility: 1 }; return { world: w, image: f.image }; });
     var g = A.analyzeMotion({ frames: swing, mode: 'pitch', hand: 'R', fps: 120, aspect: 1 });
     eq([g.quality.notes.indexOf('wristHidden') >= 0, g.quality.notes.indexOf('otherHand') < 0, g.quality.gloveFaster], [true, true, true], '손목이 가려졌으면 「반대 손이 던진 것처럼」 안내는 없고 판별 값만 남긴다');
-    var SP = await import('/js/motion/spread.js?v=45');
+    var SP = await import('/js/motion/spread.js?v=47');
     eq(SP.rivalEvents(r), null, '메운 손 속도로 「후보가 둘」을 말하지 않는다');
     // 타격: 두 손목이 다 가려야 해당 — 한 손이라도 보이면 그대로
     var both = function (f, i) { return i === 30 || i === 90 ? f : { world: f.world.map(function (p, k) { return k === 15 || k === 16 ? Object.assign({}, p, { visibility: 0 }) : p; }), image: f.image }; };
@@ -312,14 +313,14 @@
   });
 
   test('읽을 때마다 순간이 0.3초 넘게 다르면(rules.js MOMENT_SPLIT_S) 신뢰도 「낮음」 + 그 순간들을 알린다', async function () {
-    var SP = await import('/js/motion/spread.js?v=45'), q = { level: 'high', notes: ['oblique'] };
+    var SP = await import('/js/motion/spread.js?v=47'), q = { level: 'high', notes: ['oblique'] };
     eq(SP.momentQuality(q, 2, [2, 2.29, 1.75]), q, '0.3초 안이면 그대로');
     eq(SP.momentQuality(q, 2, []), q, '한 번만 읽었으면 그대로');
     var far = SP.momentQuality(q, 2, [2.05, 3.1, 3.15, 1]);
     eq([far.level, far.notes, far.splitAt], ['low', ['momentSplit', 'oblique'], [1, 2, 3.1]], '다른 순간들만 · 시간 순');
     ok(M.noteText('momentSplit', far).indexOf('순간이 한 곳으로 정해지지 않아서(1.00초 · 2.00초 · 3.10초) 신뢰도를') === 0, M.noteText('momentSplit', far));
     eq(SP.momentQuality(q, 2, [3], 8), q, '슬로모션은 실제 시간으로 본다');
-    var RP = await import('/js/motion/report.js?v=47'), I = await import('/js/motion/insight.js?v=27');
+    var RP = await import('/js/motion/report.js?v=49'), I = await import('/js/motion/insight.js?v=27');
     var log = [{ id: 2, mode: 'bat', hand: 'R', calc: A.ANALYSIS_V, metrics: { pelvisPeak: null } }, { id: 1, mode: 'bat', hand: 'R', calc: A.ANALYSIS_V, metrics: { pelvisPeak: 700 } }];
     eq(RP.pickRecords(log, { mode: 'bat', hand: 'R', range: null, metrics: { pelvisPeak: 650 } }, '', {}).prev.id, 1, '숫자가 없는 기록(스윙 없음)은 지난 기록으로 쓰지 않는다');
   });
@@ -803,7 +804,7 @@
   });
 
   test('흔들림 폭(±): 매끈한 영상은 작고, 피크 근처가 흔들리면 커진다 · 계산이 실패하면 모두 null', async function () {
-    var SP = await import('/js/motion/spread.js?v=45');
+    var SP = await import('/js/motion/spread.js?v=47');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60, aspect: 1 }, base = A.analyzeMotion(input), sp = SP.estimateSpread(input, base);
     eq(Object.keys(sp), ['pelvisPeak', 'trunkPeak', 'maxSeparation'], '재는 지표');
     ok(SP.SPREAD_KEYS.every(function (k) { return typeof sp[k] === 'number' && sp[k] >= 0; }), '세 지표 모두 0 이상의 폭: ' + JSON.stringify(sp));
@@ -825,7 +826,7 @@
   // 실제 투구(2026-12-12)의 골반선(°): 빨리 돌며 한 번 뒤집혔고, 피크 바로 뒤로 골반이 안 보인다.
   //  피크 프레임을 비워 다시 재면 빈칸 너머 두 칸(-54 → 30°)이 「뒤집힘」으로 걸려 실제 회전까지 지워졌다 → 가운데 값으로 바꿔 잰다
   test('흔들림 폭(±): 피크 프레임을 빼 볼 때 빠른 실제 회전을 뒤집힘으로 지우지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=45');
+    var SP = await import('/js/motion/spread.js?v=47');
     var turn = [-63, -101, -99, -146, -54, 6, 30, 37, 43, 42, 46], at = 27;
     var frames = clip(60).map(function (f, i) {
       var gone = i >= at + turn.length, th = rad(i < at ? -62 : gone ? 46 : turn[i - at]), w = f.world.slice();
@@ -848,7 +849,7 @@
   // 다른 실제 투구(2026-12-12): 빠르게 도는 사이 앞 · 뒤 칸(-133 · 5°)이 튀어 처음 계산이 뺐다.
   //  그 사이 프레임을 바로 옆 두 칸의 가운데 값으로 바꾸면 튄 값끼리의 가운데(-64°)가 들어가 실제 회전이 지워졌다 → 가까운 깨끗한 프레임 사이 값으로
   test('흔들림 폭(±): 바꿔 볼 프레임의 양옆이 모두 튄 프레임이면 그 너머 깨끗한 프레임으로 채운다', async function () {
-    var SP = await import('/js/motion/spread.js?v=45');
+    var SP = await import('/js/motion/spread.js?v=47');
     var turn = [-89, -87, -133, -47, 5, 30, 32, 42, 42, 46], at = 26;
     var frames = clip(60).map(function (f, i) {
       var gone = i >= at + turn.length, th = rad(i < at ? -62 : gone ? 46 : turn[i - at]), w = f.world.slice();
@@ -877,7 +878,7 @@
   });
 
   test('빈 프레임 메우기: ±180° 근처의 빈 칸을 먼 길(340°)로 메우지 않는다 · 그 때문에 피크가 수천 °/s 로 튀지 않는다', async function () {
-    var SG = await import('/js/motion/signal.js?v=6');
+    var SG = await import('/js/motion/signal.js?v=7');
     eq(SG.unwrapGaps([170, null, -170, null, null, 175]), [170, null, 190, null, null, 175], '값이 있는 칸끼리 짧은 쪽으로 잇는다');
     eq(SG.fillGaps(SG.unwrapGaps([170, null, -170])), [170, 180, 190], '메우면 180 을 지난다(0 을 지나지 않는다)');
     eq(SG.unwrapGaps([null, 10, null]), [null, 10, null], '앞뒤 빈 칸');
@@ -898,7 +899,7 @@
   });
 
   test('믿기 어려운 경우 알아채기: 분리각이 내내 그대로 · 손이 빠른 순간 후보가 둘 — 정상 스윙에서는 아무것도 뜨지 않는다', async function () {
-    var SP = await import('/js/motion/spread.js?v=45');
+    var SP = await import('/js/motion/spread.js?v=47');
     var input = { frames: clip(60), mode: 'pitch', hand: 'R', fps: 60 }, r = A.analyzeMotion(input);
     eq([SP.separationStill(r), SP.rivalEvents(r)], [null, null], '정상 스윙');
     // 어깨선을 골반선보다 늘 27° 앞에 두고 같이만 돌린 영상: 분리각이 그대로다

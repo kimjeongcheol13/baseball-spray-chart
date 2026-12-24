@@ -5,7 +5,7 @@ import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=20';
 import { formatValue, sequenceLabel } from './metrics.js?v=29';
 import { loopRange, nearestPose, pickRegion } from './view.js?v=13';
 import { frameCell, frameTime, frameIndexAt } from './timeaxis.js?v=1';
-import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=47';
+import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=49';
 import { sceneOf } from './find-rules.js?v=1';
 
 // ── 재생 · 프레임 ───────────────────────────────────────────

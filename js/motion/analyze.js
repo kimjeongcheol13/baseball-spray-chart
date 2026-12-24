@@ -5,7 +5,7 @@
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
 import { LM, sides, visible, squatting, feetOut, upsideDown } from './landmarks.js?v=11';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
-import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=6';
+import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=7';
 import { BOOST, smoothPeaks } from './boost.js?v=1';
 import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN, GRIP_GAP, GRIP_SHARE, BAT_SIDE_GAP, BAT_STANCE_S, BAT_SWING_S,
   BAT_HELD_SHARE, BAT_HANDS_LOW, BAT_PLATE_GAP, BAT_BEHIND, FEET_OUT_SHARE, UPSIDE_SHARE, WRIST_SEEN_MIN, SWING_HAND_MIN } from './rules.js?v=17';

@@ -1,15 +1,17 @@
 // 동작 분석(컴퓨터 전용 · motion-pc.html) — 두 대로 찍은 영상을 고르면 같은 공 · 같은 순간을 찾아 3D 로 합친다
 //  · 폰 화면(motion.html)과 상태를 나누지 않는다. 기록에 저장한 영상을 꺼내 쓰기만 하고, 저장하지는 않는다(엑셀로만 내려받는다)
 import { settleDuration } from './capture.js?v=1';
+import { warmLib } from './decode.js?v=12';
 import { drawOverlay } from './overlay.js?v=20';
-import { readSameBall } from './pairball.js?v=20';
+import { readSameBall } from './pairball.js?v=22';
 import { sameFile } from './pairup.js?v=1';
-import { hideResult, showResult } from './pc-result.js?v=9';
+import { hideResult, showResult } from './pc-result.js?v=11';
 import { readPlayers, samePerson } from './players.js?v=1';
-import { accountVideos, localVideos, openSaved } from './saved.js?v=11';
+import { accountVideos, localVideos, openSaved } from './saved.js?v=13';
 import { setSlow } from './slow.js?v=1';
+import { FpsError, estimateFps } from './pose.js?v=55';
 import { hasSession } from './sync.js?v=7';
-import { measurePair, nearest } from './twocam-run.js?v=23';
+import { measurePair, nearest } from './twocam-run.js?v=25';
 
 const $ = (id) => document.getElementById(id);
 const STEP_S = 1 / 60;            // ◀ ▶ 한 번에 옮기는 시간(영상 초)
@@ -324,6 +326,8 @@ async function analyze() {
   const opt = options(), wrong = await problem(opt);
   if (wrong) { say(wrong, true); return; }
   forget();
+  say('영상을 읽는 중…');
+  for (const cam of cameras) await estimateFps(cam.blob);   // 초당 장수를 모르면 긴 영상을 다 훑기 전에 멈춘다(FpsError)
   const ball = await readBall(opt);
   if (!ball) return;
   say('두 영상을 3D 로 합치는 중…');
@@ -358,7 +362,7 @@ async function run() {
     await analyze();
   } catch (e) {
     console.error('[motion-pc]', e);
-    say('분석하다 멈췄어요. 인터넷 연결을 확인하고 다시 눌러 주세요.', true);
+    say(e instanceof FpsError ? e.message : '분석하다 멈췄어요. 인터넷 연결을 확인하고 다시 눌러 주세요.', true);
   } finally {
     running = false;
     $('pcRun').textContent = '3D 로 분석';
@@ -377,5 +381,6 @@ form.addEventListener('change', (e) => {
   forget();
 });
 showEventText();
+warmLib();
 cameras.forEach(showMark);
 loadSaved();

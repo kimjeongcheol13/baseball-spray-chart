@@ -926,6 +926,26 @@
     }
   });
 
+  test('다시 재다 ② 가 안 보인다고 하거나 「처음부터 다시」를 누르면 잊는다 · fps 가 달라도 빌리지 않는다', async function () {
+    var pickRelease = async function () { await kind('구속'); await pick(); };
+    var setFps = async function (n) { $('expFps').value = String(n); $('expFps').dispatchEvent(new win.Event('change', { bubbles: true })); await settle(); };
+    var cases = [
+      ['② 는 아직 추천인데 안 보여요', async function () { await pickRelease(); await cantSee(); }],
+      ['처음부터 다시', async function () { await kind('구속'); await press('expClear'); win.__found = pitchUntil(0.43); }],
+      ['fps', async function () { await setFps(120); }],
+    ];
+    for (var c of cases) {
+      await measureSpeed(27);
+      await openMove('center');
+      eq(borrowed(), BORROWED, c[0] + ' 전');
+      await c[1]();
+      await kind('구속');
+      await openMove('center');
+      eq([borrowed(), hasAvg()], ['', true], c[0] + ': ' + text('expResult'));
+    }
+    await setFps(FPS);
+  });
+
   test('영상이 바뀌면 잊는다', async function () {
     await measureSpeed(27);
     $('video').dispatchEvent(new win.Event('loadedmetadata'));

@@ -309,18 +309,25 @@ const fixedCells = (r) => [
 function fixedLine(name, rows) {
   const count = (test) => rows.filter(test).length, both = (f) => ['now', 'after'].map(f).join(' → ');
   if (!rows.length) return [name, 0, '-', '-', '-'];
-  return [name, rows.length, both((k) => quantile(rows.map((r) => r.off[k]), 0.5)), both((k) => count((r) => r.off[k] > BAD_CM)), both((k) => count((r) => covers(r[k], r.truth)))];
+  const middle = both((k) => quantile(rows.map((r) => r.off[k]), 0.5));
+  const bad = both((k) => count((r) => r.off[k] > BAD_CM));
+  const covered = both((k) => count((r) => covers(r[k], r.truth)));
+  return [name, rows.length, middle, bad, covered];
 }
 const SUMMARY_HEAD = ['어떤 영상', '개수', '차이의 가운데값 (cm)', `${BAD_CM}cm 넘게 틀림 (개)`, '범위가 기준을 담음 (개)'];
 function fixedParts(clips, handOf, autoOf) {
   const rowsOf = (ballsOf, isAuto) => comparable(clips, ballsOf).map((c) => fixedRow(c, ballsOf(c), isAuto));
-  const hand = rowsOf(handOf, false), auto = rowsOf(autoOf, true), borrowed = (r) => !r.batted, seen = (r) => !r.hidden.after;
+  const hand = rowsOf(handOf, false), auto = rowsOf(autoOf, true), borrowed = (r) => !r.batted;
+  const autoUsed = auto.filter(borrowed);
   return {
     고친손: table(FIXED_HEAD, hand.map(fixedCells)), 고친자동: table(FIXED_HEAD, auto.map(fixedCells)),
     고친요약: table(SUMMARY_HEAD, [
-      fixedLine('손 — 전체', hand), fixedLine('손 — 구속 칸 값을 쓴 것', hand.filter(borrowed)),
-      fixedLine('자동 — 전체(가린 것도 셈)', auto), fixedLine('자동 — 구속 칸 값을 쓴 것(가린 것도 셈)', auto.filter(borrowed)),
-      fixedLine('자동 — 구속 칸 값을 쓰고 화면에 보이는 것', auto.filter(borrowed).filter(seen)), fixedLine('자동 — 구속 칸 값을 쓰고 가려진 것', auto.filter(borrowed).filter((r) => !seen(r))),
+      fixedLine('손 — 전체', hand),
+      fixedLine('손 — 구속 칸 값을 쓴 것', hand.filter(borrowed)),
+      fixedLine('자동 — 전체(가린 것도 셈)', auto),
+      fixedLine('자동 — 구속 칸 값을 쓴 것(가린 것도 셈)', autoUsed),
+      fixedLine('자동 — 구속 칸 값을 쓰고 화면에 보이는 것', autoUsed.filter((r) => !r.hidden.after)),
+      fixedLine('자동 — 구속 칸 값을 쓰고 가려진 것', autoUsed.filter((r) => r.hidden.after)),
     ]),
   };
 }

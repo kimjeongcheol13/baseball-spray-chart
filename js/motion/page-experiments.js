@@ -726,6 +726,7 @@ function toggleBig() {
 // 「안 보여요」: 그 차례에 알릴 말이 있으면(미트가 가려진 영상은 못 잰다) 먼저 알리고, 없으면 바로 손 칸으로 간다
 function onCantSee(e) {
   if (justPicked(e)) return;
+  exp.speed = null;   // 앞에 잰 구속도 못 믿는다 — 돌아와 숫자가 다시 보이면 그때 다시 기억한다
   if (!KINDS.speed.turns[exp.zoom.key].blind) { leaveZoom(); return; }
   exp.zoom.view = 'blind';
   render();
@@ -742,7 +743,6 @@ function closeBlind() {
 // 안 보인다고 한 칸은 비운다 — 골라 둔 프레임이 숫자로 되살아나지 않게(다른 칸은 그대로 둔다)
 function toHand() {
   delete exp.marks[exp.zoom.key];
-  exp.speed = null;
   exp.zoom.view = 'hand';
 }
 
@@ -1145,7 +1145,7 @@ function renderResult(r) {
   }
   if (exp.kind === 'move' && (!r.sane || endTooSoon(r))) {   // 말이 안 되는 휨 · 일찍 끊긴 자동 끝 공을 그럴듯한 숫자로 보여 주지 않는다
     out.textContent = insaneText(r);
-    if (!endTooSoon(r)) out.append(' ', ...borrowedNote());   // 빌린 구속이 틀려서일 수도 있다
+    if (!endTooSoon(r)) out.append(...borrowedNote());   // 빌린 구속이 틀려서일 수도 있다
     return [];
   }
   if (pickedTooFast(r)) {

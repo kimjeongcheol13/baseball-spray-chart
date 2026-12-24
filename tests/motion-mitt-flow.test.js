@@ -993,7 +993,7 @@
     await change(slow, '1');
     await enter('flight', '16.94');
     await change($('expFps'), '120');
-    eq(hint(), differs + '초당 프레임(잴 때 ' + FPS + '장 · 지금 120장).', '초당 프레임');
+    eq(hint(), differs + '초당 프레임(잴 때 ' + FPS + 'fps · 지금 120fps).', '초당 프레임');
     await change($('expFps'), String(FPS));
     var later = pitchUntil(0.43);
     [later.start, later.end].concat(later.mid).forEach(function (b) { b.t += 1; });
@@ -1006,6 +1006,30 @@
     await enter('view', 'phone');
     await enter('kmh', '');
     eq([hint(), note()], ['', ''], '투수 뒤 폰');
+  });
+
+  test('「카메라 자리」는 같은 영상에서 다른 칸에 갔다 와도 그대로 — 다른 입력 칸은 처음 값, 영상이 바뀌면 처음 값', async function () {
+    win.__found = pitchUntil(0.43);
+    var camera = function () { return [input('view').value, input('camera').value, input('flight').value, input('steps').closest('label').hidden]; };
+    for (var view of ['phone', 'center']) {
+      await kind('무브먼트');
+      await enter('view', view);
+      await enter('camera', '30');
+      await enter('flight', '12.52');
+      await measureSpeed(27);
+      await kind('무브먼트');
+      eq(camera(), [view, '', '16.94', view !== 'phone'], view + ': 돌아왔을 때');
+    }
+    eq(hint(), '', '구속을 재고 돌아오면 중계 그대로라 먼저 재라는 글이 없다');
+    await enter('camera', '135');
+    await newVideo();
+    eq(camera(), ['catcher', '', '16.94', true], '무브먼트 칸을 연 채로 영상이 바뀜 — 앞 영상의 카메라 거리도 지운다');
+    await enter('view', 'center');
+    await kind('구속');
+    await newVideo();
+    await kind('무브먼트');
+    eq(input('view').value, 'catcher', '다른 칸에 있을 때 영상이 바뀜');
+    await kind('구속');
   });
 
   test('영상이 바뀌면 잊는다', async function () {
@@ -1025,7 +1049,7 @@
     for (var view of ['catcher', 'phone']) { await enter('view', view); eq(hint(), '', view + ' 자리에는 안내가 없다'); }
     await enter('view', 'center');
     eq(marks().join(''), '', '아직 아무것도 안 찍었다');
-    ok(/「구속」에서 .*먼저 재면/.test(hint()) && $('expSpeedHint').checkVisibility(), hint());
+    ok(/「구속」에서 .*먼저 재면 .*계산해요\(타자가 친 공은 못 써요\)\. 공을 찍은 뒤에/.test(hint()) && $('expSpeedHint').checkVisibility(), hint());
     await enter('kmh', '140');
     eq(hint(), '', '구속을 넣었으면 안내가 없다');
     await kind('구속');

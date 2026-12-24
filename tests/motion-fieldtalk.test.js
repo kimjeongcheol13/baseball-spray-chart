@@ -69,7 +69,7 @@
     eq(empty.map(function (r) { return r.label; }), ['이번 영상'], '스윙이 없으면 몸 이야기를 하지 않는다');
     ok(F.headline(result('bat', {}, { level: 'low', notes: ['noSwing'] })).text.indexOf('직접 골라') > 0, '스윙이 없으면 직접 고르라고 안내');
     var split = byLabel(F.talkRows(result('bat', {}, { level: 'low', notes: ['momentSplit'] }), null, { rivals: [1, 2] }))['이번 영상'];
-    ok(split.indexOf('맞히는 순간이 다르게 잡혔어요') > 0 && split.indexOf('두 곳으로') < 0, '읽을 때마다 순간이 다르면 직접 고르라고 한 번만: ' + split);
+    ok(split.indexOf('맞히는 순간이 한 곳으로 정해지지 않았어요') > 0 && split.indexOf('두 곳으로') < 0, '읽을 때마다 순간이 다르면 직접 고르라고 한 번만: ' + split);
     var none = F.talkRows(result('pitch', {}, { level: 'low', notes: ['noRotation'] }), null);
     eq(none.map(function (r) { return r.label; }), ['이번 영상'], '회전 없음');
   });

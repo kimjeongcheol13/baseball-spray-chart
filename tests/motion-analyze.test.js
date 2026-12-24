@@ -317,7 +317,7 @@
     eq(SP.momentQuality(q, 2, []), q, '한 번만 읽었으면 그대로');
     var far = SP.momentQuality(q, 2, [2.05, 3.1, 3.15, 1]);
     eq([far.level, far.notes, far.splitAt], ['low', ['momentSplit', 'oblique'], [1, 2, 3.1]], '다른 순간들만 · 시간 순');
-    ok(M.noteText('momentSplit', far).indexOf('1.00초 · 2.00초 · 3.10초') > 0, M.noteText('momentSplit', far));
+    ok(M.noteText('momentSplit', far).indexOf('순간이 한 곳으로 정해지지 않아서(1.00초 · 2.00초 · 3.10초) 신뢰도를') === 0, M.noteText('momentSplit', far));
     eq(SP.momentQuality(q, 2, [3], 8), q, '슬로모션은 실제 시간으로 본다');
     var RP = await import('/js/motion/report.js?v=47'), I = await import('/js/motion/insight.js?v=27');
     var log = [{ id: 2, mode: 'bat', hand: 'R', calc: A.ANALYSIS_V, metrics: { pelvisPeak: null } }, { id: 1, mode: 'bat', hand: 'R', calc: A.ANALYSIS_V, metrics: { pelvisPeak: 700 } }];

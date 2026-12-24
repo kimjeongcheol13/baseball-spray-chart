@@ -109,7 +109,7 @@ const RETAKE = [['tiny', '더 가까이에서 선수가 크게 나오게'], ['lo
 function videoRow(r, caution) {
   const base = VIDEO[r.quality.level] || VIDEO.mid, tip = RETAKE.find(([k]) => r.quality.notes.includes(k));
   const parts = [base.text];
-  if (r.quality.notes.includes('momentSplit')) parts.push(`읽을 때마다 ${momentWord(r.mode)}이 다르게 잡혔어요. 「순간 맞추기」에서 직접 골라 주세요.`);
+  if (r.quality.notes.includes('momentSplit')) parts.push(`${momentWord(r.mode)}이 한 곳으로 정해지지 않았어요. 「순간 맞추기」에서 직접 골라 주세요.`);
   else if (caution.rivals) parts.push(`${momentWord(r.mode)}이 두 곳으로 보여서 몸 모양은 다를 수 있어요.`);
   if (tip) parts.push(`다음엔 ${tip[1]} 찍어 주세요.`);
   if (depthText(r)) parts.push(depthText(r));

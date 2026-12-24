@@ -125,7 +125,7 @@ export function sequenceNote(seq) {
 export const QUALITY_TEXT = { high: '신뢰도 높음', mid: '신뢰도 보통', low: '신뢰도 낮음' };
 export const NOTE_TEXT = {
   noSwing: '손이 스윙만큼 빠르게 움직인 곳이 없어서 임팩트를 고르지 않았고, 숫자는 「측정 불가」로 비웠어요. 스윙이 있는 영상이면 「순간 맞추기」에서 배트에 공이 맞는 순간을 직접 골라 주세요. 고르면 바로 계산해요. 슬로모션 영상이면 「촬영 속도」가 맞는지도 확인해 주세요.',
-  momentSplit: '영상을 읽을 때마다 순간이 다르게 잡혀서 신뢰도를 「낮음」으로 뒀어요. 「순간 맞추기」에서 맞는 순간을 직접 골라 주세요.',
+  momentSplit: '순간이 한 곳으로 정해지지 않아서 신뢰도를 「낮음」으로 뒀어요. 「순간 맞추기」에서 맞는 순간을 직접 골라 주세요.',
   noRotation: '빠른 회전 동작을 찾지 못했어요. 스윙 · 투구가 들어간 구간인지 확인해 주세요. 이 경우 회전 순서는 의미가 없어요.',
   jumpy: '관절 위치가 순간적으로 튄 프레임이 있어 계산에서 뺐어요. 회전 속도는 참고만 해 주세요.',
   tooFast: '회전 속도가 사람 몸으로 나오기 어려울 만큼 크게 나왔어요. 엔진이 몸 방향을 한 번에 바꿔 잡은 순간이라 골반 · 몸통 회전 속도와 그래프는 비웠어요. 다른 숫자는 그대로예요. 슬로모션(120 · 240fps)으로 찍으면 회전을 더 잘 따라가요.',
@@ -145,7 +145,7 @@ export const NOTE_TEXT = {
 // 신뢰도 안내 문구. 사람을 놓친 비율처럼 숫자가 있는 것은 실제 값을 넣어 준다
 export function noteText(key, quality) {
   if (key === 'wristHidden' && typeof quality.wristSeen === 'number') return wristText(quality.wristSeen, quality.momentLost);
-  if (key === 'momentSplit' && quality.splitAt) return NOTE_TEXT[key].replace('다르게 잡혀서', `다르게(${quality.splitAt.map((t) => `${t.toFixed(2)}초`).join(' · ')}) 잡혀서`);
+  if (key === 'momentSplit' && quality.splitAt) return NOTE_TEXT[key].replace('않아서', `않아서(${quality.splitAt.map((t) => `${t.toFixed(2)}초`).join(' · ')})`);
   if (key !== 'lowVisibility' && key !== 'jumpy') return NOTE_TEXT[key];
   if (key === 'jumpy') return `임팩트 · 릴리스 앞뒤 프레임의 ${Math.round(quality.jumpRatio * 100)}%에서 골반 · 어깨 위치가 순간적으로 튀어 계산에서 뺐어요(30%를 넘으면 신뢰도가 「낮음」이에요). 회전 속도는 참고만 해 주세요.`;
   const pct = Math.round((1 - quality.windowValid) * 100);

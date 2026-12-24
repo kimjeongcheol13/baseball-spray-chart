@@ -87,7 +87,7 @@ export const state = {
   picking: false,      // 선수를 고르는 중
   drag: null,          // 끌고 있는 네모의 두 점
   clip: null,          // 뽑아 둔 포즈 { frames, times(칸마다의 영상 시각 · 초 | null), start, hz, aspect(영상 가로/세로),
-                       //            doubled(같은 그림 두 장씩 든 영상), missing(못 찾은 장 수), limited(다시 읽기 상한에 걸렸나), seen(읽을 때마다 고른 순간 { mode, hand, t(영상 초) }), strays(엉뚱한 곳이라 뺀 장 수) }
+                       //            doubled(같은 그림 두 장씩 든 영상), missing(못 찾은 장 수), limited(다시 읽기 상한에 걸렸나), rescued(버린 확대 읽기를 살렸나), seen(읽을 때마다 고른 순간 { mode, hand, t(영상 초) }), strays(엉뚱한 곳이라 뺀 장 수) }
   still: null,         // 영상 없이 볼 때 고른 프레임
   loop: null,          // 동작 반복 재생 구간
   // page-analyze.js — 분석 결과

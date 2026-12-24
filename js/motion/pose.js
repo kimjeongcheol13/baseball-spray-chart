@@ -302,8 +302,10 @@ export async function samplePoses(video, landmarker, opts) {
   try {
     const zoomed = await sampleIn(video, landmarker, { ...opts, region: box, cutAt: first.cutAt });
     const read = zoomed.stopped || keepZoomed(zoomed, first, aspect) ? zoomed : first;
-    diagNote('zoom', { used: read === zoomed ? '예' : '아니오' });
-    return { ...read, degraded: Boolean(first.degraded || zoomed.degraded) };
+    const found = (r) => r.frames.length - r.missing;
+    diagNote('zoom', { frames: first.frames.length, first: found(first), zoomed: found(zoomed), used: read === zoomed ? '예' : '아니오' });
+    // zoomed = 쓰지 않은 확대 읽기(제때 못 옮긴 칸이 있으면 엉뚱한 그림일 수 있어 뺀다) — 처음 읽은 것으로 분석하지 못하면 page-analyze.js 가 살린다(rescue.js)
+    return { ...read, degraded: Boolean(first.degraded || zoomed.degraded), zoomed: read === first && !zoomed.late ? zoomed : null };
   } catch (e) {
     if (cutOff(before)) throw e;
     diagError('zoomFail', e, { then: '처음 읽은 것을 씀' });

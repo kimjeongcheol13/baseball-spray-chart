@@ -90,7 +90,7 @@
     } };
   }
   async function sample(video, engine, opts) {
-    var P = await import('/js/motion/pose.js?v=57'), raf = window.requestAnimationFrame;
+    var P = await import('/js/motion/pose.js?v=59'), raf = window.requestAnimationFrame;
     window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 4); };
     try { return await P.samplePoses(video, engine, Object.assign({ start: 0, end: 0.35, hz: 30, loadTwin: async function () { return null; } }, opts)); } finally { window.requestAnimationFrame = raf; }
   }
@@ -102,7 +102,7 @@
   });
 
   test('선수 찾기: 조각마다 따로(IMAGE) 보고 화면 전체 자리로 되돌린다 · 뒤에 넘기는 시각은 그만큼 앞선다', async function () {
-    var P = await import('/js/motion/pose.js?v=57'), video = fakeVideo(9), modes = [], shots = 0, seen = [], raf = window.requestAnimationFrame;
+    var P = await import('/js/motion/pose.js?v=59'), video = fakeVideo(9), modes = [], shots = 0, seen = [], raf = window.requestAnimationFrame;
     var engine = { setOptions: async function (o) { modes.push(o.runningMode); }, detect: function () { shots++; return answer(person(0.5, 0.6, 0.55)); },
       detectForVideo: function (img, ts) { seen.push(ts); return { landmarks: [], worldLandmarks: [] }; } };
     window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 4); };
@@ -129,6 +129,60 @@
   test('읽기: 화면이 바뀐 칸은 처음 읽은 것을 그대로 쓴다(잘라 낸 그림에서는 안 보인다)', async function () {
     var video = fakeVideo(0.2), zoomed = 0, out = await sample(video, fakeEngine(video, function (n, img) { if (img !== video) zoomed++; }));
     ok(zoomed > 0, '확대해 읽었다'); eq(out.cuts, 1, '바뀐 화면 하나'); eq(out.shot, { from: 0, to: 5 }, '긴 장면만');
+  });
+
+  // ── 버린 확대 읽기 살리기(rescue.js) ──
+  // 처음 두 칸만 엉뚱한 뼈대로 잡고 그 뒤는 못 찾는 엔진. 확대한 그림에서는 선수를 끝까지 찾는다
+  function strayFirst(video) {
+    var full = fakeEngine(video), n = 0, less = person(0.5, 0.6, 0.55).map(function (q) { return { x: 0.5 + (q.x - 0.5) * 2, y: 0.5 + (q.y - 0.5) * 2, z: 0, visibility: 1 }; });
+    return { setOptions: full.setOptions, detectForVideo: function (img) {
+      if (img.width === 64 && img.height === 36) return { landmarks: [], worldLandmarks: [] };
+      if (img !== video) return answer(less);   // 처음 잡은 뼈대보다 훨씬 작다 — 다른 사람으로 본다
+      return ++n <= 2 ? answer(person(0.5, 0.6, 0.55)) : { landmarks: [], worldLandmarks: [] };
+    } };
+  }
+
+  test('살리기: 버린 확대 읽기를 처음 읽은 것과 함께 넘긴다 · 확대한 쪽을 썼으면 넘기지 않는다', async function () {
+    var R = await import('/js/motion/rescue.js?v=1'), video = fakeVideo(9), out = await sample(video, strayFirst(video));
+    eq([out.frames.length, out.missing], [10, 8], '쓰는 것은 지금처럼 처음 읽은 것');
+    eq(out.zoomed && out.zoomed.missing, 0, '버린 확대 읽기는 다 찾았다');
+    ok(R.canRescue(out, out.zoomed, null), '살릴 수 있다');
+    var fine = fakeVideo(9), good = await sample(fine, fakeEngine(fine));
+    eq(good.zoomed, null, '확대한 쪽을 썼다');
+  });
+
+  test('살리기: 처음 읽은 것이 절반 미만 · 확대 읽기가 절반 이상일 때만 · 네모 안에 다른 사람만 있으면 안 한다', async function () {
+    var R = await import('/js/motion/rescue.js?v=1');
+    var clip = function (seen, others) { return { others: others || 0, frames: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (i) { return { world: i < seen ? person(0.5, 0.6, 0.55) : null }; }) }; };
+    eq([R.canRescue(clip(4), clip(5), null), R.canRescue(clip(5), clip(10), null), R.canRescue(clip(4), clip(4), null), R.canRescue(clip(4), null, null)], [true, false, false, false], '경계');
+    var box = { x: 0, y: 0, w: 0.5, h: 1 };
+    eq([R.canRescue(clip(4, 3), clip(9), box), R.canRescue(clip(4, 0), clip(9), box), R.canRescue(clip(4, 3), clip(9), null)], [false, true, true], '네모 안의 다른 사람');
+    var high = { level: 'high', notes: ['a'] };
+    eq([R.rescuedQuality(high, true), R.rescuedQuality(high, false)], [{ level: 'low', notes: ['a'] }, high], '살렸으면 「낮음」');
+    var kept = { frames: [] }, out = { read: { clip: kept } }; R.markRescued(out);
+    eq([out.read.clip.rescued, kept.rescued], [true, undefined], '읽어 둔 것에는 적지 않는다');
+  });
+
+  test('살리기: 실패했고 살릴 것이 있을 때만 한 번 더 읽는다 · 살려도 안 되거나 오류가 나면 처음 것으로', async function () {
+    var R = await import('/js/motion/rescue.js?v=1');
+    // reads = 차례로 나올 것('ok' | 'bad' | null(중단) | Error)
+    var run = async function (reads, able) {
+      var log = [], n = 0;
+      var got = await R.withRescue({
+        read: async function () { var r = reads[n++]; log.push('read'); if (r instanceof Error) throw r; return r; },
+        failed: function (r) { return r === 'bad'; }, able: function () { return able; }, begin: function () { log.push('begin'); },
+        fatal: function (e) { return e.message === '끊김'; }, giveUp: function (first) { log.push('back:' + first); },
+      }).catch(function (e) { return '던짐:' + e.message; });
+      return [got, log.join(' ')];
+    };
+    eq(await run(['ok'], true), ['ok', 'read'], '통과한 영상은 그대로');
+    eq(await run(['bad'], false), ['bad', 'read'], '살릴 것이 없다');
+    eq(await run([null], true), [null, 'read'], '중단');
+    eq(await run(['bad', 'ok'], true), ['ok', 'read begin read'], '살렸다');
+    eq(await run(['bad', null], true), [null, 'read begin read'], '살리다 중단');
+    eq(await run(['bad', 'bad'], true), ['bad', 'read begin read back:bad'], '살려도 안 됨');
+    eq(await run(['bad', new Error('상한')], true), ['bad', 'read begin read back:bad'], '상한 · 엔진 오류');
+    eq(await run(['bad', new Error('끊김')], true), ['던짐:끊김', 'read begin read'], '다른 앱에 다녀옴');
   });
 
   test('③ 살살 다듬기: 30fps(sigma 1)에서도 잡음을 가우시안보다 더 남기지 않는다', async function () {

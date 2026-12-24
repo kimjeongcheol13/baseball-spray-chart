@@ -1398,18 +1398,9 @@ function onNewVideo() {
   $('expFps').value = '30';   // 읽기 전 모양만(가장 흔한 폰 영상)
   $('expFpsNote').textContent = '';
   renderKinds();
+  if (exp.kind === 'move') inputOf('kmh').value = '';   // 구속은 공마다 다르다. 카메라 자리 · 거리는 그대로 — 같은 촬영을 이어서 재는 일이 많다
   clearMarks();
-  forgetView();
   if ($('expBox').open) probeFps();
-}
-
-// 카메라 자리를 처음 값으로 — 무브먼트 칸이 열려 있으면 사람이 바꾼 것과 똑같이(앞 영상의 카메라 거리도 지운다)
-function forgetView() {
-  const changed = exp.kind === 'move' && viewPick() !== FIRST_VIEW;
-  exp.view = FIRST_VIEW;
-  if (!changed) return;
-  inputOf('view').value = FIRST_VIEW;
-  onInput('view');
 }
 
 function onToggle() {

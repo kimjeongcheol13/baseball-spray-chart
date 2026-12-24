@@ -103,6 +103,31 @@
     ok(!on('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159', 10, false), '터치 되는 윈도우 노트북');
   });
 
+  test('자가 점검: PC 에서 잰 답과 같으면 통과 · 0 만 나오거나 · 자리 · 확신이 다르거나 · 없는 공이 보이면 실패', function () {
+    var COUNT = 8400, rows = [0, 1, 2, 3, 6];
+    var answer = function (change) {
+      var flat = new Float32Array(8 * COUNT);
+      AI.CHECK_ANSWERS.forEach(function (a) { rows.forEach(function (row, k) { flat[row * COUNT + a[0]] = a[k + 1]; }); });
+      if (change) change(flat);
+      return AI.isRightAnswer(flat, COUNT);
+    };
+    var i = AI.CHECK_ANSWERS[0][0];
+    ok(answer(), '기준값 그대로');
+    ok(answer(function (f) { f[i] += 0.5; f[6 * COUNT + i] -= 0.01; }), 'PC 끼리 나는 만큼의 차이');
+    ok(!AI.isRightAnswer(new Float32Array(8 * COUNT), COUNT), '모두 0');
+    ok(!answer(function (f) { f[i] += 5; }), '공 자리가 다르다');
+    ok(!answer(function (f) { f[6 * COUNT + i] -= 0.1; }), '확신이 다르다');
+    ok(!answer(function (f) { f[i] = NaN; }), '숫자가 아니다');
+    ok(!answer(function (f) { f[50] = 600; f[COUNT + 50] = 600; f[2 * COUNT + 50] = f[3 * COUNT + 50] = 20; f[6 * COUNT + 50] = 0.5; }), '없는 공이 보인다');
+  });
+
+  test('자가 점검 그림은 늘 같은 점들이다(바뀌면 기준값도 다시 재야 한다)', async function () {
+    var im = await AI.checkPicture(), sum = 0;
+    eq(im.width + 'x' + im.height, '640x640');
+    for (var k = 0; k < im.data.length; k++) sum = (sum * 31 + im.data[k]) >>> 0;
+    eq(sum, 103122469);
+  });
+
   test('버튼에 적는 받는 양은 진짜 파일 크기의 합과 같다', async function () {
     var bytes = 0;
     for (var i = 0; i < AI.BIG_FILES.length; i++) {

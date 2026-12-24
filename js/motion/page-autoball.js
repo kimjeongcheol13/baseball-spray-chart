@@ -18,6 +18,7 @@ import { $, el, state, options } from './page.js?v=49';
 
 const HEIGHT_KEY = 'sl_motion_height';
 const AI_KEY = 'sl_motion_aiball';   // '1' = AI 공 찾기 모델을 받겠다고 눌렀다(큰 파일이라 처음엔 묻는다 — 그다음엔 받아 둔 것이 남아 있을 때만 저절로 쓴다)
+const AI_OFF = `off ${navigator.userAgent}`;   // AI_KEY 에 적는 다른 값 = 자가 점검에서 틀린 답이 나온 기기. 브라우저가 바뀌면(업데이트) 다시 해 볼 수 있다
 const AI_FPS = 60;   // 홈까지 가는 공을 AI 로 볼 때 — 움직임으로 찾을 때(30)보다 촘촘해 놓는 · 닿는 순간이 덜 틀린다
 const HEIGHT_CM = [80, 230];
 const DISTANCE_M = [1, 200];   // 그물 바로 뒤 ~ 중계 카메라
@@ -31,6 +32,8 @@ const TEXT = {
   body: '선수 몸이 가려져 크기를 알 수 없어요. 머리부터 발까지 나오게 찍어 주세요.',
   none: '맞은 공을 찾지 못했어요. 타자 옆에서, 맞은 공이 잠깐이라도 날아가는 게 보이게 조금 멀리서 찍어 주세요. 공이 보이는데도 못 찾으면 아래 「직접 찍어서 재기」로 재 주세요.',
   noneDepth: '맞은 공을 찾지 못했어요. 앞 · 뒤에서 찍은 영상은 맞은 공이 몇 장 동안 날아가는 게 보여야 해요. 옆(1루나 3루 쪽)에서 찍으면 더 잘 찾아요.',
+  aiPcOnly: 'AI로 공 찾기는 PC에서만 지원해요(폰 · 태블릿은 준비 중).',
+  aiOff: '이 기기에서는 AI 공 찾기를 쓸 수 없어요. AI가 점검용 그림에서 틀린 답을 내서 껐어요.',
   aiFailed: 'AI 공 찾기를 이 기기에서 돌리지 못했어요. 아래 「직접 찍어서 재기」로 재 주세요.',
   failed: '영상을 읽지 못했어요. 버튼을 다시 눌러 주세요.',
   askFps: '파일에서 촬영 fps를 읽지 못해 구속 · 회전수를 비워 뒀어요. 위에서 촬영 fps를 골라 주세요 — 고르면 그 값으로 다시 재요.',
@@ -129,14 +132,15 @@ async function measure({ clip, main, hand, slow, throwing }, shouldStop, asked) 
   };
   const saved = (asked || aiAllowed()) && await isSaved();
   const useAi = (asked || saved) && await canFind();   // asked = 방금 「AI로 공 찾기」를 눌렀다
-  let found = null, seenAt = look, broken = false;
+  let found = null, seenAt = look, broken = false, wrong = false;
   if (useAi) {   // 켜 두었으면 AI 가 먼저 — 움직임으로 찾은 공은 잡힌 뒤 미트 · 몸 얼룩까지 이어 가 끝이 늦을 때가 있다
     $('autoMsg').textContent = `AI를 준비하는 중…${saved ? '' : ` 처음에는 약 ${DOWNLOAD_MB}MB를 받아요.`}`;
     if (throwing) seenAt = await pitchLook(clip, main, slow, duration, { ...how.look, maxFps: AI_FPS });
     try {
       ai = await loadFinder();
       found = shouldStop() ? null : await search(seenAt);
-    } catch (e) { console.warn('[motion] AI 공 찾기 실패 — 움직임으로 찾는다', e); broken = true; }
+    } catch (e) { console.warn('[motion] AI 공 찾기 실패 — 움직임으로 찾는다', e); broken = true; wrong = Boolean(e.wrongAnswer); }
+    if (wrong) turnOffAi();
     if (shouldStop()) return null;
   }
   const byAi = Boolean(found);
@@ -146,11 +150,11 @@ async function measure({ clip, main, hand, slow, throwing }, shouldStop, asked) 
     found = await search(look);
     if (shouldStop()) return null;
   }
-  if (!found) return broken ? { say: 'aiFailed', offerAi: true } : { say: how.none, offerAi: !useAi };
+  if (!found) return broken && !wrong ? { say: 'aiFailed', offerAi: true } : { say: how.none, offerAi: !useAi || wrong };
   const spin = how.spin ? await spinOf(found, spinInput(clip, slow, k, tall), shouldStop)
     .catch((e) => { console.warn('[motion] 회전수 재기 실패', e); return { why: 'unclear' }; }) : null;   // 회전수를 못 재도 구속은 보인다
   if (shouldStop()) return null;
-  return { say: 'found', size, stepS: seenAt.stepS, found, byAi, offerAi: throwing && (!useAi || broken), forward: scene.forward, staturePx: tall, feet: found.feet, pitch, spin };   // 찾았어도 AI 가 더 끝까지 따라간다
+  return { say: 'found', size, stepS: seenAt.stepS, found, byAi, offerAi: wrong || (throwing && (!useAi || broken)), forward: scene.forward, staturePx: tall, feet: found.feet, pitch, spin };   // 찾았어도 AI 가 더 끝까지 따라간다
 }
 
 // 놓는 · 맞는 순간의 손 자리(px) — AI 는 이 둘레만 본다. 손목 여럿(투구)이면 그 순간에 가까운 것들의 가운데
@@ -163,6 +167,13 @@ function handAt(hands, tMain) {
 
 function aiAllowed() {
   try { return localStorage.getItem(AI_KEY) === '1'; } catch { return false; }
+}
+
+let aiOff = false;   // 자가 점검에서 틀린 답이 나왔다 — 버튼 대신 안내를 보인다
+try { aiOff = localStorage.getItem(AI_KEY) === AI_OFF; } catch { /* 못 읽으면 다시 점검한다 */ }
+function turnOffAi() {
+  aiOff = true;
+  try { localStorage.setItem(AI_KEY, AI_OFF); } catch { /* 기억 못 하면 다음에 또 점검한다 */ }
 }
 
 // 회전수 재기(page-autospin.js)에 넘길 것 — 프레임 읽기는 이 파일의 readFrames 를 같이 쓴다
@@ -297,8 +308,9 @@ function render() {
   $('autoDistanceBox').hidden = !canMeasure() || !isDepth() || isPitch();
   $('autoHeight').closest('label').hidden = wantThrow;   // 무브먼트는 키 대신 홈플레이트 · 투수판으로 크기를 안다
   const offer = Boolean(j && j.offerAi);
-  $('btnAiBall').hidden = !(offer && aiPossible);
-  $('aiPcOnly').hidden = !(offer && isHandheld());
+  $('btnAiBall').hidden = !(offer && aiPossible) || aiOff;
+  $('aiNote').hidden = !(offer && (aiOff || isHandheld()));
+  $('aiNote').textContent = aiOff ? TEXT.aiOff : TEXT.aiPcOnly;
   $('btnAutoBall').disabled = !canMeasure() || (j !== null && (j.say === 'busy' || NO_RETRY.includes(j.say)));
 }
 

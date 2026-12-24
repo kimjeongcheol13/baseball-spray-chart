@@ -16,6 +16,7 @@ CDN(jsDelivr · Google Storage) 대신 같은 사이트에서 받도록 원본�
   https://storage.googleapis.com/mediapipe-assets/Model%20Card%20BlazePose%20GHUM%203D.pdf
   (모델 카드의 쓰지 말 곳: 여러 사람 · 4m 넘게 먼 사람 · 머리가 안 보임 · 감시 · 신원 확인)
 
+- `ball-finder/check-v1.png`: AI 자가 점검용 그림. SprayLab 이 코드로 그렸다(사진 · 남의 그림 없음). 바꾸면 이름(v2)과 `aiball.js` 의 CHECK_ANSWERS 도 바꾼다.
 - 야구공 찾기 모델: BaseballCV(Dylan Drummey 외)와 Ultralytics YOLO11 의 공개 조건은 둘 다 AGPL-3.0(또는 유료 계약)이다.
   SprayLab 은 두 곳에서 코드 공개 · 유료 계약 없이 써도 된다는 허락을 받았다고 한다(2026-12-23, 운영자가 전한 말 — 받은 글은 운영자가 보관한다).
 
@@ -33,6 +34,7 @@ fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db4019cc4d0430db7a9b5  mediapipe-task
 ae15acb79233251b72af7f7cc9f47e7f47cadb209206753b7000b502a2391049  mp4box-2.4.1/styp-9TIZZDLN.mjs
 0acedf5bbc8a1b208b0f0ccd0d9f670c8955c6352b018deb53504f7200a99887  ball-finder/ball-v4-fp16.onnx.part0
 ef60426c080b10544355edbe75a6ddba3fefce86a32cc7d842d3cdae5892c14b  ball-finder/ball-v4-fp16.onnx.part1
+8b296fef67328b29750c66ec26c452b1277cf3dc73a060b33c9d0ae34640436a  ball-finder/check-v1.png
 59cf781530e1a16df2a291d78798e3ec1152467edaec402d6f9599d85047c302  onnxruntime-web-1.31.1/ort-wasm-simd-threaded.asyncify.mjs
 ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec  onnxruntime-web-1.31.1/ort-wasm-simd-threaded.asyncify.wasm
 329cd956772397a1aedd668e911195d39afefb182f6fc14aafa4f08ac8d8f379  onnxruntime-web-1.31.1/ort.webgpu.min.mjs

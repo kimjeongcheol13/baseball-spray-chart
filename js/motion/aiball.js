@@ -13,6 +13,11 @@ export const DOWNLOAD_MB = 143;   // 처음 받는 양: 모델 114 + 돌리는 �
 
 const ORT = new URL('../../vendor/onnxruntime-web-1.31.1/', import.meta.url).href;
 const PARTS = [0, 1].map((k) => new URL(`../../vendor/ball-finder/ball-v4-fp16.onnx.part${k}`, import.meta.url).href);
+const CHECK_PICTURE = new URL('../../vendor/ball-finder/check-v1.png', import.meta.url).href;   // 코드로 그린 운동장 + 야구공 셋(640 × 640 · 300KB)
+// 그 그림에 모델이 내는 답 [자리, 가운데 x, y, 폭, 높이, 야구공 확신] — PC 에서 잰 값. 그림이나 모델을 바꾸면 다시 잰다
+//  · PC 끼리(인텔 GPU · CPU · 32비트 모델)는 0.5px · 확신 0.007 안에서 같았다
+export const CHECK_ANSWERS = [[1783, 189.4, 180.0, 18.0, 17.8, 0.593], [2534, 429.3, 250.5, 24.0, 23.6, 0.758], [1187, 544.5, 110.0, 19.0, 19.2, 0.238]];
+const CHECK_PX = 2, CHECK_CONF = 0.05;
 export const BIG_FILES = [...PARTS, `${ORT}ort-wasm-simd-threaded.asyncify.wasm`];
 
 // 손을 가운데 둔 한 칸의 왼쪽 위 — 영상 밖으로 나가지 않게 민다(영상이 한 칸보다 작으면 0)
@@ -57,6 +62,20 @@ export function oneEach(found) {
   return [...found].sort((a, b) => b.conf - a.conf).reduce((kept, b) => (kept.some((k) => same(k, b)) ? kept : [...kept, b]), []);
 }
 
+// 자가 점검: 점검용 그림의 답이 PC 에서 잰 값과 같은가 — 정해 둔 자리의 값이 다르거나 없는 공이 보이면 이 기기의 계산은 못 믿는다
+export function isRightAnswer(answer, count) {
+  const near = CHECK_ANSWERS.every(([i, ...want]) => [0, 1, 2, 3, 4 + BALL].every((row, k) => Math.abs(answer[row * count + i] - want[k]) <= (k < 4 ? CHECK_PX : CHECK_CONF)));
+  return near && ballsOf(answer, count, { left: 0, top: 0 }).length === CHECK_ANSWERS.length;
+}
+
+export async function checkPicture() {
+  const res = await fetch(CHECK_PICTURE);
+  if (!res.ok) throw new Error(`점검용 그림을 받지 못했다(${res.status})`);
+  const g = new OffscreenCanvas(SIDE, SIDE).getContext('2d', { willReadFrequently: true });
+  g.drawImage(await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none' }), 0, 0);
+  return g.getImageData(0, 0, SIDE, SIDE);
+}
+
 // 폰 · 태블릿인가 — AI 는 PC 에서만 켠다: 갤럭시 S22(Adreno)에서 오류 없이 틀린 답이 나왔다
 //  · 아이패드는 맥이라고 말하고, 데스크톱 화면으로 바꾼 태블릿은 리눅스라고 말해 손가락이 기본인지도 본다
 export function isHandheld({ userAgent, maxTouchPoints } = navigator, coarse = matchMedia('(pointer: coarse)').matches) {
@@ -86,14 +105,18 @@ async function build() {
   ort.env.wasm.wasmPaths = ORT;
   ort.env.wasm.numThreads = 1;   // GitHub Pages 는 여러 스레드(SharedArrayBuffer)를 못 쓴다
   const session = await ort.InferenceSession.create(await modelBytes(), { executionProviders: ['webgpu'] });
-  const lookAt = async (image, corner) => {
+  const lookAt = async (image, corner, read = ballsOf) => {
     const input = new ort.Tensor('float32', inputOf(image, corner), [1, 3, SIDE, SIDE]);
     const { [session.outputNames[0]]: out } = await session.run({ [session.inputNames[0]]: input });
-    const balls = ballsOf(out.data, out.dims[2], corner);
+    const got = read(out.data, out.dims[2], corner);
     input.dispose();
     out.dispose();
-    return balls;
+    return got;
   };
+  if (!await lookAt(await checkPicture(), { left: 0, top: 0 }, isRightAnswer)) {   // 오류 없이 틀린 답을 내는 그래픽 칩이 있다
+    await session.release();
+    throw Object.assign(new Error('자가 점검: 이 기기의 AI 답이 PC 와 다르다'), { wrongAnswer: true });
+  }
   return async (image, corners) => {
     const all = [];
     for (const corner of corners) all.push(...await lookAt(image, corner));   // 엔진은 한 번에 하나만

@@ -324,7 +324,52 @@
     await turn('a');
   });
 
-  test('150km/h 를 넘으면 숫자와 저장을 막는다 — 놓는 프레임을 늦게 골라도', async function () {
+  // 결과 줄의 [구속, 범위 아래, 범위 위] · 두 프레임 사이가 n 장일 때 나와야 할 같은 세 숫자
+  var speeds = function () { return text('expResult').match(/약 (\d+) km\/h \(범위 (\d+)~(\d+)\)/).slice(1).map(Number); };
+  var speedsAt = function (meters, n, fps) { return [n, n + 1, n - 1].map(function (k) { return Math.round(meters * 3.6 * fps / k); }); };
+  var gapFrames = function () { return Number(text('expResult').match(/(\d+)프레임 사이/)[1]); };
+  var setFlight = async function (meters) {
+    var box = win.document.querySelector('#expInputs [data-key=flight]');
+    box.value = meters;
+    box.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await settle();
+  };
+  var pickBat = async function () { await T.sleep(600); await press('btnZoomBat'); };
+
+  test('타자가 친 공: 배트에 맞은 프레임으로 고르면 거리에서 0.43m 를 빼고 결과 줄에 알린다 · 미트는 그대로', async function () {
+    ok($('btnZoomBat').hidden, '① 에는 배트 버튼이 없다');
+    await turn('b');
+    ok($('btnZoomBat').getBoundingClientRect().height >= 44, '버튼 높이');
+    var mitt = text('expResult'), n = gapFrames();
+    eq([speeds(), /배트/.test(mitt)], [speedsAt(16.94, n, FPS), false], '미트까지는 16.94m');
+    await pickBat();
+    await press('btnZoomHere');   // 저장하기가 나타나 밀려 온 미트 버튼을 두 번 톡톡의 둘째가 눌러도
+    eq([speeds(), gapFrames()], [speedsAt(16.51, n, FPS), n], '배트까지는 16.51m');
+    ok(/ · 배트에 맞은 순간까지 · /.test(text('expResult')) && / · 배트에 맞음$/.test(marks()[1]), text('expResult') + ' / ' + marks()[1]);
+    ok(!$('stuffSave').disabled && !$('btnZoomSave').hidden, '저장할 수 있다');
+    await setFlight('12.52');
+    eq(speeds(), speedsAt(12.09, n, FPS), '고쳐 적은 거리에서도 0.43m 를 뺀다');
+    await pick();
+    eq([speeds(), marks()[1].includes('배트')], [speedsAt(12.52, n, FPS), false], '미트로 다시 고르면 적은 거리 그대로');
+    await setFlight('16.94');
+    eq(text('expResult'), mitt, '처음과 같은 미트 숫자');
+  });
+
+  test('손 칸에서도 배트에 맞은 프레임으로 찍는다 · 「지금 프레임」은 미트 그대로', async function () {
+    var mitt = text('expResult'), n = gapFrames(), rows = win.document.querySelectorAll('#expSteps li');
+    eq([rows[0].querySelectorAll('button').length, rows[1].querySelectorAll('button').length], [1, 2], '배트 버튼은 닿은 순간 줄에만');
+    var hit = rows[1].querySelectorAll('button')[1];
+    ok(hit.getBoundingClientRect().height >= 44, '버튼 높이');
+    await tap(hit, '손 칸 배트');
+    eq(speeds(), speedsAt(16.51, n, FPS), text('expResult'));
+    ok(/배트에 맞은 순간까지/.test(text('expResult')) && !$('stuffSave').disabled, '알리고 저장된다: ' + text('expResult'));
+    ok(win.document.documentElement.scrollWidth <= 390, '가로로 넘치지 않는다');
+    await handMark(1);
+    eq(text('expResult'), mitt, '미트 숫자는 그대로');
+    await turn('a');
+  });
+
+  test('범위의 아래쪽까지 150km/h 를 넘으면 숫자와 저장을 막는다 — 놓는 프레임을 늦게 골라도', async function () {
     await go(5); await go(5);
     await pick();
     await press('btnZoomNo');
@@ -421,6 +466,23 @@
     await settle();
     expectAsking('①', [true, true], '30fps 로 바꾼 뒤');
     eq(text('btnZoomBig'), '더 크게', '보기도 처음으로');
+  });
+
+  test('30fps: 12장은 숫자 · 저장이 열리고 한 번 더 확인하라고 알린다 · 11장은 아래쪽도 넘어 막힌다 · 13장은 알림이 없다', async function () {
+    var at = async function (frameNo, choose) { $('video').currentTime = (frameNo + 0.5) / 30; await settle(); await choose(); };
+    await at(30, pick);
+    await at(42, pick);
+    eq([gapFrames(), speeds()], [12, [152, 141, 166]], '12장');
+    ok(/^150km\/h를 넘게 나왔어요\. .*한 번 더 확인해 주세요\.$/.test(farNote()), farNote());
+    expectShortGuide('150 알림');
+    ok(!$('stuffSave').disabled && !$('btnZoomSave').hidden, '저장할 수 있다');
+    await at(41, pick);
+    ok(!NUMBER.test(text('expResult')) && /다시 확인해 주세요/.test(text('expResult')) && $('stuffSave').disabled, '11장: 152~183 이라 막는다: ' + text('expResult'));
+    await at(43, pick);
+    eq([speeds(), farNote()], [[141, 131, 152], ''], '13장');
+    await at(41, pickBat);
+    eq([speeds(), $('stuffSave').disabled], [[162, 149, 178], false], '배트까지 11장은 아래쪽이 150 아래다');
+    ok(/150km\/h를 넘게/.test(farNote()), '배트로 재도 알린다');
   });
 
   test('공이 일찍 끊긴 영상은 ② 에서 ▶로 넘겨 보라고 알린다', async function () {

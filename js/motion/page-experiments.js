@@ -43,7 +43,7 @@ const PAIR_FAIL = '두 프레임이 너무 가깝거나 순서가 바뀌었어�
 const KINDS = {
   speed: {
     mode: 'pitch', label: '구속',
-    steps: [{ key: 'a', text: '공이 손을 떠난 첫 프레임' }, { key: 'b', text: '공이 포수 미트에 닿은 첫 프레임' }],
+    steps: [{ key: 'a', text: '공이 손을 떠난 첫 프레임' }, { key: 'b', text: '공이 포수 미트에 닿은 첫 프레임', bat: '지금 배트에 맞았어요' }],
     inputs: [
       { key: 'flight', label: '공이 날아간 거리 (m)', value: DEFAULT_FLIGHT_M, step: '0.01' },
       { key: 'known', label: '알고 있는 구속 (km/h) — 중계 리플레이처럼 몇 배 느린지 모를 때 넣으면 배속을 거꾸로 재요 · 없으면 비워요', value: '', step: '1' },
@@ -54,6 +54,7 @@ const KINDS = {
     //  · turns = 고르는 차례. 안내는 [크게 보일 첫 문장, 작은 글씨(폰에서 두 줄 안)] — ask = 고르기 전 · hand = 손 칸으로 갔을 때
     //    · find = 앱이 공을 못 찾아 사람이 자리부터 잡을 때의 ask(없으면 ask 그대로)
     //    · blind = 「안 보여요」를 눌렀을 때 먼저 알릴 말(없으면 바로 손 칸) · here · no = 두 버튼 글
+    //    · 타자가 친 공은 미트 대신 배트에 맞은 프레임을 고른다: 확대 화면은 btnZoomBat, 손 칸은 steps 의 bat(버튼 글)
     turns: {
       a: {
         ask: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', '공이 아직 손에 있으면 ▶, 이미 떠났으면 ◀로 넘겨 처음 떠난 장을 찾아요.'],
@@ -70,9 +71,11 @@ const KINDS = {
     },
     askEarly: ['② 앱이 공을 끝까지 못 따라간 것 같아요.', '▶로 넘기며 미트에 닿은 첫 프레임을 찾아요. 안 보이면 「닿는 순간이 안 보여요」를 눌러요.'],
     tooFast: ['구속이 150km/h를 넘게 나왔어요.', '끝 프레임이나 놓는 순간을 다시 확인해 주세요.'],
+    checkFast: '150km/h를 넘게 나왔어요. 한 장만 달라도 크게 바뀌니 고른 두 프레임을 한 번 더 확인해 주세요.',
     notes: [
       '중계 슬로 리플레이는 몇 배 느린지 정해져 있지 않아요. 같은 공의 중계 구속을 넣으면 배속을 알려 주고, 그 배속으로 두면 같은 리플레이에서 회전수도 잴 수 있어요.',
       '날아간 거리 = 투구 거리(정식 18.44m · 리틀 14.02m)에서 공을 놓는 곳이 투수판보다 앞선 만큼(보통 1.5m 안팎)을 뺀 값이에요.',
+      '타자가 친 공은 배트에 맞은 순간까지로 재요. 홈플레이트 앞쪽 끝에서 맞았다고 보고 날아간 거리에서 0.43m(홈플레이트 길이)를 빼요.',
       '구속계는 공을 놓는 순간의 가장 빠른 속도를 재요. 여기는 날아간 동안의 평균이라 조금 낮게 나와요.',
       '옆에서 찍을 때: 투수부터 포수까지 한 화면에 들어오게 찍어요.',
       '투수 뒤에서 찍을 때: 포수 미트가 투수 몸에 가리지 않게 옆으로 조금 비켜서 찍어요. 미트에 닿는 순간이 안 보이면 구속을 못 재요.',
@@ -259,9 +262,10 @@ function step(dir) {
   v.currentTime = Math.max(0, Math.min(v.duration, frameCenter(frameOf(v.currentTime) + dir)));
 }
 
-function markTime(key) {
+// bat = 미트가 아니라 배트에 맞은 순간이다(flightOf)
+function markTime(key, bat = false) {
   if (isView('blind')) toHand();   // 안내를 둔 채 손 칸에서 찍었다 — 「그래도 직접 찍기」와 같다
-  exp.marks[key] = { t: frameCenter(frameOf(el.video.currentTime)) };
+  exp.marks[key] = { t: frameCenter(frameOf(el.video.currentTime)), bat };
   const wasHand = isView('hand');
   afterPick(key);
   if (wasHand && isView('zoom')) showPart('expZoomAsk');   // 손 칸에서 놓는 순간을 찍었다 — ② 확대 화면으로 이어 간다
@@ -666,12 +670,13 @@ function afterPick(key) {
 // 「이 프레임에서 …」: 확대 화면에 보이는 프레임이 그 차례의 칸이 된다(손으로 찍은 칸)
 //  · 넘기는 중이면 영상 시각이 아니라 그려진 프레임을 쓴다 — 사람이 본 그림과 고른 프레임이 같아야 한다
 //  · 재생 중에는 확대 화면이 멈춰 있다 → 영상만 멈춘다(멈춘 프레임을 보고 다시 누른다)
-function pickHere(e) {
+//  · bat = 미트가 아니라 배트에 맞은 순간이다(flightOf)
+function pickHere(e, bat = false) {
   if (!el.video.paused) { el.video.pause(); return; }
-  if (!canPick(e.timeStamp)) return;   // timeStamp = 누른 때(폰이 바빠 늦게 전해져도 맞다)
+  if (!canPick(e.timeStamp) || justPicked(e)) return;   // timeStamp = 누른 때(폰이 바빠 늦게 전해져도 맞다)
   const { key, shown } = exp.zoom;
   exp.zoom.pickedAt = e.timeStamp;
-  exp.marks[key] = { t: frameCenter(shown), zoomed: true };   // zoomed = 확대 화면에서 고른 칸(pickedTooFast)
+  exp.marks[key] = { t: frameCenter(shown), zoomed: true, bat };   // zoomed = 확대 화면에서 고른 칸(pickedTooFast)
   afterPick(key);
 }
 
@@ -757,7 +762,8 @@ function backToZoom() {
 
 // 고르기 버튼: 아직 못 고르는 동안 흐리게 보인다(누르기를 막는 것은 pickHere)
 function renderReady() {
-  if (isView('zoom')) $('btnZoomHere').setAttribute('aria-disabled', String(!canPick(performance.now())));
+  if (!isView('zoom')) return;
+  for (const id of ['btnZoomHere', 'btnZoomBat']) $(id).setAttribute('aria-disabled', String(!canPick(performance.now())));
 }
 
 // 둘 다 골라 숫자가 나왔으면 다음 할 일은 저장이다 — 주황 버튼을 「이 구속 저장하기」에 넘긴다
@@ -775,6 +781,7 @@ function renderTurn() {
   }
   $('btnTurnMitt').disabled = !isPicked('a');
   $('btnZoomHere').textContent = turn.here;
+  $('btnZoomBat').hidden = key !== 'b';
   $('btnZoomNo').textContent = turn.no;
   $('btnZoomBig').textContent = looks[key].big ? '원래 크기로' : '더 크게';
   $('btnZoomBig').disabled = !balls && !looks[key].at;   // 영상 전체를 보는 중 — 어디를 크게 볼지 먼저 누른다
@@ -880,9 +887,15 @@ const endTooSoon = (r) => autoEnd() && (tooFast(r) || sizesSayEarly());
 const speedTooFast = (r) => r.kmh > AUTO_END_KMH;
 const speedEndEarly = (r) => speedTooFast(r) || speedSizesEarly();
 // 확대 화면에서 고른 구속이 너무 빠르다 — 고른 미트 프레임이 이르거나 놓는 프레임이 늦다(두 칸 다 손 칸에서 찍었으면 안 막는다)
-const pickedTooFast = (r) => exp.kind === 'speed' && [exp.marks.a, exp.marks.b].some((m) => m && m.zoomed) && speedTooFast(r);
+//  · 범위의 아래쪽까지 넘을 때만 막는다: 30fps 는 한 장 차이로 141 → 152 km/h 라 가운데 값만 보면 맞게 고른 것도 막혔다(docs/MEASURE_MAP.md)
+//  · 가운데 값만 넘으면 숫자를 보여 주고 한 번 더 확인하라고 알린다(checkFastNote)
+const pickedTooFast = (r) => exp.kind === 'speed' && [exp.marks.a, exp.marks.b].some((m) => m && m.zoomed) && r.low > AUTO_END_KMH;
 // 숨긴 결과(일찍 끊긴 자동 끝 공 · 아직 안 고른 놓는 · 미트 프레임 · 닿는 순간이 안 보인다고 한 영상 · 너무 빠르게 나온 고른 프레임) — 저장도 못 하게 한다
 const hiddenResult = (r) => Boolean(r) && (needsPick() || isView('blind') || pickedTooFast(r) || (exp.kind === 'move' && endTooSoon(r)));
+
+// 구속을 잴 거리(m): 칸의 거리는 홈플레이트 뒤 끝까지다. 배트에는 앞쪽 끝쯤에서 맞는다고 보고 홈플레이트 길이만큼 뺀다
+const BAT_AHEAD_M = 0.43;
+const flightOf = (hit) => inputValue('flight') - (hit.bat ? BAT_AHEAD_M : 0);
 
 // 구속 칸은 투구 거리 칸이 없다 — 날아간 거리로 리그를 가른다(정식 16.94 · 리틀 12.52m)
 const leagueOf = (flightM) => (flightM < PITCH_DISTANCE.little ? 'little' : 'pro');
@@ -924,7 +937,7 @@ function compute() {
   if (fpsUnknown()) return null;
   const m = exp.marks, base = { fps: fps(), slow: options().slow };
   if (!kind().ready(m)) return autoResult();   // 손으로 다 찍었으면 그 값이 이긴다
-  if (exp.kind === 'speed') return pitchSpeed({ ...base, t1: m.a.t, t2: m.b.t, err1: m.a.err, err2: m.b.err, distance: inputValue('flight') });
+  if (exp.kind === 'speed') return pitchSpeed({ ...base, t1: m.a.t, t2: m.b.t, err1: m.a.err, err2: m.b.err, distance: flightOf(m.b) });
   if (exp.kind === 'spin') return spinRate({ ...base, t1: m.a.t, t2: m.b.t, turns: inputValue('turns') });
   const plate = m.p && m.q ? { p: m.p, q: m.q } : null;
   if (exp.kind === 'move') {
@@ -1025,7 +1038,8 @@ function resultText(r) {
   }
   if (exp.kind === 'speed') {
     const warn = [!r.sane && (slowCheck() || check)].filter(Boolean);
-    return [`약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)}) · ${r.frames}프레임 사이${slowText()}`, warn];
+    const until = exp.marks.b.bat ? ' · 배트에 맞은 순간까지' : '';
+    return [`약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)})${until} · ${r.frames}프레임 사이${slowText()}`, warn];
   }
   if (exp.kind === 'spin') {
     const warn = [r.tooFast && '한 바퀴가 4프레임도 안 걸려요. 이 영상으로는 실제 회전을 놓쳤을 수 있어요.', !r.sane && (slowCheck() || check)].filter(Boolean);
@@ -1077,6 +1091,9 @@ function farPickNote() {
   return text ? [node('small', 'warn', text)] : [];
 }
 
+// 막지 않은 구속이 150km/h 를 넘으면 숫자 밑에 붙일 알림 [] | [글] — 말이 안 되는 값(sane 아님)은 이미 다시 확인하라고 한다
+const checkFastNote = (r) => (r.sane && speedTooFast(r) ? [node('small', 'warn', KINDS.speed.checkFast)] : []);
+
 function renderResult(r) {
   const out = $('expResult');
   if (fpsUnknown()) {
@@ -1106,7 +1123,7 @@ function renderResult(r) {
   }
   const [text, warn] = resultText(r);
   out.textContent = `추정 · ${text}`;
-  if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r), ...farPickNote());
+  if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r), ...checkFastNote(r), ...farPickNote());
   if (!exp.tracked.has(exp.kind)) { exp.tracked.add(exp.kind); track('motion_experiment', { kind: exp.kind }); }
   return warn;
 }
@@ -1201,7 +1218,7 @@ function markText(s, mark) {
   if (s.multi) return `✓ ${mark.length}개 찍음`;
   if (s.place) return '✓ 찍음';
   if (isSuggested(s.key)) return `추천 ${timeText(frameCenter(exp.zoom.first[s.key]))}`;   // 확대 화면과 같은 프레임 · 같은 초
-  return '✓ ' + timeText(mark.t);
+  return `✓ ${timeText(mark.t)}${mark.bat ? ' · 배트에 맞음' : ''}`;
 }
 
 function button(text, primary, onClick) {
@@ -1215,6 +1232,7 @@ function stepRow(s) {
   const li = node('li'), mark = exp.marks[s.key], armed = exp.armed === s.key;
   const text = !s.tap ? BTN_TEXT.time : !armed ? BTN_TEXT.tap : s.multi ? BTN_TEXT.multiArmed : BTN_TEXT.armed;
   li.append(node('span', 'mo-exp-what', s.text), button(text, armed, () => (s.tap ? arm(s.key) : markTime(s.key))));
+  if (s.bat) li.append(button(s.bat, false, () => markTime(s.key, true)));
   if (s.multi && mark && mark.length) li.append(button('마지막 지우기', false, () => dropLast(s.key)));
   li.append(node('span', 'mo-exp-got', markText(s, mark)));
   return li;
@@ -1294,6 +1312,7 @@ export function startExperiments() {
   for (const b of $('zoomSteps').children) b.addEventListener('click', () => step(Number(b.dataset.step)));
   for (const b of $('zoomTurns').children) b.addEventListener('click', () => { showTurn(b.dataset.turn); render(); });
   $('btnZoomHere').addEventListener('click', pickHere);
+  $('btnZoomBat').addEventListener('click', (e) => pickHere(e, true));
   $('btnZoomNo').addEventListener('click', onCantSee);
   $('zoomView').addEventListener('click', onZoomTap);
   $('btnZoomBig').addEventListener('click', toggleBig);

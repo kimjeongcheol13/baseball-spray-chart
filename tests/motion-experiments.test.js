@@ -5,7 +5,7 @@
   var at = function (frame, fps) { return (frame + 0.5) / fps; };   // 화면이 찍는 시각 = 프레임 가운데
 
   test('(준비) 실험 측정 모듈을 불러온다', async function () {
-    X = await import('/js/motion/experiments.js?v=9');
+    X = await import('/js/motion/experiments.js?v=12');
     ok(X.pitchSpeed && X.spinRate && X.launch && X.span, '모듈 로드');
     eq(X.DEFAULT_FLIGHT_M, 16.94, '기본 날아간 거리 = 18.44 − 1.5');
   });

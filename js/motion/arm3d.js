@@ -1,7 +1,7 @@
 // 동작 분석 — 두 대 촬영 3D 로 재는 팔 세부 지표 (순수 함수). 투수 = 던지는 팔 · 타자 = 앞팔과 뒤팔
 //  · 한 대 영상으로는 팔이 앞뒤로 얼마나 나갔는지 몰라 재지 않는 값들이다(그래서 폰 화면에는 없다)
 //  · 몸통 기준으로 잰다: 위 = 골반 가운데 → 어깨 가운데, 옆 = 반대 어깨 → 그 팔의 어깨, 앞 = 가슴이 보는 쪽
-import { LM, sides, visible } from './landmarks.js?v=11';
+import { LM, sides, visible } from './landmarks.js?v=13';
 import { jointAngle } from './geometry.js?v=3';
 import { add, cross, dot, minus, times as scaled, unit } from './linalg.js?v=1';
 import { fillGaps, unwrapGaps, smooth } from './signal.js?v=7';

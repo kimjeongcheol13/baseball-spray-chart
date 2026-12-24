@@ -5,10 +5,10 @@
 //  · 못 찾으면 숫자를 만들지 않는다(null)
 //  · 앞 · 뒤에서 찍은 영상(forward = 0)은 들어오는 공 길 없이 나가는 공만 잇고, 숫자는 입체로 푼다(balldepth.js)
 //  · 프레임 꺼내기 · 화면은 page-autoball.js, 손으로 찍어 재는 계산은 experiments.js
-import { LM, sides, visible } from './landmarks.js?v=11';
+import { LM, sides, visible } from './landmarks.js?v=13';
 import { frameCell } from './timeaxis.js?v=1';
-import { BALL_RADIUS_M, GRAVITY, SANE, ballRadiusAt, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=9';
-import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=6';
+import { BALL_RADIUS_M, GRAVITY, SANE, ballRadiusAt, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=12';
+import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=9';
 
 const MS_TO_KMH = 3.6, DEG = 180 / Math.PI;
 const NOMINAL_HEIGHT_M = 1.7;   // 키를 안 적었을 때 공 크기 · 빠르기 거르기에만 쓴다(숫자로는 보여 주지 않는다)

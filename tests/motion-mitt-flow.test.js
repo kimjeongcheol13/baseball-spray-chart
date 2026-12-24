@@ -1008,7 +1008,7 @@
     eq([hint(), note()], ['', ''], '투수 뒤 폰');
   });
 
-  test('「카메라 자리」는 같은 영상에서 다른 칸에 갔다 와도 그대로 — 다른 입력 칸은 처음 값, 영상이 바뀌면 처음 값', async function () {
+  test('「카메라 자리」는 같은 영상에서 다른 칸에 갔다 와도 그대로 — 다른 입력 칸은 처음 값. 영상이 바뀌면 자리 · 거리는 두고 구속만 비운다', async function () {
     win.__found = pitchUntil(0.43);
     var camera = function () { return [input('view').value, input('camera').value, input('flight').value, input('steps').closest('label').hidden]; };
     for (var view of ['phone', 'center']) {
@@ -1022,13 +1022,14 @@
     }
     eq(hint(), '', '구속을 재고 돌아오면 중계 그대로라 먼저 재라는 글이 없다');
     await enter('camera', '135');
+    await enter('kmh', '140');
     await newVideo();
-    eq(camera(), ['catcher', '', '16.94', true], '무브먼트 칸을 연 채로 영상이 바뀜 — 앞 영상의 카메라 거리도 지운다');
-    await enter('view', 'center');
+    eq(camera().concat(input('kmh').value), ['center', '135', '16.94', true, ''], '무브먼트 칸을 연 채로 영상이 바뀜');
+    ok(/먼저 재면/.test(hint()), '구속이 비었으니 먼저 재라고 알린다: ' + hint());
     await kind('구속');
     await newVideo();
     await kind('무브먼트');
-    eq(input('view').value, 'catcher', '다른 칸에 있을 때 영상이 바뀜');
+    eq(input('view').value, 'center', '다른 칸에 있을 때 영상이 바뀜');
     await kind('구속');
   });
 

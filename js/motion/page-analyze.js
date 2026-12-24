@@ -6,22 +6,22 @@ import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } 
 import { WRIST_SEEN_MIN, SWING_HAND_MIN, MOMENT_SPLIT_S } from './rules.js?v=17';
 import { LM, visible } from './landmarks.js?v=11';
 import { estimateSpread, spreadQuality, momentQuality } from './spread.js?v=47';
-import { loadLandmarker, estimateFps, FpsError, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=57';
+import { loadLandmarker, estimateFps, FpsError, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=59';
 import { StallError } from './decode.js?v=14';
-import { findBatter } from './findbatter.js?v=20';
-import { findPitcher } from './findpitcher.js?v=14';
+import { findBatter } from './findbatter.js?v=22';
+import { findPitcher } from './findpitcher.js?v=16';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=19';
-import { FAIL_TEXT } from './metrics.js?v=29';
-import { dropStrays } from './track.js?v=13';
+import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=21';
+import { FAIL_TEXT } from './metrics.js?v=31';
+import { dropStrays } from './track.js?v=15';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=51';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=53';
-import { renderResult, clearViews } from './page-results.js?v=71';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=53';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=55';
+import { renderResult, clearViews } from './page-results.js?v=73';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
-import { pitchClue, confirmsPitch } from './pitchlike.js?v=8';
+import { pitchClue, confirmsPitch } from './pitchlike.js?v=10';
 import { diagNewRun, diagNote, diagError, showDiag } from './diaglog.js?v=1';
 import { makeLimit, LimitError, capQuality } from './readlimit.js?v=1';
 import { untilVisible, flips, stops, stoppedMs, runningNow, gpuLost } from './pause.js?v=2';
@@ -228,7 +228,7 @@ async function readFrom(opt, start, end, hz) {
 function notBatterIn({ read: { clip } }, opt) {
   const r = analyzeMotion(inputOf(clip, opt, null));
   if (!r.ok || !r.quality.notes.some((n) => NOT_BATTER.includes(n))) return null;
-  return clip.frames[r.events.main].image || null;
+  return clip.frames[r.events.unshifted].image || null;
 }
 
 // 구간 하나를 화면에 올리지 않고 잰다(한꺼번에 분석 page-batch.js) — 「분석 시작」과 같은 읽기 · 같은 계산이라 같은 구간이면 숫자가 같다
@@ -359,9 +359,10 @@ async function aimPastRaise(opt, t, at, hz) {
 }
 
 // 읽은 것의 릴리스 · 임팩트 → { t(영상 초), raising(analyze.js: 손이 크게 올라가는 중) } | null
+//  · 임팩트를 뒤로 옮기기 전 칸으로 본다 — 다시 읽을 구간과 읽기끼리 견주는 기준(MOMENT_SPLIT_S)이 옮긴 만큼 어긋나지 않게
 function eventOf({ read }, opt) {
   const c = read.clip, found = analyzeMotion(inputOf(c, opt, null));
-  return found.ok ? { t: frameTime(c, found.events.main), raising: found.raising } : null;
+  return found.ok ? { t: frameTime(c, found.events.unshifted), raising: found.raising } : null;
 }
 
 function sameRange(a, b) {
@@ -547,21 +548,23 @@ function evaluate(c, opt, eventIndex) {
   const input = inputOf(c, opt, eventIndex), result = analyzeMotion(input);
   if (!result.ok) return { result, spread: null };
   const spread = estimateSpread(input, result);
-  const at = frameTime(c, result.events.main), others = (c.seen || []).filter((s) => sameSide(s, opt)).map((s) => s.t);
+  const at = frameTime(c, result.events.unshifted), others = (c.seen || []).filter((s) => sameSide(s, opt)).map((s) => s.t);
   const auto = eventIndex === null && !result.quality.momentLost;
   result.quality = capQuality(spreadQuality(result, spread), c.limited);
   if (auto) result.quality = momentQuality(result.quality, at, others, opt.slow);
-  diagMoment(result, at, others, opt);
+  diagMoment(result, c, others, opt);
   return { result, spread };
 }
 
-// 고른 순간과 그것을 믿을 근거를 진단 정보에 남긴다: 손 속도(m/초, 기준 SWING_HAND_MIN) · 읽을 때마다 고른 순간(영상 초, 기준 MOMENT_SPLIT_S)
-function diagMoment({ events, series }, at, others, { slow }) {
+// 고른 순간과 그것을 믿을 근거를 진단 정보에 남긴다: at = 고른 순간 · handAt = 임팩트를 뒤로 옮기기 전 칸(타격은 손이 가장 빠른 때) · shifted = 옮겼나 ·
+//  그 칸의 손 속도(m/초, 기준 SWING_HAND_MIN) · 읽을 때마다 고른 순간(영상 초, 기준 MOMENT_SPLIT_S)
+function diagMoment({ events, series }, c, others, { slow }) {
+  const hand = frameTime(c, events.unshifted);
   const picked = !events.auto ? '직접' : events.noSwing ? '안 고름' : events.byTrunk ? '몸통으로 어림' : '자동';
   diagNote('moment', {
-    at, picked, 'hand(m/s)': series.handSpeed[events.main], 'handMin(m/s)': SWING_HAND_MIN,
+    at: frameTime(c, events.main), handAt: hand, shifted: events.main !== events.unshifted, picked, 'hand(m/s)': series.handSpeed[events.unshifted], 'handMin(m/s)': SWING_HAND_MIN,
     reads: others.map((t) => t.toFixed(2)).join('/') || '(없음)',
-    'gap(s)': Math.max(0, ...others.map((t) => Math.abs(t - at) / slow)), 'gapMax(s)': MOMENT_SPLIT_S,
+    'gap(s)': Math.max(0, ...others.map((t) => Math.abs(t - hand) / slow)), 'gapMax(s)': MOMENT_SPLIT_S,
   });
 }
 

@@ -6,9 +6,9 @@
 //        튐으로 뺀 프레임은 처음 계산 그대로 고정한다 — 튐 판정이 기기마다 갈리는 흔들림은 이 폭에 들어가지 않는다
 //    임팩트 · 릴리스 순간은 처음 계산한 자리로 고정한다. 흔들림 폭 = 처음 값에서 가장 멀어진 거리
 //  · 이 폭은 「같은 영상 안」의 흔들림이다. 엔진이 사람을 다르게 잡으면(가려짐 · 흐린 화면) 다시 분석했을 때 이보다 더 달라질 수 있다
-import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=50';
-import { LM, visible } from './landmarks.js?v=11';
-import { MOMENT_SPLIT_S } from './rules.js?v=17';
+import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=52';
+import { LM, visible } from './landmarks.js?v=13';
+import { MOMENT_SPLIT_S } from './rules.js?v=19';
 
 // 넓히는 쪽은 1.4배: 꼭대기를 덜 깎는 다듬기(boost.js smoothPeaks)는 1.6배면 깨끗한 동작에서도 폭이 16% 로 나왔다.
 //  1.4배면 60fps 투구 길이(0.16초)에서 9% — 예전 다듬기의 1.6배(10%)와 비슷하다(계산으로 맞춤, 2026-12-16)
@@ -48,7 +48,7 @@ const without = (frames, k, bad) => frames.map((f, i) => (i === k ? between(fram
 
 // 분리각이 가장 컸던 프레임(analyze.js 와 같은 구간: 창 시작 ~ 임팩트 · 릴리스)
 function separationPeak(result) {
-  const s = result.series.separation, from = result.window.from, to = result.events.main;
+  const s = result.series.separation, from = result.window.from, to = result.events.unshifted;
   let best = null;
   for (let i = from; i <= to; i++) if (num(s[i]) && (best === null || s[i] > s[best])) best = i;
   return best;
@@ -58,7 +58,7 @@ function separationPeak(result) {
 export function estimateSpread(input, base) {
   const out = Object.fromEntries(SPREAD_KEYS.map((k) => [k, null]));
   if (!base || !base.ok) return out;
-  const fixed = { ...input, eventIndex: base.events.main, smoothScale: 1 }, runs = [];
+  const fixed = { ...input, eventIndex: base.events.main, handIndex: base.events.unshifted, smoothScale: 1 }, runs = [];
   for (const smoothScale of SMOOTH_SCALES) runs.push(analyzeMotion({ ...fixed, smoothScale }));
   const peaks = new Set();
   // 분리각을 못 쟀으면(analyze.js MAX_SEPARATION) 그 자리를 빼 보는 계산은 할 필요가 없다
@@ -101,7 +101,7 @@ export function spreadOf(v0, others) {
 // 분리각이 동작 내내 거의 그대로였나 → { from, to(그 구간의 최소 · 최대 °), offset(평균 크기) } | null
 export function separationStill(result) {
   if (!result || !result.ok) return null;
-  const s = result.series.separation.slice(result.window.from, result.events.main + 1).filter(num);
+  const s = result.series.separation.slice(result.window.from, result.events.unshifted + 1).filter(num);
   if (s.length < 3) return null;
   const lo = Math.min(...s), hi = Math.max(...s);
   return hi - lo < SEP_STATIC ? { from: lo, to: hi, offset: s.reduce((a, v) => a + Math.abs(v), 0) / s.length } : null;

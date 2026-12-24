@@ -4,7 +4,7 @@
 //  · 소리로 알 수 없으면 두 영상에서 찾은 순간의 간격을 견준다(pairup.js pairMoments)
 //  · view = { source(pairfind.js), given(정해진 순간 · 영상 초 | null), picked(사용자가 직접 정했나), cache(앞서 찾은 것을 담아 두는 빈 객체), hooks }
 //  · say(글자) = 두 영상에 함께 하는 일을 알릴 때
-import { findMarks, readFixed, readMark } from './pairfind.js?v=24';
+import { findMarks, readFixed, readMark } from './pairfind.js?v=26';
 import { bothInside, pairBySound, pairMoments } from './pairup.js?v=1';
 import { loadSound, soundShift } from './soundsync.js?v=1';
 

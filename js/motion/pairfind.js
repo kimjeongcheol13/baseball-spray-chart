@@ -5,14 +5,14 @@
 //  · opt = { mode, hand } · hooks = { say(글자), onProgress(읽은 장, 전체, 프레임), shouldStop() }
 //  · 그만두면 null 을 돌려준다
 //  · 던지는 손을 바꿔 읽기 · 타석에 늦게 들어온 타자 찾기(page-analyze.js)는 하지 않는다 → 사용자가 손을 고르고 선수를 감싼다
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=50';
-import { lookTimes, readAutoBox } from './autopick.js?v=19';
-import { FPS_CAP, FpsError, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=57';
-import { findBatter } from './findbatter.js?v=20';
-import { findPitcher } from './findpitcher.js?v=14';
-import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=31';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=52';
+import { lookTimes, readAutoBox } from './autopick.js?v=21';
+import { FPS_CAP, FpsError, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=59';
+import { findBatter } from './findbatter.js?v=22';
+import { findPitcher } from './findpitcher.js?v=16';
+import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=33';
 import { meanRate } from './timeaxis.js?v=1';
-import { MAX_RANGE_S, readView } from './twocam-run.js?v=27';
+import { MAX_RANGE_S, readView } from './twocam-run.js?v=29';
 
 const SHORT_S = 8;     // 이보다 짧은 영상(실제 초)에는 공이 하나뿐이라고 보고 통째로 읽는다
 const WHOLE_S = 24;    // 긴 영상에서 움직임으로 못 찾았을 때 통째로 읽어 볼 길이(실제 초)
@@ -57,9 +57,10 @@ const rangeAt = ({ video, slow }, t) => fixedReadRange(t, { slow, duration: vide
 
 // ── 순간 ───────────────────────────────────────────────────
 // 읽은 관절에서 릴리스 · 임팩트 → { t(영상 초), raising(손이 아직 올라가는 중) } | null
+//  · 임팩트를 뒤로 옮기기 전 칸으로 본다 — 옆 카메라만 옮기면 앞 · 뒤 카메라와 어긋난다
 function eventIn({ frames, times, aspect }, { mode, hand }, slow) {
   const found = analyzeMotion({ frames, mode, hand, fps: meanRate(times), times, aspect });
-  return found.ok ? { t: times[found.events.main] * slow, raising: found.raising } : null;
+  return found.ok ? { t: times[found.events.unshifted] * slow, raising: found.raising } : null;
 }
 
 // 손이 올라가는 중을 잡았으면 릴리스는 그보다 조금 뒤다

@@ -22,7 +22,7 @@
     for (i = 0; i < HZ; i++) { times.push(i / HZ); frames.push({ image: pose(h, gapAt(i / HZ)), world: [] }); }
     return { frames: frames, times: times, aspect: ASPECT };
   }
-  var batAt = function (t) { return { ok: true, events: { main: Math.round(t * HZ) } }; };
+  var batAt = function (t) { return { ok: true, events: { main: Math.round(t * HZ), unshifted: Math.round(t * HZ) } }; };
   // 0.3~0.4초에 앞 무릎(25)을 골반 위로 든다(키킹)
   function kicked(c) {
     c.frames.forEach(function (f, i) {
@@ -39,7 +39,7 @@
   }
 
   test('(준비) 모듈을 불러온다', async function () {
-    P = await import('/js/motion/pitchlike.js?v=8');
+    P = await import('/js/motion/pitchlike.js?v=10');
   });
 
   test('가까이 찍은 투수 — 임팩트 앞에 두 손이 벌어졌다 → 투구', function () {

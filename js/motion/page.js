@@ -3,7 +3,7 @@
 import { COLOR } from './overlay.js?v=19';
 import { createMirror } from './mirror.js?v=14';
 import { videoSig, copyNow } from './library.js?v=27';
-import { slowOf } from './scan.js?v=26';
+import { slowOf } from './scan.js?v=28';
 import { makeAwake } from './awake.js?v=1';
 import { diagNewVideo, diagClear } from './diaglog.js?v=1';
 import { onPause } from './pause.js?v=2';

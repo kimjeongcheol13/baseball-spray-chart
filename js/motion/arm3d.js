@@ -4,7 +4,7 @@
 import { LM, sides, visible } from './landmarks.js?v=10';
 import { jointAngle } from './geometry.js?v=3';
 import { add, cross, dot, minus, times as scaled, unit } from './linalg.js?v=1';
-import { fillGaps, unwrapGaps, smooth } from './signal.js?v=6';
+import { fillGaps, unwrapGaps, smooth } from './signal.js?v=7';
 
 const DEG = 180 / Math.PI;
 const SMOOTH_S = 0.008;        // 팔은 빨라서 조금만 다듬는다(초)

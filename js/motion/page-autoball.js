@@ -8,13 +8,13 @@ import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, s
 import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=9';
 import { THROW_LOOK, findSeenThrow, findThrow, throwMarks, throwScene } from './automove.js?v=10';
 import { DOWNLOAD_MB, canFind, isSaved, loadFinder, tilesFor } from './aiball.js?v=1';
-import { spinOf } from './page-autospin.js?v=17';
+import { spinOf } from './page-autospin.js?v=19';
 import { SANE } from './experiments.js?v=10';
-import { decodeAt } from './decode.js?v=11';
-import { filedFps, pickedFps, needsFps } from './fpsask.js?v=7';
+import { decodeAt } from './decode.js?v=12';
+import { filedFps, pickedFps, needsFps } from './fpsask.js?v=9';
 import { frameCell } from './timeaxis.js?v=1';
-import { seekHidden, withHiddenVideo } from './page-kino.js?v=19';
-import { $, el, state, options } from './page.js?v=46';
+import { seekHidden, withHiddenVideo } from './page-kino.js?v=21';
+import { $, el, state, options } from './page.js?v=48';
 
 const HEIGHT_KEY = 'sl_motion_height';
 const AI_KEY = 'sl_motion_aiball';   // '1' = AI 공 찾기 모델을 받겠다고 눌렀다(큰 파일이라 처음엔 묻는다 — 그다음엔 받아 둔 것이 남아 있을 때만 저절로 쓴다)

@@ -5,14 +5,14 @@
 //  · opt = { mode, hand } · hooks = { say(글자), onProgress(읽은 장, 전체, 프레임), shouldStop() }
 //  · 그만두면 null 을 돌려준다
 //  · 던지는 손을 바꿔 읽기 · 타석에 늦게 들어온 타자 찾기(page-analyze.js)는 하지 않는다 → 사용자가 손을 고르고 선수를 감싼다
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=47';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=49';
 import { lookTimes, readAutoBox } from './autopick.js?v=18';
-import { FPS_CAP, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=52';
-import { findBatter } from './findbatter.js?v=15';
-import { findPitcher } from './findpitcher.js?v=9';
-import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=26';
+import { FPS_CAP, FpsError, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=54';
+import { findBatter } from './findbatter.js?v=17';
+import { findPitcher } from './findpitcher.js?v=11';
+import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=28';
 import { meanRate } from './timeaxis.js?v=1';
-import { MAX_RANGE_S, readView } from './twocam-run.js?v=22';
+import { MAX_RANGE_S, readView } from './twocam-run.js?v=24';
 
 const SHORT_S = 8;     // 이보다 짧은 영상(실제 초)에는 공이 하나뿐이라고 보고 통째로 읽는다
 const WHOLE_S = 24;    // 긴 영상에서 움직임으로 못 찾았을 때 통째로 읽어 볼 길이(실제 초)
@@ -71,7 +71,7 @@ async function markInWhole(source, opt, hooks) {
   const { video, blob, slow } = source, maxHz = FPS_CAP / slow;
   const read = await readPlayer(source, opt, { start: 0, end: video.duration, maxHz }, hooks);
   if (!read) return null;
-  const event = eventIn(read, opt, slow), everyFrame = await estimateFps(video, blob) <= maxHz;
+  const event = eventIn(read, opt, slow), everyFrame = await estimateFps(blob) <= maxHz;
   return { marks: event ? [aimOf(event, slow)] : [], whole: event && !event.raising && everyFrame ? read : null };
 }
 
@@ -113,13 +113,14 @@ async function findPlayer(source, opt, range, hooks) {
   try {
     return await pickPlayer(source, opt, range, hooks);
   } catch (e) {
+    if (e instanceof FpsError) throw e;   // 화면 전체로 읽어도 초당 장수는 모른다
     console.warn('[motion-pc] 자동 선수 고르기 실패 — 화면 전체로 읽는다', e);
     return null;
   }
 }
 
 async function pickPlayer(source, { mode }, range, hooks) {
-  const { video } = source, landmarker = await loadLandmarker('full'), hz = await estimateFps(video, source.blob);
+  const { video } = source, landmarker = await loadLandmarker('full'), hz = await estimateFps(source.blob);
   const inFrame = (t) => (Math.floor(t * hz + 1e-6) + 0.4) / hz;   // 프레임 경계면 볼 때마다 앞뒤 그림이 바뀐다(page-analyze.js inFrame)
   const look = (t, tiles) => findPeople(video, landmarker, inFrame(t), tiles);
   const aspect = video.videoWidth / video.videoHeight;

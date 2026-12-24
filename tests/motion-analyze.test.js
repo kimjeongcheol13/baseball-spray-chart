@@ -325,17 +325,19 @@
     eq(RP.pickRecords(log, { mode: 'bat', hand: 'R', range: null, metrics: { pelvisPeak: 650 } }, '', {}).prev.id, 1, '숫자가 없는 기록(스윙 없음)은 지난 기록으로 쓰지 않는다');
   });
 
-  test('순간 찾기 채점(tests/bench/moment-report.mjs): 정답 파일 모양 · 허용 오차 · 진단 정보의 순간을 먼저 쓴다', async function () {
+  test('순간 찾기 채점(tests/bench/moment-report.mjs): 정답 파일 모양 · 허용 오차 · 앱의 시각을 장이 시작하는 시각으로', async function () {
     var B = await import('/tests/bench/moment-report.mjs'), key = await (await fetch('/tests/bench/moment-answers.json')).json();
     var clips = Object.keys(key.clips);
     eq([clips.length, key.tolerance], [70, 0.15], '정답 70개');
     ok(clips.every(function (k) { var c = key.clips[k]; return (c.mode === 'bat' || c.mode === 'pitch') && Array.isArray(c.at) && c.at.every(function (t) { return t > 0 && t < 10; }); }), '칸마다 mode · at');
-    var row = function (diag, notes) { return { clip: 'C:/v/am/x.mp4', mode: 'bat', main: 30, hz: 30, range: { start: 1 }, quality: { level: 'low', notes: notes || [] }, diag: diag }; };
-    eq(B.judge(row(''), { mode: 'bat', at: [2.1] }, 0.15).verdict, '맞음', '구간 시작 + 칸 번호');
-    eq(B.judge(row('start: s=0 · clip=5\nmoment: s=207.1 · at=3.4 · picked=자동'), { mode: 'bat', at: [2.1] }, 0.15).verdict, '틀림', '진단 정보의 순간');
-    eq([B.judge(row(''), { mode: 'bat', at: [] }, 0.15).verdict, B.judge(row(''), { mode: 'pitch', at: [2] }, 0.15).verdict], ['없음', '틀림'], '스윙 없음 · 투수를 타자로 읽음');
-    eq(B.score([row('', ['noSwing'])], { tolerance: 0.15, clips: { 'am/x': { mode: 'bat', at: [] }, 'am/y': { mode: 'bat', at: [] } } }), { list: [{ key: 'am/x', verdict: '없음', off: null, level: 'low', rules: ['noSwing'] }], apart: [], missing: ['am/y'] }, '못 잰 영상을 따로 센다');
-    var apart = B.score([row('')], { tolerance: 0.15, clips: { 'am/x': { mode: 'bat', at: [2], apart: '까닭' } } });
+    var row = function (at, notes) { return { clip: 'C:/v/am/x.mp4', mode: 'bat', hz: 25, quality: { level: 'low', notes: notes || [] }, diag: 'start: s=0 · clip=5\nmoment: s=207.1 · at=' + at + ' · picked=자동' }; };
+    var off = function (at, answers) { return Math.round(B.judge(row(at), { mode: 'bat', at: answers }, 0.15).off * 1000); };
+    eq([off(2.02, [2]), off(1.98, [2]), off(2.1, [1, 2.2, 3])], [0, -40, -120], '반 칸(0.02초)을 빼고 견준다 · 음수 = 앱이 이름 · 가장 가까운 정답');
+    eq([B.judge(row(2.16), { mode: 'bat', at: [2] }, 0.15).verdict, B.judge(row(2.18), { mode: 'bat', at: [2] }, 0.15).verdict], ['맞음', '틀림'], '0.14초 · 0.16초');
+    eq([B.judge(row(2), { mode: 'bat', at: [] }, 0.15).verdict, B.judge(row(2), { mode: 'pitch', at: [2] }, 0.15).verdict], ['없음', '틀림'], '스윙 없음 · 투수를 타자로 읽음');
+    eq(B.score([Object.assign(row(2), { diag: '' })], { tolerance: 0.15, clips: { 'am/x': { mode: 'bat', at: [2] } } }).missing, ['am/x'], '순간이 안 적힌 옛 결과는 세지 않는다');
+    eq(B.score([row(2, ['noSwing'])], { tolerance: 0.15, clips: { 'am/x': { mode: 'bat', at: [] }, 'am/y': { mode: 'bat', at: [] } } }), { list: [{ key: 'am/x', mode: 'bat', verdict: '없음', off: null, level: 'low', rules: ['noSwing'] }], apart: [], missing: ['am/y'] }, '못 잰 영상을 따로 센다');
+    var apart = B.score([row(2)], { tolerance: 0.15, clips: { 'am/x': { mode: 'bat', at: [2], apart: '까닭' } } });
     eq([apart.list.length, apart.apart[0].why, apart.apart[0].verdict], [0, '까닭', '맞음'], '순간이 하나로 정해지지 않는 영상은 세지 않는다');
   });
 

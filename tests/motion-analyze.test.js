@@ -995,6 +995,16 @@
     ok(r.metrics.contactFront !== before.metrics.contactFront, '컨택 위치는 옮긴 칸에서 잰다');
   });
 
+  test('임팩트를 옮겨도 손 피크(회전 순서)는 예전 계산 그대로 — 몸통이 가려 못 고른 가장 빠른 칸이 옆에 있을 때', async function () {
+    var hand = bat(clip(120)).events.unshifted, f = clip(120).map(function (x, i) {
+      return i !== hand ? x : { world: x.world.map(function (p, k) { return k === 11 ? Object.assign({}, p, { visibility: 0 }) : p; }), image: x.image };
+    });
+    var r = bat(f), before = bat(f, { eventIndex: r.events.unshifted });
+    eq([Math.abs(r.events.unshifted - hand), moved(r)], [1, 8], '준비 — 옆 칸을 고르고 옮긴다');
+    eq([r.events.handPeak, before.events.handPeak], [hand, hand], '손 피크는 구간에서 가장 빠른 칸');
+    eq(r.metrics.sequence, before.metrics.sequence, '회전 순서');
+  });
+
   test('앱이 고른 옆 타격 임팩트를 그대로 확인하면 숫자 · 방향 · 손 피크가 바뀌지 않는다', async function () {
     // 임팩트 직전부터 두 발이 화면에서 겹쳐 보인다 → 옮긴 칸을 기준으로 다시 보면 방향이 앞뒤로 뒤집힌다
     var hand = bat(clip(120)).events.unshifted, f = clip(120).map(function (x, i) {

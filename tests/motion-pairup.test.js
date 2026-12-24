@@ -126,6 +126,8 @@
     eq(at({ local: false, cloudVideo: { offset: 8 } }), 3.52, '앞 8초를 자르고 보낸 영상');
     var slowed = Object.assign({}, clip, { slow: 4 });
     eq(Math.round(S.markOf({ mode: 'pitch', hand: 'R', local: true, video: {} }, slowed) * 100) / 100, 11.52, '4배 느린 영상도 영상 시각 그대로');
+    // 앱이 옮겨 둔 임팩트를 그대로 확인해 저장한 타격도 정한 그 프레임이다(옮기기 전 칸이 아니라)
+    [45, 46, 47, 48].forEach(function (k) { eq(Math.round((S.markOf({ mode: 'bat', hand: 'R', local: true, video: {} }, Object.assign({}, clip, { eventIndex: k })) - 10) * 30 - 0.5), k, '타격 ' + k); });
     eq(S.markOf({ mode: 'pitch', hand: 'R', local: true, video: {} }, Object.assign({}, clip, L.packFrames([{ world: null, image: null }]), { eventIndex: null })), null, '관절이 없음');
   });
 

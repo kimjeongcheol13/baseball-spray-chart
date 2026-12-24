@@ -29,12 +29,12 @@ export async function readView(source, { start, end, maxHz = Infinity }, { onPro
 export const nearest = (times, t) => times.reduce((best, v, i) => (Math.abs(v - t) < Math.abs(times[best] - t) ? i : best), 0);
 
 // 두 영상의 관절 → { ok: true, solved, main, analysis, arms, armGap } | { ok: false, reason, … }(twocam.js)
-//  · markA · markB = 같은 순간의 실제 시각(초)
+//  · markA · markB = 같은 순간의 실제 시각(초). 그 칸을 그대로 쓴다(handIndex — 한 대로 찍은 영상처럼 임팩트를 옮긴 칸으로 보지 않는다)
 export function measurePair({ a, b, markA, markB, mode, hand, heightCm }) {
   const solved = solveTwoCams({ a, b, eventA: markA, eventB: markB, side: sides(hand), heightCm });
   if (!solved.ok) return solved;
   const { frames, times } = solved, main = nearest(times, markA);
-  const analysis = analyzeMotion({ frames, mode, hand, fps: meanRate(times), times, aspect: 1, eventIndex: main });
+  const analysis = analyzeMotion({ frames, mode, hand, fps: meanRate(times), times, aspect: 1, eventIndex: main, handIndex: main });
   if (!analysis.ok) return { ok: false, reason: 'shared' };
   const arms = measureArms({ frames, times, mode, hand, events: analysis.events });
   return { ok: true, solved, main, analysis, arms, armGap: armGapCm({ frames, times, mode, hand, main }) };

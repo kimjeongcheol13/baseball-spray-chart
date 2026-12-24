@@ -51,11 +51,11 @@ function markOrNull(e, clip) {
 }
 
 // 저장한 관절로 되찾은 순간(직접 정해 저장했으면 그 순간) | null(관절로 못 찾음)
-//  · 두 영상을 맞추는 데 쓴다 → pairfind.js eventIn 처럼 임팩트를 뒤로 옮기기 전 칸으로
+//  · 두 영상을 맞추는 데 쓴다 → 앱이 고른 순간이면 pairfind.js eventIn 처럼 임팩트를 뒤로 옮기기 전 칸으로
 //  · 다른 기기에서 받은 영상은 앞이 offset 초만큼 잘려 있다
 export function markOf(e, clip) {
   const times = clip.times ? clip.times.map((t) => t / clip.slow) : null, { aspect, eventIndex = null } = clip;
   const found = analyzeMotion({ frames: unpackFrames(clip), mode: e.mode, hand: e.hand, fps: clip.hz * clip.slow, times, aspect, eventIndex });
   const { offset = 0 } = (e.local ? e.video : e.cloudVideo) || {};
-  return found.ok ? frameTime(clip, found.events.unshifted) - offset : null;
+  return found.ok ? frameTime(clip, eventIndex ?? found.events.unshifted) - offset : null;
 }

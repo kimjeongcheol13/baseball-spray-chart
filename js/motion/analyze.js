@@ -871,8 +871,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
     // 투구 자동 릴리스는 손 봉우리 가운데서 골랐다 → 그대로 쓴다(창 안의 가장 빠른 곳을 다시 찾으면 버린 팔 올리기 봉우리가 잡힌다)
     // 타격에서 swingImpact 가 다른 봉우리로 옮겼으면 그 봉우리가 손 피크다 — 구간 최댓값을 쓰면 앞의 손목 튐이 잡혀 「손이 먼저」가 됐다
     //  · 몸통으로 옮겼으면(swingByTrunk) 손목을 놓친 자리라 손 피크도 그 순간으로 둔다(회전 순서는 120fps 미만이면 어차피 안 보인다)
-    //  · 임팩트를 뒤로 옮겼으면 옮기기 전 칸이 손 피크다
-    handPeak: blind ? null : main !== unshifted ? unshifted : (rise || handPeak !== first) && main === auto ? handPeak : argMax(handSpeed, win.from, win.to),
+    handPeak: blind ? null : (rise || handPeak !== first) && unshifted === auto ? handPeak : argMax(handSpeed, win.from, win.to),
   };
   const sepPeak = swappedIn(separation, win.from, unshifted) ? -1 : argMax(separation, win.from, unshifted);
   const metrics = {

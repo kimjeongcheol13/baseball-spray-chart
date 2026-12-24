@@ -14,7 +14,7 @@ import {
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=49';
 import { showStuff, startStuff } from './page-stuff.js?v=48';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=36';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=37';
 import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
 import { paint } from './release-strip.js?v=35';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=10';
@@ -26,7 +26,8 @@ const autoResult = () => (isAuto() ? AUTO[exp.kind]() : null);
 // 공만 저절로 찾아 찍는 칸에 채우는 것(무브먼트) — 기준 끝(홈플레이트 · 투수판)은 코치가 찍는다
 // 홈까지 따라간 공을 찍는 칸에 채우나: 무브먼트 · 앞 · 뒤 영상의 구속(공이 화면에서 거의 안 움직여 옆 영상처럼 키로 못 잰다)
 const behindView = () => Boolean(state.result) && state.result.view === 'depth';
-const fillsBalls = () => exp.kind === 'move' || (exp.kind === 'speed' && behindView());
+//  · 선수를 못 찾은 영상의 구속도 두 프레임을 고르면 잰다 — fps 를 모르면 확대 화면을 못 여니, 고른 뒤에 그렇게 안내한다
+const fillsBalls = () => exp.kind === 'move' || (exp.kind === 'speed' && (behindView() || (autoNoPlayer() && !fpsUnknown())));
 
 // 회전수를 저절로 못 잰 까닭(autospin.js why)
 const SPIN_WHY = {

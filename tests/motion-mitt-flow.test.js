@@ -648,7 +648,7 @@
     'automove.js': 'export const throwScene = () => window.__scene;',
     'autopitch.js': 'export const pitcherScene = ({ depth }) => (depth ? null : { forward: 1 });',
     'decode.js': 'export const decodeAt = async () => window.__read;',
-    'page-kino.js': 'export const seekHidden = null; export const withHiddenVideo = async () => { throw new Error("(시험) 영상을 못 읽음"); };',
+    'page-kino.js': 'export const seekHidden = null; export const withHiddenVideo = async () => { window.__sought = true; throw new Error("(시험) 영상을 못 읽음"); };',
     'fpsask.js': 'export const needsFps = async () => Boolean(window.__askFps);',
   };
   var partStubs = async function (autoball) {
@@ -701,6 +701,18 @@
     ok(real.auto.autoMissed(), '다 재고 공이 없으면 그때 참');
     eq([await searchWith({ __ball: FOUND }), openShown()], [false, false], '찾음');
     ok(/던진 공을 찾았어요/.test(text('autoMsg')), text('autoMsg'));
+  });
+
+  test('영상을 푸는 장치가 끝내 멈추면 숨긴 영상을 옮겨 읽지 않고, 숫자 없이 못 읽었다고 알린다', async function () {
+    var code = await source('/js/motion/page-autoball.js'), decode = await win.eval('import("' + urlIn(code, 'decode.js') + '&real")');
+    for (var stall of [true, false]) {
+      win.__sought = false;
+      var broken = win.Promise.reject(stall ? new decode.StallError() : new Error('못 푸는 파일'));
+      broken.catch(function () {});
+      await searchWith({ __read: broken });
+      eq(win.__sought, !stall, stall ? '멈춤: 옮겨 읽지 않는다' : '못 푸는 파일: 전처럼 옮겨 읽는다');
+      ok(/영상을 읽지 못했어요/.test(text('autoMsg')) && !NUMBER.test(text('expResult')), text('autoMsg') + ' / ' + text('expResult'));
+    }
   });
 
   test('fps 를 물어보는 중은 못 찾은 것이 아니다(옆에서 찍은 영상)', async function () {

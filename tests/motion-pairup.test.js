@@ -137,7 +137,7 @@
   // pairball.js 를 엔진 없이 돌린다. cams = 영상마다 { marks(찾을 순간들 | null = 그만두기), given, picked, slow, length }
   //  · 영상 2 는 영상 1 보다 2.37초 늦게 켰다. mute = 소리 없음 · settle = 다듬으면 순간이 이만큼 옮겨진다
   async function pick(cams, how) {
-    var B = await import('/js/motion/pairball.js?v=22'), first = sound(1, 14), pcm = [first, muffled(first.subarray(Math.round(2.37 * 8000)))];
+    var B = await import('/js/motion/pairball.js?v=24'), first = sound(1, 14), pcm = [first, muffled(first.subarray(Math.round(2.37 * 8000)))];
     var log = { read: [], looked: [], heard: 0 }, set = how || {}, round = function (t) { return Math.round(t * 100) / 100; };
     var views = cams.map(function (cam, i) {
       var source = { at: i, blob: { at: i, size: 1 }, slow: cam.slow || 1, video: { duration: cam.length || pcm[i].length / 8000 } };

@@ -1,16 +1,17 @@
 // 동작 분석 화면 — 긴 영상에서 스윙 · 투구 순간 찾기(scan.js)를 화면에 잇는다
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { loadLandmarker, probeWindows } from './pose.js?v=55';
+import { loadLandmarker, probeWindows } from './pose.js?v=57';
+import { StallError } from './decode.js?v=14';
 import {
   scanVideo, findMoments, checkOrder, verifyMoment, probeWindow, rangeAround,
   PROBE_STEP_S, VERIFY_RULES,
-} from './scan.js?v=29';
-import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=49';
+} from './scan.js?v=31';
+import { $, el, state, node, sec, options, setStatus, setBusy, setRange, MAX_RANGE_S } from './page.js?v=51';
 import {
   FIND_RULES, compact, pickInBox, nearWindows, spliceDense, emptyTimes, windowsOf, fillEmpty, judge, sceneOf, sceneTrack, unreadOf,
 } from './find-rules.js?v=1';
-import { regionScene } from './page-core.js?v=51';
+import { regionScene } from './page-core.js?v=53';
 
 // ── 스윙 · 투구 순간 찾기 (scan.js) ─────────────────────────────
 // 1) 숨긴 영상으로 빨리 훑어 움직임이 솟은 후보를 영상 길이만큼 뽑고 2) 후보마다 자세를 찾아 사람이 빠르게 움직였는지 확인해 통과한 것을 다 보여 준다
@@ -52,7 +53,7 @@ export async function findMoments_() {
     track('motion_find', { found: found.length, checked: order.length, picked: Boolean(region) });
   } catch (err) {
     console.warn('[motion] 스윙 · 투구 순간을 찾지 못함', err);
-    setStatus(FAIL_TEXT, true);
+    setStatus(err instanceof StallError ? err.message : FAIL_TEXT, true);
   } finally {
     endFind();
   }
@@ -114,7 +115,7 @@ async function findInBox() {
     track('motion_find', { found: found.sure.length, cand: found.cand.length, picked: true, box: true });
   } catch (err) {
     console.warn('[motion] 상자 안 선수로 스윙 · 투구 순간을 찾지 못함', err);
-    setStatus(FAIL_TEXT, true);
+    setStatus(err instanceof StallError ? err.message : FAIL_TEXT, true);
   } finally {
     if (video) { video.removeAttribute('src'); video.load(); }
     endFind();

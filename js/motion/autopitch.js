@@ -4,7 +4,7 @@
 //  · 구속 = 그 길의 놓는 순간 빠르기(구속계와 같은 뜻). 옆에서 찍은 영상만 — 앞 · 뒤 영상은 공이 화면에서 거의 안 움직인다
 //  · 못 찾으면 숫자를 만들지 않는다(null)
 import { LM } from './landmarks.js?v=13';
-import { GRAVITY } from './experiments.js?v=12';
+import { GRAVITY } from './experiments.js?v=10';
 import { better, degOf, extraBalls, fitPath, trails } from './autoball.js?v=17';
 
 const MS_TO_KMH = 3.6;

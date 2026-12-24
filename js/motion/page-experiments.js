@@ -104,7 +104,7 @@ const KINDS = {
       { key: 'mid', text: '그 사이 공 (3번 이상 · 잘못 찍은 공을 잡아내요)', tap: true, multi: true, ball: true },
     ],
     inputs: [
-      { key: 'view', label: '카메라 자리', value: 'catcher', choices: [['catcher', '포수 뒤 (백네트 뒤)'], ['phone', '투수 뒤 · 폰 (불펜 · 연습)'], ['center', '투수 뒤 · 중계 중견수 화면']] },
+      { key: 'view', label: '카메라 자리', value: 'catcher', first: true, choices: [['catcher', '포수 뒤 (백네트 뒤)'], ['phone', '투수 뒤 · 폰 (불펜 · 연습)'], ['center', '투수 뒤 · 중계 중견수 화면']] },
       { key: 'league', label: '투구 거리', value: 'pro', choices: [['pro', '정식 18.44m'], ['little', '리틀 14.02m']] },
       { key: 'camera', label: '카메라 ~ 홈플레이트 거리 (m) — 홈플레이트 · 투수판 두 끝을 다 찍으면 저절로 들어가요 · 중계 화면은 비워도 돼요', value: '', step: '0.1' },
       { key: 'steps', label: '폰이 투수판 뒤 몇 걸음에 있었나요 (어른 걸음 · 위 거리가 비었을 때 써요)', value: '', step: '1', phoneOnly: true },
@@ -119,6 +119,7 @@ const KINDS = {
     toCatcher: '저절로 찾은 공이 다가오며 커져요 — 포수 뒤(투수 앞)에서 찍은 영상이에요. 위 「카메라 자리」를 「포수 뒤」로 바꾸면 공 크기로 거리를 재요.',
     toPhone: '저절로 찾은 공이 멀어지며 작아져요 — 투수 뒤에서 찍은 영상이에요. 위 「카메라 자리」를 「투수 뒤 · 폰」으로 바꾸면 공 크기로 거리를 재요.',
     nearPhone: '투수 뒤 폰은 카메라 거리를 알아야 해요. 홈플레이트가 보이면 두 끝을 찍거나(저절로 재요), 「투수판 뒤 몇 걸음」을 넣어 주세요. 그 전에 손으로 찍은 공(빨간 점)은 다시 눌러 주세요. 다음엔 투수판에서 10걸음 넘게 뒤에서 찍으면 걸음 수가 조금 틀려도 휨이 거의 안 바뀌어요.',
+    speedFirst: '「구속」에서 놓는 · 미트 프레임을 골라 먼저 재면 그 구속으로 날아간 시간을 계산해요. 공을 찍은 뒤에 가면 찍은 표시가 지워져요(타자가 친 공은 못 써요).',
     outside: '사이 공은 놓는 순간과 홈에 닿는 순간 사이 프레임에서 찍어 주세요. 「마지막 지우기」로 방금 찍은 공을 지울 수 있어요.',
     lost: '놓는 순간 · 홈에 닿는 순간 · 사이 공 3개 이상을 영상에서 찾아야 계산해요. 빨간 점은 공을 못 찾은 자리예요 — 공 위를 다시 눌러 주세요. 공이 흰 유니폼 · 배경과 겹쳐 안 보이는 영상으로는 잴 수 없어요.',
     autoEnd: '자동으로 찾은 마지막 공이 홈에 닿기 전이라(투수 다리 · 그물 · 배경에 가려 놓침) 평균 구속 · 공 크기가 홈과 안 맞아 숫자를 보여 주지 않아요. 영상을 공이 미트에 닿는 프레임으로 넘기고 「홈에 닿는 순간의 공」을 눌러 공을 찍어 주세요. 그 순간 공이 가려져 안 보이는 영상으로는 잴 수 없어요.',
@@ -873,7 +874,7 @@ function autoShake(ref) {
 }
 
 // ── 계산 · 글 ────────────────────────────────────────────────
-const inputOf = (key) => $('expInputs').querySelector(`[data-key="${key}"]`);
+const inputOf = (key) => $('expHand').querySelector(`[data-key="${key}"]`);
 const inputValue = (key) => Number(inputOf(key).value);
 const videoSize = () => ({ width: el.video.videoWidth, height: el.video.videoHeight });
 
@@ -912,16 +913,46 @@ function rememberSpeed(r) {
 }
 
 // 구속이 이 값들로 나왔다 — 하나라도 달라졌으면 그 구속은 이제 맞지 않는다
-const speedBase = () => ({ fps: fps(), slow: options().slow, flight: inputValue('flight') });
+const speedBase = () => ({ flight: inputValue('flight'), fps: fps(), slow: options().slow });
+const SPEED_BASE_TEXT = {
+  flight: ['날아간 거리', (v) => `${v}m`],
+  fps: ['초당 프레임', (v) => `${v}장`],
+  slow: ['촬영 속도', (v) => (v === 1 ? '일반 영상' : `${v}배 느림`)],
+};
+
+// 무브먼트가 구속 칸의 구속을 쓰는 자리인가
+//  · 투수 뒤 중계 화면만: 폰 두 자리는 끝 공 자리가 틀린 몫이 커서 구속만 고치면 나아지지 않는다(docs/MOVE_BENCH.md)
+//  · 사람이 넣은 구속이 먼저다
+const wantsSpeed = () => exp.kind === 'move' && viewPick() === 'center' && !(inputValue('kmh') > 0);
 
 // 무브먼트가 쓸 구속 칸의 구속 | null
-//  · 투수 뒤 중계 화면만: 폰 두 자리는 끝 공 자리가 틀린 몫이 커서 구속만 고치면 나아지지 않는다(docs/MOVE_BENCH.md)
-//  · 사람이 넣은 구속이 먼저다 · 같은 공이어야 한다(영상 하나에 공이 여럿일 수 있다 → ① ~ ② 와 찍은 공의 시각이 겹치나)
 function borrowedSpeed() {
-  const s = exp.speed, { start, end } = exp.marks;
-  if (!s || !start || !end || viewPick() !== 'center' || inputValue('kmh') > 0) return null;
-  const same = Object.entries(speedBase()).every(([key, value]) => s[key] === value);
-  return same && start.t < s.to && end.t > s.from ? s : null;
+  const { start, end } = exp.marks;
+  return wantsSpeed() && exp.speed && start && end && !whyNotSpeed() ? exp.speed : null;
+}
+
+// 기억한 구속을 못 쓰는 까닭 | ''
+//  · 같은 공이어야 한다(영상 하나에 공이 여럿일 수 있다 → ① ~ ② 와 찍은 공의 시각이 겹치나) — 한쪽만 찍어도 어긋나면 바로 알린다
+function whyNotSpeed() {
+  const s = exp.speed, { start, end } = exp.marks, now = speedBase();
+  const changed = Object.keys(now).filter((key) => s[key] !== now[key]).map((key) => {
+    const [name, show] = SPEED_BASE_TEXT[key];
+    return `${name}(잴 때 ${show(s[key])} · 지금 ${show(now[key])})`;
+  });
+  if (changed.length) return `잴 때와 다른 것이 있어요 — ${changed.join(', ')}`;
+  return (start && start.t >= s.to) || (end && end.t <= s.from) ? '그때 잰 공과 지금 찍은 공이 달라요' : '';
+}
+
+// 카메라 자리 바로 밑의 한 줄: 구속부터 재라 · 잰 구속을 못 쓰는 까닭 | ''
+//  · 찍기 전에 보여야 한다 — 잴 것을 바꾸면 무브먼트에서 찍은 표시가 지워진다
+function speedHint() {
+  if (!wantsSpeed()) return '';
+  return exp.speed ? whyNotText() : KINDS.move.speedFirst;
+}
+
+function whyNotText() {
+  const why = whyNotSpeed();
+  return why && `「구속」에서 잰 평균 ${exp.speed.kmh} km/h는 쓰지 않아요. ${why}.`;
 }
 
 // 구속을 잴 거리(m): 칸의 거리는 홈플레이트 뒤 끝까지다. 배트에는 앞쪽 끝쯤에서 맞는다고 보고 홈플레이트 길이만큼 뺀다
@@ -998,9 +1029,10 @@ function moveText(r) {
 }
 
 // 구속 칸의 구속으로 계산했으면 결과 밑에 붙일 알림 [] | [글]
-function borrowedNote() {
-  const s = exp.kind === 'move' && borrowedSpeed();
-  return s ? [node('small', '', `「구속」에서 잰 평균 ${s.kmh} km/h(범위 ${s.low}~${s.high})로 날아간 시간을 계산했어요.`)] : [];
+function speedNote() {
+  if (!wantsSpeed() || !exp.speed) return [];
+  const { kmh, low, high } = exp.speed, why = whyNotText();
+  return [why ? node('small', 'warn', why) : node('small', '', `「구속」에서 잰 평균 ${kmh} km/h(범위 ${low}~${high})로 날아간 시간을 계산했어요.`)];
 }
 
 // 무브먼트 주의: 이상한 값 · 범위를 넓히는 두 까닭(느린 영상 · 놓는 순간 공을 못 찾음)
@@ -1153,7 +1185,7 @@ function renderResult(r) {
   }
   if (exp.kind === 'move' && (!r.sane || endTooSoon(r))) {   // 말이 안 되는 휨 · 일찍 끊긴 자동 끝 공을 그럴듯한 숫자로 보여 주지 않는다
     out.textContent = insaneText(r);
-    if (!endTooSoon(r)) out.append(...borrowedNote());   // 빌린 구속이 틀려서일 수도 있다
+    if (!endTooSoon(r)) out.append(...speedNote());   // 빌린 구속이 틀려서일 수도 있다
     return [];
   }
   if (pickedTooFast(r)) {
@@ -1166,7 +1198,7 @@ function renderResult(r) {
   }
   const [text, warn] = resultText(r);
   out.textContent = `${exp.kind === 'launch' ? '미검증' : '추정'} · ${text}`;
-  out.append(...borrowedNote());
+  out.append(...speedNote());
   if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r), ...checkFastNote(r), ...farPickNote());
   if (!exp.tracked.has(exp.kind)) { exp.tracked.add(exp.kind); track('motion_experiment', { kind: exp.kind }); }
   return warn;
@@ -1211,13 +1243,15 @@ function foldHand() {
 function renderInputs() {
   exp.cameraErr = 0;
   foldHand();
-  $('expInputs').replaceChildren(...kind().inputs.map((f) => {
+  const rows = (list) => list.map((f) => {
     const label = node('label', 'mo-field mo-exp-input'), input = f.choices ? choiceInput(f) : numberInput(f);
     input.dataset.key = f.key;
     input.addEventListener(f.choices ? 'change' : 'input', () => onInput(f.key));
     label.append(node('span', '', f.label), input);
     return label;
-  }));
+  });
+  $('expFirst').replaceChildren(...rows(kind().inputs.filter((f) => f.first)));   // 찍기 전에 고르는 칸은 찍는 줄들 위에
+  $('expInputs').replaceChildren(...rows(kind().inputs.filter((f) => !f.first)));
   showViewInputs();
 }
 
@@ -1318,10 +1352,18 @@ function render() {
   renderLive();
 }
 
+function showSpeedHint() {
+  const box = $('expSpeedHint'), text = speedHint();
+  if (box.textContent === text) return;   // 프레임을 넘길 때마다 다시 쓰면 화면 읽기가 되풀이해 읽는다
+  box.hidden = !text;
+  box.textContent = text;
+}
+
 // 시각 · 결과 · 점만(프레임을 넘길 때 · 숫자를 고칠 때) — 버튼은 그대로 둬야 넘기자마자 누른 손가락이 헛돌지 않는다
 function renderLive() {
   if (!exp.kind) return;
   const k = kind(), hasVideo = !!el.video.videoWidth;
+  showSpeedHint();
   showViewInputs();   // 구속 칸 걸음 수는 분석이 끝나 앞 · 뒤 영상인 걸 알아야 보인다
   showAutoBall(isAuto() || fillsBalls(), $('expBox').open && maySearch(), fillsBalls() && exp.kind);
   renderAsk();

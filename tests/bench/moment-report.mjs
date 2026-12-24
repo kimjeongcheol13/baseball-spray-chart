@@ -17,11 +17,11 @@ export function judge(row, answer, tolerance) {
   return { key: keyOf(row.clip), verdict, off, level: row.quality.level, rules: Object.keys(RULES).filter((k) => row.quality.notes.includes(k)) };
 }
 
-// 잰 줄들 → 정답이 있는 영상만 채점. 못 잰 영상은 missing
+// 잰 줄들 → 정답이 있는 영상만 채점. 못 잰 영상은 missing · 정답이 한 순간으로 정해지지 않는 영상(apart = 까닭)은 세지 않고 apart 로 따로
 export function score(rows, { clips, tolerance }, tol = tolerance) {
   const last = new Map(rows.filter((r) => r.quality).map((r) => [keyOf(r.clip), r]));
-  const keys = Object.keys(clips);
-  return { list: keys.filter((k) => last.has(k)).map((k) => judge(last.get(k), clips[k], tol)), missing: keys.filter((k) => !last.has(k)) };
+  const keys = Object.keys(clips), done = keys.filter((k) => last.has(k)), mark = (k) => judge(last.get(k), clips[k], tol);
+  return { list: done.filter((k) => !clips[k].apart).map(mark), apart: done.filter((k) => clips[k].apart).map((k) => ({ ...mark(k), why: clips[k].apart })), missing: keys.filter((k) => !last.has(k)) };
 }
 
 function table(list) {
@@ -37,13 +37,14 @@ const names = (list, text) => list.map(text).join(', ') || '(없음)';
 const offText = (r) => (r.off === null ? '없음' : `${r.off.toFixed(2)}초`);
 
 export function report(rows, answers) {
-  const { list, missing } = score(rows, answers), good = list.filter((r) => r.verdict === '맞음');
+  const { list, apart, missing } = score(rows, answers), good = list.filter((r) => r.verdict === '맞음');
   const strict = score(rows, answers, 0.1).list.filter((r) => r.verdict === '맞음').length;
   const left = list.filter((r) => r.verdict !== '맞음' && r.level !== 'low'), hurt = good.filter((r) => r.rules.length);
   return [`정답 ${list.length}개 · 맞음(±${answers.tolerance}초) ${good.length} · 틀림 ${list.filter((r) => r.verdict === '틀림').length} · 스윙 · 투구 없음 ${list.filter((r) => r.verdict === '없음').length} · ±0.1초로 보면 맞음 ${strict}`, '',
     table(list), '',
     `틀리거나 없는데 「보통」 · 「높음」으로 남음 ${left.length}: ${names(left, (r) => `${r.key}(${LEVEL[r.level]} · ${offText(r)})`)}`,
     `맞는데 ① · ②에 걸림 ${hurt.length}: ${names(hurt, (r) => r.key)}`,
+    `세지 않고 따로 봄 ${apart.length}: ${names(apart, (r) => `${r.key}(${r.why} · ${offText(r)} · ${LEVEL[r.level]}${r.rules.length ? ' · 규칙에 걸림' : ''})`)}`,
     ...(missing.length ? [`못 잰 영상 ${missing.length}: ${missing.join(', ')}`] : [])].join('\n');
 }
 

@@ -334,7 +334,9 @@
     eq(B.judge(row(''), { mode: 'bat', at: [2.1] }, 0.15).verdict, '맞음', '구간 시작 + 칸 번호');
     eq(B.judge(row('start: s=0 · clip=5\nmoment: s=207.1 · at=3.4 · picked=자동'), { mode: 'bat', at: [2.1] }, 0.15).verdict, '틀림', '진단 정보의 순간');
     eq([B.judge(row(''), { mode: 'bat', at: [] }, 0.15).verdict, B.judge(row(''), { mode: 'pitch', at: [2] }, 0.15).verdict], ['없음', '틀림'], '스윙 없음 · 투수를 타자로 읽음');
-    eq(B.score([row('', ['noSwing'])], { tolerance: 0.15, clips: { 'am/x': { mode: 'bat', at: [] }, 'am/y': { mode: 'bat', at: [] } } }), { list: [{ key: 'am/x', verdict: '없음', off: null, level: 'low', rules: ['noSwing'] }], missing: ['am/y'] }, '못 잰 영상을 따로 센다');
+    eq(B.score([row('', ['noSwing'])], { tolerance: 0.15, clips: { 'am/x': { mode: 'bat', at: [] }, 'am/y': { mode: 'bat', at: [] } } }), { list: [{ key: 'am/x', verdict: '없음', off: null, level: 'low', rules: ['noSwing'] }], apart: [], missing: ['am/y'] }, '못 잰 영상을 따로 센다');
+    var apart = B.score([row('')], { tolerance: 0.15, clips: { 'am/x': { mode: 'bat', at: [2], apart: '까닭' } } });
+    eq([apart.list.length, apart.apart[0].why, apart.apart[0].verdict], [0, '까닭', '맞음'], '순간이 하나로 정해지지 않는 영상은 세지 않는다');
   });
 
   test('선수가 너무 작게 찍혔으면 숫자는 그대로 · 신뢰도 「낮음」 + tiny — 세로 영상은 짧은 변으로 · 순간을 직접 정하면 안 붙는다', async function () {

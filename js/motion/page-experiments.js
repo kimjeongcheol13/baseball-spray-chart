@@ -10,11 +10,11 @@ import {
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
   cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo, SANE,
   cameraFromSteps, cameraFromBalls, blendCameras, behindRubber, endBeforePlate, PITCH_DISTANCE,
-} from './experiments.js?v=10';
+} from './experiments.js?v=11';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=49';
-import { showStuff, startStuff } from './page-stuff.js?v=49';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=38';
+import { showStuff, startStuff } from './page-stuff.js?v=50';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=39';
 import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
 import { paint } from './release-strip.js?v=35';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=10';
@@ -153,11 +153,12 @@ const KINDS = {
 // probed = fps 를 잰(재는 중인) 영상 주소 · picked = 사람이 fps 를 직접 골랐다(잰 값으로 덮지 않는다)
 //  · unknown = 아직 fps 를 모르는 까닭(UNKNOWN_TEXT 의 열쇠) | null(안다) — 모르는 동안은 숫자를 비운다
 //  · shakeRef = 무브먼트 흔들림 기준 프레임 { t, frame }(처음 찍은 프레임, 지우면 없앤다)
+//  · speed = 구속 칸에서 잰 평균 구속(rememberSpeed) | null — 잴 것을 바꿔도 남고, 영상이 바뀌면 잊는다
 //  · zoom = 놓는 · 미트 프레임을 고르는 중(고른 뒤 · 손 칸으로 간 뒤에도 다시 고를 수 있게 남긴다)
 //    { balls(찾은 공 | null 못 찾아 사람이 자리를 잡는다 — 그때는 auto · first 가 비어 있다), auto(앱이 추천한 두 칸 { a, b }), first(추천 프레임 { a, b }), key(지금 차례 a 놓는 · b 미트),
 //      seenAt(그 차례의 그림이 처음 보인 때, ms | null), pickedAt(마지막으로 고른 때), shown(확대 화면에 그린 프레임 | null), box(그 그림이 영상의 어디인가),
 //      looks(차례마다 사람이 바꾼 보기 { a, b } — mitt-zoom.js 의 look), view('zoom' 확대 화면 | 'blind' 잴 수 없다는 안내 | 'hand' 손 칸으로 갔다) }
-const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, unknown: null, tracked: new Set(), shakeRef: null, cameraErr: 0, zoom: null };
+const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, unknown: null, tracked: new Set(), shakeRef: null, cameraErr: 0, speed: null, zoom: null };
 
 const kindsFor = (mode) => Object.keys(KINDS).filter((k) => KINDS[k].mode === mode);
 const kind = () => KINDS[exp.kind];
@@ -570,6 +571,7 @@ function clearMarks() {
 
 // 「처음부터 다시」(맨 아래 버튼): 못 찾은 영상이면 위의 「확대 화면으로 고르기」로 데려간다
 function onClear() {
+  if (exp.kind === 'speed') exp.speed = null;   // 잰 구속도 버린다
   restartAuto();
   clearMarks();
   if (!$('btnZoomOpen').hidden) showPart('btnZoomOpen');
@@ -727,6 +729,7 @@ function toggleBig() {
 // 「안 보여요」: 그 차례에 알릴 말이 있으면(미트가 가려진 영상은 못 잰다) 먼저 알리고, 없으면 바로 손 칸으로 간다
 function onCantSee(e) {
   if (justPicked(e)) return;
+  exp.speed = null;   // 앞에 잰 구속도 못 믿는다 — 돌아와 숫자가 다시 보이면 그때 다시 기억한다
   if (!KINDS.speed.turns[exp.zoom.key].blind) { leaveZoom(); return; }
   exp.zoom.view = 'blind';
   render();
@@ -883,9 +886,10 @@ const foundMids = (m) => (m.mid || []).filter((b) => b.snapped);
 //    평균 129 → 156 km/h · 떠오름 39 → 7 cm 로 틀렸다(손으로 홈 순간을 찍으면 34 cm · 범위 11~57)
 const AUTO_END_KMH = 150;
 const autoEnd = () => Boolean(exp.marks.end && exp.marks.end.auto);
-//  · 구속을 넣었으면 평균 구속은 넣은 값으로 계산돼 끝 공을 가늠하지 못한다 → 이 거르기는 안 하고 아래 확인 줄만 남는다
+//  · 구속을 넣었으면 이 거르기는 안 하고 아래 확인 줄만 남는다. 구속 칸에서 잰 구속을 빌렸을 때는 그대로 거른다
+//    — 빌린 값이 아니라 첫 공 ~ 끝 공 시각으로 센 평균(ballsKmh)으로 본다. 구속만 고쳐도 끝 공 자리는 여전히 틀리다(docs/MOVE_BENCH.md)
 //  · 157 km/h 넘게 던지는 투수는 자동 끝 공으로는 숨겨진다 — 미트 닿는 순간을 손으로 찍으면 나온다
-const tooFast = (r) => !(inputValue('kmh') > 0) && r.avgKmh > AUTO_END_KMH;
+const tooFast = (r) => !(inputValue('kmh') > 0) && r.ballsKmh > AUTO_END_KMH;
 const endTooSoon = (r) => autoEnd() && (tooFast(r) || sizesSayEarly());
 // 저절로 채운 미트 프레임이 홈 전이다(공을 놓쳤다): 평균이 너무 빠르거나, 걸음 수를 넣었으면 공 크기가 아직 홈 크기가 아니다
 const speedTooFast = (r) => (r.avgKmh ?? r.kmh) > AUTO_END_KMH;
@@ -896,6 +900,29 @@ const speedEndEarly = (r) => speedTooFast(r) || speedSizesEarly();
 const pickedTooFast = (r) => exp.kind === 'speed' && [exp.marks.a, exp.marks.b].some((m) => m && m.zoomed) && r.low > AUTO_END_KMH;
 // 숨긴 결과(일찍 끊긴 자동 끝 공 · 아직 안 고른 놓는 · 미트 프레임 · 닿는 순간이 안 보인다고 한 영상 · 너무 빠르게 나온 고른 프레임) — 저장도 못 하게 한다
 const hiddenResult = (r) => Boolean(r) && (needsPick(r) || isView('blind') || pickedTooFast(r) || (exp.kind === 'move' && endTooSoon(r)));
+
+// ── 구속 칸에서 잰 구속을 무브먼트에 빌려 주기 ──
+// ① · ② 를 사람이 다 고른 구속만 기억한다. 가려진 숫자 · 이상한 값 · 배트에 맞은 순간까지로 잰 값이면 앞의 것도 잊는다
+//  · 고르는 중(한 칸이라도 추천 · 빈 칸)에는 앞에 잰 값을 그대로 둔다 — 잴 것을 바꿨다 오면 두 칸이 비어 있다
+function rememberSpeed(r) {
+  const { a, b } = exp.marks;
+  if (exp.kind !== 'speed' || !isPicked('a') || !isPicked('b')) return;
+  const good = r && r.sane && !hiddenResult(r) && !b.bat;
+  exp.speed = good ? { kmh: r.kmh, low: r.low, high: r.high, from: a.t, to: b.t, ...speedBase() } : null;
+}
+
+// 구속이 이 값들로 나왔다 — 하나라도 달라졌으면 그 구속은 이제 맞지 않는다
+const speedBase = () => ({ fps: fps(), slow: options().slow, flight: inputValue('flight') });
+
+// 무브먼트가 쓸 구속 칸의 구속 | null
+//  · 투수 뒤 중계 화면만: 폰 두 자리는 끝 공 자리가 틀린 몫이 커서 구속만 고치면 나아지지 않는다(docs/MOVE_BENCH.md)
+//  · 사람이 넣은 구속이 먼저다 · 같은 공이어야 한다(영상 하나에 공이 여럿일 수 있다 → ① ~ ② 와 찍은 공의 시각이 겹치나)
+function borrowedSpeed() {
+  const s = exp.speed, { start, end } = exp.marks;
+  if (!s || !start || !end || viewPick() !== 'center' || inputValue('kmh') > 0) return null;
+  const same = Object.entries(speedBase()).every(([key, value]) => s[key] === value);
+  return same && start.t < s.to && end.t > s.from ? s : null;
+}
 
 // 구속을 잴 거리(m): 칸의 거리는 홈플레이트 뒤 끝까지다. 배트에는 앞쪽 끝쯤에서 맞는다고 보고 홈플레이트 길이만큼 뺀다
 const BAT_AHEAD_M = 0.43;
@@ -949,7 +976,7 @@ function compute() {
   const plate = m.p && m.q ? { p: m.p, q: m.q } : null;
   if (exp.kind === 'move') {
     if (moveProblem(m)) return null;
-    const pitch = { flightM: inputValue('flight'), kmh: inputValue('kmh') };
+    const pitch = { flightM: inputValue('flight'), kmh: inputValue('kmh'), measured: borrowedSpeed() };
     return movement({ ...base, ...moveSetup(), ...pitch, balls: pitchPath(m) });
   }
   const ruler = plate ? { ...plate, meters: inputValue('cm') / 100 } : null;
@@ -966,8 +993,14 @@ function breakSideText(hb) {
 
 function moveText(r) {
   const ivb = `떠오름(중력 뺀) 약 ${r.ivb.cm} cm (범위 ${r.ivb.low}~${r.ivb.high})`;
-  const avg = inputValue('kmh') > 0 ? '' : ` · 평균 약 ${r.avgKmh} km/h`;   // 구속을 넣었으면 넣은 값에서 센 것이라 안 보인다
+  const avg = inputValue('kmh') > 0 || borrowedSpeed() ? '' : ` · 평균 약 ${r.avgKmh} km/h`;   // 넣은 구속 · 구속 칸의 구속에서 센 것이면 안 보인다
   return `${breakSideText(r.hb)} · ${ivb} · 실제로 떨어진 양 약 ${r.dropCm} cm${avg} · 공 ${r.balls}개 · ${r.flightS.toFixed(2)}초${cameraText()}`;
+}
+
+// 구속 칸의 구속으로 계산했으면 결과 밑에 붙일 알림 [] | [글]
+function borrowedNote() {
+  const s = exp.kind === 'move' && borrowedSpeed();
+  return s ? [node('small', '', `「구속」에서 잰 평균 ${s.kmh} km/h(범위 ${s.low}~${s.high})로 날아간 시간을 계산했어요.`)] : [];
 }
 
 // 무브먼트 주의: 이상한 값 · 범위를 넓히는 두 까닭(느린 영상 · 놓는 순간 공을 못 찾음)
@@ -1120,6 +1153,7 @@ function renderResult(r) {
   }
   if (exp.kind === 'move' && (!r.sane || endTooSoon(r))) {   // 말이 안 되는 휨 · 일찍 끊긴 자동 끝 공을 그럴듯한 숫자로 보여 주지 않는다
     out.textContent = insaneText(r);
+    if (!endTooSoon(r)) out.append(...borrowedNote());   // 빌린 구속이 틀려서일 수도 있다
     return [];
   }
   if (pickedTooFast(r)) {
@@ -1132,6 +1166,7 @@ function renderResult(r) {
   }
   const [text, warn] = resultText(r);
   out.textContent = `${exp.kind === 'launch' ? '미검증' : '추정'} · ${text}`;
+  out.append(...borrowedNote());
   if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r), ...checkFastNote(r), ...farPickNote());
   if (!exp.tracked.has(exp.kind)) { exp.tracked.add(exp.kind); track('motion_experiment', { kind: exp.kind }); }
   return warn;
@@ -1291,7 +1326,9 @@ function renderLive() {
   showAutoBall(isAuto() || fillsBalls(), $('expBox').open && maySearch(), fillsBalls() && exp.kind);
   renderAsk();
   $('expTime').textContent = hasVideo ? timeText(el.video.currentTime) : '영상이 있어야 잴 수 있어요';
-  const r = hasVideo ? compute() : null, warn = hasVideo ? renderResult(r) : [];
+  const r = hasVideo ? compute() : null;
+  if (hasVideo) rememberSpeed(r);
+  const warn = hasVideo ? renderResult(r) : [];
   renderZoom();
   renderNext(Boolean(r) && r.sane && !hiddenResult(r));   // 저장할 수 있는 구속일 때만(stuff.js ballValue 와 같은 잣대)
   const fail = fpsUnknown() ? UNKNOWN_TEXT[exp.unknown] : r || !hasVideo || !k.ready(exp.marks) ? null : failText();
@@ -1305,6 +1342,7 @@ function onNewVideo() {
   exp.probed = null;
   exp.picked = false;
   exp.unknown = state.url ? 'reading' : null;
+  exp.speed = null;
   $('expFps').value = '30';   // 읽기 전 모양만(가장 흔한 폰 영상)
   $('expFpsNote').textContent = '';
   renderKinds();

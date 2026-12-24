@@ -837,4 +837,144 @@
     eq(real.auto.autoMissed(), false, '새 영상을 분석한 뒤');
     frame.remove();
   });
+
+  // ── 구속 칸에서 잰 구속을 무브먼트에 빌려 준다(투수 뒤 중계 화면) ──
+  // 홈에서 135m 뒤 중계 카메라에 비친 공(0.45초에 16.94m) — motion-experiments.test.js 의 centerView 를 화면 비율로 줄인 것
+  var FOCAL = 9.375, WIDE = 16 / 9;   // 초점 거리 ÷ 화면 폭 · 화면 비율
+  var shot = function (X, Y, ahead) { var z = 135 - ahead; return { x: 0.5 - FOCAL * X / z, y: 0.5 - FOCAL * WIDE * (Y - 0.8) / z }; };
+  var RUBBER = [shot(-0.305, 0.25, 18.008), shot(0.305, 0.25, 18.008)];
+  function pitchedBall(t) {
+    var v0 = 16.94 / 0.45 / 0.95, drag = 0.1 * v0 / 0.45;
+    var at = shot(-0.5 + 0.5 * t + 1.5 * t * t, 1 - 2 * t - 1.7 * t * t, 16.94 - v0 * t + 0.5 * drag * t * t);
+    return Object.assign(at, { t: RELEASE + t, sx: 0, sy: 0, rw: 0.003, auto: true, snapped: true, err: 1 });
+  }
+  // 놓는 순간부터 last 초까지 찾은 공
+  function pitchUntil(last) {
+    return { start: pitchedBall(0), mid: [0.1, 0.2, 0.3].map(pitchedBall), end: Object.assign(pitchedBall(last), { tailCut: false }), stepS: 1 / 30, from: {} };
+  }
+  var input = function (key) { return win.document.querySelector('#expInputs [data-key="' + key + '"]'); };
+  async function enter(key, value) {
+    input(key).value = value;
+    input(key).dispatchEvent(new win.Event(input(key).tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    await settle();
+  }
+  // 영상 위 p 자리(화면 비율)를 n 번째 차례로 찍는다
+  async function tapVideo(n, p) {
+    await handMark(n);
+    var r = $('expMarks').getBoundingClientRect();
+    $('expMarks').dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, clientX: r.left + p.x * r.width, clientY: r.top + p.y * r.height }));
+    await settle();
+  }
+  // 무브먼트 칸을 열어 카메라 자리를 고르고 투수판 두 끝을 찍는다(투수판은 셋째 · 넷째 차례)
+  async function openMove(view) {
+    await kind('무브먼트');
+    await enter('view', view);
+    await tapVideo(2, RUBBER[0]);
+    await tapVideo(3, RUBBER[1]);
+  }
+  // 구속 칸에서 ① 놓는 프레임과 ② 그 n 장 뒤를 고른다
+  async function measureSpeed(n, choose) {
+    await kind('구속');
+    for (var step of [[RELEASE * FPS, pick], [RELEASE * FPS + n, choose || pick]]) {
+      $('video').currentTime = (step[0] + 0.5) / FPS;
+      await settle();
+      await step[1]();
+    }
+  }
+  var BORROWED = '「구속」에서 잰 평균 136 km/h(범위 131~141)로 날아간 시간을 계산했어요.';
+  var borrowed = function () { var n = $('expResult').querySelector('small'); return n ? n.textContent : ''; };
+  var hasAvg = function () { return /평균 약 \d+ km\/h/.test(text('expResult').replace(borrowed(), '')); };
+  var rise = function () { return Number(text('expResult').match(/떠오름\(중력 뺀\) 약 (-?\d+) cm/)[1]); };
+
+  test('(준비) 투수 뒤 중계 영상: 구속을 안 쟀으면 무브먼트는 전과 같이 평균 구속을 보여 준다', async function () {
+    await openSpeed(function (autoball) { var stubs = {}; stubs[autoball] = STUB; return stubs; });
+    for (var box = $('expMarks').parentElement; box; box = box.parentElement) box.hidden = false;
+    $('video').style.cssText = 'display:block;width:100%;aspect-ratio:16/9';
+    win.__found = pitchUntil(0.43);
+    $('expBox').open = true;
+    await settle();
+    await openMove('center');
+    eq([hasAvg(), borrowed()], [true, ''], text('expResult'));
+  });
+
+  test('구속 칸에서 ① · ② 로 잰 구속으로 비행 시간을 잡고, 결과 밑에 알린다 — 그 구속을 넣은 것과 같은 휨', async function () {
+    var before = rise();
+    await measureSpeed(27);
+    eq(speeds(), [136, 131, 141], text('expResult'));
+    await openMove('center');
+    eq([hasAvg(), borrowed()], [false, BORROWED], text('expResult'));
+    ok(!$('stuffSave').disabled, '저장할 수 있다');
+    var now = rise();
+    ok(now !== before, '휨이 달라졌다: ' + before + ' → ' + now);
+    await enter('kmh', String(136 / 0.95));
+    eq([rise(), hasAvg(), borrowed()], [now, false, ''], '같은 구속을 넣은 것과 같다 · 넣은 구속이 먼저다');
+    await enter('kmh', '');
+    eq(borrowed(), BORROWED, '비우면 다시 빌린다');
+  });
+
+  test('중계 화면이 아니거나 날아간 거리가 다르거나 다른 공이면 빌리지 않는다', async function () {
+    await enter('flight', '12.52');
+    eq([borrowed(), hasAvg()], ['', true], '거리가 다르다: ' + text('expResult'));
+    await enter('flight', '16.94');
+    eq(borrowed(), BORROWED, '거리를 되돌림');
+    await enter('view', 'phone');
+    await enter('camera', '135');
+    eq([borrowed(), hasAvg()], ['', true], '투수 뒤 폰: ' + text('expResult'));
+    var later = pitchUntil(0.43);
+    [later.start, later.end].concat(later.mid).forEach(function (b) { b.t += 1; });
+    win.__found = later;
+    await kind('구속');
+    await openMove('center');
+    eq([borrowed(), hasAvg()], ['', true], '1초 뒤에 던진 다른 공: ' + text('expResult'));
+  });
+
+  test('구속을 빌려도 자동 끝 공이 이르면(공으로 센 평균 150km/h 초과) 숫자를 가린다', async function () {
+    win.__found = pitchUntil(0.38);
+    await kind('구속');
+    await openMove('center');
+    ok(/홈에 닿기 전/.test(text('expResult')) && $('stuffSave').disabled, text('expResult'));
+    eq(borrowed(), '', '숫자가 없으면 알림도 없다');
+  });
+
+  test('배트까지 잰 값 · 가려진 숫자는 기억하지 않는다 · 앞에 잰 값도 잊는다', async function () {
+    win.__found = pitchUntil(0.43);
+    for (var bad of [['배트', 27, pickBat], ['150 막기', 20, pick], ['안 보여요', 27, async function () { await pick(); await cantSee(); }]]) {
+      await measureSpeed(27);
+      await openMove('center');
+      eq(borrowed(), BORROWED, bad[0] + ' 전');
+      await measureSpeed(bad[1], bad[2]);
+      await openMove('center');
+      eq([borrowed(), hasAvg()], ['', true], bad[0] + ': ' + text('expResult'));
+    }
+  });
+
+  test('다시 재다 ② 가 안 보인다고 하거나 「처음부터 다시」를 누르면 잊는다 · fps 가 달라도 빌리지 않는다', async function () {
+    var pickRelease = async function () { await kind('구속'); await pick(); };
+    var setFps = async function (n) { $('expFps').value = String(n); $('expFps').dispatchEvent(new win.Event('change', { bubbles: true })); await settle(); };
+    var cases = [
+      ['② 는 아직 추천인데 안 보여요', async function () { await pickRelease(); await cantSee(); }],
+      ['처음부터 다시', async function () { await kind('구속'); await press('expClear'); win.__found = pitchUntil(0.43); }],
+      ['fps', async function () { await setFps(120); }],
+    ];
+    for (var c of cases) {
+      await measureSpeed(27);
+      await openMove('center');
+      eq(borrowed(), BORROWED, c[0] + ' 전');
+      await c[1]();
+      await kind('구속');
+      await openMove('center');
+      eq([borrowed(), hasAvg()], ['', true], c[0] + ': ' + text('expResult'));
+    }
+    await setFps(FPS);
+  });
+
+  test('영상이 바뀌면 잊는다', async function () {
+    await measureSpeed(27);
+    $('video').dispatchEvent(new win.Event('loadedmetadata'));
+    $('expFps').value = String(FPS);
+    $('expFps').dispatchEvent(new win.Event('change', { bubbles: true }));
+    await openMove('center');
+    eq([borrowed(), hasAvg()], ['', true], text('expResult'));
+    frame.remove();
+  });
 })();

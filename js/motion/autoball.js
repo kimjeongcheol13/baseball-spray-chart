@@ -7,8 +7,8 @@
 //  · 프레임 꺼내기 · 화면은 page-autoball.js, 손으로 찍어 재는 계산은 experiments.js
 import { LM, sides, visible } from './landmarks.js?v=11';
 import { frameCell } from './timeaxis.js?v=1';
-import { BALL_RADIUS_M, GRAVITY, SANE, ballRadiusAt, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=9';
-import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=6';
+import { BALL_RADIUS_M, GRAVITY, SANE, ballRadiusAt, brightBlobs, fitQuadratic, luminance, measureShake, medianAbs } from './experiments.js?v=10';
+import { cameraOf, contactTime, depthNumbers, flightOf } from './balldepth.js?v=7';
 
 const MS_TO_KMH = 3.6, DEG = 180 / Math.PI;
 const NOMINAL_HEIGHT_M = 1.7;   // 키를 안 적었을 때 공 크기 · 빠르기 거르기에만 쓴다(숫자로는 보여 주지 않는다)
@@ -112,6 +112,7 @@ const MAX_MISS = 1;                // 잇달아 이만큼은 못 봐도 잇는�
 const FIT_RMS_OF_BALL = 0.6;       // 매끈한 길에서 흩어진 정도의 한도(공 지름 비율)
 const MEET_OF_BALL = 1.2;          // 두 길이 가장 가까울 때 이 안이면 만난 것(공 지름 비율)
 const SURE_BALLS = 6;              // 두 길의 공을 합쳐 이만큼은 있어야 믿는다(우연히 만난 얼룩)
+const SEEN_SURE_BALLS = 5;         // 들어온 공이 다 AI 가 본 공이면 하나 덜 봐도 된다 — 얼룩이 아니다(30fps 실제 영상: 들어온 공 셋 · 타구 둘뿐)
 const MIN_IN = 3;                  // 들어오는 공은 셋부터
 const MIN_OUT = 2;                 // 나가는 공은 둘부터
 const ALONE = { balls: 5, s: 0.09, rms: 0.3 };   // 들어온 길 없이 믿으려면 나가는 공이 이만큼, 이 시간(실제 초) 넘게, 더 매끈하게(공 지름 비율) 이어져야 한다
@@ -223,7 +224,8 @@ function closest(a, b, from, to) {
 function metBy(out, ins, scene) {
   let best = null;
   for (const inn of ins) {
-    if (out.balls.length + inn.balls.length < SURE_BALLS + scene.extra) continue;
+    const sure = inn.balls.every((b) => b.conf) ? SEEN_SURE_BALLS : SURE_BALLS;
+    if (out.balls.length + inn.balls.length < sure + scene.extra) continue;
     if (inn.path.t1 >= out.path.t0 || out.path.t0 - inn.path.t1 > (MAX_MISS + 2) * scene.stepS) continue;
     const meet = closest(inn.path, out.path, inn.path.t1, out.path.t0);
     if (meet.gap > MEET_OF_BALL * scene.ballPx || !canHit(meet.t, meet.p, scene)) continue;
@@ -426,7 +428,7 @@ export function ballWatch(size, stepS, { staturePx: tall, hands, feet, ...where 
   const look = ([prev, cur, next]) => {
     const v = moved(prev.lum, cur.lum, next.lum), cut = Math.max(MIN_DIFF, NOISE_K * medianAbs(v));
     v.forEach((x, i) => { if (x > cut) busy[i]++; });
-    const blobs = ballBlobs(v, cut, size, scene);
+    const seen = steadySeen(cur), blobs = [...seen, ...ballBlobs(v, cut, size, scene).filter((b) => seen.every((s) => dist(s, b) > ballPx))];
     shots.push({ t: cur.t, off: cur.off, blobs: scene.sizeBalls ? blobs.map(sized(cur.lum)) : blobs });
   };
   // 덩어리 자리에서 이 프레임 그림으로 잰 공 반지름(px, r) — 투구 찾기(scene.sizeBalls)만, 타구는 안 쓴다
@@ -437,13 +439,22 @@ export function ballWatch(size, stepS, { staturePx: tall, hands, feet, ...where 
     const r = ballRadiusAt(lum, size.width, size.height, blob.x, blob.y, reach);
     return r ? { ...blob, r } : blob;
   };
-  const once = (blob) => mean(blob.cells.map((i) => busy[i])) <= (scene.maxBusy ?? MAX_BUSY);   // 앞 · 뒤 영상의 던진 공은 제자리 곁을 여러 장 지난다(automove.js)
-  const place = ({ t, off }, k) => ({ x, y, r }) => ({ t, k, x, y, r, on: { x: x + off.dx, y: y + off.dy } });
+  const once = (blob) => !blob.cells || mean(blob.cells.map((i) => busy[i])) <= (scene.maxBusy ?? MAX_BUSY);   // 앞 · 뒤 영상의 던진 공은 제자리 곁을 여러 장 지난다(automove.js)
+  const place = ({ t, off }, k) => ({ x, y, r, conf }) => ({ t, k, x, y, r, conf, on: { x: x + off.dx, y: y + off.dy } });   // conf = AI 가 본 공만
+  // AI 가 본 공(aiball.js, 그림 px)은 움직인 덩어리 대신 그대로 쓴다 — 앞 · 뒤 프레임이 없어도 되고, 제자리 공은 길 잇기가 거른다
+  //  · 옆 영상(타구 · 옆 투구)은 움직인 덩어리와 합친다 — AI 는 번진 타구를 놓치고, 움직임은 배트와 겹친 공을 못 가린다
+  const steadySeen = ({ off, seen }) => (seen || []).map((b) => ({ ...b, x: b.x - off.dx, y: b.y - off.dy }));
+  const lookSeen = (shot) => {
+    const { t, off, lum } = shot, blobs = steadySeen(shot);
+    shots.push({ t, off, blobs: scene.sizeBalls ? blobs.map(sized(lum)) : blobs });
+  };
   return {
-    add(t, image) {
+    // seen = AI 가 이 그림에서 본 공들 | 없으면 움직임으로 찾는다
+    add(t, image, seen = null) {
       const off = shake(image);
       if (!ref) ref = { t, image: halved(image) };
-      last.push({ t, off, lum: shifted(luminance(image), size, off) });
+      last.push({ t, off, lum: shifted(luminance(image), size, off), seen });
+      if (seen && !scene.forward) { lookSeen(last.pop()); return; }
       if (last.length > 3) last.shift();
       if (last.length === 3) look(last);
     },

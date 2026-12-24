@@ -32,7 +32,7 @@
   var numbers = function (found, heightM) { return A.battedNumbers(found, { staturePx: TALL, heightM: heightM, forward: -1 }); };
 
   test('(준비) 타구 자동 측정 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autoball.js?v=14');
+    A = await import('/js/motion/autoball.js?v=15');
     ok(A.ballWatch && A.battedNumbers && A.staturePx && A.lookFrames, '모듈 로드');
   });
 
@@ -44,6 +44,23 @@
       near(n.deg, c[2], 2, '발사각'); near(n.kmh, c[1], c[1] * 0.07, '속도');
       ok(n.low <= c[1] && n.high >= c[1], '범위 안에 진짜 값 ' + n.low.toFixed(0) + '~' + n.high.toFixed(0));
     });
+  });
+
+  test('들어온 공 셋 · 타구 둘뿐인 30장 영상: AI 가 들어온 공을 봤으면 움직임으로 본 타구와 이어 잰다', async function () {
+    var shot = { kmh: 110, deg: 25 }, fps = 30;
+    var look = function (byAi) {
+      var watch = A.ballWatch(SIZE, 1 / fps, { staturePx: TALL, hands: HANDS, forward: -1, tMain: 0 });
+      for (var k = -10; k <= 9; k++) {
+        var t = (k + 0.4) / fps, seen = k >= -3 && k <= 1, p = ballAt(t, shot);
+        watch.add(t, paint(t, seen ? shot : null, 0), byAi ? (seen && t < 0 ? [{ x: p.x, y: p.y, thick: 9, long: 9, conf: 0.7 }] : []) : null);
+      }
+      return watch.find();
+    };
+    eq(look(false), null, 'AI 없이는 다섯 장으로 믿지 않는다');
+    var found = look(true);
+    ok(found, 'AI 와 합치면 찾는다');
+    eq([found.balls.length, found.meet.balls].join(), '2,3', '타구 둘 · 들어온 공 셋');
+    near(numbers(found, 1.7).deg, 25, 3, '발사각'); near(numbers(found, 1.7).kmh, 110, 11, '속도');
   });
 
   test('손에 들어 흔들린 영상도 같은 값', async function () {
@@ -164,7 +181,7 @@
   });
 
   test('포수 뒤 영상: 카메라 거리를 적으면 그 거리로 계산한다', async function () {
-    var B = await import('/js/motion/balldepth.js?v=6');
+    var B = await import('/js/motion/balldepth.js?v=7');
     var balls = [1, 2, 3, 4, 5].map(function (k) { var t = k / 60, p = backPx(backBall(t, { kmh: 120, deg: 20, side: 0 })); return { t: t, x: p.x, y: p.y }; });
     var setup = { size: BACK, pxPerM: BACK.f / 6, feet: backPx([0, 1.3 - 0.08, 6]) };
     var meet = { t: 0, p: backPx(hitAt()) };

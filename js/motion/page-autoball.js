@@ -4,11 +4,12 @@
 //  · 칸을 열면 저절로 한 번 잰다. 분석을 다시 하거나 임팩트 · 좌우 · 촬영 속도가 바뀌면 앞서 잰 것은 버린다
 //  · 선수 키는 이 기기에 기억한다(sl_motion_height — 이 키는 이 파일만 쓴다)
 //  · 앞 · 뒤에서 찍은 영상은 카메라 ~ 타자 거리 칸(#autoDistance)을 보인다 — 비우면 폰 1배로 어림하고 그 거리를 결과에 알린다(영상마다 달라 기억하지 않는다)
-import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=14';
-import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=9';
-import { THROW_LOOK, findThrow, throwMarks, throwScene } from './automove.js?v=10';
-import { spinOf } from './page-autospin.js?v=19';
-import { SANE } from './experiments.js?v=9';
+import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=15';
+import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=10';
+import { THROW_LOOK, findSeenThrow, findThrow, throwMarks, throwScene } from './automove.js?v=11';
+import { DOWNLOAD_MB, canFind, isHandheld, isSaved, loadFinder, tilesFor } from './aiball.js?v=1';
+import { spinOf } from './page-autospin.js?v=20';
+import { SANE } from './experiments.js?v=10';
 import { decodeAt } from './decode.js?v=12';
 import { filedFps, pickedFps, needsFps } from './fpsask.js?v=10';
 import { frameCell } from './timeaxis.js?v=1';
@@ -16,6 +17,9 @@ import { seekHidden, withHiddenVideo } from './page-kino.js?v=22';
 import { $, el, state, options } from './page.js?v=49';
 
 const HEIGHT_KEY = 'sl_motion_height';
+const AI_KEY = 'sl_motion_aiball';   // '1' = AI 공 찾기 모델을 받겠다고 눌렀다(큰 파일이라 처음엔 묻는다 — 그다음엔 받아 둔 것이 남아 있을 때만 저절로 쓴다)
+const AI_OFF = `off ${navigator.userAgent}`;   // AI_KEY 에 적는 다른 값 = 자가 점검에서 틀린 답이 나온 기기. 브라우저가 바뀌면(업데이트) 다시 해 볼 수 있다
+const AI_FPS = 60;   // 홈까지 가는 공을 AI 로 볼 때 — 움직임으로 찾을 때(30)보다 촘촘해 놓는 · 닿는 순간이 덜 틀린다
 const HEIGHT_CM = [80, 230];
 const DISTANCE_M = [1, 200];   // 그물 바로 뒤 ~ 중계 카메라
 const MAX_SIDE = 1280;   // 이보다 큰 영상은 줄여서 본다(폰 메모리 · 시간)
@@ -30,6 +34,9 @@ const TEXT = {
   body: '선수 몸이 가려져 크기를 알 수 없어요. 머리부터 발까지 나오게 찍어 주세요.',
   none: '맞은 공을 찾지 못했어요. 타자 옆에서, 맞은 공이 잠깐이라도 날아가는 게 보이게 조금 멀리서 찍어 주세요. 공이 보이는데도 못 찾으면 아래 「직접 찍어서 재기」로 재 주세요.',
   noneDepth: '맞은 공을 찾지 못했어요. 앞 · 뒤에서 찍은 영상은 맞은 공이 몇 장 동안 날아가는 게 보여야 해요. 옆(1루나 3루 쪽)에서 찍으면 더 잘 찾아요.',
+  aiPcOnly: 'AI로 공 찾기는 PC에서만 지원해요(폰 · 태블릿은 준비 중).',
+  aiOff: '이 기기에서는 AI 공 찾기를 쓸 수 없어요. AI가 점검용 그림에서 틀린 답을 내서 껐어요.',
+  aiFailed: 'AI 공 찾기를 이 기기에서 돌리지 못했어요. 아래 「직접 찍어서 재기」로 재 주세요.',
   failed: '영상을 읽지 못했어요. 버튼을 다시 눌러 주세요.',
   askFps: '파일에서 촬영 fps를 읽지 못해 구속 · 회전수를 비워 뒀어요. 위에서 촬영 fps를 골라 주세요 — 고르면 그 값으로 다시 재요.',
   pitchReady: '버튼을 누르면 던진 공을 찾아 재요.',
@@ -97,13 +104,13 @@ async function readFrames({ times, at }, slow, makeEach, shouldStop) {
 //  · 투구는 옆 영상만 잰다 — 앞 · 뒤 영상이면 장면이 없다(pitchDepth). 무브먼트 공은 거꾸로 앞 · 뒤 영상만 찾는다(throwSide)
 const noScene = () => null;
 function recipe(pitch, depth, throwing) {
-  if (throwing) return { sceneOf: depth ? throwScene : noScene, finder: findThrow, look: THROW_LOOK, noScene: depth ? 'body' : 'throwSide', none: 'none' };
+  if (throwing) return { sceneOf: depth ? throwScene : noScene, finder: findThrow, seenFinder: findSeenThrow, look: THROW_LOOK, noScene: depth ? 'body' : 'throwSide', none: 'none' };
   if (pitch) return { sceneOf: pitcherScene, finder: findPitch, spin: true, noScene: depth ? 'pitchDepth' : 'body', none: 'none' };
   return { sceneOf: batterScene, step: depth ? LOOK_STEP_DEPTH_S : undefined, finder: undefined, noScene: 'body', none: depth ? 'noneDepth' : 'none' };
 }
 
 // 한 번 잰다 → { say, size, found, forward, staturePx, pitch } (못 재면 say 만) | null(도중에 멈췄다)
-async function measure({ clip, main, hand, slow, throwing }, shouldStop) {
+async function measure({ clip, main, hand, slow, throwing }, shouldStop, asked) {
   const depth = isDepth(), pitch = isPitch(), how = recipe(pitch, depth, throwing);
   const { videoWidth, videoHeight, duration } = el.video, k = Math.min(1, MAX_SIDE / Math.max(videoWidth, videoHeight));
   const size = { width: Math.round(videoWidth * k), height: Math.round(videoHeight * k) };
@@ -114,22 +121,65 @@ async function measure({ clip, main, hand, slow, throwing }, shouldStop) {
   if (pitch && !throwing && await needsFps(state.file && state.file.blob)) return { say: 'askFps' };   // 재생 속도로 어림하지 않는다(fpsask.js)
   const look = pitch ? await pitchLook(clip, main, slow, duration, how.look) : lookFrames(clip, main, { slow, duration, ...(how.step && { step: how.step }) });
   const g = canvasOf(size);
-  let watch = null;
-  await readFrames(look, slow, () => {
-    watch = ballWatch(size, look.stepS, { ...scene, staturePx: tall, tMain: look.tMain }, how.finder);
-    return async (image, t) => {
-      g.drawImage(image, 0, 0, size.width, size.height);
-      watch.add(t, g.getImageData(0, 0, size.width, size.height));
-      await new Promise((r) => setTimeout(r));   // 화면이 굳지 않게 한 장마다 쉰다
-    };
-  }, shouldStop);
-  if (shouldStop()) return null;
-  const found = watch.find();
-  if (!found) return { say: how.none };
+  let watch = null, ai = null;
+  const search = async (frames) => {
+    await readFrames(frames, slow, () => {
+      let k = 0;
+      watch = ballWatch(size, frames.stepS, { ...scene, staturePx: tall, tMain: frames.tMain }, (ai && how.seenFinder) || how.finder);
+      return async (image, t) => {
+        g.drawImage(image, 0, 0, size.width, size.height);
+        const shot = g.getImageData(0, 0, size.width, size.height);
+        if (ai) $('autoMsg').textContent = `AI가 공을 찾는 중… ${++k}/${frames.times.length}장`;
+        watch.add(t, shot, ai && await ai(shot, tilesFor(handAt(scene.hands, frames.tMain), size, !depth)));
+        await new Promise((r) => setTimeout(r));   // 화면이 굳지 않게 한 장마다 쉰다
+      };
+    }, shouldStop);
+    return shouldStop() ? null : watch.find();
+  };
+  const saved = (asked || aiAllowed()) && await isSaved();
+  const useAi = (asked || saved) && await canFind();   // asked = 방금 「AI로 공 찾기」를 눌렀다
+  let found = null, seenAt = look, broken = false, wrong = false;
+  if (useAi) {   // 켜 두었으면 AI 가 먼저 — 움직임으로 찾은 공은 잡힌 뒤 미트 · 몸 얼룩까지 이어 가 끝이 늦을 때가 있다
+    $('autoMsg').textContent = `AI를 준비하는 중…${saved ? '' : ` 처음에는 약 ${DOWNLOAD_MB}MB를 받아요.`}`;
+    if (throwing) seenAt = await pitchLook(clip, main, slow, duration, { ...how.look, maxFps: AI_FPS });
+    try {
+      ai = await loadFinder();
+      found = shouldStop() ? null : await search(seenAt);
+    } catch (e) { console.warn('[motion] AI 공 찾기 실패 — 움직임으로 찾는다', e); broken = true; wrong = Boolean(e.wrongAnswer); }
+    if (wrong) turnOffAi();
+    if (shouldStop()) return null;
+  }
+  const byAi = Boolean(found);
+  if (!found) {
+    ai = null;
+    seenAt = look;
+    found = await search(look);
+    if (shouldStop()) return null;
+  }
+  if (!found) return broken && !wrong ? { say: 'aiFailed', offerAi: true } : { say: how.none, offerAi: !useAi || wrong };
   const spin = how.spin ? await spinOf(found, spinInput(clip, slow, k, tall), shouldStop)
     .catch((e) => { console.warn('[motion] 회전수 재기 실패', e); return { why: 'unclear' }; }) : null;   // 회전수를 못 재도 구속은 보인다
   if (shouldStop()) return null;
-  return { say: 'found', size, stepS: look.stepS, found, forward: scene.forward, staturePx: tall, feet: found.feet, pitch, spin };
+  return { say: 'found', size, stepS: seenAt.stepS, found, byAi, offerAi: wrong || (throwing && (!useAi || broken)), forward: scene.forward, staturePx: tall, feet: found.feet, pitch, spin };   // 찾았어도 AI 가 더 끝까지 따라간다
+}
+
+// 놓는 · 맞는 순간의 손 자리(px) — AI 는 이 둘레만 본다. 손목 여럿(투구)이면 그 순간에 가까운 것들의 가운데
+function handAt(hands, tMain) {
+  if (!Array.isArray(hands)) return hands;
+  const gap = Math.min(...hands.map((h) => Math.abs(h.t - tMain))), near = hands.filter((h) => Math.abs(h.t - tMain) <= gap + 1e-6);
+  const mean = (key) => near.reduce((sum, h) => sum + h[key], 0) / near.length;
+  return { x: mean('x'), y: mean('y') };
+}
+
+function aiAllowed() {
+  try { return localStorage.getItem(AI_KEY) === '1'; } catch { return false; }
+}
+
+let aiOff = false;   // 자가 점검에서 틀린 답이 나왔다 — 버튼 대신 안내를 보인다
+try { aiOff = localStorage.getItem(AI_KEY) === AI_OFF; } catch { /* 못 읽으면 다시 점검한다 */ }
+function turnOffAi() {
+  aiOff = true;
+  try { localStorage.setItem(AI_KEY, AI_OFF); } catch { /* 기억 못 하면 다음에 또 점검한다 */ }
 }
 
 // 회전수 재기(page-autospin.js)에 넘길 것 — 프레임 읽기는 이 파일의 readFrames 를 같이 쓴다
@@ -149,12 +199,12 @@ const isDepth = () => state.result.view === 'depth';
 
 const canvasOf = (size) => Object.assign(document.createElement('canvas'), size).getContext('2d', { willReadFrequently: true });
 
-async function run() {
+async function run(askedAi = false) {
   if (!canMeasure() || state.busy) { render(); return; }
   const mine = { of: target(), say: 'busy' };
   job = mine;
   hooks.onStart();
-  const got = await measure(mine.of, () => !isAlive(mine)).catch((e) => { console.warn('[motion] 공 찾기 실패', e); return { say: 'failed' }; });
+  const got = await measure(mine.of, () => !isAlive(mine), askedAi).catch((e) => { console.warn('[motion] 공 찾기 실패', e); return { say: 'failed' }; });
   if (job !== mine || mine.dropped) return;   // 그사이 다시 눌렀거나 손으로 찍기 시작했다
   if (got && isAlive(mine)) Object.assign(mine, got); else job = null;   // 멈춘 것은 잊는다 — 다음에 칸을 그릴 때 다시 잰다
   if (inUse()) showFirstBall(mine);
@@ -206,7 +256,7 @@ export function autoSpin() {
 // 저절로 찾은 무브먼트 공 → 손으로 찍던 칸 { start, mid, end } + stepS(공을 본 간격 · 실제 초) · from(같은 재기면 같은 것 — 한 번만 채운다) | null
 export function autoThrow() {
   const j = inUse();
-  return j && j.of.throwing ? { ...throwMarks(j.found, { size: j.size, slow: j.of.slow }), stepS: j.stepS, from: j } : null;
+  return j && j.of.throwing ? { ...throwMarks(j.found, { size: j.size, slow: j.of.slow }), stepS: j.stepS, byAi: j.byAi, from: j } : null;
 }
 
 // 재 봤지만 공을 못 찾았나 · 선수가 없어 재지도 못하나(영상을 못 읽은 것 · fps 를 물어보는 것은 아니다 — 다시 누르거나 고르면 된다)
@@ -252,6 +302,7 @@ function distanceM() {
   return m >= DISTANCE_M[0] && m <= DISTANCE_M[1] ? m : null;
 }
 
+let aiPossible = false;   // 이 기기에서 AI 가 도나 — 처음에 물어 두고 답이 늦어도 재기는 기다리지 않는다
 let distanceClip = null;   // 거리를 적은 영상 — 다른 영상이면 칸을 비운다(영상마다 찍은 자리가 다르다)
 
 function render() {
@@ -262,6 +313,10 @@ function render() {
   $('autoMsg').textContent = TEXT[words[say] || say];
   $('autoDistanceBox').hidden = !canMeasure() || !isDepth() || isPitch();
   $('autoHeight').closest('label').hidden = wantThrow;   // 무브먼트는 키 대신 홈플레이트 · 투수판으로 크기를 안다
+  const offer = Boolean(j && j.offerAi);
+  $('btnAiBall').hidden = !(offer && aiPossible) || aiOff;
+  $('aiNote').hidden = !(offer && (aiOff || isHandheld()));
+  $('aiNote').textContent = aiOff ? TEXT.aiOff : TEXT.aiPcOnly;
   $('btnAutoBall').disabled = !canMeasure() || (j !== null && (j.say === 'busy' || NO_RETRY.includes(j.say)));
 }
 
@@ -283,5 +338,11 @@ export function startAutoBall(given) {
   $('btnAutoBall').addEventListener('click', () => {   // 손 칸을 접어야 찾은 공으로 영상을 옮겨 보여 준다 — 무브먼트는 찾은 공을 손 칸에 채우니 열어 둔다
     if (!wantThrow) $('expHand').open = false;
     run();
+  });
+  canFind().then((ok) => { aiPossible = ok; if (!$('autoBall').hidden) render(); });
+  $('btnAiBall').textContent = `AI로 공 찾기 (처음 한 번 약 ${DOWNLOAD_MB}MB · Wi-Fi 권장)`;
+  $('btnAiBall').addEventListener('click', () => {
+    try { localStorage.setItem(AI_KEY, '1'); } catch { /* 기억 못 하면 다음에 또 묻는다 */ }
+    run(true);
   });
 }

@@ -76,7 +76,7 @@
     + 'export const autoMissed = () => Boolean(window.__missed) && !window.__dropped;'
     + 'export const autoNoPlayer = () => false;'
     + 'export const autoSpeed = () => window.__speed || null;'
-    + 'export const autoPoints = () => [];'
+    + 'export const autoPoints = () => window.__points || [];'
     + 'export const autoThrow = () => window.__found;';
 
   // 놓는 순간 1초 · 마지막 공 last(없으면 1.5초), 공은 1/30초마다 본다
@@ -501,6 +501,28 @@
   var frameNo = function () { return Number(text('zoomCap').match(/(\d+)번째 프레임/)[1]); };
   var nearTap = function (got, want, why) { ok(Math.abs(got - want) <= 6, why + ': ' + got + ' ≈ ' + want); };   // 영상 전체를 볼 때 화면 1px = 영상 6px
   var drag = async function (n) { $('zoomSeek').value = String(n); $('zoomSeek').dispatchEvent(new win.Event('input', { bubbles: true })); await settle(); };
+
+  test('AI 가 끝까지 본 공: 고르지 않아도 구속 · 노란 길이 바로 나온다 — 두 프레임을 고르면 고른 값이 이긴다', async function () {
+    var path = function () { return win.document.querySelectorAll('#expMarks line.ball').length; };
+    await search(foundBalls());
+    eq(path(), 0, '움직임으로 찾은 공은 예전 그대로');
+    win.__points = foundBalls().mid;   // 진짜처럼 찾은 공 자리도 다 알려 준다
+    await search(Object.assign(foundBalls(), { byAi: true }));
+    ok(/^추정 · 구속 약 \d+ km\/h \(범위 \d+~\d+\) · AI가 찾은 공 16개/.test(text('expResult')), text('expResult'));
+    eq(path(), 15, '공 16개를 잇는 길');
+    eq(win.document.querySelectorAll('#expMarks ellipse.ball').length, 2, '동그라미는 양 끝만 — 공마다 치면 덩어리가 된다');
+    win.__points = null;
+    ok(!$('stuffSave').disabled, '바로 저장할 수 있다');
+    ok(!$('expZoomAsk').hidden, '고칠 수 있게 확대 화면도 있다');
+    var ai = Number(text('expResult').match(/약 (\d+)/)[1]);
+    await pick(); await pick();
+    ok(NUMBER.test(text('expResult')) && Number(text('expResult').match(/약 (\d+)/)[1]) < ai, '고르면 날아간 평균: ' + text('expResult'));
+  });
+
+  test('AI 가 본 공이 너무 빠르게 끊기면 숫자 대신 고르라고 한다', async function () {
+    await search(Object.assign(foundBalls(1.3), { byAi: true }));
+    ok(!/km\/h/.test(text('expResult')) && $('stuffSave').disabled, text('expResult'));
+  });
 
   test('자동으로 못 찾은 바로 뒤: 안내 글 바로 아래 「확대 화면으로 고르기」가 주황, 「자동으로 재기」는 보조', async function () {
     ok($('btnZoomOpen').hidden && $('btnAutoBall').classList.contains('primary'), '못 찾기 전에는 그대로다');

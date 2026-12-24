@@ -2,7 +2,7 @@
 //  · 견주는 규칙 · 기준표 · 출처는 stuff.js, 저장은 ballbook.js, 순위(익명으로 보태기 · 같은 나이 안의 자리)는 page-rank.js. 이 파일은 칸을 그리고 버튼을 잇기만 한다
 //  · 고른 나이대(투수 · 타자 따로) · 마지막 이름은 이 기기에 기억한다(sl_motion_stuff — 이 키는 이 파일만 쓴다)
 import { addBall, removeBall, loadBalls, ballsOf, latestByKind } from './ballbook.js?v=1';
-import { ballValue, ballBlocked, pitchCompare, batCompare, PITCH_LEVELS, BAT_LEVELS, STUFF_SOURCES, STUFF_NOTE, SWEET_SPOT } from './stuff.js?v=9';
+import { ballValue, ballBlocked, pitchCompare, batCompare, PITCH_LEVELS, BAT_LEVELS, STUFF_SOURCES, STUFF_NOTE, SWEET_SPOT } from './stuff.js?v=10';
 import { $, el, node, options } from './page.js?v=49';
 import { startRank, renderRank, shareSaved } from './page-rank.js?v=42';
 import { diagNote, showDiag } from './diaglog.js?v=1';
@@ -94,7 +94,7 @@ const VALUE_TEXT = {
   speed: (v) => `구속 ${v.kmh} km/h`,
   spin: (v) => `회전수 ${v.rpm} rpm`,
   move: (v) => `가로 휨(팔 쪽 +) ${v.arm} cm · 떠오름 ${v.ivb} cm`,
-  launch: (v) => `발사각 ${v.deg}°${v.kmh === null ? '' : ` · 타구 속도 ${v.kmh} km/h`}`,
+  launch: (v) => `발사각 ${v.deg}°${v.kmh === null ? '' : ` · 타구 속도 ${v.kmh} km/h`} (미검증)`,
 };
 const dateText = (iso) => new Date(iso).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
 

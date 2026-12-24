@@ -51,20 +51,22 @@ function fly(v0, pitch) {
 }
 
 // 놓는 순간 속도 kmh 로 노리는 곳에 닿게 방향을 맞춘다(몇 번 고쳐 쏜다)
-export function throwBall(kmh, pitchKey) {
-  const pitch = PITCHES[pitchKey], speed = kmh / 3.6;
+export function throwBall(kmh, pitchKey, pitch = PITCHES[pitchKey]) {
+  const speed = kmh / 3.6;
   let ax = 0, ay = 0;   // 노리는 곳보다 얼마나 비켜 겨눌지(m)
-  let out = null;
+  let out = null, v0 = null;
   for (let k = 0; k < 8; k++) {
     const d = { x: pitch.aim.x + ax - WORLD.releaseX, y: pitch.aim.y + ay - WORLD.releaseY, z: FLIGHT_M };
     const n = Math.hypot(d.x, d.y, d.z);
-    out = fly({ x: speed * d.x / n, y: speed * d.y / n, z: speed * d.z / n }, pitch);
+    v0 = { x: speed * d.x / n, y: speed * d.y / n, z: speed * d.z / n };
+    out = fly(v0, pitch);
     ax += pitch.aim.x - out.hit.x;
     ay += pitch.aim.y - out.hit.y;
   }
   return {
     ...out,
     releaseKmh: kmh,
+    straight: fly(v0, { liftMs2: 0, sideMs2: 0 }).hit,   // 회전 없이 같은 방향 · 빠르기로 던졌을 때 닿는 곳 — 정답 휨 = hit − straight
     flightS: out.hit.t,
     avgKmh: FLIGHT_M / out.hit.t * 3.6,   // 정답: 날아간 동안 평균(앱처럼 16.94m ÷ 시간)
   };

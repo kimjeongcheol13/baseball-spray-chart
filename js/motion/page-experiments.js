@@ -38,7 +38,7 @@ const SPIN_WHY = {
 };
 
 // 잴 것 — steps: 찍을 차례(tap = 영상에서 공 · 끝점을 누른다, 아니면 지금 프레임 시각만 · place = 자리만 쓰고 시각은 안 쓴다
-//   · multi = 여러 번 찍어 목록으로 모은다 · ball = 누른 곳 둘레에서 공을 찾아 가운데로 맞춘다), inputs: 같이 적을 숫자 칸, ready: 계산해 볼 만큼 찍었나, fail: 그런데도 계산이 안 될 때 안내
+//   · multi = 여러 번 찍어 목록으로 모은다 · ball = 누른 곳 둘레에서 공을 찾아 가운데로 맞춘다), inputs: 같이 적을 숫자 칸(perBall = 공마다 다른 값 — 영상이 바뀌면 처음 값으로), ready: 계산해 볼 만큼 찍었나, fail: 그런데도 계산이 안 될 때 안내
 const PAIR = (m) => m.a && m.b;
 const PAIR_FAIL = '두 프레임이 너무 가깝거나 순서가 바뀌었어요. 둘째 프레임은 첫째보다 2장 이상 후여야 해요.';
 const FIRST_VIEW = 'catcher';   // 「카메라 자리」 처음 값
@@ -48,7 +48,7 @@ const KINDS = {
     steps: [{ key: 'a', text: '공이 손을 떠난 첫 프레임' }, { key: 'b', text: '공이 포수 미트에 닿은 첫 프레임', bat: '지금 배트에 맞았어요' }],
     inputs: [
       { key: 'flight', label: '공이 날아간 거리 (m)', value: DEFAULT_FLIGHT_M, step: '0.01' },
-      { key: 'known', label: '알고 있는 구속 (km/h) — 중계 리플레이처럼 몇 배 느린지 모를 때 넣으면 배속을 거꾸로 재요 · 없으면 비워요', value: '', step: '1' },
+      { key: 'known', label: '알고 있는 구속 (km/h) — 중계 리플레이처럼 몇 배 느린지 모를 때 넣으면 배속을 거꾸로 재요 · 없으면 비워요', value: '', step: '1', perBall: true },
       { key: 'steps', label: '폰이 투수판 뒤 몇 걸음에 있었나요 (어른 걸음) — 투수 뒤에서 찍은 폰 영상만 · 넣으면 공 크기로 공을 끝까지 따라갔는지 봐요(한 걸음만 틀려도 틀릴 수 있어요)', value: '', step: '1', phoneOnly: true },
     ],
     ready: PAIR, fail: PAIR_FAIL,
@@ -87,7 +87,7 @@ const KINDS = {
   spin: {
     mode: 'pitch', label: '회전수',
     steps: [{ key: 'a', text: '실밥 모양을 정할 프레임' }, { key: 'b', text: '같은 모양이 다시 보인 프레임' }],
-    inputs: [{ key: 'turns', label: '그 사이 돈 바퀴 수', value: 1, step: '1' }],
+    inputs: [{ key: 'turns', label: '그 사이 돈 바퀴 수', value: 1, step: '1', perBall: true }],
     ready: PAIR, fail: PAIR_FAIL,
     notes: [
       '공이 크게 보이게 240fps 슬로모션으로 찍어야 잴 수 있어요. 일반 영상은 한 프레임 사이에 공이 여러 바퀴 돌아 못 재요.',
@@ -110,7 +110,7 @@ const KINDS = {
       { key: 'camera', label: '카메라 ~ 홈플레이트 거리 (m) — 홈플레이트 · 투수판 두 끝을 다 찍으면 저절로 들어가요 · 중계 화면은 비워도 돼요', value: '', step: '0.1' },
       { key: 'steps', label: '폰이 투수판 뒤 몇 걸음에 있었나요 (어른 걸음 · 위 거리가 비었을 때 써요)', value: '', step: '1', phoneOnly: true },
       { key: 'flight', label: '공이 날아간 거리 (m)', value: DEFAULT_FLIGHT_M, step: '0.01' },
-      { key: 'kmh', label: '구속 (km/h) — 구속계로 쟀으면 넣어요 · 없으면 비워요', value: '', step: '1' },
+      { key: 'kmh', label: '구속 (km/h) — 구속계로 쟀으면 넣어요 · 없으면 비워요', value: '', step: '1', perBall: true },
     ],
     ready: (m) => !!(m.start && m.end && (m.mid || []).length),
     fail: '홈플레이트 두 끝을 찍고 카메라 거리를 넣어 주세요(투수판 두 끝을 찍거나 줄자로 재서).',
@@ -1392,7 +1392,8 @@ function onNewVideo() {
   $('expFps').value = '30';   // 읽기 전 모양만(가장 흔한 폰 영상)
   $('expFpsNote').textContent = '';
   renderKinds();
-  if (exp.kind === 'move') inputOf('kmh').value = '';   // 구속은 공마다 다르다. 카메라 자리 · 거리는 그대로 — 같은 촬영을 이어서 재는 일이 많다
+  // 공마다 다른 값(perBall)만 처음 값으로. 거리 · 걸음 수 · 카메라 자리는 그대로 — 같은 촬영을 이어서 재는 일이 많다
+  for (const f of kind().inputs.filter((f) => f.perBall)) inputOf(f.key).value = f.value;
   clearMarks();
   if ($('expBox').open) probeFps();
 }

@@ -79,7 +79,7 @@
   test('찾은 공의 크기(rw)로 카메라 ~ 마지막 공 거리를 잰다 — 줄자 · 걸음 수 · 홈플레이트 없이', async function () {
     var found = find(true);
     if (!found) { ok(false, '공을 못 찾아 크기를 못 잰다'); return; }
-    var X = await import('/js/motion/experiments.js?v=10');
+    var X = await import('/js/motion/experiments.js?v=11');
     var m = A.throwMarks(found, { size: SIZE, slow: 1 }), sized = m.mid.concat([m.end]).filter(function (b) { return b.rw > 0; });
     ok(sized.length >= 5, '크기를 잰 공 ' + sized.length + '개');
     var zEnd = HAND.z + 36 * m.end.t, flightM = 36 * (m.end.t - m.start.t);

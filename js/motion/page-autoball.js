@@ -8,8 +8,8 @@ import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, s
 import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=13';
 import { THROW_LOOK, findSeenThrow, findThrow, throwMarks, throwScene } from './automove.js?v=14';
 import { DOWNLOAD_MB, canFind, isHandheld, isSaved, loadFinder, tilesFor } from './aiball.js?v=1';
-import { spinOf } from './page-autospin.js?v=22';
-import { SANE } from './experiments.js?v=10';
+import { spinOf } from './page-autospin.js?v=23';
+import { SANE } from './experiments.js?v=11';
 import { decodeAt } from './decode.js?v=12';
 import { filedFps, pickedFps, needsFps } from './fpsask.js?v=12';
 import { frameCell } from './timeaxis.js?v=1';

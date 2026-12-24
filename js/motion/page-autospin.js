@@ -2,8 +2,8 @@
 //    원본 크기로 공을 잘라 autospin.js 에 넘긴다
 //  · 찾은 공은 두 장에 하나쯤이라 그 사이는 이어서 자리를 어림하고, 잘라 온 둘레에서 공 덩어리를 다시 찾아 가운데로 맞춘다
 //  · 120fps 이상 · 공이 크게 찍힌 영상만 — 아니면 까닭만 돌려준다(autospin.js why)
-import { BALL_RADIUS_M, findBall, luminance } from './experiments.js?v=10';
-import { MIN_BALL_PX, MIN_FPS, cropBall, spinFromPatches } from './autospin.js?v=6';
+import { BALL_RADIUS_M, findBall, luminance } from './experiments.js?v=11';
+import { MIN_BALL_PX, MIN_FPS, cropBall, spinFromPatches } from './autospin.js?v=7';
 import { fastFileFps } from './pose.js?v=57';
 import { pickedFps } from './fpsask.js?v=12';
 import { fileFrames } from './autopitch.js?v=13';

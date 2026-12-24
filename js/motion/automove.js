@@ -5,7 +5,7 @@
 //  · 못 찾으면 null — 손으로 찍는 칸을 쓴다
 import { better, fitPath, trails } from './autoball.js?v=18';
 import { wristTrack } from './autopitch.js?v=13';
-import { MIN_SIZE_PX, SNAP_ERR_PX, fitQuadratic } from './experiments.js?v=10';
+import { MIN_SIZE_PX, SNAP_ERR_PX, fitQuadratic } from './experiments.js?v=11';
 
 const THROW_KMH = [50, 175];     // 화면 위 빠르기 거르기(앞 · 뒤 영상은 화면에서 덜 움직여 윗값만 쓰인다)
 const LOOK_S = [-0.15, 0.8];     // 릴리스부터 홈까지(느린 공 100km/h 도 0.65초)

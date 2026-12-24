@@ -139,7 +139,7 @@
     var load = function (url) { return win.eval('import("' + url + '")'); };
     var page = await load(urlIn(code, 'page.js')), app = await load(experiments);
     fakeVideo(page.el.video);
-    page.state.result = { view: 'depth', mode: 'pitch', hand: 'R', events: { main: 60 } };
+    page.state.result = { view: 'depth', mode: 'pitch', hand: 'R', events: { main: 60, unshifted: 60 } };
     app.startExperiments();
     [].find.call(win.document.querySelectorAll('#expKinds button'), function (b) { return b.textContent.includes('구속'); }).click();
     $('expFps').value = String(FPS);

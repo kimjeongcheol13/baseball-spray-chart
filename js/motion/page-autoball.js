@@ -4,17 +4,17 @@
 //  · 칸을 열면 저절로 한 번 잰다. 분석을 다시 하거나 임팩트 · 좌우 · 촬영 속도가 바뀌면 앞서 잰 것은 버린다
 //  · 선수 키는 이 기기에 기억한다(sl_motion_height — 이 키는 이 파일만 쓴다)
 //  · 앞 · 뒤에서 찍은 영상은 카메라 ~ 타자 거리 칸(#autoDistance)을 보인다 — 비우면 폰 1배로 어림하고 그 거리를 결과에 알린다(영상마다 달라 기억하지 않는다)
-import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=16';
-import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=11';
-import { THROW_LOOK, findSeenThrow, findThrow, throwMarks, throwScene } from './automove.js?v=12';
+import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=18';
+import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=13';
+import { THROW_LOOK, findSeenThrow, findThrow, throwMarks, throwScene } from './automove.js?v=14';
 import { DOWNLOAD_MB, canFind, isHandheld, isSaved, loadFinder, tilesFor } from './aiball.js?v=1';
-import { spinOf } from './page-autospin.js?v=21';
+import { spinOf } from './page-autospin.js?v=23';
 import { SANE } from './experiments.js?v=11';
 import { decodeAt } from './decode.js?v=12';
-import { filedFps, pickedFps, needsFps } from './fpsask.js?v=10';
+import { filedFps, pickedFps, needsFps } from './fpsask.js?v=12';
 import { frameCell } from './timeaxis.js?v=1';
-import { seekHidden, withHiddenVideo } from './page-kino.js?v=22';
-import { $, el, state, options } from './page.js?v=49';
+import { seekHidden, withHiddenVideo } from './page-kino.js?v=24';
+import { $, el, state, options } from './page.js?v=51';
 
 const HEIGHT_KEY = 'sl_motion_height';
 const AI_KEY = 'sl_motion_aiball';   // '1' = AI 공 찾기 모델을 받겠다고 눌렀다(큰 파일이라 처음엔 묻는다 — 그다음엔 받아 둔 것이 남아 있을 때만 저절로 쓴다)
@@ -76,7 +76,7 @@ const isPitch = () => state.result.mode === 'pitch';
 // 분석은 끝났는데 선수를 못 찾았나(page-analyze.js compute) — 아직 안 눌렀거나 · 읽는 중이거나 · 중단한 것은 아니다
 export const autoNoPlayer = () => Boolean(state.clip) && state.clip.failed === 'noPose' && !state.result && !state.busy;
 const target = () => ({
-  clip: state.clip, mode: state.result.mode, main: state.result.events.main, hand: state.result.hand, slow: options().slow, throwing: Boolean(wantThrow),
+  clip: state.clip, mode: state.result.mode, main: state.result.events.unshifted, hand: state.result.hand, slow: options().slow, throwing: Boolean(wantThrow),
 });
 const isCurrent = (j) => Boolean(j) && canMeasure() && Object.entries(target()).every(([k, v]) => j.of[k] === v);
 const inUse = () => (isCurrent(job) && job.found && !job.dropped ? job : null);

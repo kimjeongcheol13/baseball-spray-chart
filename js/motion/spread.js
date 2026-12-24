@@ -6,8 +6,9 @@
 //        튐으로 뺀 프레임은 처음 계산 그대로 고정한다 — 튐 판정이 기기마다 갈리는 흔들림은 이 폭에 들어가지 않는다
 //    임팩트 · 릴리스 순간은 처음 계산한 자리로 고정한다. 흔들림 폭 = 처음 값에서 가장 멀어진 거리
 //  · 이 폭은 「같은 영상 안」의 흔들림이다. 엔진이 사람을 다르게 잡으면(가려짐 · 흐린 화면) 다시 분석했을 때 이보다 더 달라질 수 있다
-import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=49';
-import { LM, visible } from './landmarks.js?v=10';
+import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=50';
+import { LM, visible } from './landmarks.js?v=11';
+import { MOMENT_SPLIT_S } from './rules.js?v=17';
 
 // 넓히는 쪽은 1.4배: 꼭대기를 덜 깎는 다듬기(boost.js smoothPeaks)는 1.6배면 깨끗한 동작에서도 폭이 16% 로 나왔다.
 //  1.4배면 60fps 투구 길이(0.16초)에서 9% — 예전 다듬기의 1.6배(10%)와 비슷하다(계산으로 맞춤, 2026-12-16)
@@ -124,6 +125,15 @@ export const wobbly = (result, spread) => WOBBLY_KEYS.some((k) => num(result.met
 export function spreadQuality(result, spread) {
   if (!result.ok || !spread || !wobbly(result, spread)) return result.quality;
   return { ...result.quality, level: 'low', notes: [...result.quality.notes, 'wobbly'] };
+}
+
+// 읽을 때마다 순간이 다르게 잡혔으면(rules.js MOMENT_SPLIT_S) 「낮음」 + 'momentSplit' + splitAt(서로 다른 순간들), 아니면 그대로
+//  · at = 고른 순간 · others = 다른 읽기가 고른 순간들(모두 영상 초) · slow = 촬영 속도(간격은 실제 시간으로 본다)
+export function momentQuality(quality, at, others, slow = 1) {
+  const far = (a, b) => Math.abs(a - b) / slow > MOMENT_SPLIT_S;
+  const splitAt = others.reduce((list, t) => (list.every((s) => far(s, t)) ? [...list, t] : list), [at]);
+  if (splitAt.length === 1) return quality;
+  return { ...quality, level: 'low', notes: ['momentSplit', ...quality.notes], splitAt: splitAt.sort((a, b) => a - b) };
 }
 
 // 저장용: 반올림한 흔들림 폭 { key: 정수 | null }

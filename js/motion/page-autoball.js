@@ -4,17 +4,17 @@
 //  · 칸을 열면 저절로 한 번 잰다. 분석을 다시 하거나 임팩트 · 좌우 · 촬영 속도가 바뀌면 앞서 잰 것은 버린다
 //  · 선수 키는 이 기기에 기억한다(sl_motion_height — 이 키는 이 파일만 쓴다)
 //  · 앞 · 뒤에서 찍은 영상은 카메라 ~ 타자 거리 칸(#autoDistance)을 보인다 — 비우면 폰 1배로 어림하고 그 거리를 결과에 알린다(영상마다 달라 기억하지 않는다)
-import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=14';
-import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=9';
-import { THROW_LOOK, findSeenThrow, findThrow, throwMarks, throwScene } from './automove.js?v=10';
+import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=15';
+import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=10';
+import { THROW_LOOK, findSeenThrow, findThrow, throwMarks, throwScene } from './automove.js?v=11';
 import { DOWNLOAD_MB, canFind, isSaved, loadFinder, tilesFor } from './aiball.js?v=1';
-import { spinOf } from './page-autospin.js?v=19';
+import { spinOf } from './page-autospin.js?v=20';
 import { SANE } from './experiments.js?v=10';
 import { decodeAt } from './decode.js?v=12';
-import { filedFps, pickedFps, needsFps } from './fpsask.js?v=9';
+import { filedFps, pickedFps, needsFps } from './fpsask.js?v=10';
 import { frameCell } from './timeaxis.js?v=1';
-import { seekHidden, withHiddenVideo } from './page-kino.js?v=21';
-import { $, el, state, options } from './page.js?v=48';
+import { seekHidden, withHiddenVideo } from './page-kino.js?v=22';
+import { $, el, state, options } from './page.js?v=49';
 
 const HEIGHT_KEY = 'sl_motion_height';
 const AI_KEY = 'sl_motion_aiball';   // '1' = AI 공 찾기 모델을 받겠다고 눌렀다(큰 파일이라 처음엔 묻는다 — 그다음엔 받아 둔 것이 남아 있을 때만 저절로 쓴다)
@@ -23,6 +23,7 @@ const HEIGHT_CM = [80, 230];
 const DISTANCE_M = [1, 200];   // 그물 바로 뒤 ~ 중계 카메라
 const MAX_SIDE = 1280;   // 이보다 큰 영상은 줄여서 본다(폰 메모리 · 시간)
 const TEXT = {
+  noMoment: '임팩트를 고르지 않아 맞은 공을 찾지 않았어요. 「순간 맞추기」에서 임팩트를 고르면 재요.',
   notYet: '위에서 영상을 열고 「분석 시작」을 누르면, 그다음엔 저절로 재요.',
   ready: '버튼을 누르면 맞은 공을 찾아 재요.',
   busy: '맞은 공을 찾는 중…',
@@ -62,7 +63,8 @@ let wantThrow = false;   // 홈까지 가는 공을 찾는 칸: 'move'(무브먼
 
 // ── 무엇을 쟀나 ───────────────────────────────────────────────
 const MODES = ['bat', 'pitch'];
-const canMeasure = () => Boolean(state.clip && state.result && MODES.includes(state.result.mode) && el.video.videoWidth);
+const noMoment = () => Boolean(state.result && state.result.events.noSwing);   // 스윙이 없어 임팩트를 고르지 않았다(analyze.js) — 맞은 공도 찾지 않는다
+const canMeasure = () => Boolean(state.clip && state.result && !noMoment() && MODES.includes(state.result.mode) && el.video.videoWidth);
 const isPitch = () => state.result.mode === 'pitch';
 const target = () => ({
   clip: state.clip, mode: state.result.mode, main: state.result.events.main, hand: state.result.hand, slow: options().slow, throwing: Boolean(wantThrow),
@@ -288,7 +290,7 @@ let distanceClip = null;   // 거리를 적은 영상 — 다른 영상이면 �
 function render() {
   const j = isCurrent(job) && !job.dropped ? job : null;
   if (distanceClip && distanceClip !== state.clip) { $('autoDistance').value = ''; distanceClip = null; }
-  const say = !canMeasure() ? 'notYet' : j ? j.say : 'ready';
+  const say = noMoment() ? 'noMoment' : !canMeasure() ? 'notYet' : j ? j.say : 'ready';
   const words = !canMeasure() ? {} : { move: THROW_SAY, speed: THROW_SPEED_SAY }[wantThrow] || (isPitch() ? PITCH_SAY : {});
   $('autoMsg').textContent = TEXT[words[say] || say];
   $('autoDistanceBox').hidden = !canMeasure() || !isDepth() || isPitch();

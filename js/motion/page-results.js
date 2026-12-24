@@ -1,21 +1,21 @@
 // 동작 분석 화면 — 결과 화면: 숫자 칸 · 한눈에 보기 · 참고 범위 · 3D 방향
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { framingOf, framingChecks } from './framing.js?v=21';
-import { separationStill, rivalEvents } from './spread.js?v=46';
-import { createChart } from './chart.js?v=23';
-import { createSkeleton3D } from './skeleton3d.js?v=18';
-import { metricList, eventName, momentName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=28';
+import { framingOf, framingChecks } from './framing.js?v=22';
+import { separationStill, rivalEvents } from './spread.js?v=47';
+import { createChart } from './chart.js?v=24';
+import { createSkeleton3D } from './skeleton3d.js?v=19';
+import { metricList, eventName, momentName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=29';
 import { loadLog } from './store.js?v=4';
 import { readPlayers, samePerson } from './players.js?v=1';
-import { loopRange } from './view.js?v=12';
-import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=26';
-import { headline, talkRows } from './fieldtalk.js?v=22';
-import { pickRecords, olderThan } from './report.js?v=48';
+import { loopRange } from './view.js?v=13';
+import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=27';
+import { headline, talkRows } from './fieldtalk.js?v=23';
+import { pickRecords, olderThan } from './report.js?v=49';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
 import { clipRange, frameTime } from './timeaxis.js?v=1';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=48';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=50';
-import { renderStrip } from './release-strip.js?v=34';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=49';
+import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=51';
+import { renderStrip } from './release-strip.js?v=35';
 
 // ── 결과 화면 ───────────────────────────────────────────────
 // 그래프 · 3D 를 치운다(결과를 지울 때)
@@ -25,7 +25,7 @@ export function clearViews() {
 }
 
 export function renderResult() {
-  const r = state.result, ev = eventName(r.mode), how = r.events.byTrunk ? `${ev} 측정 불가` : r.events.auto ? '추정' : '직접 지정';
+  const r = state.result, ev = eventName(r.mode), how = r.events.noSwing ? `${ev} 고르지 않음` : r.events.byTrunk ? `${ev} 측정 불가` : r.events.auto ? '추정' : '직접 지정';
   el.title.textContent = `3. ${ROLE_TEXT[r.mode]} 분석 결과 (${sideText(r.mode, r.hand)})`;
   el.quality.textContent = QUALITY_TEXT[r.quality.level];
   el.quality.dataset.level = r.quality.level;
@@ -52,7 +52,7 @@ export function renderResult() {
 
 export function renderNotes(r) {
   const notes = r.quality.notes.map((k) => noteText(k, r.quality));
-  if (r.events.plant === null) notes.push('앞발 착지 순간을 찾지 못했어요. 착지 기준 값은 비워 뒀어요.');
+  if (r.events.plant === null && !r.events.noSwing) notes.push('앞발 착지 순간을 찾지 못했어요. 착지 기준 값은 비워 뒀어요.');
   el.notes.replaceChildren(...notes.map((t) => node('li', '', t)));
 }
 
@@ -64,8 +64,8 @@ export function setView3d(name) {
 
 
 export function tile(m, value, prev, r) {
-  // 손목이 가려 비운 숫자(rules.js WRIST_SEEN_MIN)는 「–」 대신 「측정 불가」
-  const none = value === null && Boolean(r) && r.quality.notes.includes('wristHidden');
+  // 손목이 가려 비운 숫자(rules.js WRIST_SEEN_MIN) · 순간을 고르지 않아 비운 숫자(noSwing)는 「–」 대신 「측정 불가」
+  const none = value === null && Boolean(r) && ['wristHidden', 'noSwing'].some((k) => r.quality.notes.includes(k));
   const box = node('div', 'mo-tile'), label = node('div', 'mo-tile-label'), val = node('div', none ? 'mo-tile-value none' : 'mo-tile-value', none ? '측정 불가' : formatValue(value));
   if (TILE_COLOR[m.key]) { const dot = node('i'); dot.style.background = TILE_COLOR[m.key]; label.append(dot); }
   label.append(node('span', '', m.label));

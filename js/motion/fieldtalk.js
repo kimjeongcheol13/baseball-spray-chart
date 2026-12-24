@@ -3,9 +3,9 @@
 //  · 좋다 · 나쁘다 판정은 하지 않는다(insight.js 와 같은 까닭: 휴대폰 한 대로 잰 값의 정확도를 검증하지 못했다)
 //  · 순서 · 꼬임 · 빠르기는 전력분석용 풀이(insight.js)와 같은 경계값 · 같은 비교를 쓴다 — 두 화면이 같은 결과를 다르게 말하지 않게
 //  · 몸 모양을 말로 나누는 경계값은 여기에만 둔다. 말을 고르기 위한 가정값이다(평가 기준이 아니다)
-import { SEP_SMALL, SEP_LARGE, RATIO_SAME, depthText } from './insight.js?v=26';
-import { orderDoubt } from './metrics.js?v=28';
-import { MIN_FPS, SEQ_MIN_FPS } from './rules.js?v=16';
+import { SEP_SMALL, SEP_LARGE, RATIO_SAME, depthText } from './insight.js?v=27';
+import { orderDoubt, NO_SWING_TEXT } from './metrics.js?v=29';
+import { MIN_FPS, SEQ_MIN_FPS } from './rules.js?v=17';
 
 // 팔 각도(포수 쪽에서 본 어깨 → 손목 선의 각, analyze.js armSlot) → 현장 이름. 위에서부터 처음 맞는 줄을 쓴다
 //  · MLB Statcast arm angle 과 같은 잣대: 리그 평균 약 45° · 「가장 위에서 던지는」 축이 55~65° · -13 · -22° 도 사이드암으로 부르고
@@ -109,16 +109,19 @@ const RETAKE = [['tiny', '더 가까이에서 선수가 크게 나오게'], ['lo
 function videoRow(r, caution) {
   const base = VIDEO[r.quality.level] || VIDEO.mid, tip = RETAKE.find(([k]) => r.quality.notes.includes(k));
   const parts = [base.text];
-  if (caution.rivals) parts.push(`${momentWord(r.mode)}이 두 곳으로 보여서 몸 모양은 다를 수 있어요.`);
+  if (r.quality.notes.includes('momentSplit')) parts.push(`${momentWord(r.mode)}이 한 곳으로 정해지지 않았어요. 「순간 맞추기」에서 직접 골라 주세요.`);
+  else if (caution.rivals) parts.push(`${momentWord(r.mode)}이 두 곳으로 보여서 몸 모양은 다를 수 있어요.`);
   if (tip) parts.push(`다음엔 ${tip[1]} 찍어 주세요.`);
   if (depthText(r)) parts.push(depthText(r));
   return { label: '이번 영상', tone: caution.rivals ? 'warn' : base.tone, text: parts.join(' ') };
 }
 
 const noRotation = (r) => r.quality.notes.includes('noRotation');
+const noSwing = (r) => r.quality.notes.includes('noSwing');
 
 // 맨 위 한 줄 — 힘 전달 순서가 곧 결론이다. 회전을 못 찾았으면 순서를 말하지 않는다
 export function headline(r) {
+  if (noSwing(r)) return { tone: 'warn', text: NO_SWING_TEXT };
   if (noRotation(r)) return { tone: 'warn', text: '빠른 회전 동작을 찾지 못했어요. 스윙 · 투구가 들어간 구간인지 확인해 주세요.' };
   return orderText(r.metrics.sequence, r.mode);
 }
@@ -126,7 +129,7 @@ export function headline(r) {
 // 현장 말 줄 → [{ label, tone, text }]
 //  · change: insight.js changeList(지난 기록이 없으면 null) · caution: { rivals, still } (page-results cautionOf)
 export function talkRows(r, change, caution = {}) {
-  if (noRotation(r)) return [videoRow(r, caution)];
+  if (noRotation(r) || noSwing(r)) return [videoRow(r, caution)];
   const m = r.metrics;
   return [
     { label: '꼬임', ...twistText(m.maxSeparation, caution.still, r.view === 'depth') },

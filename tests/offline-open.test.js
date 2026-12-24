@@ -91,7 +91,7 @@
     };
     var o = location.origin, asked = [], ctl = null, E = function (t, n) { return { initiatorType: t, name: n }; };
     var list = [
-      E('script', o + '/js/core.js?v=1'), E('script', o + '/js/app.js?v=111'), E('link', o + '/css/a.css?v=1'), E('css', 'https://fonts.gstatic.com/a.woff2'),
+      E('script', o + '/js/core.js?v=1'), E('script', o + '/js/app.js?v=271'), E('link', o + '/css/a.css?v=1'), E('css', 'https://fonts.gstatic.com/a.woff2'),
       E('img', o + '/player-logo.png'), E('script', 'https://cdnjs.cloudflare.com/x.min.js'),
       E('script', 'https://www.googletagmanager.com/gtag/js?id=G'), E('fetch', 'https://x.supabase.co/rest/v1/games'),
       E('xmlhttprequest', o + '/api'), E('beacon', 'https://region1.google-analytics.com/g/collect'),
@@ -99,7 +99,7 @@
     ];
     try {
       Object.defineProperty(sw, 'controller', { configurable: true, get: function () { return ctl; } });
-      Object.defineProperty(window, 'caches', { configurable: true, value: { match: function (u) { return Promise.resolve(u === o + '/js/app.js?v=111' ? {} : undefined); } } });
+      Object.defineProperty(window, 'caches', { configurable: true, value: { match: function (u) { return Promise.resolve(u === o + '/js/app.js?v=271' ? {} : undefined); } } });
       performance.getEntriesByType = function () { return list; };
       window.fetch = function (u, opt) { asked.push([u.replace(location.href.split('#')[0], 'PAGE'), opt && opt.headers && opt.headers.Accept || '']); return Promise.resolve(new Response('')); };
       window._slSwWarm();

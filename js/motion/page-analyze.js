@@ -641,6 +641,7 @@ export function compute(eventIndex) {
   swappedTo = null;   // 실패해도 다음 계산에 남지 않게 먼저 지운다
   if (!c) return;
   const { result, spread } = evaluate(c, opt, eventIndex);
+  c.failed = result.ok ? null : result.reason;   // 끝까지 읽고도 계산하지 못한 까닭 — 중단했거나 아직 안 누른 것과 가린다(page-autoball.js autoNoPlayer)
   if (!result.ok) {
     clearResult();
     noteFail(result, c);

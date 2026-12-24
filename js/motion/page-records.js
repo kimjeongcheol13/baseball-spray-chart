@@ -27,7 +27,7 @@ import {
   fileRef, useVideo, dropVideo, setRange,
 } from './page.js?v=49';
 import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=51';
-import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=86';
+import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=87';
 import { capQuality } from './readlimit.js?v=1';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────

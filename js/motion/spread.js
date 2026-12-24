@@ -48,7 +48,7 @@ const without = (frames, k, bad) => frames.map((f, i) => (i === k ? between(fram
 
 // 분리각이 가장 컸던 프레임(analyze.js 와 같은 구간: 창 시작 ~ 임팩트 · 릴리스)
 function separationPeak(result) {
-  const s = result.series.separation, from = result.window.from, to = result.events.main;
+  const s = result.series.separation, from = result.window.from, to = result.events.unshifted;
   let best = null;
   for (let i = from; i <= to; i++) if (num(s[i]) && (best === null || s[i] > s[best])) best = i;
   return best;
@@ -101,7 +101,7 @@ export function spreadOf(v0, others) {
 // 분리각이 동작 내내 거의 그대로였나 → { from, to(그 구간의 최소 · 최대 °), offset(평균 크기) } | null
 export function separationStill(result) {
   if (!result || !result.ok) return null;
-  const s = result.series.separation.slice(result.window.from, result.events.main + 1).filter(num);
+  const s = result.series.separation.slice(result.window.from, result.events.unshifted + 1).filter(num);
   if (s.length < 3) return null;
   const lo = Math.min(...s), hi = Math.max(...s);
   return hi - lo < SEP_STATIC ? { from: lo, to: hi, offset: s.reduce((a, v) => a + Math.abs(v), 0) / s.length } : null;

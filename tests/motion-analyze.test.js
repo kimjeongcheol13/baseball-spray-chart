@@ -982,6 +982,19 @@
     eq([again.events.unshifted, again.events.handPeak, again.metrics.pelvisPeak, again.metrics.maxSeparation], [r.events.unshifted, r.events.handPeak, r.metrics.pelvisPeak, r.metrics.maxSeparation], '흔들림 폭을 잴 때(spread.js)도 같은 칸이 기준');
   });
 
+  test('임팩트를 옮겨도 신뢰도 · 회전 피크 · 분리각 · 착지 · 보폭은 옮기기 전 칸 기준이고, 그 순간의 자세만 달라진다', async function () {
+    // 옮긴 칸 기준 구간(0.5초 앞 ~)에서는 빠지고 옮기기 전 칸 기준 구간에는 드는 칸의 몸통을 가린다 → 구간이 옮겨지면 신뢰도가 달라진다
+    var hand = bat(clip(120)).events.unshifted, f = clip(120).map(function (x, i) {
+      return i < hand - 60 || i > hand - 35 ? x : { world: x.world.map(function (p, k) { return k === 11 ? Object.assign({}, p, { visibility: 0 }) : p; }), image: x.image };
+    });
+    var r = bat(f), before = bat(f, { eventIndex: r.events.unshifted });   // 옮기기 전 칸을 직접 고른 것 = 예전 계산
+    eq([r.events.unshifted, moved(r), moved(before)], [hand, 8, 0], '준비');
+    eq([r.quality, r.window], [before.quality, before.window], '신뢰도 · 구간');
+    ['pelvisPeak', 'trunkPeak', 'maxSeparation', 'stride', 'sequence'].forEach(function (k) { eq(r.metrics[k], before.metrics[k], k); });
+    eq(r.events.plant, before.events.plant, '착지');
+    ok(r.metrics.contactFront !== before.metrics.contactFront, '컨택 위치는 옮긴 칸에서 잰다');
+  });
+
   test('앱이 고른 옆 타격 임팩트를 그대로 확인하면 숫자 · 방향 · 손 피크가 바뀌지 않는다', async function () {
     // 임팩트 직전부터 두 발이 화면에서 겹쳐 보인다 → 옮긴 칸을 기준으로 다시 보면 방향이 앞뒤로 뒤집힌다
     var hand = bat(clip(120)).events.unshifted, f = clip(120).map(function (x, i) {

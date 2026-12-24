@@ -851,17 +851,18 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   const swings = byHand && !blind && handSpeed[auto] >= SWING_HAND_MIN;
   const own = swings && cameraView(frames, auto, axis, aspect).view === 'side' ? impactAfterHand(auto, axis, valid) : auto;
   const main = eventIndex !== null ? Math.max(0, Math.min(n - 1, eventIndex)) : guessed ? anchor : own;
-  // unshifted = 옮기기 전 칸(옮기지 않았으면 main 과 같다) — 손 속도 · 방향 · 좌우처럼 그 칸을 기준으로 정한 판정은 옮기기 전 칸으로 본다
+  // unshifted = 옮기기 전 칸(옮기지 않았으면 main 과 같다). 옮긴 칸(main)에서는 그 순간의 자세만 잰다(postureMetrics) —
+  //  방향 · 좌우 · 신뢰도 · 회전 피크 · 분리각 · 착지처럼 앞뒤 구간에서 찾는 것은 모두 옮기기 전 칸이 기준이다
   //  · 앱이 고른 임팩트를 사용자가 그대로 확인해도(eventIndex = own) 같은 칸이 기준이라 숫자가 바뀌지 않는다
   const unshifted = handIndex ?? (main === own ? auto : main), { view, oblique } = cameraView(frames, unshifted, axis, aspect);
   const noSwing = mode === 'bat' && eventIndex === null && !lost && handSpeed[auto] < SWING_HAND_MIN;
-  const win = { from: Math.max(0, main - axis.steps(WINDOW_BEFORE_S)), to: Math.min(n - 1, main + axis.steps(WINDOW_AFTER_S)) };
-  const dir = rotationDirection(rot, win, main, mode === 'bat' && axis.fps < MIN_FPS);
+  const win = { from: Math.max(0, unshifted - axis.steps(WINDOW_BEFORE_S)), to: Math.min(n - 1, unshifted + axis.steps(WINDOW_AFTER_S)) };
+  const dir = rotationDirection(rot, win, unshifted, mode === 'bat' && axis.fps < MIN_FPS);
   // 타깃 쪽 회전을 + 로 맞춘 시계열
   const pelvisVel = rot.pelvisVel.map((v) => v * dir), trunkVel = rot.trunkVel.map((v) => v * dir);
   const separation = rot.pelvisYaw.map((p, i) => wrapDeg(p - rot.trunkYaw[i]) * dir);
 
-  const plant = plantFor(frames, side, main, guessed || main === own ? main : auto, axis, aspect, sigma);
+  const plant = plantFor(frames, side, unshifted, guessed ? unshifted : auto, axis, aspect, sigma);
   const events = {
     main, unshifted, auto: eventIndex === null,
     plant: plant.at, plantByAuto: plant.byAuto,
@@ -873,7 +874,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
     //  · 임팩트를 뒤로 옮겼으면 옮기기 전 칸이 손 피크다
     handPeak: blind ? null : main !== unshifted ? unshifted : (rise || handPeak !== first) && main === auto ? handPeak : argMax(handSpeed, win.from, win.to),
   };
-  const sepPeak = swappedIn(separation, win.from, main) ? -1 : argMax(separation, win.from, main);
+  const sepPeak = swappedIn(separation, win.from, unshifted) ? -1 : argMax(separation, win.from, unshifted);
   const metrics = {
     pelvisPeak: events.pelvisPeak === null ? null : pelvisVel[events.pelvisPeak],
     trunkPeak: events.trunkPeak === null ? null : trunkVel[events.trunkPeak],
@@ -894,7 +895,7 @@ export function analyzeMotion({ frames, mode, hand, fps, times = null, aspect = 
   quality.gloveFaster = gloveFaster;
   if (blind) { quality.notes.push('wristHidden'); quality.level = 'low'; }
   if (oblique) quality.notes.push('oblique');   // 안내만 — 신뢰도는 그대로
-  const doubt = playerDoubt(frames, mode, win, main, aspect);
+  const doubt = playerDoubt(frames, mode, win, unshifted, aspect);
   const batHand = mode === 'bat' && !doubt ? batSide(frames, unshifted, axis, view, aspect) : null;   // 포수 · 심판을 읽었으면 좌우를 보지 않는다
   if (batHand && batHand !== hand) { quality.notes.push('otherSide'); quality.level = 'low'; }   // 앞다리 숫자가 반대 다리 것이다
   if (doubt) { quality.notes.push(doubt); quality.level = 'low'; }

@@ -169,6 +169,9 @@
     ok(lines[0].tone === 'warn' && lines[0].text.indexOf('0.93초 · 2.60초') > 0, '후보 시각: ' + lines[0].text);
     ok(lines[1].tone === 'warn' && lines[1].text.indexOf('26°~28°') > 0, '그대로인 범위: ' + lines[1].text);
     ok(!has(lines, '분리각 25°'), '분리각 풀이는 빠진다');
+    var pick = function (mode) { return I.summaryLines(Object.assign(result(), { mode: mode }), null, {}, { rivals: [1, 2] })[0].text; };
+    ok(/골라질 수 있어요\. 영상을 그 근처로 옮기고, 배트에 공이 맞는 장면에서 「지금 프레임을 임팩트로」를 눌러 직접 정해 주세요\.$/.test(pick('bat')), '타격: ' + pick('bat'));
+    ok(/골라질 수 있어요\. 영상을 그 근처로 옮기고, 공이 손에서 떠나는 장면에서 「지금 프레임을 릴리스로」를 눌러 직접 정해 주세요\.$/.test(pick('pitch')), '투구: ' + pick('pitch'));
     ok(has(I.summaryLines(result(), null, {}, {}), '분리각 25°'), '주의가 없으면 그대로');
   });
 })();

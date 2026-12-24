@@ -407,6 +407,7 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-exp-what { flex: 1 1 12em; color: var(--mo-ink); }
 .mo-exp-got { font-size: 12px; color: var(--mo-teal); font-variant-numeric: tabular-nums; }
 .mo-exp-inputs { display: grid; gap: 8px; }
+.mo-exp-first:not(:empty) { margin-top: 10px; }
 .mo-auto { margin-bottom: 10px; }
 .mo-auto .mo-field { flex: 0 1 9em; }
 .mo-auto .mo-btn { flex: 1 1 12em; max-width: 20em; }

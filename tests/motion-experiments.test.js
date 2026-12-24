@@ -181,8 +181,9 @@
     ok(Math.abs(now.ivb.cm - 61) < Math.abs(was.ivb.cm - 61), '떠오름이 정답 61 에 가까워진다: ' + was.ivb.cm + ' → ' + now.ivb.cm);
     eq([now.avgKmh, now.ballsKmh, was.avgKmh, was.ballsKmh], [136, 160, 160, 160], 'ballsKmh 는 빌린 구속과 상관없이 첫 공 ~ 끝 공으로 센다');
     var sharp = full.map(function (b) { return Object.assign({ err: 0.01 }, b); });
-    var ivbAt = function (kmh) { return run(sharp, { measured: { kmh: kmh, low: kmh, high: kmh } }).ivb.cm; }, wide = run(sharp, { measured: seen }).ivb;
-    ok(wide.low <= Math.min(ivbAt(130), ivbAt(142)) && wide.high >= Math.max(ivbAt(130), ivbAt(142)), '범위가 구속의 낮은 값 ~ 높은 값을 감싼다: ' + JSON.stringify(wide));
+    var at = function (low, mid, high) { return run(sharp, { measured: { kmh: mid, low: low, high: high } }).ivb; };
+    var slowest = at(118, 118, 118).cm, fastest = at(155, 155, 155).cm, wide = at(118, avg, 155);
+    ok(wide.low <= Math.min(slowest, fastest) && wide.high >= Math.max(slowest, fastest), '범위가 구속의 낮은 값(118) ~ 높은 값(155)을 감싼다: ' + JSON.stringify([wide, slowest, fastest]));
     eq(run(full, { kmh: 140, measured: seen }), run(full, { kmh: 140 }), '넣은 구속이 있으면 그 값만 쓴다');
   });
 

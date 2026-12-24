@@ -24,7 +24,7 @@ function keyBox(count, every) {
   for (var n = 1; n <= count; n += every) keys.push(u32(n));
   return box('stss', [u32(0), u32(keys.length)].concat(keys));
 }
-// 프레임 그림은 없고 목록만 있는 mp4: 1초에 fps 장, count 장 · keyEvery 장마다 키프레임(없으면 모두 키프레임)
+// 프레임 그림은 없고 목록만 있는 mp4: 1초에 fps 장, count 장 · 그때의 window.Blob 으로 만든다 · keyEvery 장마다 키프레임(없으면 모두 키프레임)
 export function mp4(fps, count, keyEvery) {
   var avcC = box('avcC', [[1, 0x42, 0, 0x1e, 0xff, 0xe1], u16(4), [0x67, 0x42, 0, 0x1e], [1], u16(2), [0x68, 0xce]]);
   var avc1 = box('avc1', [zeros(6), u16(1), zeros(16), u16(320), u16(240), u32(0x480000), u32(0x480000), u32(0), u16(1), zeros(32), u16(24), [255, 255], avcC]);
@@ -40,7 +40,7 @@ export function mp4(fps, count, keyEvery) {
   ]);
   var tkhd = box('tkhd', [u32(3), u32(0), u32(0), u32(1), u32(0), u32(1000), zeros(16), FLAT, u32(320 << 16), u32(240 << 16)]);
   var mvhd = box('mvhd', [u32(0), u32(0), u32(0), u32(1000), u32(1000), u32(65536), u16(256), zeros(10), FLAT, zeros(24), u32(2)]);
-  return new MemoryBlob([new Uint8Array([].concat(box('ftyp', [text('isom'), u32(0), text('isom')]), box('moov', [mvhd, box('trak', [tkhd, mdia])])))], { type: 'video/mp4' });
+  return new Blob([new Uint8Array([].concat(box('ftyp', [text('isom'), u32(0), text('isom')]), box('moov', [mvhd, box('trak', [tkhd, mdia])])))], { type: 'video/mp4' });
 }
 
 // ── 화면 ──

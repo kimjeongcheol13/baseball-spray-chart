@@ -15,31 +15,31 @@ import { startDiag, diagVideo, showDiag } from './diaglog.js?v=1';
 import { warmLib } from './decode.js?v=12';
 import { canCapture } from './capture.js?v=1';
 import { VIEWS, el, state, setStatus, requestStop, setRangeEdge, tellReopened } from './page.js?v=49';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=95';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=96';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
 } from './page-core.js?v=51';
-import { analyze, compute, markHandPicked, markModePicked, startAgain } from './page-analyze.js?v=86';
+import { analyze, compute, markHandPicked, markModePicked, startAgain } from './page-analyze.js?v=87';
 import { setView3d, startAudience } from './page-results.js?v=69';
 import { initStrip } from './release-strip.js?v=35';
 import { findMoments_ } from './page-find.js?v=70';
 import { loadLog } from './store.js?v=4';
-import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=97';
+import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=98';
 import { exportJson } from './page-export.js?v=66';
-import { startCoach } from './page-coach.js?v=112';
+import { startCoach } from './page-coach.js?v=113';
 import { startMirrorStill } from './mirror-still.js?v=51';
 import { startTileFold } from './tile-fold.js?v=1';
 import { renderGames } from './page-games.js?v=43';
 import { startFolders, reveal } from './folders.js?v=1';
 import { saveReport } from './page-report.js?v=63';
-import { startBatch } from './page-batch.js?v=57';
+import { startBatch } from './page-batch.js?v=58';
 import { startGroups } from './page-group.js?v=40';
-import { startExperiments } from './page-experiments.js?v=92';
+import { startExperiments } from './page-experiments.js?v=93';
 import { startMarks } from './page-marks.js?v=22';
 import { startClipSave } from './page-clipsave.js?v=22';
 import { startKino } from './page-kino.js?v=22';
-import { startDelay } from './page-delay.js?v=37';
+import { startDelay } from './page-delay.js?v=38';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다

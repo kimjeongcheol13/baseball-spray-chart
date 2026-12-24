@@ -26,8 +26,8 @@ const autoResult = () => (isAuto() ? AUTO[exp.kind]() : null);
 // 공만 저절로 찾아 찍는 칸에 채우는 것(무브먼트) — 기준 끝(홈플레이트 · 투수판)은 코치가 찍는다
 // 홈까지 따라간 공을 찍는 칸에 채우나: 무브먼트 · 앞 · 뒤 영상의 구속(공이 화면에서 거의 안 움직여 옆 영상처럼 키로 못 잰다)
 const behindView = () => Boolean(state.result) && state.result.view === 'depth';
-//  · 선수를 못 찾은 영상의 구속도 두 프레임을 고르면 잰다
-const fillsBalls = () => exp.kind === 'move' || (exp.kind === 'speed' && (behindView() || autoNoPlayer()));
+//  · 선수를 못 찾은 영상의 구속도 두 프레임을 고르면 잰다 — fps 를 모르면 확대 화면을 못 여니, 고른 뒤에 그렇게 안내한다
+const fillsBalls = () => exp.kind === 'move' || (exp.kind === 'speed' && (behindView() || (autoNoPlayer() && !fpsUnknown())));
 
 // 회전수를 저절로 못 잰 까닭(autospin.js why)
 const SPIN_WHY = {

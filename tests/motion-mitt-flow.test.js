@@ -762,14 +762,43 @@
     Object.assign(real.state, { result: before, clip: clip() });
   });
 
+  test('선수도 못 찾고 촬영 fps 도 모르면: 고르기 전에는 확대 화면을 말하지 않고, 고르면 글과 주황 버튼이 같이 나온다', async function () {
+    var before = real.state.result, analyze = await win.eval('import("' + urlIn(await source('/js/motion/app.js'), 'page-analyze.js') + '")');
+    var both = function () { return [/확대 화면으로 고르기/.test(text('autoMsg')), openShown()]; };
+    setParts({ __askFps: true });
+    await guideFor('구속', { result: null, clip: null, url: 'no-fps' });
+    $('video').dispatchEvent(new win.Event('loadedmetadata'));
+    await settle();
+    real.state.clip = emptyClip();
+    analyze.compute(null);
+    ok($('expAskFps').checkVisibility() && NO_PLAYER.test(text('autoMsg')), '촬영 fps 를 묻는다: ' + text('autoMsg'));
+    eq(both(), [false, false], '고르기 전');
+    await tap([].find.call($('expAskFpsBtns').children, function (b) { return b.textContent === '60fps'; }), '60fps');
+    eq(both(), [true, true], '고른 뒤: ' + text('autoMsg'));
+    setParts({});
+    Object.assign(real.state, { result: before, clip: clip(), url: null });
+  });
+
+  test('무브먼트 글의 조건 = 계산이 요구하는 것: 포수 뒤 홈플레이트 · 투수 뒤 투수판 + 카메라 거리(중계는 비워도 된다)', async function () {
+    var X = await win.eval('import("' + urlIn(await source(urlIn(await source('/js/motion/app.js'), 'page-experiments.js')), 'experiments.js') + '")');
+    var ends = { p: { x: 0.45, y: 0.8 }, q: { x: 0.55, y: 0.8 } }, size = { width: 1920, height: 1080 };
+    var can = function (given) { return X.moveGeo(Object.assign({ size: size, league: 'pro' }, given)) !== null; };
+    eq([can({ view: 'catcher', plate: ends, cameraM: 5 }), can({ view: 'catcher', rubber: ends, cameraM: 5 }), can({ view: 'catcher', plate: ends })], [true, false, false], '포수 뒤');
+    eq([can({ view: 'center', broadcast: false, rubber: ends, cameraM: 25 }), can({ view: 'center', broadcast: false, plate: ends, cameraM: 25 }), can({ view: 'center', broadcast: false, rubber: ends })], [true, false, false], '투수 뒤 폰');
+    eq([can({ view: 'center', rubber: ends }), can({ view: 'center', plate: ends })], [true, false], '투수 뒤 중계');
+  });
+
   test('못 재는 길로 보내지 않는다: 무브먼트 옆 영상 · 공을 못 따라간 무브먼트 · 회전수 앞뒤 영상', async function () {
     var at = function (view) { return { result: Object.assign({}, real.state.result, { view: view }), clip: clip() }; };
     setParts({});
-    var side = await guideFor('무브먼트', at('side'));
-    ok(/옆에서 찍은 영상으로는 무브먼트를 잴 수 없어요/.test(side) && !/직접 찍어서|아래/.test(side), side);
+    for (var view of ['side', null]) {   // null = 몸통이 안 보여 방향을 모른다
+      var side = await guideFor('무브먼트', at(view));
+      ok(/포수 뒤나 투수 뒤에서 찍은 영상에서만/.test(side) && /아래에서 카메라 자리를 고르고 직접 찍어/.test(side), view + ': ' + side);
+      ok($('expInputs').querySelector('[data-key="view"]').checkVisibility(), view + ': 아래에 「카메라 자리」가 있다');
+    }
     var lost = await guideFor('무브먼트', at('depth'));
-    ok(/투수판과 홈플레이트가 둘 다 보이면 아래에서/.test(lost), lost);
-    ok(!$('expHandTitle').checkVisibility() && !/직접 찍어서 재기/.test(lost), '이 칸에 안 보이는 제목은 말하지 않는다');
+    ok(/포수 뒤 영상은 홈플레이트, 투수 뒤 영상은 투수판이 보이면 아래에서/.test(lost) && /카메라 거리도 필요해요\(투수 뒤 중계 화면은 비워도 돼요\)/.test(lost), lost);
+    ok(!$('expHandTitle').checkVisibility() && !/직접 찍어서 재기/.test(side + lost), '이 칸에 안 보이는 제목은 말하지 않는다');
     var spin = await guideFor('회전수', at('depth'));
     ok(/실밥이 보이면 아래 「직접 찍어서 재기」/.test(spin) && !/칸에서 자동으로/.test(spin), spin);
     await guideFor('구속', at('depth'));

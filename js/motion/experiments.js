@@ -78,6 +78,15 @@ export function pitchSpeed({ t1, t2, fps, slow, distance, err1 = null, err2 = nu
   return { kmh: round(value), low: round(kmh(hi)), high: round(kmh(lo)), frames: s.frames, sane: inRange(value, SANE.pitchKmh) };
 }
 
+// AI 가 놓는 순간부터 미트까지 본 공의 구속: 날아간 평균 → 놓는 순간 속도(구속계 값)
+//  · 미트가 홈플레이트 뒤 얼마나 떨어져 있나 · 투수가 얼마나 앞에서 놓나는 사람마다 달라(±0.7m = 4%) · 놓는 순간을 한 프레임 틀리기도 한다 → 범위에 그만큼 더 넣는다
+const REACH_ERR = 0.06;
+export function releaseSpeed(r) {
+  if (!r) return null;
+  const at = (kmh, k = 1) => Math.round(kmh * k / AVG_OF_RELEASE), kmh = at(r.kmh);
+  return { ...r, kmh, low: at(r.low, 1 - REACH_ERR), high: at(r.high, 1 + REACH_ERR), avgKmh: r.kmh, sane: r.sane && inRange(kmh, SANE.pitchKmh) };
+}
+
 // 슬로 배속 거꾸로 재기: 구속을 이미 알 때(중계 자막 · 구속계) → 이 영상이 실제로 몇 배 느린지 { slow, low, high } (소수 첫째 자리)
 //  · speed = 지금 「촬영 속도」(slow)로 잰 pitchSpeed 결과. 배속이 맞으면 잰 구속 = 아는 구속 → 실제 배속 = slow × 아는 구속 / 잰 구속
 //  · 범위는 pitchSpeed 의 low · high 에서 온다. 리플레이 도중 배속이 바뀌면(빨라졌다 느려짐) 맞지 않는다

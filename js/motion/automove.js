@@ -3,9 +3,9 @@
 //  · 공 찾기 · 흔들림 맞추기는 타구와 같다(autoball.js ballWatch · trails). 손을 떠난 순간은 투구와 같다(autopitch.js fromHand)
 //  · 앞 · 뒤 영상에서 공은 멀어지거나 다가오며 크기가 바뀌고 화면에서 덜 움직인다 → 작게 찍힌 공까지 보고, 손에서 멀어지는 길만
 //  · 못 찾으면 null — 손으로 찍는 칸을 쓴다
-import { better, fitPath, trails } from './autoball.js?v=15';
-import { wristTrack } from './autopitch.js?v=10';
-import { MIN_SIZE_PX, SNAP_ERR_PX, fitQuadratic } from './experiments.js?v=10';
+import { better, fitPath, trails } from './autoball.js?v=16';
+import { wristTrack } from './autopitch.js?v=11';
+import { MIN_SIZE_PX, SNAP_ERR_PX, fitQuadratic } from './experiments.js?v=11';
 
 const THROW_KMH = [50, 175];     // 화면 위 빠르기 거르기(앞 · 뒤 영상은 화면에서 덜 움직여 윗값만 쓰인다)
 const LOOK_S = [-0.15, 0.8];     // 릴리스부터 홈까지(느린 공 100km/h 도 0.65초)
@@ -40,6 +40,11 @@ const MAX_BUSY = 3;              // 멀어지는 공은 화면에서 조금씩�
 const DROPS = [0, 1];            // 화면에서 떨어지는 양(투수 크기 자로 잰 중력의 비율): 멀어지는 공(투수 뒤)은 작아져 거의 안 떨어지고,
                                  //  다가오는 공(포수 뒤)은 커지며 그만큼은 떨어진다 → 둘 다로 잇고 공이 많이 이어진 길을 고른다
 
+// AI 가 본 공(aiball.js)을 이을 때 — 공인지는 모델이 이미 봤으니, 길이 끊기는 것(가림)과 손에서 먼 첫 공을 더 봐준다
+const SEEN_MISS = 7;             // 흰 바지 · 유니폼 앞을 지나는 공은 잇달아 여러 장 안 보인다(MLB 중계 60fps 실제 6장)
+const COPY_PX = 0.4;             // 앞 장과 모든 공이 이 안이면 같은 그림(AI 는 같은 그림에 같은 답을 낸다 · 나는 공은 한 장에 2px 넘게 간다)
+const SEEN_REACH_M = 0.7;        // 놓는 순간 공은 뻗은 손끝 앞이고 번진 팔의 손목은 뒤처져 잡힌다(실제 0.53m)
+
 export const THROW_LOOK = { look: LOOK_S, maxFps: MAX_FPS };   // autopitch.js pitchFrames 에 넘긴다
 
 // 앞 · 뒤 영상의 투수 장면: 두 손목 자리 · 작은 공까지 보기 | null
@@ -53,11 +58,11 @@ export function throwScene({ frames, at, main, size }) {
 // 첫 공이 릴리스 무렵 손목 곁에서 나왔나 → 놓은 순간 { t, p(첫 두 공 빠르기로 거꾸로 이은 자리), balls: 0, gap } | null
 //  · 앞 · 뒤 영상은 공이 손목보다 카메라 쪽 · 먼 쪽으로 비켜 있어 「거꾸로 이으면 손목을 지난다」(옆 영상 fromHand)가 안 맞는다
 //  · 놓은 순간 = 뼈대 릴리스(첫 공보다 BACK_STEPS 칸 안으로 자른다). 첫 공이 이미 그 뒤라면 첫 공 시각 그대로
-function fromHandDepth({ balls }, { hands, tMain, pxPerM, stepS }) {
+function fromHandDepth({ balls }, { hands, tMain, pxPerM, stepS, reachM = REACH_M }) {
   const [a, b] = balls;
   if (a.t < tMain + FIRST_S[0] || a.t > tMain + FIRST_S[1]) return null;
   const gap = Math.min(...hands.filter((w) => Math.abs(w.t - a.t) <= NEAR_HAND_S).map((w) => Math.hypot(a.x - w.x, a.y - w.y)));
-  if (!(gap <= REACH_M * pxPerM)) return null;
+  if (!(gap <= reachM * pxPerM)) return null;
   const t = Math.min(a.t, Math.max(tMain, a.t - BACK_STEPS * stepS)), u = (a.t - t) / (b.t - a.t);
   return { t, p: { x: a.x - (b.x - a.x) * u, y: a.y - (b.y - a.y) * u }, balls: 0, gap };
 }
@@ -67,7 +72,7 @@ function fromHandDepth({ balls }, { hands, tMain, pxPerM, stepS }) {
 //  · ballPx = 투수 곁 공 지름(투수 키로 어림) — 작게 찍힌 영상(먼 카메라)은 크기를 못 재는 게 보통이라 따지지 않는다
 function roundBalls({ balls }, { ballPx }) {
   if (!(ballPx / 2 >= SIZEABLE_K * MIN_SIZE_PX)) return true;
-  return balls.filter((b) => b.r > 0).length >= ROUND_SHARE * balls.length;
+  return balls.filter((b) => b.r > 0 || b.conf > 0).length >= ROUND_SHARE * balls.length;   // conf = AI 가 공이라고 본 것(aiball.js)
 }
 
 // 던진 공 길인가 → 놓은 순간(fromHandDepth) | null — 곧게 · 공답게 · 손목 곁에서 나와 · 손에서 멀어진다
@@ -187,6 +192,16 @@ export function findThrow(shots, where) {
   }
   return best;
 }
+
+// 같은 그림이 두 장씩 든 영상(30fps 를 60fps 로 늘린 것)은 뒤의 것을 뺀다 — 공이 한 장 걸러 멈춰 보여 길이 안 이어진다
+function dropCopies(shots) {
+  const near = (b) => (a) => Math.hypot(a.x - b.x, a.y - b.y) < COPY_PX;
+  const copied = (now, before) => now.length > 0 && now.length === before.length && now.every((b) => before.some(near(b)));
+  return shots.filter((s, i) => !i || !copied(s.blobs, shots[i - 1].blobs)).map((s, k) => ({ ...s, blobs: s.blobs.map((b) => ({ ...b, k })) }));
+}
+
+// AI 가 본 공들로 던진 공 찾기 — 규칙 · 결과 모양은 findThrow 와 같다
+export const findSeenThrow = (shots, where) => findThrow(dropCopies(shots), { ...where, maxMiss: SEEN_MISS, reachM: SEEN_REACH_M });
 
 // 공 크기를 잰 공이면 rw(반지름 ÷ 영상 폭)를 붙인다 — 영상 크기가 달라도 같은 값(page-experiments.js 가 카메라 거리를 잰다)
 const withSize = (mark, r, size) => (r > 0 ? { ...mark, rw: r / size.width } : mark);

@@ -410,6 +410,7 @@ select { min-height: 44px; padding: 0 12px; border-radius: var(--mo-r-ctl); bord
 .mo-auto { margin-bottom: 10px; }
 .mo-auto .mo-field { flex: 0 1 9em; }
 .mo-auto .mo-btn { flex: 1 1 12em; max-width: 20em; }
+#btnAiBall { max-width: 100%; margin-top: 8px; padding-block: 6px; white-space: normal; }   /* 받는 양까지 적어 길다 — 좁은 폰에서는 두 줄로 */
 .mo-auto .mo-hint { margin: 8px 0 0; }
 .mo-exp-hand > summary { font-size: 13px; color: var(--mo-ink2); }
 .mo-exp-input { display: grid; gap: 4px; max-width: 28em; }

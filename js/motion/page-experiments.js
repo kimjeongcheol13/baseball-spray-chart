@@ -6,15 +6,15 @@
 import { track } from './usage.js?v=1';
 import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=55';
 import {
-  FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, autoSpeedMarks, spinRate, launch, movement, armSide,
+  FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, releaseSpeed, autoSpeedMarks, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
   cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo, SANE,
   cameraFromSteps, cameraFromBalls, blendCameras, behindRubber, endBeforePlate, PITCH_DISTANCE,
-} from './experiments.js?v=10';
+} from './experiments.js?v=11';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=49';
-import { showStuff, startStuff } from './page-stuff.js?v=49';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=38';
+import { showStuff, startStuff } from './page-stuff.js?v=50';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=39';
 import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
 import { paint } from './release-strip.js?v=35';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=10';
@@ -612,7 +612,7 @@ function fillAutoBalls() {
 function fillAutoSpeed(got) {
   Object.assign(exp.marks, autoSpeedMarks(got, { fps: fps(), slow: options().slow, stepS: got.stepS }));
   $('expHand').open = true;   // 채운 두 칸의 시각이 보이게(구속은 자동 칸이라 평소엔 접혀 있다)
-  openZoom([got.start, ...got.mid, got.end]);
+  openZoom([got.start, ...got.mid, got.end], got.byAi);
 }
 
 // ── 놓는 · 미트 프레임 고르기(확대 화면) ─────────────────────
@@ -622,14 +622,17 @@ const isView = (view) => Boolean(exp.zoom) && exp.zoom.view === view;
 // 구속 두 칸 가운데 아직 앱의 추천인 칸
 const isSuggested = (key) => exp.kind === 'speed' && Boolean(exp.marks[key] && exp.marks[key].auto);
 const isPicked = (key) => Boolean(exp.marks[key]) && !isSuggested(key);
-const needsPick = () => Boolean(exp.zoom) && !(isPicked('a') && isPicked('b'));
+// AI 가 놓는 순간부터 끝까지 본 공이고 사람이 아직 안 골랐나 — 숫자를 바로 보여 준다(고르면 고른 값이 이긴다)
+const isByAi = () => Boolean(exp.zoom && exp.zoom.byAi) && isSuggested('a') && isSuggested('b');
+//  · r = 계산한 구속: AI 가 찾았어도 공을 일찍 놓친 것 같으면(speedEndEarly) 사람이 고른다
+const needsPick = (r) => Boolean(exp.zoom) && !(isPicked('a') && isPicked('b')) && !(isByAi() && r && r.sane && !speedEndEarly(r));
 const DOUBLE_TAP_MS = 500;   // 그 차례의 그림이 보인 뒤 이만큼은 고르기를 안 받는다 — ① 을 두 번 톡톡 누르면 ② 가 앱의 추천으로 골라졌다
 const showPart = (id) => $(id).scrollIntoView({ block: 'center' });
 
 // 찾은 공 · 추천 프레임(자동 시각 뒤 첫 프레임)을 기억하고 ① 부터 연다
-function openZoom(balls) {
+function openZoom(balls, byAi) {
   const { a, b } = exp.marks, first = (mark) => firstFrameAfter(mark.t, fps(), lastFrame());
-  startZoom({ balls, auto: { a, b }, first: { a: first(a), b: first(b) } });
+  startZoom({ balls, byAi, auto: { a, b }, first: { a: first(a), b: first(b) } });
 }
 
 // 「확대 화면으로 고르기」: 앱이 공을 못 찾은 영상 — 지금 영상 위치에서 ① 부터(손 칸에서 찍은 것은 버린다)
@@ -889,14 +892,14 @@ const autoEnd = () => Boolean(exp.marks.end && exp.marks.end.auto);
 const tooFast = (r) => !(inputValue('kmh') > 0) && r.ballsKmh > AUTO_END_KMH;
 const endTooSoon = (r) => autoEnd() && (tooFast(r) || sizesSayEarly());
 // 저절로 채운 미트 프레임이 홈 전이다(공을 놓쳤다): 평균이 너무 빠르거나, 걸음 수를 넣었으면 공 크기가 아직 홈 크기가 아니다
-const speedTooFast = (r) => r.kmh > AUTO_END_KMH;
+const speedTooFast = (r) => (r.avgKmh ?? r.kmh) > AUTO_END_KMH;
 const speedEndEarly = (r) => speedTooFast(r) || speedSizesEarly();
 // 확대 화면에서 고른 구속이 너무 빠르다 — 고른 미트 프레임이 이르거나 놓는 프레임이 늦다(두 칸 다 손 칸에서 찍었으면 안 막는다)
 //  · 범위의 아래쪽까지 넘을 때만 막는다: 30fps 는 한 장 차이로 141 → 152 km/h 라 가운데 값만 보면 맞게 고른 것도 막혔다(docs/MEASURE_MAP.md)
 //  · 가운데 값만 넘으면 숫자를 보여 주고 한 번 더 확인하라고 알린다(checkFastNote)
 const pickedTooFast = (r) => exp.kind === 'speed' && [exp.marks.a, exp.marks.b].some((m) => m && m.zoomed) && r.low > AUTO_END_KMH;
 // 숨긴 결과(일찍 끊긴 자동 끝 공 · 아직 안 고른 놓는 · 미트 프레임 · 닿는 순간이 안 보인다고 한 영상 · 너무 빠르게 나온 고른 프레임) — 저장도 못 하게 한다
-const hiddenResult = (r) => Boolean(r) && (needsPick() || isView('blind') || pickedTooFast(r) || (exp.kind === 'move' && endTooSoon(r)));
+const hiddenResult = (r) => Boolean(r) && (needsPick(r) || isView('blind') || pickedTooFast(r) || (exp.kind === 'move' && endTooSoon(r)));
 
 // ── 구속 칸에서 잰 구속을 무브먼트에 빌려 주기 ──
 // ① · ② 를 사람이 다 고른 구속만 기억한다. 가려진 숫자 · 이상한 값 · 배트에 맞은 순간까지로 잰 값이면 앞의 것도 잊는다
@@ -965,7 +968,10 @@ function compute() {
   if (fpsUnknown()) return null;
   const m = exp.marks, base = { fps: fps(), slow: options().slow };
   if (!kind().ready(m)) return autoResult();   // 손으로 다 찍었으면 그 값이 이긴다
-  if (exp.kind === 'speed') return pitchSpeed({ ...base, t1: m.a.t, t2: m.b.t, err1: m.a.err, err2: m.b.err, distance: flightOf(m.b) });
+  if (exp.kind === 'speed') {
+    const r = pitchSpeed({ ...base, t1: m.a.t, t2: m.b.t, err1: m.a.err, err2: m.b.err, distance: flightOf(m.b) });
+    return isByAi() ? releaseSpeed(r) : r;
+  }
   if (exp.kind === 'spin') return spinRate({ ...base, t1: m.a.t, t2: m.b.t, turns: inputValue('turns') });
   const plate = m.p && m.q ? { p: m.p, q: m.q } : null;
   if (exp.kind === 'move') {
@@ -1010,6 +1016,7 @@ function moveWarnings(r) {
 
 // 「촬영 속도」(위 분석 설정)는 영상을 바꿔도 그대로 남는다 → 구속 · 회전수에 어떤 배수를 썼는지 늘 보이고, 값이 이상하면 그것부터 짚는다
 //  · 리플레이를 분석하느라 2배로 둔 채 일반 영상의 구속을 재서 305 km/h 가 나왔다(2026-12-03)
+const AI_NOTE = '놓는 순간의 속도(구속계와 같은 뜻)로 어림한 값이에요. 노란 선은 공이 지나간 길이에요. 공과 어긋나면 아래 확대 화면에서 두 프레임을 골라 고칠 수 있어요.';
 const slowText = () => (options().slow === 1 ? '' : ` · 촬영 속도 ${options().slow}배 느린 영상으로 계산`);
 const slowCheck = () => (options().slow === 1 ? null
   : `위 「촬영 속도」가 ${options().slow}배 느림으로 되어 있어요. 이 영상이 보통 빠르기면 「일반 영상」으로 바꿔 주세요. 아니면 찍은 프레임 · 거리를 다시 확인해 주세요.`);
@@ -1072,6 +1079,7 @@ function resultText(r) {
   }
   if (exp.kind === 'speed') {
     const warn = [!r.sane && (slowCheck() || check)].filter(Boolean);
+    if (r.avgKmh) return [`구속 약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)}) · AI가 찾은 공 ${exp.zoom.balls.length}개${slowText()}`, [...warn, AI_NOTE]];
     const until = exp.marks.b.bat ? ' · 배트에 맞은 순간까지' : '';
     return [`약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)})${until} · ${r.frames}프레임 사이${slowText()}`, warn];
   }
@@ -1112,7 +1120,7 @@ function pickText(r) {
   const { key } = exp.zoom, turn = KINDS.speed.turns[key];
   if (isView('blind')) return turn.blind;
   if (isView('hand') && !exp.marks[key]) return turn.hand;
-  if (!needsPick()) return null;
+  if (!needsPick(r)) return null;
   if (pickingByHand() && turn.find) return turn.find;
   return key === 'b' && r && speedEndEarly(r) ? KINDS.speed.askEarly : turn.ask;
 }
@@ -1157,7 +1165,7 @@ function renderResult(r) {
     return [];
   }
   const [text, warn] = resultText(r);
-  out.textContent = `추정 · ${text}`;
+  out.textContent = `${exp.kind === 'launch' ? '미검증' : '추정'} · ${text}`;
   out.append(...borrowedNote());
   if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r), ...checkFastNote(r), ...farPickNote());
   if (!exp.tracked.has(exp.kind)) { exp.tracked.add(exp.kind); track('motion_experiment', { kind: exp.kind }); }
@@ -1184,6 +1192,8 @@ function renderKinds() {
     b.addEventListener('click', () => pickKind(k));
     return b;
   }));
+  $('expTrust').textContent = exp.kind === 'launch' ? '타구 발사각 · 속도는 공식 측정값과 견주어 보지 않은 미검증 값이에요. 참고로만 봐 주세요.'
+    : '영상에서 잰 추정값이에요. 틀릴 수 있는 폭(범위)을 같이 보여 드려요.';
   $('expTitle').textContent = '· ' + list.map((k) => KINDS[k].label).join(' · ');
   box.hidden = list.length < 2;   // 잴 것이 하나면 고를 것이 없다
 }
@@ -1289,7 +1299,9 @@ function renderMarks() {
   const balls = [m.start, ...(m.mid || []), m.end].filter(Boolean);
   const path = balls.filter((b) => b.snapped !== false).sort((a, b) => a.t - b.t);   // 길은 찾은 공으로만
   path.slice(1).forEach((b, i) => parts.push(seg(path[i], b, 'ball')));   // 무브먼트: 찍은 공을 시각 순서로 잇는다
-  found.forEach((b) => parts.push(ring(b)));
+  const flight = exp.zoom && exp.zoom.byAi ? exp.zoom.balls : [];   // AI 가 본 투구: 길은 선으로, 동그라미는 양 끝만(공마다 치면 겹쳐 공이 안 보인다)
+  flight.slice(1).forEach((b, i) => parts.push(seg(flight[i], b, 'ball')));
+  (flight.length ? [flight[0], flight[flight.length - 1]] : found).forEach((b) => parts.push(ring(b)));
   const ends = [['p', 'ruler'], ['q', 'ruler'], ['rp', 'ruler'], ['rq', 'ruler'], ['a', 'ball'], ['b', 'ball']];
   for (const [key, cls] of ends) if (m[key] && m[key].x !== undefined) parts.push(dot(m[key], cls));
   balls.forEach((b) => parts.push(dot(b, b.snapped === false ? 'ball lost' : 'ball')));   // 빨간 점 = 공을 못 찾은 자리

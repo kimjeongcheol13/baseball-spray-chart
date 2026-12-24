@@ -94,7 +94,7 @@ const VALUE_TEXT = {
   speed: (v) => `구속 ${v.kmh} km/h`,
   spin: (v) => `회전수 ${v.rpm} rpm`,
   move: (v) => `가로 휨(팔 쪽 +) ${v.arm} cm · 떠오름 ${v.ivb} cm`,
-  launch: (v) => `발사각 ${v.deg}°${v.kmh === null ? '' : ` · 타구 속도 ${v.kmh} km/h`}`,
+  launch: (v) => `발사각 ${v.deg}°${v.kmh === null ? '' : ` · 타구 속도 ${v.kmh} km/h`} (미검증)`,
 };
 const dateText = (iso) => new Date(iso).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
 

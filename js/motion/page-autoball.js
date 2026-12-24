@@ -7,7 +7,7 @@
 import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, staturePx } from './autoball.js?v=15';
 import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=10';
 import { THROW_LOOK, findSeenThrow, findThrow, throwMarks, throwScene } from './automove.js?v=11';
-import { DOWNLOAD_MB, canFind, isSaved, loadFinder, tilesFor } from './aiball.js?v=1';
+import { DOWNLOAD_MB, canFind, isHandheld, isSaved, loadFinder, tilesFor } from './aiball.js?v=1';
 import { spinOf } from './page-autospin.js?v=20';
 import { SANE } from './experiments.js?v=10';
 import { decodeAt } from './decode.js?v=12';
@@ -127,10 +127,11 @@ async function measure({ clip, main, hand, slow, throwing }, shouldStop, asked) 
     }, shouldStop);
     return shouldStop() ? null : watch.find();
   };
-  const useAi = (asked || (aiAllowed() && await isSaved())) && await canFind();   // asked = 방금 「AI로 공 찾기」를 눌렀다
+  const saved = (asked || aiAllowed()) && await isSaved();
+  const useAi = (asked || saved) && await canFind();   // asked = 방금 「AI로 공 찾기」를 눌렀다
   let found = null, seenAt = look, broken = false;
   if (useAi) {   // 켜 두었으면 AI 가 먼저 — 움직임으로 찾은 공은 잡힌 뒤 미트 · 몸 얼룩까지 이어 가 끝이 늦을 때가 있다
-    $('autoMsg').textContent = `AI를 준비하는 중… 처음에는 약 ${DOWNLOAD_MB}MB를 받아요.`;
+    $('autoMsg').textContent = `AI를 준비하는 중…${saved ? '' : ` 처음에는 약 ${DOWNLOAD_MB}MB를 받아요.`}`;
     if (throwing) seenAt = await pitchLook(clip, main, slow, duration, { ...how.look, maxFps: AI_FPS });
     try {
       ai = await loadFinder();
@@ -295,7 +296,9 @@ function render() {
   $('autoMsg').textContent = TEXT[words[say] || say];
   $('autoDistanceBox').hidden = !canMeasure() || !isDepth() || isPitch();
   $('autoHeight').closest('label').hidden = wantThrow;   // 무브먼트는 키 대신 홈플레이트 · 투수판으로 크기를 안다
-  $('btnAiBall').hidden = !(aiPossible && j && j.offerAi);
+  const offer = Boolean(j && j.offerAi);
+  $('btnAiBall').hidden = !(offer && aiPossible);
+  $('aiPcOnly').hidden = !(offer && isHandheld());
   $('btnAutoBall').disabled = !canMeasure() || (j !== null && (j.say === 'busy' || NO_RETRY.includes(j.say)));
 }
 

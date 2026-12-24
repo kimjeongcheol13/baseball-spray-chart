@@ -57,8 +57,15 @@ export function oneEach(found) {
   return [...found].sort((a, b) => b.conf - a.conf).reduce((kept, b) => (kept.some((k) => same(k, b)) ? kept : [...kept, b]), []);
 }
 
+// 폰 · 태블릿인가 — AI 는 PC 에서만 켠다: 갤럭시 S22(Adreno)에서 오류 없이 틀린 답이 나왔다
+//  · 아이패드는 맥이라고 말하고, 데스크톱 화면으로 바꾼 태블릿은 리눅스라고 말해 손가락이 기본인지도 본다
+export function isHandheld({ userAgent, maxTouchPoints } = navigator, coarse = matchMedia('(pointer: coarse)').matches) {
+  return coarse || /Android|iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+}
+
 // 이 기기에서 돌 수 있나
 export async function canFind() {
+  if (isHandheld()) return false;
   const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
   return Boolean(adapter && adapter.features.has('shader-f16'));
 }

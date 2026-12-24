@@ -199,7 +199,7 @@
     <div class="mo-folder" id="foldExp" hidden>
     <details class="mo-guide mo-exp" id="expBox" data-with-folder>
       <summary tabindex="-1">실험 측정&nbsp;<span class="mo-beta">베타</span>&nbsp;<span id="expTitle"></span></summary>
-      <p class="mo-hint">영상에서 잰 추정값이에요. 틀릴 수 있는 폭(범위)을 같이 보여 드려요.</p>
+      <p class="mo-hint" id="expTrust"></p>
       <div class="mo-exp-kinds" id="expKinds" role="group" aria-label="잴 것"></div>
       <div class="mo-exp-ask" id="expAskFps" role="group" aria-label="촬영 fps 고르기" hidden>
         <p class="mo-hint">파일에서 촬영 fps를 읽지 못해 숫자를 비워 뒀어요 — 촬영 fps를 골라 주세요. 보통 빠르기로 재생되는 슬로모션 파일이면 120 · 240, 느리게 재생되는 파일이면 30을 고르고 위 「촬영 속도」에서 배수를 골라요.</p>
@@ -218,6 +218,7 @@
         <p class="mo-hint" id="autoMsg" role="status" aria-live="polite"></p>
         <button type="button" class="mo-btn primary" id="btnZoomOpen" hidden>확대 화면으로 고르기</button>
         <button type="button" class="mo-btn" id="btnAiBall" hidden></button>
+        <p class="mo-hint" id="aiPcOnly" hidden>AI로 공 찾기는 PC에서만 지원해요(폰 · 태블릿은 준비 중).</p>
       </div>
       <details class="mo-exp-hand" id="expHand" open>
       <summary id="expHandTitle" hidden>직접 찍어서 재기 (자동으로 못 찾았을 때)</summary>

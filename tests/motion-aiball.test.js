@@ -92,6 +92,17 @@
     } finally { if (real) Object.defineProperty(window, 'caches', real); else delete window.caches; }
   });
 
+  test('폰 · 태블릿에서는 AI 를 켜지 않는다(아이패드 · 데스크톱 화면으로 바꾼 태블릿 포함) · PC 는 켠다', function () {
+    var on = function (userAgent, maxTouchPoints, coarse) { return AI.isHandheld({ userAgent: userAgent, maxTouchPoints: maxTouchPoints }, coarse); };
+    ok(on('Mozilla/5.0 (Linux; Android 10; K) Chrome/159 Mobile', 5, true), '갤럭시 폰');
+    ok(on('Mozilla/5.0 (Linux; Android 10; K) Chrome/159', 5, false), '마우스를 꽂은 안드로이드');
+    ok(on('Mozilla/5.0 (X11; Linux x86_64) Chrome/159', 5, true), '데스크톱 화면으로 바꾼 태블릿');
+    ok(on('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/19 Safari', 5, false), '아이패드');
+    ok(on('Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)', 5, true), '아이폰');
+    ok(!on('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/159', 0, false), '맥');
+    ok(!on('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159', 10, false), '터치 되는 윈도우 노트북');
+  });
+
   test('버튼에 적는 받는 양은 진짜 파일 크기의 합과 같다', async function () {
     var bytes = 0;
     for (var i = 0; i < AI.BIG_FILES.length; i++) {

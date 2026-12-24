@@ -1130,7 +1130,7 @@ function renderResult(r) {
     return [];
   }
   const [text, warn] = resultText(r);
-  out.textContent = `추정 · ${text}`;
+  out.textContent = `${exp.kind === 'launch' ? '미검증' : '추정'} · ${text}`;
   if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r), ...checkFastNote(r), ...farPickNote());
   if (!exp.tracked.has(exp.kind)) { exp.tracked.add(exp.kind); track('motion_experiment', { kind: exp.kind }); }
   return warn;
@@ -1156,6 +1156,8 @@ function renderKinds() {
     b.addEventListener('click', () => pickKind(k));
     return b;
   }));
+  $('expTrust').textContent = exp.kind === 'launch' ? '타구 발사각 · 속도는 공식 측정값과 견주어 보지 않은 미검증 값이에요. 참고로만 봐 주세요.'
+    : '영상에서 잰 추정값이에요. 틀릴 수 있는 폭(범위)을 같이 보여 드려요.';
   $('expTitle').textContent = '· ' + list.map((k) => KINDS[k].label).join(' · ');
   box.hidden = list.length < 2;   // 잴 것이 하나면 고를 것이 없다
 }

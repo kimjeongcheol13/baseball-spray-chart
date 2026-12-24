@@ -184,12 +184,13 @@ const seconds = (text) => Number(/([\d.]+)초/.exec(text)[1]);
 const frameAt = (t, fps) => Math.floor(t * fps + 0.01);   // 기록이 소수 셋째 자리라 조금 넉넉히
 const kmhOf = (dt) => FLIGHT_M / dt * 3.6;
 
-// 저장된 구속 칸 { t1, t2, kmh } | null
+// 저장된 구속 칸 { t1, t2, kmh, low, high } | null
 function savedSpeed(run) {
   const s = run && run.speed, look = s && (s.zoomed.save ? s.zoomed : s.boxed);
   if (!look || !look.save) return null;
   const [t1, t2] = look.got.map(seconds);
-  return { t1, t2, kmh: Number(/약 ([\d,]+) km\/h/.exec(look.result)[1]) };
+  const [kmh, low, high] = /약 (\d+) km\/h \(범위 (\d+)~(\d+)\)/.exec(look.result).slice(1).map(Number);
+  return { t1, t2, kmh, low, high };
 }
 
 // 자동으로 찾은 길. 앱의 시각은 프레임이 시작하는 때라 손으로 찍은 칸(프레임 가운데)에 맞춘다
@@ -265,26 +266,63 @@ const autoRows = (clips) => clips.filter((c) => c.auto).map(({ name, seen, speed
 const isSameThrow = (r) => Math.abs(r.late) / r.fps < 0.3;   // 0.3초 넘게 떨어졌으면 다른 움직임을 공으로 잡은 것
 
 // 2. 실제 영상의 휨: 지금 · 구속 칸 값만 빌림 · ① ② 시각을 씀 · 다시 읽은 시각을 씀(정답에 가장 가깝다)
-function realBreaks({ clip, seen, speed: { kmh, ...picks } }, { balls, fps }) {
+function realBreaks({ clip, seen, speed: { kmh, t1, t2 } }, { balls, fps }) {
   const setup = setupOf(clip), frameTimes = { t1: (seen[0] + 0.5) / fps, t2: (seen[1] + 0.5) / fps };
   const timed = (at) => {
     const times = eventTimes(at, fps), flying = balls.filter((b) => b.t > times.t1 && b.t < times.t2);   // 놓기 앞 · 잡힌 뒤의 점은 던진 공이 아니다
     return measureWithTimes({ setup }, flying, times);
   };
-  return { now: movement({ ...setup, balls, fps }), borrowed: movement({ ...setup, balls, fps, kmh: kmh / AVG_OF_RELEASE }), timed: timed(picks), seen: timed(frameTimes) };
+  return { now: movement({ ...setup, balls, fps }), borrowed: movement({ ...setup, balls, fps, kmh: kmh / AVG_OF_RELEASE }), timed: timed({ t1, t2 }), seen: timed(frameTimes) };
 }
 const pair = (r) => `${signed(r.hb.cm)} / ${signed(r.ivb.cm)}`;
 // 손으로 찍은 공: 앱처럼 그 프레임의 가운데 시각으로 맞춘다
 const tappedBalls = (clip, fps) => clip.look.move.balls.map(([t, x, y]) => ({ t: (frameAt(t, fps) + 0.5) / fps, x, y }));
 const hasRubber = ({ clip: { look } }) => Boolean(look && look.move && look.move.rubber);
 const apart = (p, q) => Math.max(Math.abs(p.hb.cm - q.hb.cm), Math.abs(p.ivb.cm - q.ivb.cm));
+const comparable = (clips, ballsOf) => clips.filter((c) => hasRubber(c) && c.seen && c.seen[1] && ballsOf(c));
 function realTable(clips, ballsOf) {
-  const rows = clips.filter((c) => hasRubber(c) && c.seen && c.seen[1] && ballsOf(c)).map((c) => {
+  const rows = comparable(clips, ballsOf).map((c) => {
     const r = realBreaks(c, ballsOf(c)), far = (x) => apart(x, r.seen);
     return [c.name, pair(r.now), pair(r.borrowed), pair(r.timed), pair(r.seen), far(r.now), far(r.borrowed), far(r.timed)];
   });
   const middle = ['가운데값', '', '', '', '', ...[5, 6, 7].map((i) => quantile(rows.map((r) => r[i]), 0.5))];
   return table(['영상', '지금 (가로 / 세로)', '구속 칸 값만 빌림', '① · ② 시각을 씀', '다시 읽은 시각을 씀', '지금의 차이', '값만 빌림의 차이', '① · ② 의 차이'], [...rows, middle]);
+}
+
+// 고친 앱: 투수 뒤 중계 화면은 구속 칸에서 잰 값(measured)으로 비행 시간을 잡는다. 배트에 맞은 공은 구속 칸이 값을 넘겨주지 않아 그대로다
+//  · 기준 = 다시 읽은 시각을 쓴 휨 · 가림 = 화면이 숫자를 숨긴다(말이 안 되는 값 · 자동 끝 공 평균 150km/h 초과 — page-experiments.js)
+function fixedRow(c, { balls, fps }, isAuto) {
+  const base = { ...setupOf(c.clip), balls, fps }, batted = Boolean(c.seen[2]);
+  const now = movement(base), after = batted ? now : movement({ ...base, measured: c.speed }), truth = realBreaks(c, { balls, fps }).seen;
+  const hidden = (r) => !r.sane || (isAuto && r.ballsKmh > AUTO_END_KMH);
+  return { name: c.name, batted, now, after, truth, hidden: { now: hidden(now), after: hidden(after) }, off: { now: apart(now, truth), after: apart(after, truth) } };
+}
+const covers = (r, truth) => !outside(r.hb, truth.hb.cm) && !outside(r.ivb, truth.ivb.cm);
+const widths = (r) => `${r.hb.high - r.hb.low} / ${r.ivb.high - r.ivb.low}`;
+const shownPair = (r, hidden) => `${pair(r)}${hidden ? ' (가림)' : ''}`;
+const FIXED_HEAD = ['영상', '지금 (가로 / 세로)', '고친 뒤', '기준', '지금의 차이', '고친 뒤의 차이', '지금 범위 폭', '고친 뒤 범위 폭', '비고'];
+const fixedCells = (r) => [
+  r.name, shownPair(r.now, r.hidden.now), shownPair(r.after, r.hidden.after), pair(r.truth), r.off.now, r.off.after, widths(r.now), widths(r.after),
+  r.batted ? '배트에 맞은 공 — 그대로' : '',
+];
+// 여러 영상을 한 줄로: 차이의 가운데값 · 10cm 넘게 틀린 수 · 범위가 기준을 담은 수
+function fixedLine(name, rows) {
+  const count = (test) => rows.filter(test).length, both = (f) => ['now', 'after'].map(f).join(' → ');
+  if (!rows.length) return [name, 0, '-', '-', '-'];
+  return [name, rows.length, both((k) => quantile(rows.map((r) => r.off[k]), 0.5)), both((k) => count((r) => r.off[k] > BAD_CM)), both((k) => count((r) => covers(r[k], r.truth)))];
+}
+const SUMMARY_HEAD = ['어떤 영상', '개수', '차이의 가운데값 (cm)', `${BAD_CM}cm 넘게 틀림 (개)`, '범위가 기준을 담음 (개)'];
+function fixedParts(clips, handOf, autoOf) {
+  const rowsOf = (ballsOf, isAuto) => comparable(clips, ballsOf).map((c) => fixedRow(c, ballsOf(c), isAuto));
+  const hand = rowsOf(handOf, false), auto = rowsOf(autoOf, true), borrowed = (r) => !r.batted, seen = (r) => !r.hidden.after;
+  return {
+    고친손: table(FIXED_HEAD, hand.map(fixedCells)), 고친자동: table(FIXED_HEAD, auto.map(fixedCells)),
+    고친요약: table(SUMMARY_HEAD, [
+      fixedLine('손 — 전체', hand), fixedLine('손 — 구속 칸 값을 쓴 것', hand.filter(borrowed)),
+      fixedLine('자동 — 전체(가린 것도 셈)', auto), fixedLine('자동 — 구속 칸 값을 쓴 것(가린 것도 셈)', auto.filter(borrowed)),
+      fixedLine('자동 — 구속 칸 값을 쓰고 화면에 보이는 것', auto.filter(borrowed).filter(seen)), fixedLine('자동 — 구속 칸 값을 쓰고 가려진 것', auto.filter(borrowed).filter((r) => !seen(r))),
+    ]),
+  };
 }
 
 // ── 확인 · 쓰기 ────────────────────────────────────────────────
@@ -299,14 +337,14 @@ function checkCopy() {
 function realParts() {
   if (!fs.existsSync(path.join(HOME, 'names.json'))) { console.error('조사 기록이 없어 실제 영상 표는 건너뛴다'); return {}; }
   const clips = loadClips(), saved = savedRows(clips), auto = autoRows(clips), same = auto.filter(isSameThrow);
-  const name = new Set(same.map((r) => r.name));
+  const name = new Set(same.map((r) => r.name)), autoOf = (c) => (name.has(c.name) ? c.auto : null);
+  const handOf = (c) => (c.hand && c.clip.look.move.balls ? { fps: c.hand.fps, balls: tappedBalls(c.clip, c.hand.fps) } : null);
   return {
     저장: table(SHIFT_HEAD, saved.map(shiftRow)), 저장요약: summary(saved.filter((r) => r.how === '손')),
     자동: table(AUTO_HEAD, same.map((r) => [...shiftRow(r), caughtCell(r)])), 자동요약: summary(same),
     저장다시: table(SEEN_HEAD, caught(saved).map(seenRow)), 저장다시요약: seenSummary(caught(saved).filter((r) => r.how === '손')),
     자동다시: table(SEEN_HEAD, caught(same).map(seenRow)), 자동다시요약: seenSummary(caught(same)),
-    손휨: realTable(clips, (c) => (c.hand && c.clip.look.move.balls ? { fps: c.hand.fps, balls: tappedBalls(c.clip, c.hand.fps) } : null)),
-    자동휨: realTable(clips, (c) => (name.has(c.name) ? c.auto : null)),
+    손휨: realTable(clips, handOf), 자동휨: realTable(clips, autoOf), ...fixedParts(clips, handOf, autoOf),
   };
 }
 

@@ -5,7 +5,7 @@
   var at = function (frame, fps) { return (frame + 0.5) / fps; };   // 화면이 찍는 시각 = 프레임 가운데
 
   test('(준비) 실험 측정 모듈을 불러온다', async function () {
-    X = await import('/js/motion/experiments.js?v=9');
+    X = await import('/js/motion/experiments.js?v=10');
     ok(X.pitchSpeed && X.spinRate && X.launch && X.span, '모듈 로드');
     eq(X.DEFAULT_FLIGHT_M, 16.94, '기본 날아간 거리 = 18.44 − 1.5');
   });
@@ -159,6 +159,23 @@
     var g = X.moveGeo({ view: 'center', rubber: v.rubber, league: 'pro', cameraM: 135, size: v.size });
     var s = X.ballSizeRange({ geo: g.geo, aheadM: [16.94, 16.94] }), e = X.ballSizeRange({ geo: g.geo, aheadM: [0, 0] });
     ok(s[1] > e[1], '투수 뒤 화면은 놓는 순간 공이 홈 도착보다 크다 — ' + JSON.stringify([s, e]));
+  });
+
+  test('무브먼트: 구속 칸에서 잰 평균 구속으로 비행 시간을 잡는다 — 끝 공이 일찍 끊겨도 정답에 가깝고, 범위는 구속 범위의 두 끝까지, 넣은 구속이 먼저다', async function () {
+    var v = centerView(135), base = { view: 'center', rubber: v.rubber, plate: null, league: 'pro', cameraM: 135, flightM: 16.94, size: v.size, fps: 60, slow: 1 };
+    var full = [0, 0.1, 0.2, 0.3, 0.45].map(v.ball), run = function (balls, more) { return X.movement(Object.assign({ balls: balls }, base, more)); };
+    var avg = 16.94 / 0.45 * 3.6, seen = { kmh: avg, low: 130, high: 142 };
+    var r = run(full, { measured: seen });
+    eq([r.hb.cm, r.ivb.cm, r.flightS.toFixed(3), r.avgKmh, r.ballsKmh, r.sane], [30, 61, '0.450', 136, 136, true], '비행 시간 = 거리 ÷ 평균 구속');
+    var blind = run(full, { measured: null }), none = run(full);
+    eq(blind, none, '잰 구속이 없으면 전과 같다');
+    var cut = [0, 0.1, 0.2, 0.3, 0.38].map(v.ball), was = run(cut), now = run(cut, { measured: seen });   // 홈 0.07초 앞에서 공을 놓쳤다
+    ok(Math.abs(now.ivb.cm - 61) < Math.abs(was.ivb.cm - 61), '떠오름이 정답 61 에 가까워진다: ' + was.ivb.cm + ' → ' + now.ivb.cm);
+    eq([now.avgKmh, now.ballsKmh, was.avgKmh, was.ballsKmh], [136, 160, 160, 160], 'ballsKmh 는 빌린 구속과 상관없이 첫 공 ~ 끝 공으로 센다');
+    var sharp = full.map(function (b) { return Object.assign({ err: 0.01 }, b); });
+    var ivbAt = function (kmh) { return run(sharp, { measured: { kmh: kmh, low: kmh, high: kmh } }).ivb.cm; }, wide = run(sharp, { measured: seen }).ivb;
+    ok(wide.low <= Math.min(ivbAt(130), ivbAt(142)) && wide.high >= Math.max(ivbAt(130), ivbAt(142)), '범위가 구속의 낮은 값 ~ 높은 값을 감싼다: ' + JSON.stringify(wide));
+    eq(run(full, { kmh: 140, measured: seen }), run(full, { kmh: 140 }), '넣은 구속이 있으면 그 값만 쓴다');
   });
 
   test('무브먼트: 포수 뒤 화면 자리로 회전만의 휨을 되찾는다(가로 30 · 떠오름 61 · 떨어짐 39 cm — 공기 저항 몫은 뺀다)', async function () {

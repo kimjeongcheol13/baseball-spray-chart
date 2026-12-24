@@ -267,9 +267,18 @@ function wobbles(list, fps, { ex, ey }, far = 0) {
   ];
 }
 
-// 넣은 숫자가 틀렸을 때: 구속 ±KMH_ERR(넣었으면) · 카메라 거리 ±cameraErrM(투수판으로 쟀으면 찍은 자리 흔들림만큼)
-function inputWobbles(opts, cameraErrM) {
-  const kmh = opts.kmh > 0 ? [-KMH_ERR, KMH_ERR].map((d) => ({ ...opts, kmh: opts.kmh + d })) : [];
+// 비행 시간을 셀 구속(구속계 값) { kmh, tries(틀렸을 때 다시 계산해 볼 값들) }
+//  · 넣은 구속이 먼저다(±KMH_ERR). 없으면 구속 칸에서 잰 평균 구속 measured { kmh, low, high } 를 구속계 값으로 바꾼다(범위의 두 끝)
+function speedFor(kmh, measured) {
+  if (kmh > 0) return { kmh, tries: [kmh - KMH_ERR, kmh + KMH_ERR] };
+  if (!measured) return { kmh: 0, tries: [] };
+  const [mid, ...ends] = [measured.kmh, measured.low, measured.high].map((avg) => avg / AVG_OF_RELEASE);
+  return { kmh: mid, tries: ends };
+}
+
+// 넣은 숫자가 틀렸을 때: 구속(speedFor 의 tries) · 카메라 거리 ±cameraErrM(투수판으로 쟀으면 찍은 자리 흔들림만큼)
+function inputWobbles(opts, kmhTries, cameraErrM) {
+  const kmh = kmhTries.map((v) => ({ ...opts, kmh: v }));
   const camera = (d) => ({ ...opts, geo: { ...opts.geo, cameraM: opts.geo.cameraM + d } });
   return cameraErrM > 0 ? [...kmh, camera(-cameraErrM), camera(cameraErrM)] : kmh;
 }
@@ -328,25 +337,27 @@ const mirrorX = (b) => ({ ...b, x: 1 - b.x });
 // balls = [{ t, x, y }](영상 시각 순서와 상관없이) · plate = { p, q } 홈플레이트 양 끝 · cameraM = 카메라 ~ 홈 거리 · flightM = 놓는 곳 ~ 홈 거리
 //  · view = 'center'(중계 중견수 화면)면 plate 대신 rubber = { p, q } 투수판 양 끝 · league 로 크기를 잡는다(moveGeo) — 카메라 거리는 비워도 된다
 //  · kmh = 구속(구속계, 없으면 0) — 넣으면 첫 공이 놓는 순간이 아니어도 된다(처음 보인 공부터 찍는다)
+//  · measured = 같은 공을 구속 칸에서 잰 평균 구속 { kmh, low, high } | null — kmh 가 없을 때 비행 시간 = flightM ÷ 평균 구속(docs/MOVE_BENCH.md 「가」)
 //  · cameraErrM = 카메라 거리가 틀렸을 수 있는 정도(m, 투수판으로 쟀을 때 — cameraFromRubber 의 범위) — 범위에 넣는다
 //  → { hb(화면 오른쪽 +), ivb(떠오름, 위 +): 각 { cm, low, high } · dropCm(떨어진 양 = 중력 처짐 − 회전 떠오름, 아래 +) · avgKmh · flightS · balls
-//      · offPath(한 공이 다른 공들의 길에서 벗어남 — 잘못 찍은 공 · 시각이 틀어진 영상) · sane } | null
-export function movement({ balls, plate, rubber = null, view = 'catcher', league = 'pro', cameraM, flightM, size, fps, slow, kmh = 0, cameraErrM = 0, broadcast = true }) {
+//      · ballsKmh(구속과 상관없이 첫 공 ~ 끝 공 시각으로 센 평균 — 끝 공이 일찍 끊겼는지 본다) · offPath(한 공이 다른 공들의 길에서 벗어남 — 잘못 찍은 공 · 시각이 틀어진 영상) · sane } | null
+export function movement({ balls, plate, rubber = null, view = 'catcher', league = 'pro', cameraM, flightM, size, fps, slow, kmh = 0, measured = null, cameraErrM = 0, broadcast = true }) {
   const g = moveGeo({ view, plate, rubber, league, cameraM, cameraErrM, size, broadcast });
   if (balls.length < MIN_BALLS || !g || !(flightM > 0) || !(fps > 0) || !(slow > 0)) return null;
   const roll = rollOf(g.ref, size), level = balls.map(leveler(roll, size));
   const list = (view === 'center' ? level.map(mirrorX) : level).sort((a, b) => a.t - b.t);
-  const opts = { geo: g.geo, flightM, slow, kmh };
+  const speed = speedFor(kmh, measured), opts = { geo: g.geo, flightM, slow, kmh: speed.kmh };
   const base = fitPitch(list, opts);
   if (!base) return null;
   const far = view === 'center' ? list.length - 1 : 0;
   const moved = wobbles(list, fps, startErr(list, base.offs, size, far), far).map((l) => fitPitch(l, opts));
-  const tries = moved.concat(inputWobbles(opts, g.cameraErrM).map((o) => fitPitch(list, o))).filter(Boolean);
+  const tries = moved.concat(inputWobbles(opts, speed.tries, g.cameraErrM).map((o) => fitPitch(list, o))).filter(Boolean);
   const hb = spread(base, tries, 'hb'), ivb = spread(base, tries, 'ivb');
-  const avgKmh = round(flightM / base.flightS * MS_TO_KMH);
+  const avgOver = (sec) => round(flightM / sec * MS_TO_KMH), avgKmh = avgOver(base.flightS);
+  const ballsKmh = avgOver(flightTime(list, { flightM, slow, kmh: 0 }));
   const sane = saneMove({ roll, hb, ivb, avgKmh, startAlong: base.startAlong });
   const offPath = scatterPx(base.offs) > OFF_PATH_PX;
-  return { hb, ivb, dropCm: round(base.drop), avgKmh, flightS: base.flightS, balls: list.length, offPath, sane };
+  return { hb, ivb, dropCm: round(base.drop), avgKmh, ballsKmh, flightS: base.flightS, balls: list.length, offPath, sane };
 }
 
 // 가로 휨(화면 오른쪽 +) → 투수 팔 쪽 + 로 바꾼다. 포수 뒤에서 보면 우투수의 팔 쪽은 화면 왼쪽

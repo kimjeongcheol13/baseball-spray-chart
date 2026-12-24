@@ -1,0 +1,111 @@
+// 동작 분석 — AI 공 찾기(베타): 야구공을 배운 모델(YOLO11)이 프레임마다 공을 찾는다. 켠 기기에서는 이것이 먼저, 못 찾으면 움직임으로 (브라우저 전용 · 계산은 순수 함수)
+//  · 찾은 공은 autoball.js ballWatch 에 덩어리 대신 넘긴다 — 잇기 · 거르기 · 구속 · 발사각 계산은 그대로 쓴다. 못 이으면 여기서도 숫자를 만들지 않는다
+//  · 손 둘레 640 × 640 한 칸만 본다(던진 공은 앞 · 뒤 영상에서 손 둘레 230px 안을 난다). 전체를 줄여 보면 8px 공이 4px 이 되어 놓친다
+//  · 그래픽 칩(WebGPU · 16비트)이 있어야 돈다. 영상은 기기 안에서만 본다
+//  · 모델은 114MB — GitHub 한 파일 한도(100MB) 때문에 둘로 나눠 두고 받아서 붙인다. 출처 · 조건은 vendor/README.md
+export const SIDE = 640;
+const BALL = 2;                // 모델의 종류 번호: 0 글러브 · 1 홈플레이트 · 2 야구공 · 3 투수판
+const MIN_CONF = 0.15;         // 낮게 잡아 많이 찾고, 엉뚱한 것은 길 잇기가 거른다
+const SAME_PX = 0.5;           // 가운데가 공 크기의 이만큼 안이면 같은 공
+const WIDE_FROM = 1.3;         // 폭이 한 칸의 이만큼 안이면 두 칸이 거의 겹친다 → 한 칸만
+const GREY = 114 / 255;        // 영상 밖(모델을 가르칠 때 쓴 빈칸 색)
+export const DOWNLOAD_MB = 143;   // 처음 받는 양: 모델 114 + 돌리는 엔진(ORT) 29
+
+const ORT = new URL('../../vendor/onnxruntime-web-1.31.1/', import.meta.url).href;
+const PARTS = [0, 1].map((k) => new URL(`../../vendor/ball-finder/ball-v4-fp16.onnx.part${k}`, import.meta.url).href);
+export const BIG_FILES = [...PARTS, `${ORT}ort-wasm-simd-threaded.asyncify.wasm`];
+
+// 손을 가운데 둔 한 칸의 왼쪽 위 — 영상 밖으로 나가지 않게 민다(영상이 한 칸보다 작으면 0)
+export function tileAt({ x, y }, { width, height }) {
+  const fit = (v, full) => Math.round(Math.max(0, Math.min(v - SIDE / 2, full - SIDE)));
+  return { left: fit(x, width), top: fit(y, height) };
+}
+
+// 볼 칸들 — 앞 · 뒤 영상의 던진 공은 손 둘레 한 칸, 옆에서 찍은 공(wide: 타구 · 옆 투구)은 몇 장 만에 화면을 가로지르니 왼쪽 · 오른쪽 두 칸
+export function tilesFor(hand, size, wide) {
+  const one = tileAt(hand, size);
+  return wide && size.width > WIDE_FROM * SIDE ? [{ ...one, left: 0 }, { ...one, left: size.width - SIDE }] : [one];
+}
+
+// 그림(ImageData) 한 칸 → 모델 입력(빨강 · 초록 · 파랑 판, 0~1)
+export function inputOf({ data, width, height }, { left, top }) {
+  const n = SIDE * SIDE, out = new Float32Array(3 * n).fill(GREY);
+  for (let y = 0; y < Math.min(SIDE, height - top); y++) {
+    for (let x = 0; x < Math.min(SIDE, width - left); x++) {
+      const from = ((y + top) * width + x + left) * 4, to = y * SIDE + x;
+      for (let c = 0; c < 3; c++) out[c * n + to] = data[from + c] / 255;
+    }
+  }
+  return out;
+}
+
+// 모델 답([가운데 x · y · 폭 · 높이 · 종류별 확신] × 자리 수) → 공 [{ x, y, thick, long, conf }] (그림 전체 px) · 겹친 답은 확신이 큰 것만
+export function ballsOf(answer, count, { left, top }) {
+  const at = (row, i) => answer[row * count + i], found = [];
+  for (let i = 0; i < count; i++) {
+    const conf = at(4 + BALL, i);
+    if (conf < MIN_CONF) continue;
+    const w = at(2, i), h = at(3, i);
+    found.push({ x: at(0, i) + left, y: at(1, i) + top, thick: Math.min(w, h), long: Math.max(w, h), conf });
+  }
+  return oneEach(found);
+}
+
+// 겹친 답은 확신이 큰 것만(한 칸 안에서도 · 겹친 두 칸 사이에서도)
+export function oneEach(found) {
+  const same = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= SAME_PX * Math.max(a.long, b.long);
+  return [...found].sort((a, b) => b.conf - a.conf).reduce((kept, b) => (kept.some((k) => same(k, b)) ? kept : [...kept, b]), []);
+}
+
+// 이 기기에서 돌 수 있나
+export async function canFind() {
+  const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+  return Boolean(adapter && adapter.features.has('shader-f16'));
+}
+
+async function modelBytes() {
+  const parts = await Promise.all(PARTS.map(async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`공 찾기 모델을 받지 못했다(${res.status})`);
+    return res.arrayBuffer();
+  }));
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+
+let loading = null;   // 한 번 만든 엔진(Promise) — 실패하면 잊어 다음에 다시 받는다
+
+async function build() {
+  const ort = await import(`${ORT}ort.webgpu.min.mjs`);
+  ort.env.wasm.wasmPaths = ORT;
+  ort.env.wasm.numThreads = 1;   // GitHub Pages 는 여러 스레드(SharedArrayBuffer)를 못 쓴다
+  const session = await ort.InferenceSession.create(await modelBytes(), { executionProviders: ['webgpu'] });
+  const lookAt = async (image, corner) => {
+    const input = new ort.Tensor('float32', inputOf(image, corner), [1, 3, SIDE, SIDE]);
+    const { [session.outputNames[0]]: out } = await session.run({ [session.inputNames[0]]: input });
+    const balls = ballsOf(out.data, out.dims[2], corner);
+    input.dispose();
+    out.dispose();
+    return balls;
+  };
+  return async (image, corners) => {
+    const all = [];
+    for (const corner of corners) all.push(...await lookAt(image, corner));   // 엔진은 한 번에 하나만
+    return oneEach(all);
+  };
+}
+
+// 누르지 않아도 AI 를 써도 되나 = 새로 받을 큰 파일이 없나(지금 받는 중 · 이미 켜 둔 것 포함)
+//  · 캐시가 지워졌거나 모델 파일이 바뀌었으면 false — 데이터 요금이 들 수 있어 버튼으로 다시 묻는다
+export async function isSaved() {
+  if (loading) return true;
+  try { return (await Promise.all(BIG_FILES.map((url) => caches.match(url)))).every(Boolean); } catch { return false; }
+}
+
+// → (ImageData, 칸들) => 공들
+export function loadFinder() {
+  if (!loading) {
+    loading = build();
+    loading.catch(() => { loading = null; });
+  }
+  return loading;
+}

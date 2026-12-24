@@ -1,7 +1,7 @@
 // 실험 측정(구속 · 회전수)에 쓸 촬영 fps — 파일에 적힌 값, 못 읽으면 사람이 고른 값
 //  · 재생 속도(최대 60)로 어림하지 않는다: 240fps 파일을 30 으로 계산하면 구속 범위가 8배 넓고 회전수는 저장이 막혔다(2026-12-19)
 //  · 파일이 없으면(blob 없음) 묻지 않는다
-import { fileFpsOnce } from './pose.js?v=54';
+import { fileFpsOnce } from './pose.js?v=55';
 import { diagVideo } from './diaglog.js?v=1';
 
 export const ASK_FPS = [30, 60, 120, 240];

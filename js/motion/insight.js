@@ -2,8 +2,8 @@
 //  · 문장은 「무슨 일이 있었는지」만 말한다. 잘했다 · 못했다는 판정은 하지 않는다(카메라 한 대로 잰 값의 정확도를 검증하지 못했다)
 //  · 문장을 가르는 경계값(분리각 15° · 35°, 속도비 0.95 · 1.05, 변화 % (rules.js) · 3°)은 말을 고르기 위한 가정값이다. 평가 기준이 아니다
 import { REFERENCE } from './reference.js?v=2';
-import { MIN_CHANGE_PCT, MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS } from './rules.js?v=16';
-import { orderDoubt } from './metrics.js?v=28';
+import { MIN_CHANGE_PCT, MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS } from './rules.js?v=17';
+import { orderDoubt, NO_SWING_TEXT } from './metrics.js?v=29';
 
 // 선수용 현장 말(fieldtalk.js)도 이 값을 그대로 쓴다 — 두 화면이 같은 결과를 다르게 말하지 않게
 export const SEP_SMALL = 15, SEP_LARGE = 35;  // 분리각(반올림한 값): 이보다 작으면 「거의 한 덩어리」 · 크면 「크게 먼저」
@@ -119,6 +119,7 @@ export const depthText = (r) => (r.view === 'depth' ? DEPTH_TEXT[r.mode] || DEPT
 //  · spread: 이번 결과의 흔들림 폭 { pelvisPeak, trunkPeak, maxSeparation } (spread.js) · 없으면 폭을 0 으로 본다
 export function summaryLines(result, prev, spread = {}, caution = {}) {
   const m = result.metrics, lines = [];
+  if (result.quality.notes.includes('noSwing')) return [{ tone: 'warn', text: NO_SWING_TEXT }];
   if (result.quality.notes.includes('noRotation')) return [{ tone: 'warn', text: '빠른 회전 동작을 찾지 못해서 순서와 속도는 풀이하지 않았어요. 스윙 · 투구가 들어간 구간인지 확인해 주세요.' }];
   if (result.quality.level === 'low') lines.push({ tone: 'warn', text: '신뢰도가 낮아요. 아래 숫자는 참고만 하고, 영상과 순서 위주로 봐 주세요.' });
   lines.push(...cautionLines(caution));

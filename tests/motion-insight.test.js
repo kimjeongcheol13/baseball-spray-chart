@@ -16,7 +16,7 @@
   }
 
   test('(준비) 풀이 · 참고 범위 · 끌어다 놓기 모듈을 불러온다', async function () {
-    I = await import('/js/motion/insight.js?v=26');
+    I = await import('/js/motion/insight.js?v=27');
     R = await import('/js/motion/reference.js?v=2');
     D = await import('/js/motion/drop.js?v=1');
     ok(I.summaryLines && I.readText && I.referenceLine && I.positionIn && R.REFERENCE && D.videoFrom && D.attachDrop, '모듈 로드');
@@ -64,6 +64,7 @@
   });
 
   test('한눈에 보기: 회전을 못 찾으면 풀이하지 않고, 신뢰도가 낮으면 맨 앞에 알린다', async function () {
+    eq(I.summaryLines(result({ quality: { level: 'low', notes: ['noSwing'] } }), null).length, 1, '스윙이 없으면 직접 고르라는 안내 한 줄만');
     var none = I.summaryLines(result({ quality: { level: 'low', notes: ['noRotation'] } }), null);
     eq(none.length, 1, '문장 하나'); ok(none[0].text.indexOf('풀이하지 않았어요') > 0, none[0].text);
     var low = I.summaryLines(result({ quality: { level: 'low', notes: ['jumpy'] } }), null);
@@ -71,7 +72,7 @@
   });
 
   test('숫자마다 읽는 법: 화면에 나오는 지표 모두에 한 줄이 있다', async function () {
-    var M = await import('/js/motion/metrics.js?v=28');
+    var M = await import('/js/motion/metrics.js?v=29');
     ['bat', 'pitch'].forEach(function (mode) {
       M.metricList(mode).forEach(function (m) { ok(I.readText(m.key).length > 10, mode + ' · ' + m.key + ' 설명 없음'); });
     });

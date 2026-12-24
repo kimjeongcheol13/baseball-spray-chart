@@ -1,13 +1,13 @@
 // 동작 분석 — 한 장 리포트의 내용(글자 · 숫자만). 그리기는 report-draw.js, 버튼은 page-report.js
 //  · 화면의 숫자 칸과 같은 규칙을 그대로 쓴다: 값 · ± · 참고 범위(insight.js) · 지난 기록 대비 · 회전 순서(metrics.js) · 경기 기록(gamelink.js)
 //  · 투수판 · 타자판은 따로 짜지 않는다 — 지표 목록(metricList) · 참고 범위 · 경기 기록 칸이 mode 를 따라 바뀐다
-import { metricList, eventName, momentName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT } from './metrics.js?v=28';
-import { summaryLines, referenceLine, changeList } from './insight.js?v=26';
-import { headline, talkRows } from './fieldtalk.js?v=22';
+import { metricList, eventName, momentName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT } from './metrics.js?v=29';
+import { summaryLines, referenceLine, changeList } from './insight.js?v=27';
+import { headline, talkRows } from './fieldtalk.js?v=23';
 import { GAME_ROWS, gameWarnings } from './gamelink.js?v=1';
-import { savedMatch } from './export.js?v=31';
+import { savedMatch } from './export.js?v=32';
 import { samePerson } from './players.js?v=1';
-import { oldCalc } from './analyze.js?v=49';
+import { oldCalc } from './analyze.js?v=50';
 
 const ROLE = { bat: '타자', pitch: '투수' };
 const AUDIENCE = { player: '선수용', analyst: '전력분석용' };
@@ -74,9 +74,10 @@ function playerModel(r, s, prev, caution, { name, side, at, stats }) {
 //  · cur = { mode, hand, range, metrics(summarize 결과) }. self = 지금 분석과 똑같이 저장된 기록(export.js savedMatch — JSON 내보내기와 같은 규칙).
 //    방금 저장했거나 불러온 기록이면 찾고, 아직 저장하지 않은 분석이면 null
 //  · prev = self 보다 먼저 저장한 같은 동작 · 같은 방향 기록 중 가장 최근(계산 규칙이 바뀌기 전 숫자는 건너뛴다). 같은 선수 = players.js 로 묶은 이름까지, 이름이 비었으면 아무 선수
+const hasNumbers = (metrics) => Object.values(metrics || {}).some((v) => typeof v === 'number');   // 스윙이 없어 숫자를 비운 기록은 견줄 것이 없다
 export function pickRecords(log, cur, name, links) {
   const { self, older } = olderThan(log, cur);
-  const same = (e) => e.mode === cur.mode && e.hand === cur.hand && e.metrics && !oldCalc(e);
+  const same = (e) => e.mode === cur.mode && e.hand === cur.hand && hasNumbers(e.metrics) && !oldCalc(e);
   const prev = older.find((e) => same(e) && (!name || samePerson(links, e.name, name))) || null;
   return { self, prev };
 }

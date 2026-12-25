@@ -2,10 +2,10 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=50';
-import { WRIST_SEEN_MIN, SWING_HAND_MIN, MOMENT_SPLIT_S } from './rules.js?v=17';
-import { LM, visible } from './landmarks.js?v=11';
-import { estimateSpread, spreadQuality, momentQuality } from './spread.js?v=47';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=52';
+import { WRIST_SEEN_MIN, SWING_HAND_MIN, MOMENT_SPLIT_S } from './rules.js?v=19';
+import { LM, visible } from './landmarks.js?v=13';
+import { estimateSpread, spreadQuality, momentQuality } from './spread.js?v=49';
 import { loadLandmarker, estimateFps, FpsError, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=59';
 import { StallError } from './decode.js?v=14';
 import { findBatter } from './findbatter.js?v=22';

@@ -1052,6 +1052,26 @@
     eq([borrowed(), hasAvg()], ['', true], text('expResult'));
   });
 
+  test('칸에 머문 채 영상이 바뀌면 공마다 다른 값(알고 있는 구속 · 바퀴 수)만 처음 값 — 거리 · 걸음 수는 그대로', async function () {
+    var asked = function () { return /거꾸로 재면/.test(text('expResult')); };
+    var speedInputs = function () { return ['flight', 'known', 'steps'].map(function (key) { return input(key).value; }); };
+    await kind('구속');
+    await enter('flight', '12.52');
+    await enter('known', '130');
+    await enter('steps', '5');
+    await measureSpeed(27);
+    eq(asked(), true, '아는 구속을 넣으면 배수를 거꾸로 잰다: ' + text('expResult'));
+    await newVideo();
+    eq(speedInputs(), ['12.52', '', '5'], '구속 칸');
+    await measureSpeed(27);
+    ok(/km\/h/.test(text('expResult')) && !asked(), '다음 공에 앞 공의 구속을 쓰지 않는다: ' + text('expResult'));
+    await kind('회전수');
+    await enter('turns', '3');
+    await newVideo();
+    eq(input('turns').value, '1', '회전수 칸');
+    await kind('구속');
+  });
+
   test('「카메라 자리」는 찍는 줄들 위에 있고, 중계 화면에서 구속을 안 쟀으면 찍기 전에 그 밑에서 먼저 재라고 한다', async function () {
     win.__found = null;   // 저절로 찾은 공이 없는 새 영상 — 아무것도 안 찍힌 채로 본다
     await newVideo();

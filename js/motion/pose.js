@@ -7,8 +7,8 @@
 import { snapFps } from './signal.js?v=7';
 import { mapToFrame, cropBox } from './view.js?v=15';
 import { BOOST, blendResults, clampTo, worthZoom, keepZoomed } from './boost.js?v=1';
-import { wholeIn } from './autopick.js?v=19';
-import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=13';
+import { wholeIn } from './autopick.js?v=21';
+import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=15';
 import { decodeAt, fileFps, StallError } from './decode.js?v=14';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
 import { diagVideo, diagNote, diagError } from './diaglog.js?v=1';

@@ -4,7 +4,7 @@
 //  · 순수 계산(findMoments)과 영상 읽기(scanVideo)를 나눠, 계산은 테스트로 확인한다
 import { frameDiff, isCut } from './track.js?v=15';
 import { LM, visible } from './landmarks.js?v=13';
-import { decodeAt } from './decode.js?v=12';
+import { decodeAt, StallError } from './decode.js?v=14';
 
 const SCAN_W = 64, SCAN_H = 36;             // 견줄 화면 크기(픽셀)
 const SCAN_RATE = 4;                        // 재생 배속
@@ -233,6 +233,7 @@ async function scanDecoded(blob, video, duration, step, take, shouldStop) {
     }
     return true;
   } catch (e) {
+    if (e instanceof StallError) throw e;   // 재생하며 훑으면 찾은 순간이 달라진다
     console.warn('[motion] 차례대로 풀어 훑다 실패해 재생하며 훑는다', e);
     return false;
   }

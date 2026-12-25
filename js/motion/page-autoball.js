@@ -10,7 +10,7 @@ import { THROW_LOOK, findSeenThrow, findThrow, throwMarks, throwScene } from './
 import { DOWNLOAD_MB, canFind, isHandheld, isSaved, loadFinder, tilesFor } from './aiball.js?v=1';
 import { spinOf } from './page-autospin.js?v=26';
 import { SANE } from './experiments.js?v=11';
-import { decodeAt } from './decode.js?v=12';
+import { decodeAt, StallError } from './decode.js?v=14';
 import { filedFps, pickedFps, needsFps } from './fpsask.js?v=15';
 import { frameCell } from './timeaxis.js?v=1';
 import { seekHidden, withHiddenVideo } from './page-kino.js?v=27';
@@ -100,7 +100,11 @@ async function readFrames({ times, at }, slow, makeEach, shouldStop) {
     if (shownAt === shown) return;   // 두 칸이 같은 그림
     shown = shownAt;
     await each(frame, shownAt / slow);
-  }, { shouldStop }).catch((e) => { console.warn('[motion] 공 찾기: 차례대로 풀기 실패 — 옮겨 읽기로', e); return false; });
+  }, { shouldStop }).catch((e) => {
+    if (e instanceof StallError) throw e;   // 옮겨 읽으면 다른 숫자가 나온다 → 숫자 없이 알린다
+    console.warn('[motion] 공 찾기: 차례대로 풀기 실패 — 옮겨 읽기로', e);
+    return false;
+  });
   if (done) return;
   each = makeEach();
   await withHiddenVideo(async (v) => {
@@ -153,7 +157,12 @@ async function measure({ clip, main, hand, slow, throwing }, shouldStop, asked) 
     try {
       ai = await loadFinder();
       found = shouldStop() ? null : await search(seenAt);
-    } catch (e) { console.warn('[motion] AI 공 찾기 실패 — 움직임으로 찾는다', e); broken = true; wrong = Boolean(e.wrongAnswer); }
+    } catch (e) {
+      if (e instanceof StallError) throw e;
+      console.warn('[motion] AI 공 찾기 실패 — 움직임으로 찾는다', e);
+      broken = true;
+      wrong = Boolean(e.wrongAnswer);
+    }
     if (wrong) turnOffAi();
     if (shouldStop()) return null;
   }
@@ -166,7 +175,10 @@ async function measure({ clip, main, hand, slow, throwing }, shouldStop, asked) 
   }
   if (!found) return broken && !wrong ? { say: 'aiFailed', offerAi: true } : { say: how.none, offerAi: !useAi || wrong };
   const spin = how.spin ? await spinOf(found, spinInput(clip, slow, k, tall), shouldStop)
-    .catch((e) => { console.warn('[motion] 회전수 재기 실패', e); return { why: 'unclear' }; }) : null;   // 회전수를 못 재도 구속은 보인다
+    .catch((e) => {   // 회전수를 못 재도 구속은 보인다
+      console.warn('[motion] 회전수 재기 실패', e);
+      return { why: e instanceof StallError ? 'stalled' : 'unclear' };
+    }) : null;
   if (shouldStop()) return null;
   return { say: 'found', size, stepS: seenAt.stepS, found, byAi, offerAi: wrong || (throwing && (!useAi || broken)), forward: scene.forward, staturePx: tall, feet: found.feet, pitch, spin };   // 찾았어도 AI 가 더 끝까지 따라간다
 }

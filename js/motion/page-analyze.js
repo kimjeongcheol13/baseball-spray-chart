@@ -2,11 +2,12 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=55';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=53';
 import { WRIST_SEEN_MIN, SWING_HAND_MIN, MOMENT_SPLIT_S } from './rules.js?v=19';
 import { LM, visible } from './landmarks.js?v=13';
-import { estimateSpread, spreadQuality, momentQuality } from './spread.js?v=52';
+import { estimateSpread, spreadQuality, momentQuality } from './spread.js?v=50';
 import { loadLandmarker, estimateFps, FpsError, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=60';
+import { StallError } from './decode.js?v=14';
 import { findBatter } from './findbatter.js?v=23';
 import { findPitcher } from './findpitcher.js?v=17';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
@@ -57,6 +58,7 @@ const ENGINE_FAIL_TEXT = '분석 엔진을 불러오거나 실행하지 못했�
 // 분석하다 난 오류 → 화면에 보여 줄 까닭(한꺼번에 분석도 쓴다)
 export function whyFailed(e) {
   if (e instanceof FpsError) return e.message;
+  if (e instanceof StallError) return e.message;
   return e instanceof LimitError ? LIMIT_FAIL_TEXT : ENGINE_FAIL_TEXT;
 }
 
@@ -153,7 +155,7 @@ function readOrRescue(opt, range, hz, autoHand = false) {
     failed: ({ last, hand }) => !analyzeMotion(inputOf(last.read.clip, { ...opt, hand: hand || opt.hand }, null)).ok,
     able: () => rescuable,
     begin: () => { rescuing = true; },
-    fatal: (e) => e instanceof CutError,
+    fatal: mustTell,
     giveUp: ({ last }, why) => { rescuing = false; setRegion(last.region, last.regionAuto); diagNote('rescue', { used: '처음', why }); },
   });
 }
@@ -489,7 +491,9 @@ async function afterCut(run) {
     return run().catch((again) => { throw new CutError(String((again && again.message) || again)); });
   }
 }
-const throwCut = (e) => { if (e instanceof CutError) throw e; };
+// 더 읽어도 소용없는 실패 — 앞서 읽은 것으로 숫자를 내지 않고 던진다(평소와 다른 숫자가 된다)
+const mustTell = (e) => e instanceof CutError || e instanceof StallError;
+const throwCut = (e) => { if (mustTell(e)) throw e; };
 
 // 엔진을 준비해 지금 네모로 구간을 읽는다(pose.js samplePoses 의 결과 그대로)
 async function sampleRange(opt, range, hz) {

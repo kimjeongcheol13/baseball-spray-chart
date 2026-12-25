@@ -5,46 +5,15 @@
   var T = window.__T, ok = T.ok, eq = T.eq, test = T.test;
   var NO_LIB = '분석에 필요한 파일을 받지 못해서', NO_FPS = '이 영상 파일에서 1초에 몇 장인지 읽을 수 없어요';
   var source = async function (path) { return (await fetch(path)).text(); };
-  var urlIn = function (code, name) { return code.match(new RegExp(name.replace('.', '\\.') + '\\?v=\\d+'))[0]; };
 
-  // 메모리에서 바로 읽는 Blob: 진짜 Blob 은 읽기를 다른 프로세스에 맡기는데, 그 사이 가상 시계가 수십 초씩 앞서가 GitHub 에서 예산(600초)을 다 썼다
-  //  · 진짜 Blob 으로 읽는 것은 첫 테스트에서 한 번 본다
-  var RealBlob = window.Blob;
-  function bytesOf(part) { return part instanceof MemoryBlob ? part.bytes : part; }
-  function MemoryBlob(parts, options) {
-    this.bytes = new Uint8Array(parts.reduce(function (n, part) { return n + bytesOf(part).length; }, 0));
-    parts.reduce(function (at, part) { this.bytes.set(bytesOf(part), at); return at + bytesOf(part).length; }.bind(this), 0);
-    this.size = this.bytes.length;
-    this.type = (options && options.type) || '';
-  }
-  MemoryBlob.prototype.slice = function (from, to) { return new MemoryBlob([this.bytes.slice(from, to)]); };
-  MemoryBlob.prototype.arrayBuffer = async function () { return this.bytes.slice().buffer; };
-  window.Blob = MemoryBlob;
+  // 메모리에서 바로 읽는 Blob(tests/fake-video.js) — 진짜 Blob 으로 읽는 것은 첫 테스트에서 한 번 본다
+  var RealBlob = window.Blob, MemoryBlob, mp4, u16, openPage, giveVideo;
+  test('(준비) 가짜 영상 파일을 만드는 도구를 불러온다', async function () {
+    var F = await import('/tests/fake-video.js');
+    MemoryBlob = window.Blob = F.MemoryBlob; mp4 = F.mp4; u16 = F.u16; openPage = F.openPage; giveVideo = F.giveVideo;
+  });
 
-  // ── 영상 파일 만들기 ──
-  function u16(n) { return [(n >> 8) & 255, n & 255]; }
-  function u32(n) { return u16(n >>> 16).concat(u16(n & 65535)); }
-  function zeros(n) { return new Array(n).fill(0); }
-  function text(s) { return s.split('').map(function (c) { return c.charCodeAt(0); }); }
-  function box(type, parts) { var body = [].concat.apply([], parts); return u32(8 + body.length).concat(text(type), body); }
-  var FLAT = [].concat(u32(65536), zeros(12), u32(65536), zeros(12), u32(0x40000000));
-  // 프레임 그림은 없고 목록만 있는 mp4: 1초에 fps 장, count 장
-  function mp4(fps, count) {
-    var avcC = box('avcC', [[1, 0x42, 0, 0x1e, 0xff, 0xe1], u16(4), [0x67, 0x42, 0, 0x1e], [1], u16(2), [0x68, 0xce]]);
-    var avc1 = box('avc1', [zeros(6), u16(1), zeros(16), u16(320), u16(240), u32(0x480000), u32(0x480000), u32(0), u16(1), zeros(32), u16(24), [255, 255], avcC]);
-    var stbl = box('stbl', [
-      box('stsd', [u32(0), u32(1), avc1]), box('stts', [u32(0), u32(1), u32(count), u32(1000)]),
-      box('stsc', [u32(0), u32(1), u32(1), u32(count), u32(1)]), box('stsz', [u32(0), u32(1), u32(count)]), box('stco', [u32(0), u32(1), u32(0)]),
-    ]);
-    var dinf = box('dinf', [box('dref', [u32(0), u32(1), box('url ', [u32(1)])])]);
-    var mdia = box('mdia', [
-      box('mdhd', [u32(0), u32(0), u32(0), u32(fps * 1000), u32(count * 1000), u16(0x55c4), u16(0)]),
-      box('hdlr', [u32(0), u32(0), text('vide'), zeros(12), [0]]), box('minf', [box('vmhd', [u32(1), zeros(8)]), dinf, stbl]),
-    ]);
-    var tkhd = box('tkhd', [u32(3), u32(0), u32(0), u32(1), u32(0), u32(1000), zeros(16), FLAT, u32(320 << 16), u32(240 << 16)]);
-    var mvhd = box('mvhd', [u32(0), u32(0), u32(0), u32(1000), u32(1000), u32(65536), u16(256), zeros(10), FLAT, zeros(24), u32(2)]);
-    return new Blob([new Uint8Array([].concat(box('ftyp', [text('isom'), u32(0), text('isom')]), box('moov', [mvhd, box('trak', [tkhd, mdia])])))], { type: 'video/mp4' });
-  }
+  // ── 영상 파일 만들기(webm) ──
   function el(id, body) { return id.concat([0x40 | (body.length >> 8), body.length & 255], body); }
   var OPEN = [0x01, 255, 255, 255, 255, 255, 255, 255];   // 크기를 모르는 상자(녹화하며 쓴 파일)
   // 크롬 화면 녹화처럼 쓴 webm: 시각은 1000분의 1초, 소리(1번) · 영상(2번), 묶음 하나에 30장 · shake(k) = k번째 장이 얼마나 늦나(ms)
@@ -134,24 +103,6 @@
   });
 
   // ── 화면 ──
-  // motion.html 을 넣은 틀 → { win, load(파일 이름) }. base = 모듈을 부를 곳
-  async function openPage(base) {
-    var frame = document.createElement('iframe');
-    var loaded = new Promise(function (r) { frame.addEventListener('load', r); });
-    frame.srcdoc = (await source('/motion.html')).replace(/<script[\s\S]*?<\/script>/g, '').replace(/<head[^>]*>/, '$&<base href="/">');
-    document.body.append(frame);
-    await loaded;
-    var win = frame.contentWindow, app = await source('/js/motion/app.js');
-    win.Blob = MemoryBlob;
-    return { frame: frame, win: win, load: function (name) { return win.eval('import("' + base + urlIn(app, name) + '")'); } };
-  }
-  function giveVideo(page, blob) {
-    Object.defineProperty(page.el.video, 'videoWidth', { value: 320 });
-    Object.defineProperty(page.el.video, 'videoHeight', { value: 240 });
-    page.state.file = { blob: blob, name: 'a.mp4', size: blob.size, sig: 'a' };
-    page.state.range = { start: 0, end: 0.2 };
-  }
-
   test('「분석 시작」: 라이브러리가 안 오면 화면에 알리고 숫자를 하나도 내지 않는다', async function () {
     var at = await openPage('/__lib-none/js/motion/');
     var page = await at.load('page.js'), run = await at.load('page-analyze.js');

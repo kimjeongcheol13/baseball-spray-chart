@@ -1,13 +1,13 @@
 // 동작 분석(컴퓨터 전용 · motion-pc.html) — 두 대로 찍은 영상을 고르면 같은 공 · 같은 순간을 찾아 3D 로 합친다
 //  · 폰 화면(motion.html)과 상태를 나누지 않는다. 기록에 저장한 영상을 꺼내 쓰기만 하고, 저장하지는 않는다(엑셀로만 내려받는다)
 import { settleDuration } from './capture.js?v=1';
-import { warmLib } from './decode.js?v=12';
+import { StallError, warmLib } from './decode.js?v=14';
 import { drawOverlay } from './overlay.js?v=22';
 import { readSameBall } from './pairball.js?v=27';
 import { sameFile } from './pairup.js?v=1';
 import { hideResult, showResult } from './pc-result.js?v=13';
 import { readPlayers, samePerson } from './players.js?v=1';
-import { accountVideos, localVideos, openSaved } from './saved.js?v=18';
+import { accountVideos, localVideos, openSaved } from './saved.js?v=16';
 import { setSlow } from './slow.js?v=1';
 import { FpsError, estimateFps } from './pose.js?v=60';
 import { hasSession } from './sync.js?v=7';
@@ -362,7 +362,7 @@ async function run() {
     await analyze();
   } catch (e) {
     console.error('[motion-pc]', e);
-    say(e instanceof FpsError ? e.message : '분석하다 멈췄어요. 인터넷 연결을 확인하고 다시 눌러 주세요.', true);
+    say(e instanceof FpsError || e instanceof StallError ? e.message : '분석하다 멈췄어요. 인터넷 연결을 확인하고 다시 눌러 주세요.', true);
   } finally {
     running = false;
     $('pcRun').textContent = '3D 로 분석';

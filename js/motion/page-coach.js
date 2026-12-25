@@ -17,7 +17,7 @@ import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=
 import { renderGroups } from './page-group.js?v=45';
 import { loadLog } from './store.js?v=4';
 import { framingGap } from './framing.js?v=24';
-import { ANALYSIS_V, oldCalc } from './analyze.js?v=55';
+import { ANALYSIS_V, oldCalc } from './analyze.js?v=53';
 import { state, el, node } from './page.js?v=54';
 
 const RESULT_KEY = 'sl_motion_coach', VERIFY_KEY = 'sl_motion_verify', PLAN_KEY = 'sl_motion_plan', KEEP = 100, OTHERS_MAX = 5;

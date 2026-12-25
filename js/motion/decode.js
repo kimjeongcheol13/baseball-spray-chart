@@ -9,8 +9,8 @@
 //  · 12-02 확인: 영상 5개(보통 1 · 조각난 4) 3초 구간에서 옮겨 읽은 프레임과 픽셀까지 같았고,
 //    선수 네모 있음 · 없음 모두 관절 좌표가 같았다
 //  · mp4 상자 읽기는 mp4box.js(BSD-3-Clause). 쓸 때만 받는다. 버전은 고정한다
-import { diagVideo } from './diaglog.js?v=1';
-import { flips } from './pause.js?v=2';
+import { diagNote, diagVideo } from './diaglog.js?v=1';
+import { flips, gpuLost, untilVisible } from './pause.js?v=2';
 import { isWebm, webmFps } from './webmfps.js?v=1';
 
 // 저장소 vendor/ 에 넣은 mp4box.js(BSD-3-Clause) — 같은 사이트에서 받는다(vendor/README.md)
@@ -27,8 +27,11 @@ const LIB_PAUSE_MS = 1000;
 const FEED_AHEAD = 6;
 // 아직 엔진에 안 넣은 풀린 프레임을 이만큼까지만 들고 있는다(프레임을 오래 쥐면 디코더가 멈춘다)
 const HOLD_MAX = 3;
-// 디코더가 이만큼 아무것도 안 내놓으면 멈춘 것으로 보고 던진다(옮겨 읽기로 다시 읽는다)
+// 디코더가 이만큼 아무것도 안 내놓으면 멈춘 것으로 본다
 const STALL_MS = 4000;
+// 한 번 읽는 동안 디코더를 이만큼까지 써 본다(처음 1 + 새로 3). 새 디코더는 멈춘 칸부터 이어서 푼다
+const DECODER_TRIES = 4;
+const RETRY_PAUSE_MS = 500;   // 오류는 바로 나므로 잠깐 쉬었다가 새로 만든다(멈춘 것은 이미 STALL_MS 기다렸다)
 // 잇달아 이만큼 실패한 파일만 포기한다 — 기기가 잠깐 바빠 한 번 멈춘 것으로 포기하면 남은 영상을 모두 재생하며 읽게 되고,
 //  그러다 20초 구간이 통째로 빠져 투구를 놓쳤다(v2 107.7초, 2026-12-07)
 const GIVE_UP_AFTER = 4;
@@ -44,6 +47,13 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // mp4box.js 를 못 받았다 — 영상은 멀쩡할 수 있으니 「못 읽는 영상」과 가른다(pose.js estimateFps)
 export class LibError extends Error {}
+
+// 새 디코더로도 멈춘다 → 옮겨 읽지 않고 멈춘다. message 를 그대로 화면에 보여 준다
+//  · 옮겨 읽으면 바로 옆 그림이 들어가 같은 영상의 숫자가 알림 없이 달라졌다(240fps 투구 몸통 1136 → 1395°/s, 2026-12-24 · #577)
+const STALL_TEXT = '영상을 푸는 장치가 멈춰서 끝까지 읽지 못했어요. 틀린 숫자가 나올 수 있어 여기서 멈췄어요. 다른 앱이나 탭을 닫고 다시 눌러 주세요.';
+export class StallError extends Error {
+  constructor() { super(STALL_TEXT); }
+}
 
 // 파일을 fetch 로 다 받은 뒤에 부른다: import 는 한 번 실패하면 새로고침 전까지 다시 안 받는 브라우저가 있다
 async function importLib() {
@@ -364,26 +374,49 @@ function countFail(blob) {
 //  · each 가 끝나면 프레임을 닫는다
 //  · 못 쓰는 영상 · 브라우저면 each 를 한 번도 부르지 않고 false
 //  · 끝까지 했으면 true, shouldStop 으로 멈췄으면 'stopped'
-//  · 도중에 디코더가 실패 · 멈추면 던진다(부른 쪽이 옮겨 읽기로 처음부터 다시 읽는다)
+//  · 도중에 디코더가 멈추거나 깨지면 새 디코더로 다음 칸부터 이어서 푼다 — each 는 칸마다 한 번, 같은 그림을 받는다(숫자가 같다)
+//  · 새 디코더로도 멈추면 StallError 를 던진다(부른 쪽은 옮겨 읽지 말고 알린다)
+//  · 새 디코더로도 깨지면(오류) 그 오류를 던진다 — 못 푸는 파일이라 언제 읽어도 같다(부른 쪽이 옮겨 읽기로 처음부터 다시 읽는다)
 export async function decodeAt(blob, video, times, each, { shouldStop } = {}) {
   const prep = await prepareOnce(blob, video);
-  const plan = prep && times.length ? planOf(prep, times) : null;
-  if (!plan) return false;
+  if (!prep || !times.length || !planOf(prep, times)) return false;
   const before = flips();
   try {
-    const result = await runDecoder(blob, prep, plan, each, shouldStop);
+    const result = await decodeOn(blob, prep, times, each, shouldStop);
     fails.delete(blob);
     return result;
   } catch (e) {
-    if (flips() === before) countFail(blob);   // 화면이 가려져 끊긴 것은 파일 탓이 아니다
+    const fileFault = !(e instanceof StallError) && flips() === before;   // 멈췄거나 화면이 가려져 끊긴 것은 파일 탓이 아니다
+    if (fileFault) countFail(blob);
     throw e;
   }
 }
 
-// 무엇을 풀지: 칸마다 고른 프레임 · 풀 범위 · 읽을 바이트 범위 → 계획 또는 null(너무 크면)
-function planOf({ samples, starts }, times) {
+// 디코더가 멈추거나 깨지면 새 디코더로 이어 가며 끝까지 푼다 → decodeAt 의 결과
+async function decodeOn(blob, prep, times, each, shouldStop) {
+  const order = { lastK: -1 };   // 엔진에 넘긴 마지막 칸 — 새 디코더는 그다음 칸부터
+  let stalled = false;           // 한 번이라도 멈췄나 — 그러면 그 뒤 무엇 때문에 안 되든 옮겨 읽지 않는다
+  for (let tries = 1; ; tries++) {
+    try {
+      return await runDecoder(blob, prep, planOf(prep, times, order.lastK + 1), each, order, shouldStop);
+    } catch (e) {
+      const gpuGone = Boolean(e.decoder) && gpuLost();   // 디코더도 같이 끊겼다
+      stalled = stalled || Boolean(e.stalled) || gpuGone;
+      const failure = stalled ? new StallError() : e;
+      if (!e.decoder || gpuGone) throw failure;   // each(엔진) 가 던진 것 · GPU 가 끊긴 것은 디코더를 바꿔도 소용없다
+      diagNote('decodeRetry', { tries, done: order.lastK + 1, total: times.length, error: e.message });
+      if (order.lastK + 1 === times.length) return true;   // 다 넘긴 뒤에 멈췄다
+      if (tries === DECODER_TRIES) throw failure;
+      await untilVisible();   // 폰은 가려진 동안 디코더를 안 줄 수 있다
+      if (!e.stalled) await sleep(RETRY_PAUSE_MS);
+    }
+  }
+}
+
+// 무엇을 풀지: 칸마다 고른 프레임 · 풀 범위 · 읽을 바이트 범위 → 계획 또는 null(너무 크면). from = 이 칸부터(앞 칸은 이미 넘겼다)
+function planOf({ samples, starts }, times, from = 0) {
   const picks = framesAt(times, starts);
-  const { first, last } = decodeSpan(picks, samples.map((s) => s.is_sync), starts);
+  const { first, last } = decodeSpan(picks.slice(from), samples.map((s) => s.is_sync), starts);
   let base = Infinity, end = 0;
   for (let i = first; i <= last; i++) {
     base = Math.min(base, samples[i].offset);
@@ -391,18 +424,17 @@ function planOf({ samples, starts }, times) {
   }
   if (end - base > MAX_SPAN_BYTES) return skip(`읽을 데이터가 너무 큼 ${Math.round((end - base) / 1e6)}MB`);
   const wanted = new Map();
-  picks.forEach((i, k) => wanted.set(i, [...(wanted.get(i) || []), k]));
+  picks.forEach((i, k) => { if (k >= from) wanted.set(i, [...(wanted.get(i) || []), k]); });
   const stamp = (i) => Math.round(starts[i] * 1e6);
   const byStamp = new Map();
   for (let i = first; i <= last; i++) byStamp.set(stamp(i), i);
   const shownAt = picks.map((i) => starts[i]);   // 칸마다 실제로 쓰인 프레임의 시각
-  return { first, last, base, end, wanted, stamp, byStamp, shownAt, total: times.length };
+  return { first, last, base, end, wanted, stamp, byStamp, shownAt, total: times.length - from };
 }
 
-async function runDecoder(blob, prep, plan, each, shouldStop) {
+async function runDecoder(blob, prep, plan, each, order, shouldStop) {
   const bytes = await readBytes(blob, plan.base, plan.end);
   const io = openDecoder(prep, plan);
-  const order = { lastK: -1 };
   let next = plan.first, done = 0;
   try {
     io.decoder.addEventListener('dequeue', io.nudge);
@@ -428,10 +460,12 @@ async function runDecoder(blob, prep, plan, each, shouldStop) {
 
 // 디코더와 그 출력: 풀린 프레임 중 쓸 것만 held 에 모은다
 //  · wait() 는 무슨 일이 생기면 끝나고, STALL_MS 동안 아무 일도 없으면 던진다
+//  · 디코더 탓인 오류에는 decoder 표시를 단다(멈춘 것은 stalled 도) → decodeOn 이 새 디코더로 이어 간다
 function openDecoder({ width, height }, { byStamp, wanted }) {
   const io = { held: [], failed: null, flushed: false, wake: () => {} };
   io.nudge = () => { const w = io.wake; io.wake = () => {}; w(); };
   io.fail = (e) => { io.failed = io.failed || e; io.nudge(); };
+  io.broke = (e) => io.fail(Object.assign(new Error(`디코더 오류 ${e.name}: ${e.message}`), { decoder: true }));
   const output = (frame) => {
     const i = byStamp.get(frame.timestamp);
     const sameSize = frame.displayWidth === width && frame.displayHeight === height;
@@ -439,9 +473,10 @@ function openDecoder({ width, height }, { byStamp, wanted }) {
     if (wanted.has(i) && !io.failed) io.held.push({ i, frame }); else frame.close();
     io.nudge();
   };
-  io.decoder = new VideoDecoder({ output, error: io.fail });
+  io.decoder = new VideoDecoder({ output, error: io.broke });
   io.wait = () => new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('디코더가 멈췄다')), STALL_MS);
+    const stall = () => reject(Object.assign(new Error('디코더가 멈췄다'), { decoder: true, stalled: true }));
+    const timer = setTimeout(stall, STALL_MS);
     io.wake = () => { clearTimeout(timer); resolve(); };
   });
   return io;
@@ -456,7 +491,7 @@ function feed(io, next, { last, base, stamp }, { samples, timescale }, bytes) {
   }
   if (next > last && !io.flushed) {
     io.flushed = true;
-    io.decoder.flush().then(() => { io.flushed = 'done'; io.nudge(); }, io.fail);
+    io.decoder.flush().then(() => { io.flushed = 'done'; io.nudge(); }, io.broke);
   }
   return next;
 }
@@ -469,11 +504,11 @@ const chunkOf = (s, timestamp, timescale, bytes, base) => new EncodedVideoChunk(
 });
 
 // 풀린 프레임 하나를 그 프레임을 쓰는 칸들에 차례대로 넘기고 닫는다 → 넘긴 칸 수
-//  · 엔진은 앞 칸의 추적을 이어 받으므로 칸 순서가 거꾸로 오면 던진다(옮겨 읽기로)
+//  · 엔진은 앞 칸의 추적을 이어 받으므로 칸이 거꾸로 오거나 하나라도 빠지면 던진다(옮겨 읽기로)
 async function handOver({ i, frame }, plan, each, order) {
   try {
     const ks = plan.wanted.get(i);
-    if (ks[0] <= order.lastK) throw new Error('풀린 프레임 순서가 어긋났다');
+    if (ks[0] !== order.lastK + 1) throw new Error('풀린 프레임 순서가 어긋났다');
     for (const k of ks) {
       await each(k, frame, plan.shownAt[k]);
     }

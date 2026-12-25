@@ -5,12 +5,12 @@
 //  · opt = { mode, hand } · hooks = { say(글자), onProgress(읽은 장, 전체, 프레임), shouldStop() }
 //  · 그만두면 null 을 돌려준다
 //  · 던지는 손을 바꿔 읽기 · 타석에 늦게 들어온 타자 찾기(page-analyze.js)는 하지 않는다 → 사용자가 손을 고르고 선수를 감싼다
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=55';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=53';
 import { lookTimes, readAutoBox } from './autopick.js?v=21';
 import { FPS_CAP, FpsError, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=60';
 import { findBatter } from './findbatter.js?v=23';
 import { findPitcher } from './findpitcher.js?v=17';
-import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=31';
+import { checkOrder, findMoments, PROBE_STEP_S, probeWindow, scanVideo, VERIFY_RULES, verifyMoment } from './scan.js?v=33';
 import { meanRate } from './timeaxis.js?v=1';
 import { MAX_RANGE_S, readView } from './twocam-run.js?v=30';
 

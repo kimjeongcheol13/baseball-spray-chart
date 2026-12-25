@@ -23,6 +23,9 @@ const AI_FPS = 60;   // 홈까지 가는 공을 AI 로 볼 때 — 움직임으�
 const HEIGHT_CM = [80, 230];
 const DISTANCE_M = [1, 200];   // 그물 바로 뒤 ~ 중계 카메라
 const MAX_SIDE = 1280;   // 이보다 큰 영상은 줄여서 본다(폰 메모리 · 시간)
+// 손으로 재는 조건은 experiments.js moveGeo 와 같게: 포수 뒤 = 홈플레이트 + 거리 · 투수 뒤 폰 = 투수판 + 거리 · 중계 = 투수판
+// 무브먼트를 손으로 재는 길(그 칸은 처음부터 펼쳐져 「직접 찍어서 재기」 제목이 없다)
+const THROW_HAND = '포수 뒤 영상은 홈플레이트, 투수 뒤 영상은 투수판이 보이면 아래에서 직접 찍어 재 주세요. 카메라 거리도 필요해요(투수 뒤 중계 화면은 비워도 돼요).';
 const TEXT = {
   noMoment: '임팩트를 고르지 않아 맞은 공을 찾지 않았어요. 「순간 맞추기」에서 임팩트를 고르면 재요.',
   notYet: '위에서 영상을 열고 「분석 시작」을 누르면, 그다음엔 저절로 재요.',
@@ -49,8 +52,8 @@ const TEXT = {
   throwReady: '버튼을 누르면 던진 공을 홈까지 따라가 찾아요.',
   throwBusy: '던진 공을 따라가는 중…',
   throwFound: '놓는 순간 · 사이 공 · 마지막으로 보인 공을 노란 점으로 찍어 뒀어요. 이제 아래에서 홈플레이트(투수 뒤 화면은 투수판) 두 끝만 찍으면 휨이 나와요. 마지막 점이 홈(미트)에 닿는 프레임이 아니면 그 프레임으로 가서 공을 눌러 고쳐 주세요.',
-  // 손으로 재는 조건은 experiments.js moveGeo 와 같게: 포수 뒤 = 홈플레이트 + 거리 · 투수 뒤 폰 = 투수판 + 거리 · 중계 = 투수판
-  throwNone: '던진 공을 홈까지 따라가지 못했어요. 포수 뒤 영상은 홈플레이트, 투수 뒤 영상은 투수판이 보이면 아래에서 직접 찍어 재 주세요. 카메라 거리도 필요해요(투수 뒤 중계 화면은 비워도 돼요).',
+  throwNone: `던진 공을 홈까지 따라가지 못했어요. ${THROW_HAND}`,
+  throwAiFailed: `AI 공 찾기를 이 기기에서 돌리지 못했어요. ${THROW_HAND}`,
   throwSpeedNone: '던진 공을 홈까지 따라가지 못했어요. 공이 화면에 보이면 아래 「확대 화면으로 고르기」로 잴 수 있어요.',
   throwSpeedLost: '던진 공을 홈까지 따라가지 못했어요.',
   throwSpeedFound: '던진 공을 찾았어요. 아래 안내를 따라 주세요.',
@@ -61,6 +64,7 @@ const TEXT = {
 const PITCH_SAY = { ready: 'pitchReady', busy: 'pitchBusy', found: 'pitchFound', none: 'pitchNone' };
 // 무브먼트 칸은 공 찾기 글을 쓴다
 const THROW_SAY = { ready: 'throwReady', busy: 'throwBusy', found: 'throwFound', none: 'throwNone' };
+const MOVE_SAY = { ...THROW_SAY, aiFailed: 'throwAiFailed' };
 // 앞 · 뒤 영상의 구속 칸도 홈까지 가는 공을 찾는다 — 찾은 뒤(두 칸에 채운다) · 못 찾은 뒤 글만 다르다
 const THROW_SPEED_SAY = { ...THROW_SAY, found: 'throwSpeedFound', none: 'throwSpeedNone', noPlayer: 'noPlayerSpeed', tooShort: 'tooShortSpeed' };
 // 확대 화면을 아직 못 여는 구속 칸(초당 장 수를 모른다)은 안 보이는 버튼을 말하지 않는다
@@ -329,7 +333,7 @@ function render() {
   const j = isCurrent(job) && !job.dropped ? job : null;
   if (distanceClip && distanceClip !== state.clip) { $('autoDistance').value = ''; distanceClip = null; }
   const say = noMoment() ? 'noMoment' : autoNoPlayer() ? 'noPlayer' : autoTooShort() ? 'tooShort' : !canMeasure() ? 'notYet' : j ? j.say : 'ready';
-  const words = { move: THROW_SAY, speed: canZoom ? THROW_SPEED_SAY : NO_ZOOM_SAY }[wantThrow] || (canMeasure() && isPitch() ? PITCH_SAY : {});
+  const words = { move: MOVE_SAY, speed: canZoom ? THROW_SPEED_SAY : NO_ZOOM_SAY }[wantThrow] || (canMeasure() && isPitch() ? PITCH_SAY : {});
   $('autoMsg').textContent = TEXT[words[say] || say];
   $('autoDistanceBox').hidden = !canMeasure() || !isDepth() || isPitch();
   $('autoHeight').closest('label').hidden = wantThrow;   // 무브먼트는 키 대신 홈플레이트 · 투수판으로 크기를 안다

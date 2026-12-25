@@ -47,7 +47,7 @@ export function summarize(run) {
     unfinished: all.filter((r) => !finished(r)).map(keyOf),
     old: count(run, /^seek: .*\bold=(\d+)/gm),
     late: count(run, /^seek: .*\bok=false/gm),
-    stalls: count(run, /^decodeFail: /gm),
+    stalls: count(run, /^decode(?:Fail|Retry): /gm),
     noFps: count(run, /^fps: file=\(못 읽음\)/gm),
   };
 }

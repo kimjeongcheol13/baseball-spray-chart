@@ -8,13 +8,13 @@ import { LOOK_STEP_DEPTH_S, ballWatch, batterScene, battedNumbers, lookFrames, s
 import { findPitch, pitchFrames, pitchNumbers, pitcherScene } from './autopitch.js?v=14';
 import { THROW_LOOK, findSeenThrow, findThrow, throwMarks, throwScene } from './automove.js?v=15';
 import { DOWNLOAD_MB, canFind, isHandheld, isSaved, loadFinder, tilesFor } from './aiball.js?v=1';
-import { spinOf } from './page-autospin.js?v=24';
+import { spinOf } from './page-autospin.js?v=26';
 import { SANE } from './experiments.js?v=12';
-import { decodeAt } from './decode.js?v=12';
-import { filedFps, pickedFps, needsFps } from './fpsask.js?v=12';
+import { decodeAt, StallError } from './decode.js?v=14';
+import { filedFps, pickedFps, needsFps } from './fpsask.js?v=14';
 import { frameCell } from './timeaxis.js?v=1';
-import { seekHidden, withHiddenVideo } from './page-kino.js?v=24';
-import { $, el, state, options } from './page.js?v=51';
+import { seekHidden, withHiddenVideo } from './page-kino.js?v=26';
+import { $, el, state, options } from './page.js?v=53';
 
 const HEIGHT_KEY = 'sl_motion_height';
 const AI_KEY = 'sl_motion_aiball';   // '1' = AI 공 찾기 모델을 받겠다고 눌렀다(큰 파일이라 처음엔 묻는다 — 그다음엔 받아 둔 것이 남아 있을 때만 저절로 쓴다)
@@ -27,6 +27,8 @@ const TEXT = {
   noMoment: '임팩트를 고르지 않아 맞은 공을 찾지 않았어요. 「순간 맞추기」에서 임팩트를 고르면 재요.',
   notYet: '위에서 영상을 열고 「분석 시작」을 누르면, 그다음엔 저절로 재요.',
   noPlayer: '분석은 끝났지만 선수를 찾지 못해 저절로 잴 수 없어요.',
+  tooShort: '분석한 구간이 너무 짧아 저절로 잴 수 없어요. 구간을 늘리거나 더 긴 영상으로 다시 분석해 주세요.',
+  tooShortSpeed: '분석한 구간이 너무 짧아 저절로 잴 수 없어요. 구간을 늘려 다시 분석하거나, 공이 보이면 아래 「확대 화면으로 고르기」로 재 주세요.',
   noPlayerSpeed: '분석했지만 선수를 찾지 못했어요. 공이 보이면 아래 「확대 화면으로 고르기」로 재 주세요.',
   ready: '버튼을 누르면 맞은 공을 찾아 재요.',
   busy: '맞은 공을 찾는 중…',
@@ -50,6 +52,7 @@ const TEXT = {
   // 손으로 재는 조건은 experiments.js moveGeo 와 같게: 포수 뒤 = 홈플레이트 + 거리 · 투수 뒤 폰 = 투수판 + 거리 · 중계 = 투수판
   throwNone: '던진 공을 홈까지 따라가지 못했어요. 포수 뒤 영상은 홈플레이트, 투수 뒤 영상은 투수판이 보이면 아래에서 직접 찍어 재 주세요. 카메라 거리도 필요해요(투수 뒤 중계 화면은 비워도 돼요).',
   throwSpeedNone: '던진 공을 홈까지 따라가지 못했어요. 공이 화면에 보이면 아래 「확대 화면으로 고르기」로 잴 수 있어요.',
+  throwSpeedLost: '던진 공을 홈까지 따라가지 못했어요.',
   throwSpeedFound: '던진 공을 찾았어요. 아래 안내를 따라 주세요.',
   // 옆 영상으로 읽었거나 방향을 모를 때(view = null) — 잘못 읽었을 수 있어 못 잰다고 잘라 말하지 않는다
   throwSide: '무브먼트는 포수 뒤나 투수 뒤에서 찍은 영상에서만 잴 수 있어요. 그렇게 찍은 영상이면 아래에서 카메라 자리를 고르고 직접 찍어 재 주세요.',
@@ -59,7 +62,9 @@ const PITCH_SAY = { ready: 'pitchReady', busy: 'pitchBusy', found: 'pitchFound',
 // 무브먼트 칸은 공 찾기 글을 쓴다
 const THROW_SAY = { ready: 'throwReady', busy: 'throwBusy', found: 'throwFound', none: 'throwNone' };
 // 앞 · 뒤 영상의 구속 칸도 홈까지 가는 공을 찾는다 — 찾은 뒤(두 칸에 채운다) · 못 찾은 뒤 글만 다르다
-const THROW_SPEED_SAY = { ...THROW_SAY, found: 'throwSpeedFound', none: 'throwSpeedNone', noPlayer: 'noPlayerSpeed' };
+const THROW_SPEED_SAY = { ...THROW_SAY, found: 'throwSpeedFound', none: 'throwSpeedNone', noPlayer: 'noPlayerSpeed', tooShort: 'tooShortSpeed' };
+// 확대 화면을 아직 못 여는 구속 칸(초당 장 수를 모른다)은 안 보이는 버튼을 말하지 않는다
+const NO_ZOOM_SAY = { ...THROW_SPEED_SAY, none: 'throwSpeedLost' };
 // 영상 종류 때문에 못 재는 글 — 다시 눌러도 같아 버튼을 끈다(눌러도 아무 일 없어 보이지 않게)
 const NO_RETRY = ['pitchDepth', 'throwSide'];
 
@@ -67,14 +72,17 @@ const NO_RETRY = ['pitchDepth', 'throwSide'];
 let job = null;
 let hooks = { onStart() {}, onChange() {} };
 let wantThrow = false;   // 홈까지 가는 공을 찾는 칸: 'move'(무브먼트) · 'speed'(앞 · 뒤 영상의 구속) | false
+let canZoom = false;   // 구속 칸에서 확대 화면을 권해도 되나(page-experiments.js offersZoom)
 
 // ── 무엇을 쟀나 ───────────────────────────────────────────────
 const MODES = ['bat', 'pitch'];
 const noMoment = () => Boolean(state.result && state.result.events.noSwing);   // 스윙이 없어 임팩트를 고르지 않았다(analyze.js) — 맞은 공도 찾지 않는다
 const canMeasure = () => Boolean(state.clip && state.result && !noMoment() && MODES.includes(state.result.mode) && el.video.videoWidth);
 const isPitch = () => state.result.mode === 'pitch';
-// 분석은 끝났는데 선수를 못 찾았나(page-analyze.js compute) — 아직 안 눌렀거나 · 읽는 중이거나 · 중단한 것은 아니다
-export const autoNoPlayer = () => Boolean(state.clip) && state.clip.failed === 'noPose' && !state.result && !state.busy;
+// 분석은 끝났는데 계산하지 못했나(page-analyze.js compute) — 아직 안 눌렀거나 · 읽는 중이거나 · 중단한 것은 아니다
+const failedBy = (reason) => Boolean(state.clip) && state.clip.failed === reason && !state.result && !state.busy;
+export const autoNoPlayer = () => failedBy('noPose');
+export const autoTooShort = () => failedBy('short');   // 읽은 프레임이 너무 적다
 const target = () => ({
   clip: state.clip, mode: state.result.mode, main: state.result.events.unshifted, hand: state.result.hand, slow: options().slow, throwing: Boolean(wantThrow),
 });
@@ -92,7 +100,11 @@ async function readFrames({ times, at }, slow, makeEach, shouldStop) {
     if (shownAt === shown) return;   // 두 칸이 같은 그림
     shown = shownAt;
     await each(frame, shownAt / slow);
-  }, { shouldStop }).catch((e) => { console.warn('[motion] 공 찾기: 차례대로 풀기 실패 — 옮겨 읽기로', e); return false; });
+  }, { shouldStop }).catch((e) => {
+    if (e instanceof StallError) throw e;   // 옮겨 읽으면 다른 숫자가 나온다 → 숫자 없이 알린다
+    console.warn('[motion] 공 찾기: 차례대로 풀기 실패 — 옮겨 읽기로', e);
+    return false;
+  });
   if (done) return;
   each = makeEach();
   await withHiddenVideo(async (v) => {
@@ -145,7 +157,12 @@ async function measure({ clip, main, hand, slow, throwing }, shouldStop, asked) 
     try {
       ai = await loadFinder();
       found = shouldStop() ? null : await search(seenAt);
-    } catch (e) { console.warn('[motion] AI 공 찾기 실패 — 움직임으로 찾는다', e); broken = true; wrong = Boolean(e.wrongAnswer); }
+    } catch (e) {
+      if (e instanceof StallError) throw e;
+      console.warn('[motion] AI 공 찾기 실패 — 움직임으로 찾는다', e);
+      broken = true;
+      wrong = Boolean(e.wrongAnswer);
+    }
     if (wrong) turnOffAi();
     if (shouldStop()) return null;
   }
@@ -158,7 +175,10 @@ async function measure({ clip, main, hand, slow, throwing }, shouldStop, asked) 
   }
   if (!found) return broken && !wrong ? { say: 'aiFailed', offerAi: true } : { say: how.none, offerAi: !useAi || wrong };
   const spin = how.spin ? await spinOf(found, spinInput(clip, slow, k, tall), shouldStop)
-    .catch((e) => { console.warn('[motion] 회전수 재기 실패', e); return { why: 'unclear' }; }) : null;   // 회전수를 못 재도 구속은 보인다
+    .catch((e) => {   // 회전수를 못 재도 구속은 보인다
+      console.warn('[motion] 회전수 재기 실패', e);
+      return { why: e instanceof StallError ? 'stalled' : 'unclear' };
+    }) : null;
   if (shouldStop()) return null;
   return { say: 'found', size, stepS: seenAt.stepS, found, byAi, offerAi: wrong || (throwing && (!useAi || broken)), forward: scene.forward, staturePx: tall, feet: found.feet, pitch, spin };   // 찾았어도 AI 가 더 끝까지 따라간다
 }
@@ -259,9 +279,9 @@ export function autoThrow() {
   return j && j.of.throwing ? { ...throwMarks(j.found, { size: j.size, slow: j.of.slow }), stepS: j.stepS, byAi: j.byAi, from: j } : null;
 }
 
-// 재 봤지만 공을 못 찾았나 · 선수가 없어 재지도 못하나(영상을 못 읽은 것 · fps 를 물어보는 것은 아니다 — 다시 누르거나 고르면 된다)
+// 재 봤지만 공을 못 찾았나 · 선수가 없거나 구간이 짧아 재지도 못하나(영상을 못 읽은 것 · fps 를 물어보는 것은 아니다 — 다시 누르거나 고르면 된다)
 const MISSED = ['none', 'body'];
-export const autoMissed = () => autoNoPlayer() || (isCurrent(job) && !job.dropped && MISSED.includes(job.say));
+export const autoMissed = () => autoNoPlayer() || autoTooShort() || (isCurrent(job) && !job.dropped && MISSED.includes(job.say));
 
 // 찾은 공 자리(화면 비율 0~1)
 export function autoPoints() {
@@ -308,8 +328,8 @@ let distanceClip = null;   // 거리를 적은 영상 — 다른 영상이면 �
 function render() {
   const j = isCurrent(job) && !job.dropped ? job : null;
   if (distanceClip && distanceClip !== state.clip) { $('autoDistance').value = ''; distanceClip = null; }
-  const say = noMoment() ? 'noMoment' : autoNoPlayer() ? 'noPlayer' : !canMeasure() ? 'notYet' : j ? j.say : 'ready';
-  const words = { move: THROW_SAY, speed: THROW_SPEED_SAY }[wantThrow] || (canMeasure() && isPitch() ? PITCH_SAY : {});
+  const say = noMoment() ? 'noMoment' : autoNoPlayer() ? 'noPlayer' : autoTooShort() ? 'tooShort' : !canMeasure() ? 'notYet' : j ? j.say : 'ready';
+  const words = { move: THROW_SAY, speed: canZoom ? THROW_SPEED_SAY : NO_ZOOM_SAY }[wantThrow] || (canMeasure() && isPitch() ? PITCH_SAY : {});
   $('autoMsg').textContent = TEXT[words[say] || say];
   $('autoDistanceBox').hidden = !canMeasure() || !isDepth() || isPitch();
   $('autoHeight').closest('label').hidden = wantThrow;   // 무브먼트는 키 대신 홈플레이트 · 투수판으로 크기를 안다
@@ -321,9 +341,11 @@ function render() {
 }
 
 // 실험 측정이 그릴 때마다 부른다. on = 저절로 잴 차례인가 · mayStart = 버튼 없이 저절로 재도 되나 · throwing = 홈까지 가는 공을 찾는 칸('move' · 'speed') | false
-export function showAutoBall(on, mayStart, throwing = false) {
+//  · zoomable = 구속 칸에서 확대 화면을 권해도 되나
+export function showAutoBall(on, mayStart, throwing = false, zoomable = false) {
   $('autoBall').hidden = !on;
   wantThrow = throwing;
+  canZoom = zoomable;
   if (!on) return;
   render();
   if (mayStart && !state.busy && canMeasure() && !isCurrent(job)) run();   // 이 분석으로는 아직 안 쟀다

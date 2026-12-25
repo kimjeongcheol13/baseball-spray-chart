@@ -74,7 +74,7 @@
     + 'export const dropAuto = () => { window.__dropped = true; window.__found = null; };'   // 진짜처럼 찾은 공도 버린다
     + 'export const restartAuto = () => { window.__dropped = !window.__missed; window.__found = null; };'
     + 'export const autoMissed = () => Boolean(window.__missed) && !window.__dropped;'
-    + 'export const autoNoPlayer = () => false;'
+    + 'export const autoNoPlayer = () => false; export const autoTooShort = () => false;'
     + 'export const autoSpeed = () => window.__speed || null;'
     + 'export const autoPoints = () => window.__points || [];'
     + 'export const autoThrow = () => window.__found;';
@@ -652,8 +652,11 @@
     'automove.js': 'export const throwScene = () => window.__scene;',
     'autopitch.js': 'export const pitcherScene = ({ depth }) => (depth ? null : { forward: 1 });',
     'decode.js': 'export const decodeAt = async () => window.__read;',
-    'page-kino.js': 'export const seekHidden = null; export const withHiddenVideo = async () => { throw new Error("(시험) 영상을 못 읽음"); };',
+    'page-kino.js': 'export const seekHidden = null; export const withHiddenVideo = async () => { window.__sought = true; throw new Error("(시험) 영상을 못 읽음"); };',
     'fpsask.js': 'export const needsFps = async () => Boolean(window.__askFps);',
+    // AI 가 도는 기기지만 AI 준비가 실패한다(움직임으로 찾는 길로 간다)
+    'aiball.js': 'export const canFind = async () => true; export const isSaved = async () => false; export const isHandheld = () => false;'
+      + 'export const loadFinder = async () => { throw new Error("(시험) AI 준비 실패"); };',
   };
   var partStubs = async function (autoball) {
     var code = await source(autoball), stubs = {};
@@ -705,6 +708,18 @@
     ok(real.auto.autoMissed(), '다 재고 공이 없으면 그때 참');
     eq([await searchWith({ __ball: FOUND }), openShown()], [false, false], '찾음');
     ok(/던진 공을 찾았어요/.test(text('autoMsg')), text('autoMsg'));
+  });
+
+  test('영상을 푸는 장치가 끝내 멈추면 숨긴 영상을 옮겨 읽지 않고, 숫자 없이 못 읽었다고 알린다', async function () {
+    var code = await source('/js/motion/page-autoball.js'), decode = await win.eval('import("' + urlIn(code, 'decode.js') + '&real")');
+    for (var stall of [true, false]) {
+      win.__sought = false;
+      var broken = win.Promise.reject(stall ? new decode.StallError() : new Error('못 푸는 파일'));
+      broken.catch(function () {});
+      await searchWith({ __read: broken });
+      eq(win.__sought, !stall, stall ? '멈춤: 옮겨 읽지 않는다' : '못 푸는 파일: 전처럼 옮겨 읽는다');
+      ok(/영상을 읽지 못했어요/.test(text('autoMsg')) && !NUMBER.test(text('expResult')), text('autoMsg') + ' / ' + text('expResult'));
+    }
   });
 
   test('fps 를 물어보는 중은 못 찾은 것이 아니다(옆에서 찍은 영상)', async function () {
@@ -805,6 +820,50 @@
     Object.assign(real.state, { result: before, clip: clip(), url: null });
   });
 
+  // 자동 칸의 글이 확대 화면을 말하나 · 주황 버튼이 보이나 · AI 버튼이 보이나
+  var offers = function () { return [/확대 화면으로 고르기/.test(text('autoMsg')), openShown(), $('btnAiBall').checkVisibility()]; };
+
+  test('공을 홈까지 못 따라갔고 촬영 fps 도 모르면: 고르기 전에는 확대 화면을 말하지 않는다 · AI 버튼이 보이는 기기도 같다', async function () {
+    var before = real.state.result;
+    setParts({ __askFps: true });
+    await guideFor('구속', { url: 'no-fps-behind' });
+    $('video').dispatchEvent(new win.Event('loadedmetadata'));
+    await settle();
+    await searchWith({ __askFps: true });
+    eq([text('autoMsg'), $('expAskFps').checkVisibility()], ['던진 공을 홈까지 따라가지 못했어요.', true], '고르기 전');
+    eq(offers(), [false, false, true], '고르기 전 버튼');
+    await searchWith({ __askFps: true, __ball: FOUND });
+    ok(/아래 안내를 따라/.test(text('autoMsg')) && /촬영 fps를 골라 주세요/.test(text('expResult')), '찾았으면 아래 안내가 fps 를 고르라고 한다: ' + text('expResult'));
+    setParts({ __askFps: true });
+    await tap([].find.call($('expAskFpsBtns').children, function (b) { return b.textContent === '60fps'; }), '60fps');
+    eq(offers(), [true, true, true], '고른 뒤: ' + text('autoMsg'));
+    await press('btnAiBall');
+    win.localStorage.removeItem('sl_motion_aiball');
+    ok(/아래 「직접 찍어서 재기」/.test(text('autoMsg')) && $('expHandTitle').checkVisibility(), 'AI 가 안 돌면 보이는 칸으로 보낸다: ' + text('autoMsg'));
+    setParts({});
+    Object.assign(real.state, { result: before, clip: clip(), url: null });
+  });
+
+  test('구간이 너무 짧아 분석이 안 됐으면 또 누르라고 하지 않는다 — 구속 칸은 공이 홈까지 갈 길이의 영상일 때만 확대 화면을 권한다', async function () {
+    var before = real.state.result, analyze = await win.eval('import("' + urlIn(await source('/js/motion/app.js'), 'page-analyze.js') + '")');
+    for (var name of ['구속', '회전수', '무브먼트']) {
+      await guideFor(name, { result: null, clip: Object.assign(clip(), { frames: Array(5).fill({ world: null, image: null }) }) });
+      analyze.compute(null);
+      ok(/구간이 너무 짧아/.test(text('autoMsg')) && !/분석 시작/.test(text('autoMsg')), name + ': ' + text('autoMsg'));
+      eq(offers().slice(0, 2), [name === '구속', name === '구속'], name + ': 버튼');
+    }
+    await kind('구속');
+    await enter('flight', '1000');   // 이 영상 길이로는 못 가는 거리 = 영상이 너무 짧은 것과 같다
+    eq([text('autoMsg'), openShown()], ['분석한 구간이 너무 짧아 저절로 잴 수 없어요. 구간을 늘리거나 더 긴 영상으로 다시 분석해 주세요.', false], '골라도 숫자가 막힐 영상');
+    await enter('flight', '16.94');
+    await press('btnZoomOpen');
+    ok($('expZoomAsk').checkVisibility(), '확대 화면이 열린다');
+    await press('expClear');
+    analyze.clearResult();
+    eq([text('autoMsg'), openShown()], [NOT_YET, false], '다시 누르고 중단했다');
+    Object.assign(real.state, { result: before, clip: clip() });
+  });
+
   test('무브먼트 글의 조건 = 계산이 요구하는 것: 포수 뒤 홈플레이트 · 투수 뒤 투수판 + 카메라 거리(중계는 비워도 된다)', async function () {
     var X = await win.eval('import("' + urlIn(await source(urlIn(await source('/js/motion/app.js'), 'page-experiments.js')), 'experiments.js') + '")');
     var ends = { p: { x: 0.45, y: 0.8 }, q: { x: 0.55, y: 0.8 } }, size = { width: 1920, height: 1080 };
@@ -812,6 +871,14 @@
     eq([can({ view: 'catcher', plate: ends, cameraM: 5 }), can({ view: 'catcher', rubber: ends, cameraM: 5 }), can({ view: 'catcher', plate: ends })], [true, false, false], '포수 뒤');
     eq([can({ view: 'center', broadcast: false, rubber: ends, cameraM: 25 }), can({ view: 'center', broadcast: false, plate: ends, cameraM: 25 }), can({ view: 'center', broadcast: false, rubber: ends })], [true, false, false], '투수 뒤 폰');
     eq([can({ view: 'center', rubber: ends }), can({ view: 'center', plate: ends })], [true, false], '투수 뒤 중계');
+    var auto = function (given) { return X.cameraFromRubber(Object.assign({ size: size, league: 'pro' }, given)) !== null; };
+    var small = { p: { x: 0.48, y: 0.3 }, q: { x: 0.52, y: 0.3 } };
+    eq([auto({ plate: ends, rubber: small }), auto({ rubber: small }), auto({ plate: ends })], [true, false, false], '거리를 저절로 재려면 홈플레이트 · 투수판이 다 있어야 한다');
+    await kind('무브먼트');
+    var notes = text('expNotes');
+    ok(/포수 뒤 화면은 홈플레이트, 투수 뒤 화면은 투수판이에요\. 카메라 거리도 먼저 넣어요\(투수 뒤 중계 화면은 비워도 돼요\)/.test(notes), notes);
+    ok(/홈플레이트 두 끝과 투수판 두 끝을 다 찍으면 저절로 재요/.test(notes), notes);
+    await kind('구속');
   });
 
   test('못 재는 길로 보내지 않는다: 무브먼트 옆 영상 · 공을 못 따라간 무브먼트 · 회전수 앞뒤 영상', async function () {

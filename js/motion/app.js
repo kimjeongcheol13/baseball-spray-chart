@@ -8,38 +8,38 @@
 //      (서로 부르면 ?v= 가 줄줄이 오른다 — tests/motion-imports.test.js 가 막는다). 여기는 버튼을 잇고 시작만 한다
 //  · 화면의 칸(폴더 탭)은 folders.js 가 열고 닫는다 — 다른 파일이 닫힌 칸 안을 보여 주려면 reveal 을 부른다
 //  · 모듈 파일을 고치면 그 파일을 부르는 import 의 ?v= 와 motion.html 의 app.js?v= 를 함께 올린다
-import { startSync, rememberSendVideo } from './page-sync.js?v=56';
+import { startSync, rememberSendVideo } from './page-sync.js?v=58';
 import { startUsage, track } from './usage.js?v=1';
 import { attachDrop } from './drop.js?v=1';
 import { startDiag, diagVideo, showDiag } from './diaglog.js?v=1';
-import { warmLib } from './decode.js?v=12';
+import { warmLib } from './decode.js?v=14';
 import { canCapture } from './capture.js?v=1';
-import { VIEWS, el, state, setStatus, requestStop, setRangeEdge, tellReopened } from './page.js?v=51';
-import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=98';
+import { VIEWS, el, state, setStatus, requestStop, setRangeEdge, tellReopened } from './page.js?v=53';
+import { openVideo, onVideoReady, CAPTURE_TEXT, openLink, toggleCapture, onDropFile } from './page-input.js?v=100';
 import {
   currentIndex, seekToFrame, stepFrame, fitCanvas, draw, setRegion, startPicking, onPickDown, onPickMove, onPickUp, onPickCancel,
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
-} from './page-core.js?v=53';
-import { analyze, compute, markHandPicked, markModePicked, startAgain } from './page-analyze.js?v=89';
-import { setView3d, startAudience } from './page-results.js?v=71';
-import { initStrip } from './release-strip.js?v=37';
-import { findMoments_ } from './page-find.js?v=72';
+} from './page-core.js?v=55';
+import { analyze, compute, markHandPicked, markModePicked, startAgain } from './page-analyze.js?v=91';
+import { setView3d, startAudience } from './page-results.js?v=73';
+import { initStrip } from './release-strip.js?v=39';
+import { findMoments_ } from './page-find.js?v=74';
 import { loadLog } from './store.js?v=4';
-import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=100';
-import { exportJson } from './page-export.js?v=68';
-import { startCoach } from './page-coach.js?v=115';
-import { startMirrorStill } from './mirror-still.js?v=53';
+import { save, attachVideo, toggleCompare, toggleDuel, renderLog, pruneLibrary, drawTrendNow, pickTrendMetric, saveImage, refreshOldEntries } from './page-records.js?v=102';
+import { exportJson } from './page-export.js?v=70';
+import { startCoach } from './page-coach.js?v=117';
+import { startMirrorStill } from './mirror-still.js?v=55';
 import { startTileFold } from './tile-fold.js?v=1';
-import { renderGames } from './page-games.js?v=45';
+import { renderGames } from './page-games.js?v=47';
 import { startFolders, reveal } from './folders.js?v=1';
-import { saveReport } from './page-report.js?v=65';
-import { startBatch } from './page-batch.js?v=60';
-import { startGroups } from './page-group.js?v=42';
+import { saveReport } from './page-report.js?v=67';
+import { startBatch } from './page-batch.js?v=62';
+import { startGroups } from './page-group.js?v=44';
 import { startExperiments } from './page-experiments.js?v=105';
-import { startMarks } from './page-marks.js?v=24';
-import { startClipSave } from './page-clipsave.js?v=24';
-import { startKino } from './page-kino.js?v=24';
-import { startDelay } from './page-delay.js?v=40';
+import { startMarks } from './page-marks.js?v=26';
+import { startClipSave } from './page-clipsave.js?v=26';
+import { startKino } from './page-kino.js?v=26';
+import { startDelay } from './page-delay.js?v=42';
 
 // ── 연결 ───────────────────────────────────────────────────
 // 설정 칸을 바꿨을 때 다시 계산할까 — 동작 · 방향 · 촬영 속도만. 이름 없는 칸(주소 입력) · 파일 · 모델 고르기는 계산과 무관하다

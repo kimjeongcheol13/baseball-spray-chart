@@ -13,9 +13,9 @@ import { headline, talkRows } from './fieldtalk.js?v=25';
 import { pickRecords, olderThan } from './report.js?v=51';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
 import { clipRange, frameTime } from './timeaxis.js?v=1';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=51';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=53';
-import { renderStrip } from './release-strip.js?v=37';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=53';
+import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=55';
+import { renderStrip } from './release-strip.js?v=39';
 
 // ── 결과 화면 ───────────────────────────────────────────────
 // 그래프 · 3D 를 치운다(결과를 지울 때)

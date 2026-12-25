@@ -9,7 +9,7 @@ import { mapToFrame, cropBox } from './view.js?v=15';
 import { BOOST, blendResults, clampTo, worthZoom, keepZoomed } from './boost.js?v=1';
 import { wholeIn } from './autopick.js?v=21';
 import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=15';
-import { decodeAt, fileFps } from './decode.js?v=12';
+import { decodeAt, fileFps, StallError } from './decode.js?v=14';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
 import { diagVideo, diagNote, diagError } from './diaglog.js?v=1';
 import { untilVisible, flips, watchGpu, gpuLost } from './pause.js?v=2';
@@ -286,7 +286,7 @@ async function decodeAndDetect(video, ctx, keys, handle, blob) {
 //  · region = 분석할 선수 영역({ x, y, w, h } 화면 비율). 주면 그 부분만 엔진에 넣고, 좌표는 화면 전체 기준으로 되돌린다
 //  · 놓친 프레임만 골라 선수 주변을 잘라 다시 찾지는 않는다 — 찾은 수는 늘지만(28 → 34/42) 뼈대가 38% 작게 잡히는 등
 //    위치가 틀려 값이 더 흔들렸다(2026-11-22 측정). 못 찾은 프레임은 못 찾은 채로 두고 신뢰도에 반영한다
-//  · blob = 영상 파일. 주면 먼저 차례대로 풀어 읽고(decode.js), 못 쓰거나 도중에 실패하면 옮겨 읽기로 처음부터 다시 읽는다
+//  · blob = 영상 파일. 주면 먼저 차례대로 풀어 읽고(decode.js), 못 쓰는 영상이면 옮겨 읽는다. 디코더가 끝내 멈추면 StallError 를 던진다
 //  · ① 확대(boost.js): 다 읽은 뒤 찾은 선수만 꼭 맞게 감싼 네모가 지금보다 훨씬 작으면 그 네모로 처음부터 한 번 더 읽는다.
 //    같은 사람을 덜 놓치지 않고 읽었을 때만 쓴다(keepZoomed). 두 번째 읽기를 시작하기 전에 onZoom() 을 부른다
 //  · degraded = 거울 엔진이나 확대 읽기가 도중에 깨져 요령 없이 읽은 것 — 다시 누르면 숫자가 달라질 수 있어 기억하면 안 된다
@@ -305,7 +305,7 @@ export async function samplePoses(video, landmarker, opts) {
     diagNote('zoom', { used: read === zoomed ? '예' : '아니오' });
     return { ...read, degraded: Boolean(first.degraded || zoomed.degraded) };
   } catch (e) {
-    if (cutOff(before)) throw e;
+    if (e instanceof StallError || cutOff(before)) throw e;
     diagError('zoomFail', e, { then: '처음 읽은 것을 씀' });
     return { ...first, degraded: true };
   }
@@ -392,7 +392,7 @@ async function sampleIn(video, landmarker, { start, end, hz, region = null, blob
       coverage: length ? got / length : 0, repeat: repeatMask(diffs), shownAt };
   };
 
-  // 차례대로 풀어 읽기를 먼저 해 보고, 못 쓰거나 도중에 실패하면 옮겨 읽기로 처음부터 읽는다
+  // 차례대로 풀어 읽기를 먼저 해 보고, 못 쓰는 영상이면 옮겨 읽기로 처음부터 읽는다. 디코더가 멈춘 것은 던진다 — 옮겨 읽으면 숫자가 달라진다
   const readPass = async (poses) => {
     if (blob) {
       const before = flips();
@@ -400,7 +400,7 @@ async function sampleIn(video, landmarker, { start, end, hz, region = null, blob
         const decoded = await readOnce(poses, 'decode');
         if (decoded) return decoded;
       } catch (e) {
-        if (cutOff(before)) throw e;
+        if (e instanceof StallError || cutOff(before)) throw e;
         diagError('decodeFail', e, { then: '옮겨 읽기로 처음부터 다시 읽음' });
       }
     }
@@ -536,7 +536,7 @@ async function probeDecoded(video, w, step, blob, { cut, detect, stopped }) {
       const result = await decodeAt(blob, video, times, each, { shouldStop: stopped });
       return result === true ? frames : null;
     } catch (e) {
-      if (gpuLost()) throw e;
+      if (e instanceof StallError || gpuLost()) throw e;
       console.warn('[motion] 차례대로 풀어 후보를 확인하다 실패', e);
     }
   }

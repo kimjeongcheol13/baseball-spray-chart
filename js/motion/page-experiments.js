@@ -4,7 +4,8 @@
 //  · 찍은 것은 이 화면에만 둔다(저장 · 전송 없음). 영상을 바꾸면 지운다
 //  · page.js 의 state 는 읽기만 한다(분석했으면 그때 잰 fps 를 쓴다). 화면의 영상은 넘기기 · 찍기 말고는 건드리지 않는다
 import { track } from './usage.js?v=1';
-import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=57';
+import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=59';
+import { StallError } from './decode.js?v=14';
 import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, releaseSpeed, autoSpeedMarks, spinRate, launch, movement, armSide,
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
@@ -12,12 +13,12 @@ import {
   cameraFromSteps, cameraFromBalls, blendCameras, behindRubber, endBeforePlate, PITCH_DISTANCE,
 } from './experiments.js?v=11';
 import { setSlow } from './slow.js?v=1';
-import { $, el, state, node, options, setStatus } from './page.js?v=51';
-import { showStuff, startStuff } from './page-stuff.js?v=52';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, autoTooShort, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=42';
+import { $, el, state, node, options, setStatus } from './page.js?v=53';
+import { showStuff, startStuff } from './page-stuff.js?v=54';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, autoTooShort, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=44';
 import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
-import { paint } from './release-strip.js?v=37';
-import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=12';
+import { paint } from './release-strip.js?v=39';
+import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=14';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
 const AUTO = { launch: autoLaunch, speed: autoSpeed, spin: autoSpin };
@@ -29,12 +30,13 @@ const behindView = () => Boolean(state.result) && state.result.view === 'depth';
 //  · 선수를 못 찾았거나 구간이 짧아 분석하지 못한 영상의 구속도 두 프레임을 고르면 잰다 — 확대 화면을 권할 수 있을 때 그렇게 안내한다
 const fillsBalls = () => exp.kind === 'move' || (exp.kind === 'speed' && (behindView() || ((autoNoPlayer() || autoTooShort()) && offersZoom())));
 
-// 회전수를 저절로 못 잰 까닭(autospin.js why)
+// 회전수를 저절로 못 잰 까닭(autospin.js why · stalled 는 page-autoball.js)
 const SPIN_WHY = {
   small: '공이 작게 찍혀 실밥이 안 보여 회전수는 자동으로 못 재요. 공이 크게 보이게(투수 가까이 · 줌) 240fps 로 찍어 주세요.',
   slow: '회전수는 120fps 이상 슬로모션이어야 자동으로 재요. 일반 영상은 한 장 사이에 공이 여러 바퀴 돌아요.',
   short: '공이 보인 장 수가 모자라 회전수를 자동으로 못 쟀어요. 공이 더 오래 화면에 보이게 찍어 주세요.',
   unclear: '공 모양이 다시 보이는 간격을 찾지 못해 회전수를 자동으로 못 쟀어요(흐림 · 실밥이 잘 안 보임). 아래 「직접 찍어서 재기」로 재 주세요.',
+  stalled: '영상을 푸는 장치가 멈춰 회전수를 비워 뒀어요. 다른 앱이나 탭을 닫고 위의 버튼을 다시 눌러 주세요.',
 };
 
 // 잴 것 — steps: 찍을 차례(tap = 영상에서 공 · 끝점을 누른다, 아니면 지금 프레임 시각만 · place = 자리만 쓰고 시각은 안 쓴다
@@ -178,11 +180,12 @@ const UNKNOWN_TEXT = {
   reading: '이 영상이 1초에 몇 장인지 읽고 있어요.',
   ask: '촬영 fps를 골라 주세요 — 파일에서 읽지 못해 숫자를 비워 뒀어요.',
   offline: '필요한 파일을 받지 못해서, 이 영상이 1초에 몇 장인지 몰라 숫자를 비워 뒀어요. 인터넷이 연결되면 저절로 다시 읽어요.',
+  stalled: '영상을 푸는 장치가 멈춰서, 이 영상의 그림이 1초에 몇 번 바뀌는지 몰라 숫자를 비워 뒀어요. 잠시 뒤 저절로 다시 읽어요.',
 };
-const PROBE_AGAIN_MS = 10000;   // 파일을 못 받았을 때 이만큼 뒤에 다시 읽어 본다
+const PROBE_AGAIN_MS = 10000;   // 파일을 못 받았거나 푸는 장치가 멈췄을 때 이만큼 뒤에 다시 읽어 본다
 const fpsUnknown = () => Boolean(exp.unknown);
 
-// 영상마다 한 번 읽는다(필요한 파일을 못 받았으면 받을 때까지 되풀이한다)
+// 영상마다 한 번 읽는다(필요한 파일을 못 받았거나 푸는 장치가 멈췄으면 될 때까지 되풀이한다)
 async function probeFps() {
   const url = state.url;
   if (!url || exp.probed === url) return;
@@ -197,7 +200,7 @@ async function probeFps() {
   } catch (err) {
     console.warn('[motion] 실험 측정: 초당 프레임을 읽지 못했어요', err);
     if (url !== state.url || exp.picked) return;
-    exp.unknown = 'offline';
+    exp.unknown = err instanceof StallError ? 'stalled' : 'offline';
     exp.probed = null;
     setTimeout(() => { if ($('expBox').open) probeFps(); }, PROBE_AGAIN_MS);
   }
@@ -214,7 +217,10 @@ async function fpsInFile(blob) {
   if (clip && clip.doubled) return { fps: clip.hz, doubled: true };
   const fps = await estimateFps(blob), checked = clip && clip.doubled === false;
   if (checked || !(el.video.duration > 0)) return { fps, doubled: false };
-  const doubled = await looksDoubled(blob, el.video, fps, el.video.duration / 2).catch(() => null) === true;
+  const doubled = await looksDoubled(blob, el.video, fps, el.video.duration / 2).catch((e) => {
+    if (e instanceof StallError) throw e;   // 모른 채 넘기면 두 배로 잰 숫자가 나올 수 있다
+    return null;
+  }) === true;
   return { fps: doubled ? fps / 2 : fps, doubled };
 }
 

@@ -6,18 +6,19 @@ import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } 
 import { WRIST_SEEN_MIN, SWING_HAND_MIN, MOMENT_SPLIT_S } from './rules.js?v=19';
 import { LM, visible } from './landmarks.js?v=13';
 import { estimateSpread, spreadQuality, momentQuality } from './spread.js?v=49';
-import { loadLandmarker, estimateFps, FpsError, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=57';
-import { findBatter } from './findbatter.js?v=20';
-import { findPitcher } from './findpitcher.js?v=14';
+import { loadLandmarker, estimateFps, FpsError, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=59';
+import { StallError } from './decode.js?v=14';
+import { findBatter } from './findbatter.js?v=22';
+import { findPitcher } from './findpitcher.js?v=16';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
 import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=21';
 import { FAIL_TEXT } from './metrics.js?v=31';
 import { dropStrays } from './track.js?v=15';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=51';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=53';
-import { renderResult, clearViews } from './page-results.js?v=71';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=53';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=55';
+import { renderResult, clearViews } from './page-results.js?v=73';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 import { pitchClue, confirmsPitch } from './pitchlike.js?v=10';
@@ -54,6 +55,7 @@ const ENGINE_FAIL_TEXT = '분석 엔진을 불러오거나 실행하지 못했�
 // 분석하다 난 오류 → 화면에 보여 줄 까닭(한꺼번에 분석도 쓴다)
 export function whyFailed(e) {
   if (e instanceof FpsError) return e.message;
+  if (e instanceof StallError) return e.message;
   return e instanceof LimitError ? LIMIT_FAIL_TEXT : ENGINE_FAIL_TEXT;
 }
 
@@ -460,7 +462,8 @@ async function afterCut(run) {
     return run().catch((again) => { throw new CutError(String((again && again.message) || again)); });
   }
 }
-const throwCut = (e) => { if (e instanceof CutError) throw e; };
+// 더 읽어도 소용없는 실패 — 앞서 읽은 것으로 숫자를 내지 않고 던진다(평소와 다른 숫자가 된다)
+const throwCut = (e) => { if (e instanceof CutError || e instanceof StallError) throw e; };
 
 // 엔진을 준비해 지금 네모로 구간을 읽는다(pose.js samplePoses 의 결과 그대로)
 async function sampleRange(opt, range, hz) {

@@ -88,6 +88,18 @@
     return { start: ball(RELEASE), mid: mid, end: Object.assign(ball(last), { tailCut: false }), stepS: 1 / 30, from: {} };
   }
 
+  // 저장을 눌러 계산 방식 표시가 남는지 보고, 지워서 앞 상태로 되돌린다
+  async function expectSaved(how, why) {
+    await press('stuffSave');
+    var e = JSON.parse(win.localStorage.getItem('sl_motion_balls'))[0];
+    eq([e.kind, e.basis, e.how], ['speed', 'release', how], why + ': 저장한 표시');
+    ok(!/이전 계산|미확인/.test(text('stuffRecent')), why + ': 새 기록에는 알림이 없다 — ' + text('stuffRecent'));
+    $('stuffRecent').querySelector('button').click();
+    $('video').dispatchEvent(new win.Event('seeked'));   // 저장 버튼은 결과를 다시 그릴 때 켜진다
+    await settle();
+    ok(!$('stuffRecent').children.length, why + ': 지웠다');
+  }
+
   // 「자동으로 재기」를 눌러 found 를 찾았다(null = 못 찾았다)
   async function search(found) {
     win.__hooks.onStart();
@@ -251,6 +263,7 @@
     await pickShown(1);
     ok(NUMBER.test(text('expResult')), text('expResult'));
     ok(!$('stuffSave').disabled, '저장할 수 있다');
+    await expectSaved('hand', '사람이 고른 두 프레임');
     ok(!$('btnZoomSave').hidden && $('btnZoomSave').classList.contains('primary') && !$('btnZoomHere').classList.contains('primary'), '주황 버튼은 저장, 고르기는 보조 모양');
     ok($('btnZoomSave').getBoundingClientRect().height >= 44, '저장하기 버튼 높이');
     var tops = ['btnZoomSave', 'btnZoomHere', 'btnZoomNo'].map(function (id) { return $(id).getBoundingClientRect().top; });
@@ -515,6 +528,7 @@
     eq(win.document.querySelectorAll('#expMarks ellipse.ball').length, 2, '동그라미는 양 끝만 — 공마다 치면 덩어리가 된다');
     win.__points = null;
     ok(!$('stuffSave').disabled, '바로 저장할 수 있다');
+    await expectSaved('ai', 'AI 가 찾은 공');
     ok(!$('expZoomAsk').hidden, '고칠 수 있게 확대 화면도 있다');
     var ai = Number(text('expResult').match(/약 (\d+)/)[1]);
     await pick(); await pick();
@@ -641,6 +655,7 @@
     win.__speed = { auto: true, kmh: 120, low: 115, high: 125, deg: 0, balls: 6, cm: 180, sane: true };
     $('video').dispatchEvent(new win.Event('seeked'));
     ok($('btnZoomBack').hidden, '옆 영상에서 자동으로 잰 구속이 있으면 버튼이 없다');
+    await expectSaved('auto', '저절로 잰 구속');
     frame.remove();
   });
 

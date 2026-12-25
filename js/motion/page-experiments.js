@@ -14,7 +14,7 @@ import {
 } from './experiments.js?v=12';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=53';
-import { showStuff, startStuff } from './page-stuff.js?v=55';
+import { showStuff, startStuff } from './page-stuff.js?v=56';
 import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, autoTooShort, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=45';
 import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
 import { paint } from './release-strip.js?v=39';
@@ -632,6 +632,8 @@ const isSuggested = (key) => exp.kind === 'speed' && Boolean(exp.marks[key] && e
 const isPicked = (key) => Boolean(exp.marks[key]) && !isSuggested(key);
 // AI 가 놓는 순간부터 끝까지 본 공이고 사람이 아직 안 골랐나 — 숫자를 바로 보여 준다(고르면 고른 값이 이긴다)
 const isByAi = () => Boolean(exp.zoom && exp.zoom.byAi) && isSuggested('a') && isSuggested('b');
+// 구속을 잰 방법(저장할 때 남긴다): 저절로 재기 · AI 가 찾은 공 · 사람이 고른 두 프레임
+const speedHow = (r) => (r && r.auto ? 'auto' : isByAi() ? 'ai' : 'hand');
 //  · r = 계산한 구속: AI 가 찾았어도 공을 일찍 놓친 것 같으면(speedEndEarly) 사람이 고른다
 const needsPick = (r) => Boolean(exp.zoom) && !(isPicked('a') && isPicked('b')) && !(isByAi() && r && r.sane && !speedEndEarly(r));
 const DOUBLE_TAP_MS = 500;   // 그 차례의 그림이 보인 뒤 이만큼은 고르기를 안 받는다 — ① 을 두 번 톡톡 누르면 ② 가 앱의 추천으로 골라졌다
@@ -1393,7 +1395,7 @@ function renderLive() {
   renderZoom();
   renderNext(Boolean(r) && r.sane && !hiddenResult(r));   // 저장할 수 있는 구속일 때만(stuff.js ballValue 와 같은 잣대)
   const fail = fpsUnknown() ? UNKNOWN_TEXT[exp.unknown] : r || !hasVideo || !k.ready(exp.marks) ? null : failText();
-  showStuff(exp.kind, hiddenResult(r) ? null : r, { fail, fps: fps(), slow: options().slow });   // 저장 버튼은 보여 준 결과로만 켠다
+  showStuff(exp.kind, hiddenResult(r) ? null : r, { fail, fps: fps(), slow: options().slow }, speedHow(r));   // 저장 버튼은 보여 준 결과로만 켠다
   $('expNotes').replaceChildren(...[...warn.map((w) => node('li', 'warn', w)), ...k.notes.map((n) => node('li', '', n))]);
   renderMarks();
 }

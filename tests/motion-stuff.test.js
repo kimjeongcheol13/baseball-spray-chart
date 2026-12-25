@@ -5,7 +5,7 @@
   var ball = function (value) { return { value: value }; };
 
   test('(준비) 구위 점수 모듈을 불러온다', async function () {
-    S = await import('/js/motion/stuff.js?v=12');
+    S = await import('/js/motion/stuff.js?v=13');
     ok(S.pitchCompare && S.batCompare && S.ballValue, '모듈 로드');
   });
 
@@ -21,6 +21,19 @@
     eq(r.rows.map(function (x) { return [x.key, x.avg, x.plus, x.diff]; }), [['arm', 13.7, null, 1.3], ['ivb', 36.8, null, -6.8]], '왼손 14세 -5.4in · 14.5in');
     eq(r.score, null, '속도 · 회전수 없으면 점수 없음');
     eq(S.pitchCompare({}, 'nope', 'R'), null, '모르는 나이');
+  });
+
+  test('저장한 구속: 표시가 있으면 그대로 · 12월 19일(한국 시각)까지는 환산 · 그 뒤 표시 없음은 그대로 두고 알린다', async function () {
+    var at = function (when, more) { return Object.assign({ at: when, value: { kmh: 136, low: 131, high: 141 } }, more); };
+    var old = at('2026-12-19T14:59:59.999Z'), unknown = at('2026-12-19T15:00:00.000Z');
+    eq(S.savedSpeed(old), { kmh: 143, note: '이전 계산 136' }, '19일 23:59:59');
+    eq(S.savedSpeed(unknown), { kmh: 136, note: '계산 방식 미확인' }, '20일 0시');
+    eq(S.savedSpeed(at(undefined)), { kmh: 136, note: '계산 방식 미확인' }, '때를 모르면 환산하지 않는다');
+    eq(S.savedSpeed(at('2027-01-01T00:00:00Z', { basis: 'release', how: 'hand' })), { kmh: 136, note: '' }, '새 기록');
+    eq(S.savedSpeed(at('2026-12-01T00:00:00Z', { basis: 'release', how: 'hand' })), { kmh: 136, note: '' }, '기기 시계가 틀려도 표시가 이긴다');
+    eq(old.value, { kmh: 136, low: 131, high: 141 }, '저장된 값은 그대로');
+    var score = function (e) { var r = S.pitchCompare({ speed: e }, '18', 'R'); return [r.rows[0].mine, r.rows[0].note, r.score]; };
+    eq([score(old), score(unknown)], [[143, '이전 계산 136', 106], [136, '계산 방식 미확인', 101]], '점수도 같은 기준');
   });
 
   test('타자: 중학 평균 타구 속도면 100, 발사각은 차이 · 스위트 스팟', async function () {

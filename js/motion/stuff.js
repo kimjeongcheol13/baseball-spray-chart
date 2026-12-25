@@ -4,7 +4,7 @@
 //  · 구위 점수 = 구속 점수 · 회전수 점수의 평균(잰 것만). 휨은 점수에 넣지 않고 평균과의 차이(cm)만 보여 준다
 //    — 휨은 같은 회전으로도 구종 · 팔 각도에 따라 크게 다르고, 평균이 회전으로 계산한 값이라 앱(실제 길)과 뜻이 조금 다르다
 //  · 숫자는 원문 표에서 그대로 옮겼다(단위도 원문대로: mph · inch, 2026-12-02 원문 PDF 와 대조). 출처 없이 숫자를 넣지 않는다
-import { armSide } from './experiments.js?v=12';
+import { armSide, releaseSpeed } from './experiments.js?v=12';
 
 const MPH = 1.609344, INCH = 2.54;
 
@@ -43,7 +43,7 @@ export const STUFF_SOURCES = {
 };
 export const STUFF_NOTE = {
   pitch: 'Rapsodo 장비로 잰 수많은 공의 나이별 평균이에요(인원 · 퍼짐은 안 나와 있어요). 직구로 잰 숫자만 견줘요. '
-    + '기준 구속도 우리 구속도 공을 놓는 순간 속도예요. 2026년 12월까지 두 프레임을 골라 저장한 구속은 날아간 동안 평균이라 약 5% 낮을 수 있어요. '
+    + '기준 구속도 우리 구속도 공을 놓는 순간 속도예요. 「이전 계산」은 날아간 동안 평균으로 저장한 구속이라 새 기준으로 바꿔 견줘요. 「계산 방식 미확인」은 어느 쪽인지 몰라 저장한 값 그대로 견줘요(평균이었다면 약 5% 낮아요). '
     + '폰 영상으로 잰 우리 값은 추정이라 범위가 있어요 — 등급이 아니라 참고로 보고, 내 지난 숫자와 견줘 주세요.',
   bat: '일본 학생들이 티 배팅을 10번 해서 가장 멀리 간 타구를 잰 평균이에요(살아 있는 공이 아니에요). '
     + '우리 발사각 · 타구 속도는 공식 측정값과 견주어 보지 않은 미검증 값이에요 — 등급이 아니라 참고로 보고, 내 지난 숫자와 견줘 주세요.',
@@ -70,16 +70,30 @@ export function ballValue(kind, r, hand) {
   return { arm: a.cm, armLow: a.low, armHigh: a.high, ivb: r.ivb.cm, ivbLow: r.ivb.low, ivbHigh: r.ivb.high };
 }
 
+// 저장한 구속 기록 → { kmh, note(알릴 말 | '') } — 점수 · 목록이 함께 쓴다. 저장된 값은 바꾸지 않고 보여 줄 때만 환산한다
+//  · 표시(basis)가 있으면 놓는 순간 속도. 없으면 저장한 때로 가른다: 자동 측정(#537)이 나가기 전에는 모두 날아간 평균이었고,
+//    그 뒤로는 평균(손)과 놓는 순간 속도(자동 · AI)가 섞여 알 수 없다 — 환산하면 이미 맞는 값이 5% 커지므로 그대로 둔다
+const AVERAGE_UNTIL = Date.parse('2026-12-20T00:00:00+09:00');
+export function savedSpeed(e) {
+  const { kmh } = e.value;
+  if (e.basis === 'release') return { kmh, note: '' };
+  if (Date.parse(e.at) < AVERAGE_UNTIL) return { kmh: releaseSpeed(e.value).kmh, note: `이전 계산 ${kmh}` };
+  return { kmh, note: '계산 방식 미확인' };
+}
+
 const plus = (mine, avg) => Math.round(mine / avg * 100);
 const round1 = (n) => Math.round(n * 10) / 10;
 
 // 투수: latest = { speed, spin, move }(ballbook 기록, 직구로 잰 것) · level · hand → { rows, score } | null(기준 없음)
-//  · rows = [{ key, label, mine, avg, unit, plus(없으면 null), diff(휨만) }] · score = 구속 · 회전수 점수 평균(둘 다 없으면 null)
+//  · rows = [{ key, label, mine, avg, unit, plus(없으면 null), diff(휨만), note(구속만 — savedSpeed) }] · score = 구속 · 회전수 점수 평균(둘 다 없으면 null)
 export function pitchCompare(latest, level, hand) {
   const row = FASTBALL[level] && FASTBALL[level][hand === 'L' ? 'L' : 'R'];
   if (!row) return null;
   const [mph, rpm, hbIn, vbIn] = row, rows = [];
-  if (latest.speed) rows.push({ key: 'speed', label: '구속', mine: latest.speed.value.kmh, avg: Math.round(mph * MPH), unit: 'km/h' });
+  if (latest.speed) {
+    const { kmh, note } = savedSpeed(latest.speed);
+    rows.push({ key: 'speed', label: '구속', mine: kmh, avg: Math.round(mph * MPH), unit: 'km/h', note });
+  }
   if (latest.spin) rows.push({ key: 'spin', label: '회전수', mine: latest.spin.value.rpm, avg: rpm, unit: 'rpm' });
   for (const r of rows) r.plus = plus(r.mine, r.avg);
   if (latest.move) {

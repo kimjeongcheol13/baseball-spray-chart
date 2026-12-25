@@ -8,7 +8,7 @@
   };
 
   test('(준비) 공 기록 모듈을 불러온다', async function () {
-    B = await import('/js/motion/ballbook.js?v=1');
+    B = await import('/js/motion/ballbook.js?v=2');
     ok(B.loadBalls && B.addBall && B.removeBall && B.ballsOf && B.latestByKind, '모듈 로드');
   });
 
@@ -21,6 +21,19 @@
     eq(B.addBall({ name: 'x', mode: 'pitch', kind: 'weird', value: {} }, s), null, '모르는 종류');
     eq(B.addBall({ name: 'x', mode: 'pitch', kind: 'speed' }, s), null, '값 없음');
     ok(B.removeBall(b.id, s) && B.loadBalls(s).length === 1, '지우기');
+  });
+
+  test('구속의 계산 방식 표시(basis · how)는 저장하고 다시 읽어도, 다른 기록을 더하고 지워도 남는다', async function () {
+    var s = box(), entry = { name: '김투수', mode: 'pitch', kind: 'speed', hand: 'R', value: { kmh: 143, low: 130, high: 157 }, basis: 'release', how: 'ai' };
+    B.addBall(entry, s);
+    var spin = B.addBall({ name: '김투수', mode: 'pitch', kind: 'spin', hand: 'R', value: { rpm: 2100 } }, s);
+    B.removeBall(spin.id, s);
+    var got = B.loadBalls(s)[0];
+    eq([got.basis, got.how, got.value], ['release', 'ai', entry.value], '표시 · 값');
+  });
+
+  test('공 기록은 경기 클라우드 동기화를 지나지 않는다(이 기기에만 있다)', async function () {
+    eq(window._isSaveKey('sl_motion_balls'), false, '클라우드가 덮어쓰거나 올리는 저장 키가 아니다');
   });
 
   test('읽기: 비었거나 깨진 저장소 · 못 읽는 저장소는 빈 목록', async function () {

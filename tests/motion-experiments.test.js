@@ -5,7 +5,7 @@
   var at = function (frame, fps) { return (frame + 0.5) / fps; };   // 화면이 찍는 시각 = 프레임 가운데
 
   test('(준비) 실험 측정 모듈을 불러온다', async function () {
-    X = await import('/js/motion/experiments.js?v=11');
+    X = await import('/js/motion/experiments.js?v=12');
     ok(X.pitchSpeed && X.spinRate && X.launch && X.span, '모듈 로드');
     eq(X.DEFAULT_FLIGHT_M, 16.94, '기본 날아간 거리 = 18.44 − 1.5');
   });
@@ -26,9 +26,9 @@
     eq(X.pitchSpeed({ t1: at(0, 30), t2: at(15, 30), fps: 30, slow: 1, distance: 0 }), null, '거리 없음');
   });
 
-  test('AI 가 끝까지 본 공: 날아간 평균을 놓는 순간 속도(구속계 값)로 · 범위는 더 넓게', function () {
+  test('AI 가 본 공 · 사람이 고른 공: 날아간 평균을 놓는 순간 속도(구속계 값)로 · 범위는 더 넓게', function () {
     var avg = { kmh: 133, low: 130, high: 136, frames: 27, sane: true }, r = X.releaseSpeed(avg);
-    eq([r.kmh, r.avgKmh, r.sane].join(), '140,133,true');
+    eq([r.kmh, r.avgKmh, r.avgLow, r.avgHigh, r.sane].join(), '140,133,130,136,true');
     ok(r.low < 130 / 0.95 && r.high > 136 / 0.95, '미트 거리를 모르는 만큼 범위를 넓힌다');
     eq(X.releaseSpeed(null), null, '못 잰 공은 못 잰 대로');
     eq(X.releaseSpeed({ kmh: 300, low: 290, high: 310, sane: true }).sane, false, '말이 안 되는 속도는 다시 확인');

@@ -295,7 +295,7 @@
   test('느리게 재생되는 파일은 실제 시간으로 센다 — 4배면 알림은 9장 늦게부터', async function () {
     var slow = win.document.querySelector('[name=slow]'), before = slow.value;
     var flight = win.document.querySelector('#expInputs [data-key=flight]'), meters = flight.value;
-    var setSlowTo = async function (value, distance) {   // 거리도 줄인다 — 4배 빨라진 구속이 150km/h 에 막히지 않게
+    var setSlowTo = async function (value, distance) {   // 거리도 줄인다 — 4배 빨라진 구속이 158km/h 에 막히지 않게
       flight.value = distance;
       slow.value = value;
       slow.dispatchEvent(new win.Event('change', { bubbles: true }));
@@ -327,7 +327,10 @@
 
   // 결과 줄의 [구속, 범위 아래, 범위 위] · 두 프레임 사이가 n 장일 때 나와야 할 같은 세 숫자
   var speeds = function () { return text('expResult').match(/약 (\d+) km\/h \(범위 (\d+)~(\d+)\)/).slice(1).map(Number); };
-  var speedsAt = function (meters, n, fps) { return [n, n + 1, n - 1].map(function (k) { return Math.round(meters * 3.6 * fps / k); }); };
+  //  · 보이는 값 = 놓는 순간 속도: 날아간 평균 ÷ 0.95, 범위는 6% 더 넓게(experiments.js releaseSpeed — AI 가 찾은 공과 같은 계산)
+  var speedsAt = function (meters, n, fps) {
+    return [[n, 1], [n + 1, 0.94], [n - 1, 1.06]].map(function (x) { return Math.round(Math.round(meters * 3.6 * fps / x[0]) * x[1] / 0.95); });
+  };
   var gapFrames = function () { return Number(text('expResult').match(/(\d+)프레임 사이/)[1]); };
   var setFlight = async function (meters) {
     var box = win.document.querySelector('#expInputs [data-key=flight]');
@@ -370,7 +373,7 @@
     await turn('a');
   });
 
-  test('범위의 아래쪽까지 150km/h 를 넘으면 숫자와 저장을 막는다 — 놓는 프레임을 늦게 골라도', async function () {
+  test('한 장 틀린 몫을 빼도 158km/h(평균 150)를 넘으면 숫자와 저장을 막는다 — 놓는 프레임을 늦게 골라도', async function () {
     await go(5); await go(5);
     await pick();
     await press('btnZoomNo');
@@ -379,13 +382,13 @@
     ok(!NUMBER.test(text('expResult')) && $('stuffSave').disabled, '숫자 · 저장이 없다');
     ok(!$('expZoomAsk').hidden, '확대 화면에서 바로 다시 고를 수 있다');
     ok($('btnZoomSave').hidden && $('btnZoomHere').classList.contains('primary'), '저장하기 버튼도 없다');
-    expectShortGuide('150 막기');
+    expectShortGuide('158 막기');
   });
 
   test('한 칸이라도 확대 화면에서 골랐으면 막고, 두 칸 다 손 칸에서 찍으면 막지 않는다', async function () {
     await turn('b');
     await handMark(1);
-    ok(/150km\/h/.test(text('expResult')), '놓는 칸은 확대 화면에서 골랐다: ' + text('expResult'));
+    ok(/158km\/h/.test(text('expResult')), '놓는 칸은 확대 화면에서 골랐다: ' + text('expResult'));
     await turn('a');
     await handMark(0);
     ok(/추정 · 약 1[5-9]\d km\/h/.test(text('expResult')), '둘 다 손 칸: ' + text('expResult'));
@@ -473,17 +476,16 @@
     var at = async function (frameNo, choose) { $('video').currentTime = (frameNo + 0.5) / 30; await settle(); await choose(); };
     await at(30, pick);
     await at(42, pick);
-    eq([gapFrames(), speeds()], [12, [152, 141, 166]], '12장');
-    ok(/^150km\/h를 넘게 나왔어요\. .*한 번 더 확인해 주세요\.$/.test(farNote()), farNote());
-    expectShortGuide('150 알림');
+    eq([gapFrames(), speeds()], [12, [160, 140, 185]], '12장: 평균 152(141~166)');
+    ok(/^158km\/h를 넘게 나왔어요\. .*한 번 더 확인해 주세요\.$/.test(farNote()), farNote());
+    expectShortGuide('158 알림');
     ok(!$('stuffSave').disabled && !$('btnZoomSave').hidden, '저장할 수 있다');
     await at(41, pick);
-    ok(!NUMBER.test(text('expResult')) && /다시 확인해 주세요/.test(text('expResult')) && $('stuffSave').disabled, '11장: 152~183 이라 막는다: ' + text('expResult'));
+    ok(!NUMBER.test(text('expResult')) && /다시 확인해 주세요/.test(text('expResult')) && $('stuffSave').disabled, '11장: 평균이 152~183 이라 막는다: ' + text('expResult'));
     await at(43, pick);
-    eq([speeds(), farNote()], [[141, 131, 152], ''], '13장');
+    eq([speeds(), farNote()], [[148, 130, 170], ''], '13장: 평균 141(131~152)');
     await at(41, pickBat);
-    eq([speeds(), $('stuffSave').disabled], [[162, 149, 178], false], '배트까지 11장은 아래쪽이 150 아래다');
-    ok(/150km\/h를 넘게/.test(farNote()), '배트로 재도 알린다');
+    eq([speeds(), $('stuffSave').disabled], [[171, 147, 199], true], '배트까지 11장은 안 숨기지만, 170 을 넘어 저장은 못 한다(SANE.pitchKmh — AI 와 같은 잣대)');
   });
 
   test('공이 일찍 끊긴 영상은 ② 에서 ▶로 넘겨 보라고 알린다', async function () {
@@ -516,7 +518,9 @@
     ok(!$('expZoomAsk').hidden, '고칠 수 있게 확대 화면도 있다');
     var ai = Number(text('expResult').match(/약 (\d+)/)[1]);
     await pick(); await pick();
-    ok(NUMBER.test(text('expResult')) && Number(text('expResult').match(/약 (\d+)/)[1]) < ai, '고르면 날아간 평균: ' + text('expResult'));
+    ok(NUMBER.test(text('expResult')) && !/AI가 찾은/.test(text('expResult')), '고르면 고른 값: ' + text('expResult'));
+    eq(speeds(), speedsAt(16.94, gapFrames(), Number($('expFps').value)), 'AI 와 같은 놓는 순간 속도');
+    ok(Math.abs(speeds()[0] - ai) <= 8, '같은 공이면 AI 값과 한 프레임 안에서 같다: ' + ai + ' / ' + speeds()[0]);
   });
 
   test('AI 가 본 공이 너무 빠르게 끊기면 숫자 대신 고르라고 한다', async function () {
@@ -607,7 +611,7 @@
     eq(farNote(), '', '앱이 본 놓는 순간이 없으니 알림도 없다');
   });
 
-  test('손으로 연 화면에서도 「닿는 순간이 안 보여요」 안내 · 150km/h 막기가 같다', async function () {
+  test('손으로 연 화면에서도 「닿는 순간이 안 보여요」 안내 · 158km/h 막기가 같다', async function () {
     var number = text('expResult');
     await cantSee();
     eq([$('zoomBlind').hidden, NUMBER.test(text('expResult')), $('stuffSave').disabled], [false, false, true], '안내');
@@ -615,7 +619,7 @@
     eq(text('expResult'), number, '돌아오면 그대로');
     await drag(80);
     await pick();
-    ok(/150km\/h/.test(text('expResult')) && $('stuffSave').disabled, '너무 빠르다: ' + text('expResult'));
+    ok(/158km\/h/.test(text('expResult')) && $('stuffSave').disabled, '너무 빠르다: ' + text('expResult'));
   });
 
   test('손으로 연 화면에서 손 칸으로 갔다 와도 그 차례만 비운다 · 손 칸에서 놓는 순간을 찍으면 ② 로 이어진다', async function () {
@@ -900,7 +904,7 @@
   test('구속 칸에서 ① · ② 로 잰 구속으로 비행 시간을 잡고, 결과 밑에 알린다 — 그 구속을 넣은 것과 같은 휨', async function () {
     var before = rise();
     await measureSpeed(27);
-    eq(speeds(), [136, 131, 141], text('expResult'));
+    eq(speeds(), [143, 130, 157], '구속 칸은 놓는 순간 속도: ' + text('expResult'));
     await openMove('center');
     eq([hasAvg(), borrowed()], [false, BORROWED], text('expResult'));
     ok(!$('stuffSave').disabled, '저장할 수 있다');
@@ -938,7 +942,7 @@
 
   test('배트까지 잰 값 · 가려진 숫자는 기억하지 않는다 · 앞에 잰 값도 잊는다', async function () {
     win.__found = pitchUntil(0.43);
-    for (var bad of [['배트', 27, pickBat], ['150 막기', 20, pick], ['안 보여요', 27, async function () { await pick(); await cantSee(); }]]) {
+    for (var bad of [['배트', 27, pickBat], ['158 막기', 20, pick], ['안 보여요', 27, async function () { await pick(); await cantSee(); }]]) {
       await measureSpeed(27);
       await openMove('center');
       eq(borrowed(), BORROWED, bad[0] + ' 전');

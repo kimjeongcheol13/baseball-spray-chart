@@ -4,8 +4,8 @@
 //  · 120fps 이상 · 공이 크게 찍힌 영상만 — 아니면 까닭만 돌려준다(autospin.js why)
 import { BALL_RADIUS_M, findBall, luminance } from './experiments.js?v=11';
 import { MIN_BALL_PX, MIN_FPS, cropBall, spinFromPatches } from './autospin.js?v=7';
-import { fastFileFps } from './pose.js?v=59';
-import { pickedFps } from './fpsask.js?v=14';
+import { fastFileFps } from './pose.js?v=60';
+import { pickedFps } from './fpsask.js?v=15';
 import { fileFrames } from './autopitch.js?v=13';
 
 const NOMINAL_HEIGHT_M = 1.8;    // 키를 모를 때 공 크기 어림에만 쓴다

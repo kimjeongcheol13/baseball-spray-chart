@@ -824,6 +824,12 @@
     await press('btnAiBall');
     win.localStorage.removeItem('sl_motion_aiball');
     ok(/아래 「직접 찍어서 재기」/.test(text('autoMsg')) && $('expHandTitle').checkVisibility(), 'AI 가 안 돌면 보이는 칸으로 보낸다: ' + text('autoMsg'));
+    await kind('무브먼트');
+    await press('btnAiBall');
+    win.localStorage.removeItem('sl_motion_aiball');
+    eq([/AI 공 찾기를 이 기기에서/.test(text('autoMsg')), /직접 찍어서 재기/.test(text('autoMsg')), $('expHandTitle').checkVisibility(), $('expHand').open], [true, false, false, true],
+      '무브먼트는 손 칸이 펼쳐져 있다 — 없는 제목을 말하지 않는다: ' + text('autoMsg'));
+    await kind('구속');
     setParts({});
     Object.assign(real.state, { result: before, clip: clip(), url: null });
   });

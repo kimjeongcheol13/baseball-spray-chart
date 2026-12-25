@@ -1,8 +1,8 @@
 // 동작 분석(컴퓨터 · motion-pc.html) — 「기록」에 저장한 영상을 찾고 꺼낸다
 //  · 읽기만 한다. 저장 · 지우기 · 다른 기기로 보내기는 motion.html(page-records.js · page-sync.js)이 한다
-import { analyzeMotion } from './analyze.js?v=50';
+import { analyzeMotion } from './analyze.js?v=52';
 import { getClip, getVideo, videoSigs } from './db.js?v=1';
-import { unpackFrames } from './library.js?v=28';
+import { unpackFrames } from './library.js?v=30';
 import { loadLog } from './store.js?v=4';
 import { brokenCloudVideo, connect, fetchClip, fetchRows, fetchVideo, planSync, signedIn } from './sync.js?v=7';
 import { frameTime } from './timeaxis.js?v=1';
@@ -51,10 +51,11 @@ function markOrNull(e, clip) {
 }
 
 // 저장한 관절로 되찾은 순간(직접 정해 저장했으면 그 순간) | null(관절로 못 찾음)
+//  · 두 영상을 맞추는 데 쓴다 → 앱이 고른 순간이면 pairfind.js eventIn 처럼 임팩트를 뒤로 옮기기 전 칸으로
 //  · 다른 기기에서 받은 영상은 앞이 offset 초만큼 잘려 있다
 export function markOf(e, clip) {
   const times = clip.times ? clip.times.map((t) => t / clip.slow) : null, { aspect, eventIndex = null } = clip;
   const found = analyzeMotion({ frames: unpackFrames(clip), mode: e.mode, hand: e.hand, fps: clip.hz * clip.slow, times, aspect, eventIndex });
   const { offset = 0 } = (e.local ? e.video : e.cloudVideo) || {};
-  return found.ok ? frameTime(clip, found.events.main) - offset : null;
+  return found.ok ? frameTime(clip, eventIndex ?? found.events.unshifted) - offset : null;
 }

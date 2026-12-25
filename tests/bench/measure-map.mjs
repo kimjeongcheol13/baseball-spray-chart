@@ -104,7 +104,7 @@ const HELPERS = `(() => {
     kinds: () => [...$('expKinds').children].map((b) => b.textContent),
     pick: (name) => { const b = [...$('expKinds').children].find((x) => x.textContent === name); if (b) b.click(); return Boolean(b); },
     set: (box, value) => { box.value = value; for (const e of ['input', 'change']) box.dispatchEvent(new Event(e, { bubbles: true })); },
-    input: (key) => document.querySelector('#expInputs [data-key="' + key + '"]'),
+    input: (key) => document.querySelector('#expHand [data-key="' + key + '"]'),
     look: () => ({
       auto: seen($('autoBall')) ? $('autoMsg').textContent : null, result: $('expResult').textContent, ask: seen($('expAskFps')),
       zoom: seen($('expZoomAsk')) ? $('zoomCap').textContent : null,

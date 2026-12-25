@@ -119,13 +119,15 @@
   });
 
   test('저장한 기록의 순간: 직접 정한 프레임의 영상 시각 · 다른 기기에서 받은 영상은 잘린 앞만큼 뺀다', async function () {
-    var S = await import('/js/motion/saved.js?v=13'), L = await import('/js/motion/library.js?v=28');
+    var S = await import('/js/motion/saved.js?v=15'), L = await import('/js/motion/library.js?v=30');
     var clip = Object.assign(L.packFrames(standing(60)), { hz: 30, start: 10, aspect: 16 / 9, slow: 1, eventIndex: 45 });
     var at = function (e) { return Math.round(S.markOf(Object.assign({ mode: 'pitch', hand: 'R' }, e), clip) * 100) / 100; };
     eq(at({ local: true, video: {} }), 11.52, '이 기기의 영상 — 46번째 장의 가운데');
     eq(at({ local: false, cloudVideo: { offset: 8 } }), 3.52, '앞 8초를 자르고 보낸 영상');
     var slowed = Object.assign({}, clip, { slow: 4 });
     eq(Math.round(S.markOf({ mode: 'pitch', hand: 'R', local: true, video: {} }, slowed) * 100) / 100, 11.52, '4배 느린 영상도 영상 시각 그대로');
+    // 앱이 옮겨 둔 임팩트를 그대로 확인해 저장한 타격도 정한 그 프레임이다(옮기기 전 칸이 아니라)
+    [45, 46, 47, 48].forEach(function (k) { eq(Math.round((S.markOf({ mode: 'bat', hand: 'R', local: true, video: {} }, Object.assign({}, clip, { eventIndex: k })) - 10) * 30 - 0.5), k, '타격 ' + k); });
     eq(S.markOf({ mode: 'pitch', hand: 'R', local: true, video: {} }, Object.assign({}, clip, L.packFrames([{ world: null, image: null }]), { eventIndex: null })), null, '관절이 없음');
   });
 
@@ -137,7 +139,7 @@
   // pairball.js 를 엔진 없이 돌린다. cams = 영상마다 { marks(찾을 순간들 | null = 그만두기), given, picked, slow, length }
   //  · 영상 2 는 영상 1 보다 2.37초 늦게 켰다. mute = 소리 없음 · settle = 다듬으면 순간이 이만큼 옮겨진다
   async function pick(cams, how) {
-    var B = await import('/js/motion/pairball.js?v=22'), first = sound(1, 14), pcm = [first, muffled(first.subarray(Math.round(2.37 * 8000)))];
+    var B = await import('/js/motion/pairball.js?v=24'), first = sound(1, 14), pcm = [first, muffled(first.subarray(Math.round(2.37 * 8000)))];
     var log = { read: [], looked: [], heard: 0 }, set = how || {}, round = function (t) { return Math.round(t * 100) / 100; };
     var views = cams.map(function (cam, i) {
       var source = { at: i, blob: { at: i, size: 1 }, slow: cam.slow || 1, video: { duration: cam.length || pcm[i].length / 8000 } };

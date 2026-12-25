@@ -2,8 +2,8 @@
 //  · 문장은 「무슨 일이 있었는지」만 말한다. 잘했다 · 못했다는 판정은 하지 않는다(카메라 한 대로 잰 값의 정확도를 검증하지 못했다)
 //  · 문장을 가르는 경계값(분리각 15° · 35°, 속도비 0.95 · 1.05, 변화 % (rules.js) · 3°)은 말을 고르기 위한 가정값이다. 평가 기준이 아니다
 import { REFERENCE } from './reference.js?v=2';
-import { MIN_CHANGE_PCT, MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS } from './rules.js?v=17';
-import { orderDoubt, NO_SWING_TEXT } from './metrics.js?v=29';
+import { MIN_CHANGE_PCT, MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS } from './rules.js?v=19';
+import { orderDoubt, NO_SWING_TEXT } from './metrics.js?v=31';
 
 // 선수용 현장 말(fieldtalk.js)도 이 값을 그대로 쓴다 — 두 화면이 같은 결과를 다르게 말하지 않게
 export const SEP_SMALL = 15, SEP_LARGE = 35;  // 분리각(반올림한 값): 이보다 작으면 「거의 한 덩어리」 · 크면 「크게 먼저」
@@ -99,10 +99,16 @@ function changeLine(m, prev, spread = {}) {
   return { tone: 'info', text: '지난 기록과 회전 속도 · 분리각이 거의 같아요.' };
 }
 
+// 순간 후보가 두 곳일 때 어느 장면을 고르나 — 손이 가장 빨랐던 순간을 그대로 고르면 타격은 임팩트가 이르다(rules.js IMPACT_AFTER_HAND_S)
+const PICK_TEXT = {
+  bat: '영상을 그 근처로 옮기고, 배트에 공이 맞는 장면에서 「지금 프레임을 임팩트로」를 눌러 직접 정해 주세요.',
+  pitch: '영상을 그 근처로 옮기고, 공이 손에서 떠나는 장면에서 「지금 프레임을 릴리스로」를 눌러 직접 정해 주세요.',
+};
+
 // 믿기 어려운 부분을 먼저 알린다 · caution = { rivals: [초, 초] | null, still: { from, to } | null } (spread.js 결과를 화면 시각으로 바꾼 것)
-function cautionLines(caution) {
+function cautionLines(caution, mode) {
   const out = [];
-  if (caution.rivals) out.push({ tone: 'warn', text: `손이 가장 빨랐던 순간 후보가 두 곳(${caution.rivals.map((t) => t.toFixed(2) + '초').join(' · ')})이라, 다시 분석하면 다른 순간이 임팩트 · 릴리스로 골라질 수 있어요. 영상을 그 순간으로 옮기고 「지금 프레임을 …로」를 눌러 직접 정해 주세요.` });
+  if (caution.rivals) out.push({ tone: 'warn', text: `손이 가장 빨랐던 순간 후보가 두 곳(${caution.rivals.map((t) => t.toFixed(2) + '초').join(' · ')})이라, 다시 분석하면 다른 순간이 임팩트 · 릴리스로 골라질 수 있어요. ${PICK_TEXT[mode]}` });
   if (caution.still) out.push({ tone: 'warn', text: `분리각이 동작 내내 거의 그대로(${Math.round(caution.still.from)}°~${Math.round(caution.still.to)}°)였어요. 몸이 꼬였다 풀린 것보다, 카메라 각도 때문에 골반선과 어깨선이 처음부터 어긋나게 잡힌 값일 가능성이 커서 분리각은 믿기 어려워요.` });
   return out;
 }
@@ -122,7 +128,7 @@ export function summaryLines(result, prev, spread = {}, caution = {}) {
   if (result.quality.notes.includes('noSwing')) return [{ tone: 'warn', text: NO_SWING_TEXT }];
   if (result.quality.notes.includes('noRotation')) return [{ tone: 'warn', text: '빠른 회전 동작을 찾지 못해서 순서와 속도는 풀이하지 않았어요. 스윙 · 투구가 들어간 구간인지 확인해 주세요.' }];
   if (result.quality.level === 'low') lines.push({ tone: 'warn', text: '신뢰도가 낮아요. 아래 숫자는 참고만 하고, 영상과 순서 위주로 봐 주세요.' });
-  lines.push(...cautionLines(caution));
+  lines.push(...cautionLines(caution, result.mode));
   if (depthText(result)) lines.push({ tone: 'info', text: depthText(result) });
   lines.push(sequenceLine(m.sequence));
   // 분리각이 그대로였으면 분리각 풀이는 하지 않는다(위 주의 문장과 어긋나지 않게)

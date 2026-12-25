@@ -139,7 +139,7 @@
     var load = function (url) { return win.eval('import("' + url + '")'); };
     var page = await load(urlIn(code, 'page.js')), app = await load(experiments);
     fakeVideo(page.el.video);
-    page.state.result = { view: 'depth', mode: 'pitch', hand: 'R', events: { main: 60 } };
+    page.state.result = { view: 'depth', mode: 'pitch', hand: 'R', events: { main: 60, unshifted: 60 } };
     app.startExperiments();
     [].find.call(win.document.querySelectorAll('#expKinds button'), function (b) { return b.textContent.includes('구속'); }).click();
     $('expFps').value = String(FPS);
@@ -820,7 +820,7 @@
     for (var view of ['side', null]) {   // null = 몸통이 안 보여 방향을 모른다
       var side = await guideFor('무브먼트', at(view));
       ok(/포수 뒤나 투수 뒤에서 찍은 영상에서만/.test(side) && /아래에서 카메라 자리를 고르고 직접 찍어/.test(side), view + ': ' + side);
-      ok($('expInputs').querySelector('[data-key="view"]').checkVisibility(), view + ': 아래에 「카메라 자리」가 있다');
+      ok($('expHand').querySelector('[data-key="view"]').checkVisibility(), view + ': 아래에 「카메라 자리」가 있다');
     }
     var lost = await guideFor('무브먼트', at('depth'));
     ok(/포수 뒤 영상은 홈플레이트, 투수 뒤 영상은 투수판이 보이면 아래에서/.test(lost) && /카메라 거리도 필요해요\(투수 뒤 중계 화면은 비워도 돼요\)/.test(lost), lost);
@@ -856,7 +856,7 @@
   function pitchUntil(last) {
     return { start: pitchedBall(0), mid: [0.1, 0.2, 0.3].map(pitchedBall), end: Object.assign(pitchedBall(last), { tailCut: false }), stepS: 1 / 30, from: {} };
   }
-  var input = function (key) { return win.document.querySelector('#expInputs [data-key="' + key + '"]'); };
+  var input = function (key) { return win.document.querySelector('#expHand [data-key="' + key + '"]'); };
   async function enter(key, value) {
     input(key).value = value;
     input(key).dispatchEvent(new win.Event(input(key).tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
@@ -886,8 +886,17 @@
     }
   }
   var BORROWED = '「구속」에서 잰 평균 136 km/h(범위 131~141)로 날아간 시간을 계산했어요.';
-  var borrowed = function () { var n = $('expResult').querySelector('small'); return n ? n.textContent : ''; };
-  var hasAvg = function () { return /평균 약 \d+ km\/h/.test(text('expResult').replace(borrowed(), '')); };
+  var note = function () { var n = $('expResult').querySelector('small'); return n ? n.textContent : ''; };
+  var borrowed = function () { return /계산했어요/.test(note()) ? note() : ''; };
+  var hint = function () { return $('expSpeedHint').hidden ? '' : text('expSpeedHint'); };
+  var newVideo = async function () {
+    $('video').dispatchEvent(new win.Event('loadedmetadata'));
+    $('expFps').value = String(FPS);
+    $('expFps').dispatchEvent(new win.Event('change', { bubbles: true }));
+    await settle();
+  };
+  var UNUSED = '「구속」에서 잰 평균 136 km/h는 쓰지 않아요. ';
+  var hasAvg = function () { return /평균 약 \d+ km\/h/.test(text('expResult').replace(note(), '')); };
   var rise = function () { return Number(text('expResult').match(/떠오름\(중력 뺀\) 약 (-?\d+) cm/)[1]); };
 
   test('(준비) 투수 뒤 중계 영상: 구속을 안 쟀으면 무브먼트는 전과 같이 평균 구속을 보여 준다', async function () {
@@ -949,6 +958,7 @@
       await measureSpeed(bad[1], bad[2]);
       await openMove('center');
       eq([borrowed(), hasAvg()], ['', true], bad[0] + ': ' + text('expResult'));
+      ok(/먼저 재면/.test(hint()), bad[0] + ': 먼저 재라고 다시 알린다');
     }
   });
 
@@ -972,13 +982,103 @@
     await setFps(FPS);
   });
 
+  test('구속 칸 값을 못 쓰면 까닭을 카메라 자리 밑과 결과 밑에 알린다 — 거리 · 초당 프레임 · 촬영 속도 · 다른 공', async function () {
+    await measureSpeed(27);
+    await openMove('center');
+    eq([hint(), note()], ['', BORROWED], '쓸 수 있으면 까닭이 없다');
+    var slow = win.document.querySelector('select[name=slow]');
+    var change = async function (box, value) { box.value = value; box.dispatchEvent(new win.Event('change', { bubbles: true })); await settle(); };
+    var differs = UNUSED + '잴 때와 다른 것이 있어요 — ';
+    await enter('flight', '12.52');
+    eq([hint(), note()], [differs + '날아간 거리(잴 때 16.94m · 지금 12.52m).', hint()], '거리');
+    ok(hasAvg(), '무브먼트의 평균 구속이 다시 보인다: ' + text('expResult'));
+    await change(slow, '2');
+    eq(hint(), differs + '날아간 거리(잴 때 16.94m · 지금 12.52m), 촬영 속도(잴 때 일반 영상 · 지금 2배 느림).', '둘 다 다르면 둘 다');
+    await change(slow, '1');
+    await enter('flight', '16.94');
+    await change($('expFps'), '120');
+    eq(hint(), differs + '초당 프레임(잴 때 ' + FPS + 'fps · 지금 120fps).', '초당 프레임');
+    await change($('expFps'), String(FPS));
+    var later = pitchUntil(0.43);
+    [later.start, later.end].concat(later.mid).forEach(function (b) { b.t += 1; });
+    win.__found = later;
+    await kind('구속');
+    await openMove('center');
+    eq([hint(), note()], [UNUSED + '그때 잰 공과 지금 찍은 공이 달라요.', hint()], '다른 공');
+    await enter('kmh', '140');
+    eq([hint(), note()], ['', ''], '넣은 구속이 있으면 까닭도 안 보인다');
+    await enter('view', 'phone');
+    await enter('kmh', '');
+    eq([hint(), note()], ['', ''], '투수 뒤 폰');
+  });
+
+  test('「카메라 자리」는 같은 영상에서 다른 칸에 갔다 와도 그대로 — 다른 입력 칸은 처음 값. 영상이 바뀌면 자리 · 거리는 두고 구속만 비운다', async function () {
+    win.__found = pitchUntil(0.43);
+    var camera = function () { return [input('view').value, input('camera').value, input('flight').value, input('steps').closest('label').hidden]; };
+    for (var view of ['phone', 'center']) {
+      await kind('무브먼트');
+      await enter('view', view);
+      await enter('camera', '30');
+      await enter('flight', '12.52');
+      await measureSpeed(27);
+      await kind('무브먼트');
+      eq(camera(), [view, '', '16.94', view !== 'phone'], view + ': 돌아왔을 때');
+    }
+    eq(hint(), '', '구속을 재고 돌아오면 중계 그대로라 먼저 재라는 글이 없다');
+    await enter('camera', '135');
+    await enter('kmh', '140');
+    await newVideo();
+    eq(camera().concat(input('kmh').value), ['center', '135', '16.94', true, ''], '무브먼트 칸을 연 채로 영상이 바뀜');
+    ok(/먼저 재면/.test(hint()), '구속이 비었으니 먼저 재라고 알린다: ' + hint());
+    await kind('구속');
+    await newVideo();
+    await kind('무브먼트');
+    eq(input('view').value, 'center', '다른 칸에 있을 때 영상이 바뀜');
+    await kind('구속');
+  });
+
   test('영상이 바뀌면 잊는다', async function () {
     await measureSpeed(27);
-    $('video').dispatchEvent(new win.Event('loadedmetadata'));
-    $('expFps').value = String(FPS);
-    $('expFps').dispatchEvent(new win.Event('change', { bubbles: true }));
+    await newVideo();
     await openMove('center');
     eq([borrowed(), hasAvg()], ['', true], text('expResult'));
+  });
+
+  test('칸에 머문 채 영상이 바뀌면 공마다 다른 값(알고 있는 구속 · 바퀴 수)만 처음 값 — 거리 · 걸음 수는 그대로', async function () {
+    var asked = function () { return /거꾸로 재면/.test(text('expResult')); };
+    var speedInputs = function () { return ['flight', 'known', 'steps'].map(function (key) { return input(key).value; }); };
+    await kind('구속');
+    await enter('flight', '12.52');
+    await enter('known', '130');
+    await enter('steps', '5');
+    await measureSpeed(27);
+    eq(asked(), true, '아는 구속을 넣으면 배수를 거꾸로 잰다: ' + text('expResult'));
+    await newVideo();
+    eq(speedInputs(), ['12.52', '', '5'], '구속 칸');
+    await measureSpeed(27);
+    ok(/km\/h/.test(text('expResult')) && !asked(), '다음 공에 앞 공의 구속을 쓰지 않는다: ' + text('expResult'));
+    await kind('회전수');
+    await enter('turns', '3');
+    await newVideo();
+    eq(input('turns').value, '1', '회전수 칸');
+    await kind('구속');
+  });
+
+  test('「카메라 자리」는 찍는 줄들 위에 있고, 중계 화면에서 구속을 안 쟀으면 찍기 전에 그 밑에서 먼저 재라고 한다', async function () {
+    win.__found = null;   // 저절로 찾은 공이 없는 새 영상 — 아무것도 안 찍힌 채로 본다
+    await newVideo();
+    await kind('구속');
+    await kind('무브먼트');
+    var after = function (a, b) { return Boolean(a.compareDocumentPosition(b) & 4); };
+    ok(after(input('view'), $('expSteps')) && after($('expSpeedHint'), $('expSteps')) && after($('expSteps'), input('league')), '카메라 자리 → 안내 → 찍는 줄 → 나머지 칸');
+    for (var view of ['catcher', 'phone']) { await enter('view', view); eq(hint(), '', view + ' 자리에는 안내가 없다'); }
+    await enter('view', 'center');
+    eq(marks().join(''), '', '아직 아무것도 안 찍었다');
+    ok(/「구속」에서 .*먼저 재면 .*계산해요\(타자가 친 공은 못 써요\)\. 공을 찍은 뒤에/.test(hint()) && $('expSpeedHint').checkVisibility(), hint());
+    await enter('kmh', '140');
+    eq(hint(), '', '구속을 넣었으면 안내가 없다');
+    await kind('구속');
+    eq(hint(), '', '다른 칸에는 안내가 없다');
     frame.remove();
   });
 })();

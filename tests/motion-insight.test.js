@@ -16,7 +16,7 @@
   }
 
   test('(준비) 풀이 · 참고 범위 · 끌어다 놓기 모듈을 불러온다', async function () {
-    I = await import('/js/motion/insight.js?v=27');
+    I = await import('/js/motion/insight.js?v=29');
     R = await import('/js/motion/reference.js?v=2');
     D = await import('/js/motion/drop.js?v=1');
     ok(I.summaryLines && I.readText && I.referenceLine && I.positionIn && R.REFERENCE && D.videoFrom && D.attachDrop, '모듈 로드');
@@ -72,7 +72,7 @@
   });
 
   test('숫자마다 읽는 법: 화면에 나오는 지표 모두에 한 줄이 있다', async function () {
-    var M = await import('/js/motion/metrics.js?v=29');
+    var M = await import('/js/motion/metrics.js?v=31');
     ['bat', 'pitch'].forEach(function (mode) {
       M.metricList(mode).forEach(function (m) { ok(I.readText(m.key).length > 10, mode + ' · ' + m.key + ' 설명 없음'); });
     });
@@ -169,6 +169,9 @@
     ok(lines[0].tone === 'warn' && lines[0].text.indexOf('0.93초 · 2.60초') > 0, '후보 시각: ' + lines[0].text);
     ok(lines[1].tone === 'warn' && lines[1].text.indexOf('26°~28°') > 0, '그대로인 범위: ' + lines[1].text);
     ok(!has(lines, '분리각 25°'), '분리각 풀이는 빠진다');
+    var pick = function (mode) { return I.summaryLines(Object.assign(result(), { mode: mode }), null, {}, { rivals: [1, 2] })[0].text; };
+    ok(/골라질 수 있어요\. 영상을 그 근처로 옮기고, 배트에 공이 맞는 장면에서 「지금 프레임을 임팩트로」를 눌러 직접 정해 주세요\.$/.test(pick('bat')), '타격: ' + pick('bat'));
+    ok(/골라질 수 있어요\. 영상을 그 근처로 옮기고, 공이 손에서 떠나는 장면에서 「지금 프레임을 릴리스로」를 눌러 직접 정해 주세요\.$/.test(pick('pitch')), '투구: ' + pick('pitch'));
     ok(has(I.summaryLines(result(), null, {}, {}), '분리각 25°'), '주의가 없으면 그대로');
   });
 })();

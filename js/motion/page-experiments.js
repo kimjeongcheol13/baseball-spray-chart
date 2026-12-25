@@ -15,7 +15,7 @@ import {
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=53';
 import { showStuff, startStuff } from './page-stuff.js?v=54';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=43';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, autoTooShort, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=44';
 import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
 import { paint } from './release-strip.js?v=39';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=14';
@@ -27,8 +27,8 @@ const autoResult = () => (isAuto() ? AUTO[exp.kind]() : null);
 // 공만 저절로 찾아 찍는 칸에 채우는 것(무브먼트) — 기준 끝(홈플레이트 · 투수판)은 코치가 찍는다
 // 홈까지 따라간 공을 찍는 칸에 채우나: 무브먼트 · 앞 · 뒤 영상의 구속(공이 화면에서 거의 안 움직여 옆 영상처럼 키로 못 잰다)
 const behindView = () => Boolean(state.result) && state.result.view === 'depth';
-//  · 선수를 못 찾은 영상의 구속도 두 프레임을 고르면 잰다 — fps 를 모르면 확대 화면을 못 여니, 고른 뒤에 그렇게 안내한다
-const fillsBalls = () => exp.kind === 'move' || (exp.kind === 'speed' && (behindView() || (autoNoPlayer() && !fpsUnknown())));
+//  · 선수를 못 찾았거나 구간이 짧아 분석하지 못한 영상의 구속도 두 프레임을 고르면 잰다 — 확대 화면을 권할 수 있을 때 그렇게 안내한다
+const fillsBalls = () => exp.kind === 'move' || (exp.kind === 'speed' && (behindView() || ((autoNoPlayer() || autoTooShort()) && offersZoom())));
 
 // 회전수를 저절로 못 잰 까닭(autospin.js why · stalled 는 page-autoball.js)
 const SPIN_WHY = {
@@ -121,7 +121,7 @@ const KINDS = {
     wideBallCamera: (c) => `공 크기로 잰 카메라 거리(약 ${c.cameraM}m ±${Math.round(c.cameraErrM * 10) / 10})가 넓어 휨을 못 정했어요 — 투수판 가까이서 찍으면 거리가 1m 만 틀려도 휨이 크게 바뀌어요. 「투수판 뒤 몇 걸음」을 넣어 주세요(공 크기와 섞어 좁혀요). 다음엔 투수판에서 10걸음 넘게 뒤에서, 줌 · 4K 로 찍으면 공 크기만으로도 좁아져요.`,
     toCatcher: '저절로 찾은 공이 다가오며 커져요 — 포수 뒤(투수 앞)에서 찍은 영상이에요. 위 「카메라 자리」를 「포수 뒤」로 바꾸면 공 크기로 거리를 재요.',
     toPhone: '저절로 찾은 공이 멀어지며 작아져요 — 투수 뒤에서 찍은 영상이에요. 위 「카메라 자리」를 「투수 뒤 · 폰」으로 바꾸면 공 크기로 거리를 재요.',
-    nearPhone: '투수 뒤 폰은 카메라 거리를 알아야 해요. 홈플레이트가 보이면 두 끝을 찍거나(저절로 재요), 「투수판 뒤 몇 걸음」을 넣어 주세요. 그 전에 손으로 찍은 공(빨간 점)은 다시 눌러 주세요. 다음엔 투수판에서 10걸음 넘게 뒤에서 찍으면 걸음 수가 조금 틀려도 휨이 거의 안 바뀌어요.',
+    nearPhone: '투수 뒤 폰은 투수판 두 끝과 카메라 거리가 있어야 해요. 카메라 거리는 홈플레이트 두 끝까지 찍으면 저절로 재요. 홈플레이트가 안 보이면 「투수판 뒤 몇 걸음」을 넣어 주세요. 그 전에 손으로 찍은 공(빨간 점)은 다시 눌러 주세요. 다음엔 투수판에서 10걸음 넘게 뒤에서 찍으면 걸음 수가 조금 틀려도 휨이 거의 안 바뀌어요.',
     speedFirst: '「구속」에서 놓는 · 미트 프레임을 골라 먼저 재면 그 구속으로 날아간 시간을 계산해요(타자가 친 공은 못 써요). 공을 찍은 뒤에 가면 찍은 표시가 지워져요.',
     outside: '사이 공은 놓는 순간과 홈에 닿는 순간 사이 프레임에서 찍어 주세요. 「마지막 지우기」로 방금 찍은 공을 지울 수 있어요.',
     lost: '놓는 순간 · 홈에 닿는 순간 · 사이 공 3개 이상을 영상에서 찾아야 계산해요. 빨간 점은 공을 못 찾은 자리예요 — 공 위를 다시 눌러 주세요. 공이 흰 유니폼 · 배경과 겹쳐 안 보이는 영상으로는 잴 수 없어요.',
@@ -131,10 +131,10 @@ const KINDS = {
       '포수 뒤(백네트 뒤) 가운데에서 투수를 정면으로 찍어요. 홈플레이트 양 끝이 보여야 해요. 폰은 삼각대 · 펜스에 기대 고정하는 게 가장 좋고, 조금 기울거나 흔들린 것은 홈플레이트 · 배경으로 맞춰요.',
       '폰에 찍힌 원본 파일을 넣어요. 카톡 · SNS 로 주고받거나 화면 녹화한 영상은 프레임이 빠지거나 겹쳐 시간이 틀어져 잴 수 없어요.',
       '120 · 240fps 슬로모션으로 찍어요. 홈에 닿는 프레임이 ±1 틀리면 일반 영상(30fps)은 떠오름이 50cm 넘게 흔들려요.',
-      '홈플레이트 두 끝과 카메라 거리를 먼저 넣고 공을 눌러요. 그 둘레에서 이 순간 공 크기의 둥근 덩어리를 찾아 가운데로 맞춰요(점이 공 위에 오는지 보세요). 못 찾으면 빨간 점이 되고 계산에 안 써요.',
+      '공보다 기준 두 끝을 먼저 찍어요 — 포수 뒤 화면은 홈플레이트, 투수 뒤 화면은 투수판이에요. 카메라 거리도 먼저 넣어요(투수 뒤 중계 화면은 비워도 돼요). 그다음 공을 누르면 그 둘레에서 이 순간 공 크기의 둥근 덩어리를 찾아 가운데로 맞춰요(점이 공 위에 오는지 보세요). 못 찾으면 빨간 점이 되고 계산에 안 써요.',
       '공을 놓은 순간과 홈에 닿는 순간을 꼭 그 프레임에서 찍어요(거리를 이 두 순간으로 나눠요). 흰 공이 흰 유니폼에 가려 놓는 순간이 안 보이면 구속을 먼저 넣고(공 크기를 맞추는 데 써요) 처음 보인 공부터 찍어요.',
-      '카메라 거리가 틀리면 휨이 크게 틀려요. 리그를 고르고 투수판 두 끝을 찍으면 저절로 재요. 투수판이 가려지거나 너무 작게 보이면 줄자로 재 주세요.',
-      '폰으로 투수 뒤에서 찍을 땐 투수판에서 10걸음 넘게 뒤에서 찍어요. 2~5m 뒤에서 찍으면 거리가 1m만 틀려도 휨이 1m 넘게 바뀌어요. 「카메라 자리」를 「투수 뒤 · 폰」으로 두면 저절로 찾은 공들이 멀어지며 작아지는 정도로 거리를 재요(공이 크게 찍힐수록 정확 — 줌 · 4K 가 좋아요). 못 재면 홈플레이트 두 끝을 찍거나 「투수판 뒤 몇 걸음」을 넣어요. 걸음 수를 넣으면 공 크기와 섞어 더 좁혀요.',
+      '카메라 거리가 틀리면 휨이 크게 틀려요. 「투구 거리」를 고르고 홈플레이트 두 끝과 투수판 두 끝을 다 찍으면 저절로 재요. 둘 중 하나가 가려지거나 너무 작게 보이면 줄자로 재 주세요.',
+      '폰으로 투수 뒤에서 찍을 땐 투수판에서 10걸음 넘게 뒤에서 찍어요. 2~5m 뒤에서 찍으면 거리가 1m만 틀려도 휨이 1m 넘게 바뀌어요. 「카메라 자리」를 「투수 뒤 · 폰」으로 두면 저절로 찾은 공들이 멀어지며 작아지는 정도로 거리를 재요(공이 크게 찍힐수록 정확 — 줌 · 4K 가 좋아요). 못 재면 홈플레이트 · 투수판 두 끝을 다 찍거나 「투수판 뒤 몇 걸음」을 넣어요. 걸음 수를 넣으면 공 크기와 섞어 더 좁혀요.',
       '중계 중견수 화면(투수 뒤)은 「카메라 자리」를 「투수 뒤 · 중계 중견수 화면」으로 두고 투수판 두 끝을 찍어요. 홈플레이트는 포수 · 타자에 가려도 되고, 카메라 거리는 몰라도 돼요(비우면 100~170m 로 보고 범위에 넣어요). 중계는 초당 30장이라 범위가 넓게 나와요.',
       '휨 = 회전으로 휜 거리예요. 놓는 순간의 방향 그대로 곧게 갔을 때보다 홈에서 비켜 간 거리에서 공기 저항 몫을 빼요(Statcast · 랩소도와 같은 뜻). 떠오름은 중력으로 떨어진 만큼도 뺀 값이에요.',
     ],
@@ -336,7 +336,7 @@ function ballNote(mark) {
   if (mark.snapped) return ' 공을 찾아 가운데로 맞췄어요.';
   if (mark.needSetup && needsDistance()) return ' ' + distanceHelp();
   if (mark.needSetup && isCenter()) return ' 공을 찾으려면 투수판 두 끝을 먼저 찍고 다시 눌러 주세요(빨간 점).';
-  if (mark.needSetup) return ' 공을 찾으려면 홈플레이트 두 끝과 카메라 거리를 먼저 넣고 다시 눌러 주세요(빨간 점).';
+  if (mark.needSetup) return ' 공을 찾으려면 홈플레이트 두 끝을 찍고 카메라 거리를 넣은 뒤 다시 눌러 주세요(빨간 점). 투수 뒤에서 찍은 영상이면 「카메라 자리」부터 바꿔 주세요.';
   return ' 여기서 공을 찾지 못했어요(빨간 점) — 공 위를 다시 눌러 주세요.';
 }
 
@@ -804,12 +804,21 @@ function renderTurn() {
   $('zoomSeek').hidden = Boolean(balls);   // 추천 프레임이 없으면 어디로든 갈 수 있게 재생 막대를 함께 둔다
 }
 
+// 확대 화면으로 구속을 재 보라고 권할 영상인가 — 안내 글(page-autoball.js)과 주황 버튼이 같은 답을 쓴다
+const offersZoom = () => exp.kind === 'speed' && el.video.videoWidth > 0 && !fpsUnknown() && !(autoTooShort() && !holdsPitch());
+
+// 영상 전체에 공이 홈까지 가는 시간이 담기나: 첫 프레임에 놓고 마지막 프레임에 닿았다고 해도 너무 빠르면(pickedTooFast 와 같은 잣대) 골라도 숫자가 막힌다
+function holdsPitch() {
+  const r = pitchSpeed({ t1: frameCenter(0), t2: frameCenter(lastFrame()), fps: fps(), slow: options().slow, distance: inputValue('flight') });
+  return Boolean(r) && r.low <= AUTO_END_KMH;
+}
+
 // 확대 화면으로 가는 버튼 둘
 //  · 자동으로 못 찾은 바로 뒤: 안내 글 밑의 주황 버튼(btnZoomOpen, 손으로 찍기 시작하면 접는다) · 「자동으로 재기」는 보조 모양
 //  · 손 칸(btnZoomBack): 공을 못 찾은 구속 영상이면 여는 버튼, 확대 화면에서 넘어왔으면 돌아가는 버튼
 function renderToZoom() {
   const b = $('btnZoomBack'), usable = exp.kind === 'speed' && el.video.videoWidth > 0 && !fpsUnknown();
-  const missed = usable && !exp.zoom && autoMissed(), offer = missed && !hasTapped();
+  const missed = offersZoom() && !exp.zoom && autoMissed(), offer = missed && !hasTapped();
   $('btnZoomOpen').hidden = !offer;
   $('btnAutoBall').classList.toggle('primary', !missed && !pickingByHand());
   b.hidden = !(usable && !offer && (exp.zoom ? isView('hand') : !autoResult()));
@@ -1375,7 +1384,7 @@ function renderLive() {
   const k = kind(), hasVideo = !!el.video.videoWidth;
   showSpeedHint();
   showViewInputs();   // 구속 칸 걸음 수는 분석이 끝나 앞 · 뒤 영상인 걸 알아야 보인다
-  showAutoBall(isAuto() || fillsBalls(), $('expBox').open && maySearch(), fillsBalls() && exp.kind);
+  showAutoBall(isAuto() || fillsBalls(), $('expBox').open && maySearch(), fillsBalls() && exp.kind, offersZoom());
   renderAsk();
   $('expTime').textContent = hasVideo ? timeText(el.video.currentTime) : '영상이 있어야 잴 수 있어요';
   const r = hasVideo ? compute() : null;

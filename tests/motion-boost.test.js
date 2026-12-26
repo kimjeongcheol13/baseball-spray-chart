@@ -143,7 +143,7 @@
   }
 
   test('살리기: 버린 확대 읽기를 처음 읽은 것과 함께 넘긴다 · 확대한 쪽을 썼으면 넘기지 않는다', async function () {
-    var R = await import('/js/motion/rescue.js?v=1'), video = fakeVideo(9), out = await sample(video, strayFirst(video));
+    var R = await import('/js/motion/rescue.js?v=2'), video = fakeVideo(9), out = await sample(video, strayFirst(video));
     eq([out.frames.length, out.missing], [10, 8], '쓰는 것은 지금처럼 처음 읽은 것');
     eq(out.zoomed && out.zoomed.missing, 0, '버린 확대 읽기는 다 찾았다');
     ok(R.canRescue(out, out.zoomed, null), '살릴 수 있다');
@@ -152,7 +152,7 @@
   });
 
   test('살리기: 처음 읽은 것이 절반 미만 · 확대 읽기가 절반 이상일 때만 · 네모 안에 다른 사람만 있으면 안 한다', async function () {
-    var R = await import('/js/motion/rescue.js?v=1');
+    var R = await import('/js/motion/rescue.js?v=2');
     var clip = function (seen, others) { return { others: others || 0, frames: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (i) { return { world: i < seen ? person(0.5, 0.6, 0.55) : null }; }) }; };
     eq([R.canRescue(clip(4), clip(5), null), R.canRescue(clip(5), clip(10), null), R.canRescue(clip(4), clip(4), null), R.canRescue(clip(4), null, null)], [true, false, false, false], '경계');
     var box = { x: 0, y: 0, w: 0.5, h: 1 };
@@ -166,7 +166,7 @@
   });
 
   test('살리기: 실패했고 살릴 것이 있을 때만 한 번 더 읽는다 · 살려도 안 되거나 오류가 나면 처음 것으로', async function () {
-    var R = await import('/js/motion/rescue.js?v=1');
+    var R = await import('/js/motion/rescue.js?v=2');
     // reads = 차례로 나올 것('ok' | 'bad' | null(중단) | Error)
     var run = async function (reads, able) {
       var log = [], n = 0;

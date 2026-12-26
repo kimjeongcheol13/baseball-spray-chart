@@ -3,7 +3,7 @@
 //  · drawTable 은 한 영상의 표(page-batch.js)도 같이 쓴다
 import { track } from './usage.js?v=1';
 import { metricList, formatValue } from './metrics.js?v=33';
-import { MIN_FPS } from './rules.js?v=21';
+import { MIN_FPS } from './rules.js?v=20';
 import { loadLog } from './store.js?v=4';
 import { loadSets } from './setbook.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';

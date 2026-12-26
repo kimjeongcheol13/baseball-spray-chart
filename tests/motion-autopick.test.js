@@ -27,7 +27,7 @@
   var pick = function (people) { return A.pickPlayer(people, ASPECT); };
 
   test('(준비) 자동 선수 고르기 모듈을 불러온다', async function () {
-    A = await import('/js/motion/autopick.js?v=23');
+    A = await import('/js/motion/autopick.js?v=22');
     ok(A.pickPlayer && A.autoRegion && A.bodyOf && A.regionAround && A.wholeIn, '모듈 로드');
   });
 

@@ -6,8 +6,8 @@
 
   test('(준비) AI 공 찾기 모듈을 불러온다', async function () {
     AI = await import('/js/motion/aiball.js?v=1');
-    A = await import('/js/motion/automove.js?v=17');
-    B = await import('/js/motion/autoball.js?v=21');
+    A = await import('/js/motion/automove.js?v=16');
+    B = await import('/js/motion/autoball.js?v=20');
     ok(AI.tileAt && AI.inputOf && AI.ballsOf, '모듈 로드');
   });
 

@@ -6,7 +6,7 @@
 import { el, state, node, options } from './page.js?v=55';
 import { eventName, momentName } from './metrics.js?v=33';
 import { frameTime } from './timeaxis.js?v=1';
-import { cropBox } from './view.js?v=17';
+import { cropBox } from './view.js?v=16';
 import { SIDE, stripIndexes, offsetText, secondsText } from './strip-frames.js?v=1';
 
 const SHIFT = 5;           // ◀ ▶ 한 번에 옮기는 프레임 수

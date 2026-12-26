@@ -3,7 +3,7 @@
 //  · 서버로는 아무것도 보내지 않는다
 import { track } from './usage.js?v=1';
 import { frameCell } from './timeaxis.js?v=1';
-import { drawOverlay } from './overlay.js?v=24';
+import { drawOverlay } from './overlay.js?v=23';
 import { rootOf, namesOf } from './players.js?v=1';
 import { readGames, gameStats } from './gamelink.js?v=1';
 import { reportModel, reportFileName } from './report.js?v=53';

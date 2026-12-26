@@ -39,7 +39,7 @@
   }
 
   test('(준비) 모듈을 불러온다', async function () {
-    P = await import('/js/motion/pitchlike.js?v=12');
+    P = await import('/js/motion/pitchlike.js?v=11');
   });
 
   test('가까이 찍은 투수 — 임팩트 앞에 두 손이 벌어졌다 → 투구', function () {

@@ -3,17 +3,17 @@
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
 import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=54';
-import { WRIST_SEEN_MIN, SWING_HAND_MIN, MOMENT_SPLIT_S, SIGHT_GAP_S } from './rules.js?v=21';
-import { LM, visible } from './landmarks.js?v=15';
+import { WRIST_SEEN_MIN, SWING_HAND_MIN, MOMENT_SPLIT_S, SIGHT_GAP_S } from './rules.js?v=20';
+import { LM, visible } from './landmarks.js?v=14';
 import { estimateSpread, longestGap, momentQuality, sightGapQuality, spreadQuality } from './spread.js?v=51';
 import { loadLandmarker, estimateFps, FpsError, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=61';
 import { StallError } from './decode.js?v=14';
 import { findBatter } from './findbatter.js?v=24';
 import { findPitcher } from './findpitcher.js?v=18';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=23';
+import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=22';
 import { FAIL_TEXT } from './metrics.js?v=33';
-import { dropStrays } from './track.js?v=17';
+import { dropStrays } from './track.js?v=16';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=55';
@@ -21,10 +21,10 @@ import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from
 import { renderResult, clearViews } from './page-results.js?v=75';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
-import { pitchClue, confirmsPitch } from './pitchlike.js?v=12';
+import { pitchClue, confirmsPitch } from './pitchlike.js?v=11';
 import { diagNewRun, diagNote, diagError, showDiag } from './diaglog.js?v=1';
 import { makeLimit, LimitError, capQuality } from './readlimit.js?v=1';
-import { canRescue, markRescued, rescuedQuality, torsoSeen, withRescue } from './rescue.js?v=1';
+import { canRescue, markRescued, rescuedQuality, torsoSeen, withRescue } from './rescue.js?v=2';
 import { untilVisible, flips, stops, stoppedMs, runningNow, gpuLost } from './pause.js?v=2';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다

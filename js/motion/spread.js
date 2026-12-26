@@ -7,8 +7,8 @@
 //    임팩트 · 릴리스 순간은 처음 계산한 자리로 고정한다. 흔들림 폭 = 처음 값에서 가장 멀어진 거리
 //  · 이 폭은 「같은 영상 안」의 흔들림이다. 엔진이 사람을 다르게 잡으면(가려짐 · 흐린 화면) 다시 분석했을 때 이보다 더 달라질 수 있다
 import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=54';
-import { LM, visible } from './landmarks.js?v=15';
-import { MOMENT_SPLIT_S, SIGHT_GAP_S } from './rules.js?v=21';
+import { LM, visible } from './landmarks.js?v=14';
+import { MOMENT_SPLIT_S, SIGHT_GAP_S } from './rules.js?v=20';
 import { frameCell } from './timeaxis.js?v=1';
 
 // 넓히는 쪽은 1.4배: 꼭대기를 덜 깎는 다듬기(boost.js smoothPeaks)는 1.6배면 깨끗한 동작에서도 폭이 16% 로 나왔다.

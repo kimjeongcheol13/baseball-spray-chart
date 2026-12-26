@@ -5,7 +5,7 @@
 //  · 몸 모양을 말로 나누는 경계값은 여기에만 둔다. 말을 고르기 위한 가정값이다(평가 기준이 아니다)
 import { SEP_SMALL, SEP_LARGE, RATIO_SAME, depthText } from './insight.js?v=31';
 import { orderDoubt, noteText, NO_SWING_TEXT } from './metrics.js?v=33';
-import { MIN_FPS, SEQ_MIN_FPS } from './rules.js?v=21';
+import { MIN_FPS, SEQ_MIN_FPS } from './rules.js?v=20';
 
 // 팔 각도(포수 쪽에서 본 어깨 → 손목 선의 각, analyze.js armSlot) → 현장 이름. 위에서부터 처음 맞는 줄을 쓴다
 //  · MLB Statcast arm angle 과 같은 잣대: 리그 평균 약 45° · 「가장 위에서 던지는」 축이 55~65° · -13 · -22° 도 사이드암으로 부르고

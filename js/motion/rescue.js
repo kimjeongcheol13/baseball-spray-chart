@@ -2,7 +2,7 @@
 //  · 처음 읽기에서 몇 장만, 그것도 엉뚱한 뼈대로 잡히면 확대해 다시 읽은 쪽이 끝까지 찾았어도 「같은 사람이 아니다」며 버렸다(boost.js keepZoomed)
 //  · 그 때문에 분석에 실패했을 때만 확대한 쪽을 쓴다 — 통과하던 영상은 이 길로 오지 않는다. 다른 사람일 수 있어 신뢰도는 「낮음」이다
 import { MIN_VALID_RATIO, TORSO } from './analyze.js?v=54';
-import { visible } from './landmarks.js?v=15';
+import { visible } from './landmarks.js?v=14';
 
 export const torsoSeen = (frames) => frames.filter((f) => f && visible(f.world, ...TORSO)).length;
 const enough = ({ frames }) => torsoSeen(frames) >= frames.length * MIN_VALID_RATIO;

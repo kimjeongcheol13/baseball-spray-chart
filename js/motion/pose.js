@@ -5,10 +5,10 @@
 //    4배 빨랐다. VIDEO 모드의 손목은 IMAGE 모드의 한 프레임 전보다 같은 프레임에 더 가까워 지연이 없었고, 사람을 찾은 프레임도 많았다(29 대 18).
 //    검출 기준을 0.3 으로 낮추면 오히려 덜 찾았다(23프레임) — 기본값(0.5)을 둔다
 import { snapFps } from './signal.js?v=7';
-import { mapToFrame, cropBox } from './view.js?v=17';
+import { mapToFrame, cropBox } from './view.js?v=16';
 import { BOOST, blendResults, clampTo, worthZoom, keepZoomed } from './boost.js?v=1';
-import { wholeIn } from './autopick.js?v=23';
-import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=17';
+import { wholeIn } from './autopick.js?v=22';
+import { chooseInRegion, dropStrays, extentOf, selectTrack, frameDiff, isCut, longestShot } from './track.js?v=16';
 import { decodeAt, fileFps, StallError } from './decode.js?v=14';
 import { doubledParity, repeatMask } from './doubles.js?v=3';
 import { diagVideo, diagNote, diagError } from './diaglog.js?v=1';

@@ -6,7 +6,7 @@
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
 //  · 검증 모드에는 「이 기기에서 AI 점검」(영상 없이 가상 기록으로 AI 가 도는지 · 걸린 시간)도 보인다
 import { summarize } from './metrics.js?v=33';
-import { COACH_RULES, runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, draftCard, DRAFT_NOTE, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=40';
+import { COACH_RULES, runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, draftCard, DRAFT_NOTE, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=39';
 import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=4';
 import { WRONG_ANSWERS, scriptedLlm, koreanIds } from './wrong-answers.js?v=2';
 import { makeAwake } from './awake.js?v=1';
@@ -16,7 +16,7 @@ import { renderTrend } from './page-records.js?v=104';
 import { loadEvidence, evidenceDetails, mountReferences } from './evidence.js?v=2';
 import { renderGroups } from './page-group.js?v=46';
 import { loadLog } from './store.js?v=4';
-import { framingGap } from './framing.js?v=26';
+import { framingGap } from './framing.js?v=25';
 import { ANALYSIS_V, oldCalc } from './analyze.js?v=54';
 import { state, el, node } from './page.js?v=55';
 

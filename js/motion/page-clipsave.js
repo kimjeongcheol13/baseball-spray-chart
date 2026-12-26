@@ -5,7 +5,7 @@
 //  · 녹화 중에는 재생 막대 · 「동작 재생」을 잠그고, 그래도 영상이 멈추면 녹화를 그만둔다
 import { canCut, outputSize, bitrateFor, MIN_VIDEO_BYTES } from './cut.js?v=2';
 import { chooseMime } from './capture.js?v=1';
-import { drawMarks } from './marks-draw.js?v=13';
+import { drawMarks } from './marks-draw.js?v=12';
 import { download, canSend, send, stampName, extOf, shareMime } from './fileout.js?v=1';
 import { marksScene, focusSpan } from './page-marks.js?v=28';
 import { $, el, EXPORT_MAX_WIDTH } from './page.js?v=55';

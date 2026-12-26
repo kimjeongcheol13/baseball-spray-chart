@@ -8,7 +8,7 @@
     D = await import('/js/motion/doubles.js?v=3');
     X = await import('/js/motion/experiments.js?v=12');
     S = await import('/js/motion/spread.js?v=51');
-    F = await import('/js/motion/framing.js?v=26');
+    F = await import('/js/motion/framing.js?v=25');
     W = await import('/js/motion/slow.js?v=1');
     TA = await import('/js/motion/timeaxis.js?v=1');
     ok(D.repeatMask && D.doubledParity && X.slowFromKnown && S.spreadQuality && F.framingGap && W.setSlow, '모듈 로드');

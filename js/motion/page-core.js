@@ -2,10 +2,10 @@
 //  · page.js 만 부른다 — 여러 page-*.js 가 이 파일을 부른다
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { drawOverlay, hudSideFor, COLOR } from './overlay.js?v=22';
-import { formatValue, sequenceLabel } from './metrics.js?v=31';
+import { formatValue, sequenceLabel } from './metrics.js?v=32';
 import { loopRange, nearestPose, pickRegion } from './view.js?v=15';
 import { frameCell, frameTime, frameIndexAt } from './timeaxis.js?v=1';
-import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=53';
+import { ROLE_TEXT, el, ctx, mirror, state, sec, options, setStatus } from './page.js?v=54';
 import { sceneOf } from './find-rules.js?v=1';
 
 // ── 재생 · 프레임 ───────────────────────────────────────────
@@ -126,10 +126,13 @@ export function setRegion(region, auto = null) {
   draw();
 }
 
+// 선수를 고르는 버튼의 이름 — 안내 글이 버튼과 같은 이름을 쓰게 한 곳에(page-results.js renderNotes)
+export const pickName = () => (state.region ? '선수 다시 고르기' : '선수 고르기');
+
 export function setPicking(on) {
   state.picking = on;
   el.stage.classList.toggle('picking', on);
-  el.pick.textContent = on ? '고르기 취소' : state.region ? '선수 다시 고르기' : '선수 고르기';
+  el.pick.textContent = on ? '고르기 취소' : pickName();
 }
 
 export function startPicking() {

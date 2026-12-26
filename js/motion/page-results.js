@@ -1,21 +1,21 @@
 // 동작 분석 화면 — 결과 화면: 숫자 칸 · 한눈에 보기 · 참고 범위 · 3D 방향
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { framingOf, framingChecks } from './framing.js?v=24';
-import { separationStill, rivalEvents } from './spread.js?v=49';
+import { separationStill, rivalEvents } from './spread.js?v=50';
 import { createChart } from './chart.js?v=26';
 import { createSkeleton3D } from './skeleton3d.js?v=21';
-import { metricList, eventName, momentName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=31';
+import { metricList, eventName, momentName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=32';
 import { loadLog } from './store.js?v=4';
 import { readPlayers, samePerson } from './players.js?v=1';
 import { loopRange } from './view.js?v=15';
-import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=29';
-import { headline, talkRows } from './fieldtalk.js?v=25';
-import { pickRecords, olderThan } from './report.js?v=51';
+import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=30';
+import { headline, talkRows } from './fieldtalk.js?v=26';
+import { pickRecords, olderThan } from './report.js?v=52';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
 import { clipRange, frameTime } from './timeaxis.js?v=1';
-import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=53';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=55';
-import { renderStrip } from './release-strip.js?v=39';
+import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=54';
+import { seekToFrame, sync3d, drawMirror, pickName } from './page-core.js?v=56';
+import { renderStrip } from './release-strip.js?v=40';
 
 // ── 결과 화면 ───────────────────────────────────────────────
 // 그래프 · 3D 를 치운다(결과를 지울 때)
@@ -51,9 +51,15 @@ export function renderResult() {
 }
 
 export function renderNotes(r) {
-  const notes = r.quality.notes.map((k) => noteText(k, r.quality));
+  const notes = r.quality.notes.map((k) => noteText(k, r.quality, pickName()));
   if (r.events.plant === null && !r.events.noSwing) notes.push('앞발 착지 순간을 찾지 못했어요. 착지 기준 값은 비워 뒀어요.');
   el.notes.replaceChildren(...notes.map((t) => node('li', '', t)));
+}
+
+// 선수를 고르는 버튼의 이름이 바뀌었다 → 그 이름이 든 안내 글만 다시 적는다(app.js)
+export function renamePick(r) {
+  renderNotes(r);
+  renderTalk(r, cautionOf(r));
 }
 
 export function setView3d(name) {
@@ -93,7 +99,7 @@ export function sequenceTile(seq) {
 // 믿기 어려운 부분(spread.js) → insight.js 가 쓰는 모양. 프레임 번호는 영상 시각(초)으로 바꾼다
 export function cautionOf(r) {
   const rivals = rivalEvents(r), c = state.clip;
-  return { rivals: rivals && c ? rivals.map((k) => frameTime(c, k)) : null, still: separationStill(r) };
+  return { rivals: rivals && c ? rivals.map((k) => frameTime(c, k)) : null, still: separationStill(r), pickName: pickName() };
 }
 
 // 촬영 점검(framing.js): 선수 크기 · 화면 밖으로 나간 부위 · 지난 기록과 같은 자리였는지. 저장할 때 쓰려고 state.framing 에 둔다

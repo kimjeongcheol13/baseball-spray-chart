@@ -2,32 +2,32 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { roundFraming } from './framing.js?v=24';
 import { track } from './usage.js?v=1';
-import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=52';
-import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=49';
+import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=53';
+import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=50';
 import { drawOverlay } from './overlay.js?v=22';
-import { eventName, formatValue, entryLine, entrySequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=31';
+import { eventName, formatValue, entryLine, entrySequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=32';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=58';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=59';
 import { shiftRange } from './cut.js?v=2';
 import { clipRange, meanRate } from './timeaxis.js?v=1';
 import { dropSame, repeatBySamePose } from './doubles.js?v=3';
 import { setSlow } from './slow.js?v=1';
-import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=30';
+import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=31';
 import { slowOf } from './scan.js?v=33';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=24';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend, filledMetric } from './trend.js?v=19';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=18';
-import { renderGames } from './page-games.js?v=47';
-import { renderGroups } from './page-group.js?v=44';
+import { renderGames } from './page-games.js?v=48';
+import { renderGroups } from './page-group.js?v=45';
 import { openFolder, reveal } from './folders.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=53';
-import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=55';
-import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=91';
+} from './page.js?v=54';
+import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=56';
+import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=92';
 import { capQuality } from './readlimit.js?v=1';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
@@ -80,7 +80,7 @@ export async function pruneLibrary() {
 export async function save() {
   const r = state.result, c = state.clip;
   if (!r || !c) return;
-  const entry = { id: Date.now(), at: new Date().toISOString(), name: el.player.value.trim(), mode: r.mode, hand: r.hand, fps: round2(r.fps), calc: ANALYSIS_V, quality: r.quality.level, ...(c.limited && { limited: true }), ...(r.quality.splitAt && { seen: c.seen }),   // limited = 다시 읽기 상한에 걸린 분석 — 다시 열어 계산해도 「높음」이 안 되게 · seen = 읽을 때마다 다르게 잡힌 순간들(page-analyze.js noteMoments)
+  const entry = { id: Date.now(), at: new Date().toISOString(), name: el.player.value.trim(), mode: r.mode, hand: r.hand, fps: round2(r.fps), calc: ANALYSIS_V, quality: r.quality.level, ...(c.limited && { limited: true }), ...(c.rescued && { rescued: true }), ...(r.quality.splitAt && { seen: c.seen }),   // limited = 다시 읽기 상한에 걸린 분석 — 다시 열어 계산해도 「높음」이 안 되게 · seen = 읽을 때마다 다르게 잡힌 순간들(page-analyze.js noteMoments)
     ...sequenceOf(r), metrics: summarize(r), spread: roundSpread(state.spread), framing: roundFraming(state.framing), range: clipRange(c), hasData: false, video: null };
   if (!addEntry(entry)) { el.saveMsg.textContent = '저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'; return; }
   track('motion_save', { mode: entry.mode, quality: entry.quality });
@@ -125,7 +125,7 @@ export async function loadEntry(e) {
   setRegion(null);   // 앞 영상에서 그린 선수 네모 · 찾은 순간은 이 기록의 영상과 맞지 않는다
   el.setup.elements.mode.value = e.mode; el.setup.elements.hand.value = e.hand; markHandPicked(); markModePicked(); setSlow(el.setup.elements.slow, slowOf(clip.slow));
   const frames = unpackFrames(clip), offset = video ? video.offset : 0;   // 다른 기기에서 받은 영상은 분석 구간만 담겨 있어 시간을 그만큼 당긴다
-  setClip({ frames, start: clip.start - offset, times: shiftTimes(clip.times, offset), hz: clip.hz, aspect: clip.aspect, missing: frames.filter((f) => !f.world).length, limited: Boolean(e.limited),
+  setClip({ frames, start: clip.start - offset, times: shiftTimes(clip.times, offset), hz: clip.hz, aspect: clip.aspect, missing: frames.filter((f) => !f.world).length, limited: Boolean(e.limited), rescued: Boolean(e.rescued),
     seen: (e.seen || []).map((s) => ({ ...s, t: s.t - offset })) });
   state.restore = { range: shiftRange(e.range, offset), eventIndex: clip.eventIndex, name: e.name };
   state.loadedId = e.id; state.attaching = null;   // 「영상 다시 고르기」로 붙인 영상을 이 기록에 저장할 때 쓴다
@@ -303,9 +303,9 @@ async function recalcPatch(e) {
   const input = recalcInput(e, clip), r = analyzeMotion(input);
   if (!r.ok) return null;
   const raw = estimateSpread(input, r), spread = roundSpread(raw);
-  // 읽을 때마다 순간이 달랐던 기록(seen)은 다시 계산해도 「낮음」이다
+  // 읽을 때마다 순간이 달랐던 기록(seen) · 버린 확대 읽기를 살린 기록(rescued)은 다시 계산해도 「낮음」이다
   // fps 도 고친다 — 겹친 칸을 빼면 실제 초당 장 수가 달라지고(60 → 30), 목록 · 비교 표의 순서 판정이 이 값을 쓴다(metrics.js entrySequenceText)
-  return { calc: ANALYSIS_V, fps: round2(r.fps), quality: e.seen ? 'low' : capQuality(spreadQuality(r, raw), e.limited).level, ...sequenceOf(r), metrics: summarize(r), spread };
+  return { calc: ANALYSIS_V, fps: round2(r.fps), quality: e.seen || e.rescued ? 'low' : capQuality(spreadQuality(r, raw), e.limited).level, ...sequenceOf(r), metrics: summarize(r), spread };
 }
 
 // 페이지를 열 때: 예전 규칙으로 계산한 기록을 다시 계산해 고쳐 두고, 로그인했으면 서버에도 고친다

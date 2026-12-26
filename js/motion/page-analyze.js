@@ -2,28 +2,29 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=52';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=53';
 import { WRIST_SEEN_MIN, SWING_HAND_MIN, MOMENT_SPLIT_S } from './rules.js?v=19';
 import { LM, visible } from './landmarks.js?v=13';
-import { estimateSpread, spreadQuality, momentQuality } from './spread.js?v=49';
-import { loadLandmarker, estimateFps, FpsError, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=59';
+import { estimateSpread, spreadQuality, momentQuality } from './spread.js?v=50';
+import { loadLandmarker, estimateFps, FpsError, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=60';
 import { StallError } from './decode.js?v=14';
-import { findBatter } from './findbatter.js?v=22';
-import { findPitcher } from './findpitcher.js?v=16';
+import { findBatter } from './findbatter.js?v=23';
+import { findPitcher } from './findpitcher.js?v=17';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
 import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=21';
-import { FAIL_TEXT } from './metrics.js?v=31';
+import { FAIL_TEXT } from './metrics.js?v=32';
 import { dropStrays } from './track.js?v=15';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
-import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=53';
-import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=55';
-import { renderResult, clearViews } from './page-results.js?v=73';
+import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=54';
+import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from './page-core.js?v=56';
+import { renderResult, clearViews } from './page-results.js?v=74';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
 import { pitchClue, confirmsPitch } from './pitchlike.js?v=10';
 import { diagNewRun, diagNote, diagError, showDiag } from './diaglog.js?v=1';
 import { makeLimit, LimitError, capQuality } from './readlimit.js?v=1';
+import { canRescue, markRescued, rescuedQuality, torsoSeen, withRescue } from './rescue.js?v=1';
 import { untilVisible, flips, stops, stoppedMs, runningNow, gpuLost } from './pause.js?v=2';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
@@ -40,6 +41,8 @@ const SWING_ROOM_S = 0.7;   // 타자를 다시 찾을 때: 구간 끝까지 이
 const AIM_TOL_S = 0.1;   // 다시 읽은 데서 찾은 릴리스 · 임팩트가 이보다 멀면 다른 순간으로 본다 (실제 시간 초) · 칸 경계 판단 폭
 const LOST_MORE = 0.2;   // 장면에서 다시 고른 사람을 이만큼(프레임 비율) 더 자주 놓쳤으면 잘못 고른 것으로 본다(readShot)
 let readNow = [];        // 이번 readSettled 가 읽은 것들(clip) — 순간이 읽을 때마다 다른지 본다(noteMoments)
+let rescuing = false;    // 버린 확대 읽기를 쓰는 중인가(readOrRescue)
+let rescuable = false;   // 이번 분석에 살릴 수 있는 확대 읽기가 있었나
 let press = 0;           // 「분석 시작」을 누른 횟수 — 읽은 것에 적어 두고, 앞서 눌렀을 때 읽은 것을 다시 썼는지 가린다
 let readLabel = '동작을 읽는 중…';   // 읽는 동안 상태 글(다시 읽을 때는 그렇다고 알린다)
 let limit = makeLimit(runningNow);   // 이번 분석의 다시 읽기 상한 — analyze() · measure() 가 새로 만든다
@@ -93,7 +96,7 @@ export async function analyze() {
     if (!hz) { setStatus('분석을 중단했어요.'); return; }
     diagNote('fps', { hz, slow: opt.slow, fps: hz * opt.slow });
     step = 'read';
-    got = await readSettled(opt, { ...state.range }, hz, true);
+    got = await readOrRescue(opt, { ...state.range }, hz, true);
     step = 'pitchRetry';
     retry = got && await retryAsPitch(opt, got, hz);
     if (!retry) { setStatus('분석을 중단했어요.'); return; }
@@ -143,6 +146,29 @@ const markLimited = (got) => { got.read.clip.limited = Boolean(limit.why); };
 // 다시 읽기를 몇 번 · 얼마나 했는지 진단 정보에 남긴다
 const noteRereads = () => diagNote('reread', { count: limit.rereads, seconds: limit.seconds, limit: limit.why || '안 걸림' });
 
+// 구간을 읽는다(readSettled). 그것으로 분석할 수 없으면 버린 확대 읽기를 살려 한 번 더 한다(rescue.js withRescue) → readSettled 와 같은 모양
+//  · 읽어 둔 것은 다시 읽지 않는다. 투수로 다시 읽기(retryAsPitch)도 살린 채로 이어 간다
+function readOrRescue(opt, range, hz, autoHand = false) {
+  rescuing = false; rescuable = false;
+  return withRescue({
+    read: () => readSettled(opt, range, hz, autoHand),
+    failed: ({ last, hand }) => !analyzeMotion(inputOf(last.read.clip, { ...opt, hand: hand || opt.hand }, null)).ok,
+    able: () => rescuable,
+    begin: () => { rescuing = true; },
+    fatal: mustTell,
+    giveUp: ({ last }, why) => { rescuing = false; setRegion(last.region, last.regionAuto); diagNote('rescue', { used: '처음', why }); },
+  });
+}
+
+// 살릴 수 있는 확대 읽기면 그쪽으로 바꾼다(살리는 중일 때만)
+function rescue(read) {
+  if (!canRescue(read.clip, read.zoomed, state.region)) return read;
+  rescuable = true;
+  if (!rescuing) return read;
+  diagNote('rescue', { frames: read.clip.frames.length, first: torsoSeen(read.clip.frames), zoomed: torsoSeen(read.zoomed.frames), used: '확대' });
+  return { ...read, clip: read.zoomed };
+}
+
 // 구간을 읽고 릴리스 · 임팩트 앞뒤를 다시 읽는다 → { first(처음 읽은 것), last(쓸 것), hand(바꾼 손 'L' | 'R' | null), later(뒤에 나온 타자를 읽었나) } | null(중단)
 //  · autoHand: 던지는 손이 반대로 보이면 반대 손으로 다시 읽는다(「분석 시작」만 — 한꺼번에 분석은 표의 손 그대로 잰다)
 async function readSettled(opt, range, hz, autoHand = false) {
@@ -162,6 +188,7 @@ async function readSettled(opt, range, hz, autoHand = false) {
     const later = last && await fromLaterBatter(opt, last, first.range, hz);   // 화면이 바뀌었으면 남긴 장면 안에서만 찾는다
     if (!last || state.stopping) return null;
     noteMoments(later || last, { ...opt, hand: hand || opt.hand });
+    if (rescuing) markRescued(later || last);   // 신뢰도는 「낮음」(evaluate)
     return { first, last: later || last, hand, later: Boolean(later) };
   } finally {
     readLabel = '동작을 읽는 중…';
@@ -236,7 +263,7 @@ function notBatterIn({ read: { clip } }, opt) {
 //  · 부르는 쪽이 setBusy 를 켜고 끈다(한 구간마다 끄면 그 사이 다른 버튼이 눌린다)
 export async function measure(opt, range, hz) {
   limit = makeLimit(runningNow);
-  const got = await readSettled(opt, range, hz).catch(unlessLimit('limit')).finally(noteRereads);
+  const got = await readOrRescue(opt, range, hz).catch(unlessLimit('limit')).finally(noteRereads);
   if (got === 'limit') return { result: { ok: false, reason: 'limit' }, spread: null, at: null, other: false };   // 이 줄만 「분석 못 함」, 나머지는 이어 간다
   if (!got) return null;
   markLimited(got.last);
@@ -273,9 +300,10 @@ async function repickBatter(opt, range) {
 // 지금 네모(state.region)로 구간을 읽는다(같은 구간 · 같은 네모면 아까 읽은 것을 다시 쓴다) → readRange 와 같은 모양 | null(중단)
 async function readIn(opt, range, hz, src, picked) {
   const keyOf = (r) => readKey({ src, start: r.start, end: r.end, region: state.region, model: opt.model, hz });
-  const read = reads.get(keyOf(range)) || await readPoses(opt, range, hz);
-  if (!read) return null;
-  if (read.sure) remember(keyOf, range, read);
+  const got = reads.get(keyOf(range)) || await readPoses(opt, range, hz);
+  if (!got) return null;
+  if (got.sure) remember(keyOf, range, got);
+  const read = rescue(got);
   readNow.push(read.clip);
   return { read, asked: range, range: read.range || range, region: state.region, regionAuto: state.regionAuto, picked, hz };
 }
@@ -446,7 +474,8 @@ async function peopleAt(opt, t, tiles, step = '') {
 // 읽은 것을 기억한다. 장면이 바뀌어 구간을 줄였으면 다음에 누를 땐 줄인 구간이 열쇠가 된다 → 그 구간으로 읽은 것과 같은 것(장면 바뀜 없음)도
 function remember(keyOf, range, read) {
   reads.put(keyOf(range), read);
-  if (read.range) reads.put(keyOf(read.range), { ...read, clip: { ...read.clip, cuts: 0 }, range: null });
+  const whole = (clip) => clip && { ...clip, cuts: 0 };
+  if (read.range) reads.put(keyOf(read.range), { ...read, clip: whole(read.clip), zoomed: whole(read.zoomed), range: null });
 }
 
 // 엔진을 쓰는 일(run) 하나를 한다. 하는 동안 화면이 가려졌거나 GPU 가 끊겨 실패했으면 돌아온 뒤 새 엔진으로 그 일만 한 번 더 한다
@@ -463,7 +492,8 @@ async function afterCut(run) {
   }
 }
 // 더 읽어도 소용없는 실패 — 앞서 읽은 것으로 숫자를 내지 않고 던진다(평소와 다른 숫자가 된다)
-const throwCut = (e) => { if (e instanceof CutError || e instanceof StallError) throw e; };
+const mustTell = (e) => e instanceof CutError || e instanceof StallError;
+const throwCut = (e) => { if (mustTell(e)) throw e; };
 
 // 엔진을 준비해 지금 네모로 구간을 읽는다(pose.js samplePoses 의 결과 그대로)
 async function sampleRange(opt, range, hz) {
@@ -478,7 +508,7 @@ async function sampleRange(opt, range, hz) {
   });
 }
 
-// 엔진으로 구간의 포즈를 읽는다 → { clip(setClip 에 넣을 것), range(장면이 바뀌어 줄인 구간 · 아니면 null), sure, press }, 중단했으면 null
+// 엔진으로 구간의 포즈를 읽는다 → { clip(setClip 에 넣을 것), zoomed(버린 확대 읽기 | null), range(장면이 바뀌어 줄인 구간 · 아니면 null), sure, press }, 중단했으면 null
 //  · sure = 모든 칸을 제때 옮겨 읽었고 도중에 깨진 것도 없는지. 느린 기기에서 옮기기가 늦어 엉뚱한 그림을 읽었으면 기억하지 않는다(다시 누르면 새로 읽게)
 async function readPoses(opt, range, hz) {
   limit.begin();
@@ -492,16 +522,20 @@ async function readPoses(opt, range, hz) {
   limit.end();
   // 구간 안에서 화면이 바뀌었으면 가장 긴 장면만 남기고, 구간 표시도 그 장면으로 줄인다
   const shot = sampled.shot || { from: 0, to: sampled.frames.length - 1 };
-  const one = shotFrames(sampled, shot, hz, range.start);
   const shotRange = sampled.cuts ? { start: range.start + shot.from / hz, end: range.start + (shot.to + 1) / hz } : null;
-  const aspect = el.video.videoWidth / el.video.videoHeight, kept = dropStrays(one.frames, aspect);
-  const clip = {
+  const clipOf = (s) => (s ? clipFrom(s, shot, hz, range.start) : null);
+  return { clip: clipOf(sampled), zoomed: clipOf(sampled.zoomed), range: shotRange, sure: !sampled.late && !sampled.degraded, press };
+}
+
+// 읽은 것(sampled)에서 고른 장면(shot)만 setClip 에 넣을 모양으로
+function clipFrom(sampled, shot, hz, base) {
+  const one = shotFrames(sampled, shot, hz, base), aspect = videoAspect(), kept = dropStrays(one.frames, aspect);
+  return {
     frames: kept.frames, times: one.times, hz: one.hz, aspect, doubled: one.repeats > one.frames.length / 2,   // 절반쯤 빠졌을 때만 — 59.94fps 를 60 칸으로 읽으면 1000칸에 한 번쯤 같은 프레임을 두 번 읽는다
     start: one.times[0],
     missing: kept.frames.filter((f) => !f.world).length, strays: kept.dropped,
     others: sampled.others || 0, cuts: sampled.cuts || 0, seen: [],
   };
-  return { clip, range: shotRange, sure: !sampled.late && !sampled.degraded, press };
 }
 
 // 고른 장면의 프레임 → { frames, times(칸마다의 시각 · 초), hz(실제 초당 장 수), repeats(뺀 칸 수) }
@@ -542,6 +576,7 @@ function inputOf(c, opt, eventIndex) {
 
 // 포즈 → 지표 · 흔들림 폭(±) · 신뢰도 { result, spread } (분석이 안 됐으면 spread 는 null)
 //  · 다시 읽기 상한에 걸린 것(c.limited)은 「높음」이 되지 않는다
+//  · 버린 확대 읽기를 살린 것(c.rescued)은 다른 사람일 수 있어 「낮음」이다
 //  · 읽을 때마다 순간이 달랐으면 「낮음」 — 사용자가 순간을 직접 정했으면(eventIndex) 보지 않는다
 //  · 흔들림이 값만큼 크면 신뢰도가 「낮음」이 된다 — 화면 · 저장 · 코치 · 한꺼번에 분석이 모두 이 값을 쓴다
 function evaluate(c, opt, eventIndex) {
@@ -550,7 +585,7 @@ function evaluate(c, opt, eventIndex) {
   const spread = estimateSpread(input, result);
   const at = frameTime(c, result.events.unshifted), others = (c.seen || []).filter((s) => sameSide(s, opt)).map((s) => s.t);
   const auto = eventIndex === null && !result.quality.momentLost;
-  result.quality = capQuality(spreadQuality(result, spread), c.limited);
+  result.quality = rescuedQuality(capQuality(spreadQuality(result, spread), c.limited), c.rescued);
   if (auto) result.quality = momentQuality(result.quality, at, others, opt.slow);
   diagMoment(result, c, others, opt);
   return { result, spread };

@@ -2,7 +2,7 @@
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { COLOR } from './overlay.js?v=22';
 import { createMirror } from './mirror.js?v=17';
-import { videoSig, copyNow } from './library.js?v=30';
+import { videoSig, copyNow } from './library.js?v=31';
 import { slowOf } from './scan.js?v=33';
 import { makeAwake } from './awake.js?v=1';
 import { diagNewVideo, diagClear } from './diaglog.js?v=1';

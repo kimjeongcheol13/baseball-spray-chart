@@ -4,7 +4,7 @@
 import { track } from './usage.js?v=1';
 import { diagNewRun } from './diaglog.js?v=1';
 import { ANALYSIS_V, oldCalc } from './analyze.js?v=53';
-import { metricList, formatValue, entrySequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=31';
+import { metricList, formatValue, entrySequenceText, eventName, QUALITY_TEXT } from './metrics.js?v=32';
 import { loadSets, putSet, removeSet, updateSet, updateRow, MAX_SETS } from './setbook.js?v=1';
 import { TYPES, NO_TYPE, failText, rowOf, markTwins, counts, shaky, averageOf, typesIn, listCells, averageCells } from './batch.js?v=36';
 import { openFolder, reveal } from './folders.js?v=1';

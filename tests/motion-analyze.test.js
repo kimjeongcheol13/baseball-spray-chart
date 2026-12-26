@@ -43,7 +43,7 @@
 
   test('(준비) 동작 분석 모듈을 불러온다', async function () {
     A = await import('/js/motion/analyze.js?v=53'); G = await import('/js/motion/geometry.js?v=3'); S = await import('/js/motion/signal.js?v=7');
-    M = await import('/js/motion/metrics.js?v=31'); ST = await import('/js/motion/store.js?v=4');
+    M = await import('/js/motion/metrics.js?v=32'); ST = await import('/js/motion/store.js?v=4');
     TA = await import('/js/motion/timeaxis.js?v=1');
     ok(A.analyzeMotion && G.jointAngle && S.smooth && M.metricList && ST.loadLog && TA.timeAxis, '모듈 로드');
   });
@@ -297,7 +297,7 @@
   });
 
   test('타격인데 손이 스윙만큼 빠르지 않으면(rules.js SWING_HAND_MIN) 임팩트를 고르지 않고 숫자를 비운다 — 직접 고르면 잰다 · 투구는 그대로', async function () {
-    var X = await import('/js/motion/export.js?v=34'), R = await import('/js/motion/rules.js?v=19');
+    var X = await import('/js/motion/export.js?v=35'), R = await import('/js/motion/rules.js?v=19');
     var slow = function (o) { return A.analyzeMotion(Object.assign({ frames: gripped(clip(960)), mode: 'bat', hand: 'R', fps: 60 }, o)); };   // 16배 느린 몸짓
     var fast = A.analyzeMotion({ frames: gripped(clip(120)), mode: 'bat', hand: 'R', fps: 120 }), r = slow();
     ok(fast.series.handSpeed[fast.events.unshifted] > R.SWING_HAND_MIN && !fast.events.noSwing && fast.quality.notes.indexOf('noSwing') < 0, '스윙은 그대로');
@@ -320,7 +320,7 @@
     eq([far.level, far.notes, far.splitAt], ['low', ['momentSplit', 'oblique'], [1, 2, 3.1]], '다른 순간들만 · 시간 순');
     ok(M.noteText('momentSplit', far).indexOf('순간이 한 곳으로 정해지지 않아서(1.00초 · 2.00초 · 3.10초) 신뢰도를') === 0, M.noteText('momentSplit', far));
     eq(SP.momentQuality(q, 2, [3], 8), q, '슬로모션은 실제 시간으로 본다');
-    var RP = await import('/js/motion/report.js?v=52'), I = await import('/js/motion/insight.js?v=29');
+    var RP = await import('/js/motion/report.js?v=52'), I = await import('/js/motion/insight.js?v=30');
     var log = [{ id: 2, mode: 'bat', hand: 'R', calc: A.ANALYSIS_V, metrics: { pelvisPeak: null } }, { id: 1, mode: 'bat', hand: 'R', calc: A.ANALYSIS_V, metrics: { pelvisPeak: 700 } }];
     eq(RP.pickRecords(log, { mode: 'bat', hand: 'R', range: null, metrics: { pelvisPeak: 650 } }, '', {}).prev.id, 1, '숫자가 없는 기록(스윙 없음)은 지난 기록으로 쓰지 않는다');
   });

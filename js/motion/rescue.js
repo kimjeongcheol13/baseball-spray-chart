@@ -34,4 +34,5 @@ export function markRescued(out) {
   out.read = { ...out.read, clip: { ...out.read.clip, rescued: true } };
 }
 
-export const rescuedQuality = (quality, rescued) => (rescued ? { ...quality, level: 'low' } : quality);
+// 살린 읽기면 「낮음」 + 안내(metrics.js NOTE_TEXT.rescued)
+export const rescuedQuality = (quality, rescued) => (rescued ? { ...quality, level: 'low', notes: ['rescued', ...quality.notes] } : quality);

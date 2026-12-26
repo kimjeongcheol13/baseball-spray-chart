@@ -4,17 +4,17 @@ import { framingOf, framingChecks } from './framing.js?v=24';
 import { separationStill, rivalEvents } from './spread.js?v=50';
 import { createChart } from './chart.js?v=26';
 import { createSkeleton3D } from './skeleton3d.js?v=21';
-import { metricList, eventName, momentName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=31';
+import { metricList, eventName, momentName, formatValue, sequenceLabel, sequenceNote, deltaText, QUALITY_TEXT, noteText, summarize } from './metrics.js?v=32';
 import { loadLog } from './store.js?v=4';
 import { readPlayers, samePerson } from './players.js?v=1';
 import { loopRange } from './view.js?v=15';
-import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=29';
-import { headline, talkRows } from './fieldtalk.js?v=25';
+import { summaryLines, readText, referenceLine, changeList } from './insight.js?v=30';
+import { headline, talkRows } from './fieldtalk.js?v=26';
 import { pickRecords, olderThan } from './report.js?v=52';
 import { REFERENCE_NOTE, REFERENCE_SOURCES } from './reference.js?v=2';
 import { clipRange, frameTime } from './timeaxis.js?v=1';
 import { VIEWS, ROLE_TEXT, sideText, TILE_COLOR, $, el, mirror, state, node, renderLines } from './page.js?v=54';
-import { seekToFrame, sync3d, drawMirror } from './page-core.js?v=56';
+import { seekToFrame, sync3d, drawMirror, pickName } from './page-core.js?v=56';
 import { renderStrip } from './release-strip.js?v=40';
 
 // ── 결과 화면 ───────────────────────────────────────────────
@@ -51,7 +51,7 @@ export function renderResult() {
 }
 
 export function renderNotes(r) {
-  const notes = r.quality.notes.map((k) => noteText(k, r.quality));
+  const notes = r.quality.notes.map((k) => noteText(k, r.quality, pickName()));
   if (r.events.plant === null && !r.events.noSwing) notes.push('앞발 착지 순간을 찾지 못했어요. 착지 기준 값은 비워 뒀어요.');
   el.notes.replaceChildren(...notes.map((t) => node('li', '', t)));
 }

@@ -5,7 +5,7 @@
 //  · 결과는 sl_motion_coach, 처방(0단계가 다음에 확인할 카드 · 숫자)은 sl_motion_plan, 검증 기록은 sl_motion_verify(localStorage)에만 둔다.
 //    기록 동기화(sl_motion_log)에 넣지 않아 서버로 가지 않는다
 //  · 검증 모드에는 「이 기기에서 AI 점검」(영상 없이 가상 기록으로 AI 가 도는지 · 걸린 시간)도 보인다
-import { summarize } from './metrics.js?v=31';
+import { summarize } from './metrics.js?v=32';
 import { COACH_RULES, runCoach, prepareCoach, lastPlan, planRecord, mergePlans, planCheckSummary, planStillFits, draftCard, DRAFT_NOTE, evidenceText, unitText, noPrevReason, SEQUENCE_KEY } from './coach.js?v=38';
 import { MODEL, gpuStatus, modelCached, loadModel, loadCrashed, ask, DEVICE_SAMPLE } from './coach-llm.js?v=4';
 import { WRONG_ANSWERS, scriptedLlm, koreanIds } from './wrong-answers.js?v=2';

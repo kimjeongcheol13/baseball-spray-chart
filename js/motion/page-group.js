@@ -2,7 +2,7 @@
 //  · 계산은 batch.js. page-records.js renderLog · page-batch.js 가 기록 · 표가 바뀔 때마다 renderGroups 를 부른다
 //  · drawTable 은 한 영상의 표(page-batch.js)도 같이 쓴다
 import { track } from './usage.js?v=1';
-import { metricList, formatValue } from './metrics.js?v=31';
+import { metricList, formatValue } from './metrics.js?v=32';
 import { MIN_FPS } from './rules.js?v=19';
 import { loadLog } from './store.js?v=4';
 import { loadSets } from './setbook.js?v=1';

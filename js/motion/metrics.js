@@ -124,6 +124,7 @@ export function sequenceNote(seq) {
 
 export const QUALITY_TEXT = { high: '신뢰도 높음', mid: '신뢰도 보통', low: '신뢰도 낮음' };
 export const NOTE_TEXT = {
+  rescued: '선수를 거의 찾지 못해서, 확대해서 다시 분석했어요. 숫자가 덜 정확할 수 있으니 분석한 사람이 맞는지 확인해 주세요. 다른 사람이면 「선수 고르기」로 선수를 감싸 주세요.',
   noSwing: '손이 스윙만큼 빠르게 움직인 곳이 없어서 임팩트를 고르지 않았고, 숫자는 「측정 불가」로 비웠어요. 스윙이 있는 영상이면 「순간 맞추기」에서 배트에 공이 맞는 순간을 직접 골라 주세요. 고르면 바로 계산해요. 슬로모션 영상이면 「촬영 속도」가 맞는지도 확인해 주세요.',
   momentSplit: '순간이 한 곳으로 정해지지 않아서 신뢰도를 「낮음」으로 뒀어요. 「순간 맞추기」에서 맞는 순간을 직접 골라 주세요.',
   noRotation: '빠른 회전 동작을 찾지 못했어요. 스윙 · 투구가 들어간 구간인지 확인해 주세요. 이 경우 회전 순서는 의미가 없어요.',
@@ -143,7 +144,9 @@ export const NOTE_TEXT = {
   wobbly: '회전 속도의 흔들림 폭(±)이 값의 절반을 넘어요. 계산을 조금만 바꿔도 크게 달라지는 숫자라 신뢰도를 「낮음」으로 뒀어요. 투수 등 쪽(중견수 카메라)처럼 몸이 겹쳐 보이는 영상에서 자주 생겨요. 옆이나 앞에서 찍은 영상으로 분석해 주세요.',
 };
 // 신뢰도 안내 문구. 사람을 놓친 비율처럼 숫자가 있는 것은 실제 값을 넣어 준다
-export function noteText(key, quality) {
+//  · pickName = 선수를 고르는 버튼에 지금 적힌 이름(page-core.js pickName)
+export function noteText(key, quality, pickName = '선수 고르기') {
+  if (key === 'rescued') return NOTE_TEXT.rescued.replace('선수 고르기', pickName);
   if (key === 'wristHidden' && typeof quality.wristSeen === 'number') return wristText(quality.wristSeen, quality.momentLost);
   if (key === 'momentSplit' && quality.splitAt) return NOTE_TEXT[key].replace('않아서', `않아서(${quality.splitAt.map((t) => `${t.toFixed(2)}초`).join(' · ')})`);
   if (key !== 'lowVisibility' && key !== 'jumpy') return NOTE_TEXT[key];

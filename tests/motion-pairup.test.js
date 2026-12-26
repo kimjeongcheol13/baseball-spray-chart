@@ -119,7 +119,7 @@
   });
 
   test('저장한 기록의 순간: 직접 정한 프레임의 영상 시각 · 다른 기기에서 받은 영상은 잘린 앞만큼 뺀다', async function () {
-    var S = await import('/js/motion/saved.js?v=16'), L = await import('/js/motion/library.js?v=30');
+    var S = await import('/js/motion/saved.js?v=16'), L = await import('/js/motion/library.js?v=31');
     var clip = Object.assign(L.packFrames(standing(60)), { hz: 30, start: 10, aspect: 16 / 9, slow: 1, eventIndex: 45 });
     var at = function (e) { return Math.round(S.markOf(Object.assign({ mode: 'pitch', hand: 'R' }, e), clip) * 100) / 100; };
     eq(at({ local: true, video: {} }), 11.52, '이 기기의 영상 — 46번째 장의 가운데');

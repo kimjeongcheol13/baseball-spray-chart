@@ -4,7 +4,7 @@
 //    흐려진 팔을 놓쳐 팔을 젖힌 순간을 고른다(투구 42개 중 4개, 2026-12-09). 사람이 한 번 보고 누르면 확실히 고쳐진다
 //  · 그림은 따로 띄운 영상에서 뽑는다 — 보고 있는 영상 · 선 그림은 움직이지 않는다
 import { el, state, node, options } from './page.js?v=54';
-import { eventName, momentName } from './metrics.js?v=31';
+import { eventName, momentName } from './metrics.js?v=32';
 import { frameTime } from './timeaxis.js?v=1';
 import { cropBox } from './view.js?v=15';
 import { SIDE, stripIndexes, offsetText, secondsText } from './strip-frames.js?v=1';

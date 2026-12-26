@@ -158,7 +158,9 @@
     var box = { x: 0, y: 0, w: 0.5, h: 1 };
     eq([R.canRescue(clip(4, 3), clip(9), box), R.canRescue(clip(4, 0), clip(9), box), R.canRescue(clip(4, 3), clip(9), null)], [false, true, true], '네모 안의 다른 사람');
     var high = { level: 'high', notes: ['a'] };
-    eq([R.rescuedQuality(high, true), R.rescuedQuality(high, false)], [{ level: 'low', notes: ['a'] }, high], '살렸으면 「낮음」');
+    eq([R.rescuedQuality(high, true), R.rescuedQuality(high, false)], [{ level: 'low', notes: ['rescued', 'a'] }, high], '살렸으면 「낮음」 + 안내');
+    var M = await import('/js/motion/metrics.js?v=32');
+    ok(M.noteText('rescued', high, '선수 다시 고르기').indexOf('다른 사람이면 「선수 다시 고르기」로 선수를') > 0, '버튼과 같은 이름으로 안내한다');
     var kept = { frames: [] }, out = { read: { clip: kept } }; R.markRescued(out);
     eq([out.read.clip.rescued, kept.rescued], [true, undefined], '읽어 둔 것에는 적지 않는다');
   });

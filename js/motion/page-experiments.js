@@ -11,11 +11,11 @@ import {
   findBall, ballSizeRange, aheadAt, SNAP_ERR_PX, SHAKE_WIDTH, measureShake,
   cameraFromRubber, flightFor, findRubber, rubberPad, slowFromKnown, moveGeo, SANE,
   cameraFromSteps, cameraFromBalls, blendCameras, behindRubber, endBeforePlate, PITCH_DISTANCE,
-} from './experiments.js?v=11';
+} from './experiments.js?v=12';
 import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=54';
-import { showStuff, startStuff } from './page-stuff.js?v=55';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, autoTooShort, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=47';
+import { showStuff, startStuff } from './page-stuff.js?v=56';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, autoTooShort, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=48';
 import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
 import { paint } from './release-strip.js?v=40';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=15';
@@ -74,13 +74,13 @@ const KINDS = {
       },
     },
     askEarly: ['② 앱이 공을 끝까지 못 따라간 것 같아요.', '▶로 넘기며 미트에 닿은 첫 프레임을 찾아요. 안 보이면 「닿는 순간이 안 보여요」를 눌러요.'],
-    tooFast: ['구속이 150km/h를 넘게 나왔어요.', '끝 프레임이나 놓는 순간을 다시 확인해 주세요.'],
-    checkFast: '150km/h를 넘게 나왔어요. 한 장만 달라도 크게 바뀌니 고른 두 프레임을 한 번 더 확인해 주세요.',
+    tooFast: ['구속이 158km/h를 넘게 나왔어요.', '끝 프레임이나 놓는 순간을 다시 확인해 주세요.'],
+    checkFast: '158km/h를 넘게 나왔어요. 한 장만 달라도 크게 바뀌니 고른 두 프레임을 한 번 더 확인해 주세요.',
     notes: [
       '중계 슬로 리플레이는 몇 배 느린지 정해져 있지 않아요. 같은 공의 중계 구속을 넣으면 배속을 알려 주고, 그 배속으로 두면 같은 리플레이에서 회전수도 잴 수 있어요.',
       '날아간 거리 = 투구 거리(정식 18.44m · 리틀 14.02m)에서 공을 놓는 곳이 투수판보다 앞선 만큼(보통 1.5m 안팎)을 뺀 값이에요.',
       '타자가 친 공은 배트에 맞은 순간까지로 재요. 홈플레이트 앞쪽 끝에서 맞았다고 보고 날아간 거리에서 0.43m(홈플레이트 길이)를 빼요.',
-      '구속계는 공을 놓는 순간의 가장 빠른 속도를 재요. 여기는 날아간 동안의 평균이라 조금 낮게 나와요.',
+      '구속계처럼 공을 놓는 순간의 속도로 보여 줘요. 날아간 동안의 평균을 잰 뒤, 공이 오면서 느려지는 만큼(약 5%)을 더해 어림한 값이에요.',
       '옆에서 찍을 때: 투수부터 포수까지 한 화면에 들어오게 찍어요.',
       '투수 뒤에서 찍을 때: 포수 미트가 투수 몸에 가리지 않게 옆으로 조금 비켜서 찍어요. 미트에 닿는 순간이 안 보이면 구속을 못 재요.',
       '프레임이 많을수록(슬로모션) 범위가 좁아져요.',
@@ -632,6 +632,8 @@ const isSuggested = (key) => exp.kind === 'speed' && Boolean(exp.marks[key] && e
 const isPicked = (key) => Boolean(exp.marks[key]) && !isSuggested(key);
 // AI 가 놓는 순간부터 끝까지 본 공이고 사람이 아직 안 골랐나 — 숫자를 바로 보여 준다(고르면 고른 값이 이긴다)
 const isByAi = () => Boolean(exp.zoom && exp.zoom.byAi) && isSuggested('a') && isSuggested('b');
+// 구속을 잰 방법(저장할 때 남긴다): 저절로 재기 · AI 가 찾은 공 · 사람이 고른 두 프레임
+const speedHow = (r) => (r && r.auto ? 'auto' : isByAi() ? 'ai' : 'hand');
 //  · r = 계산한 구속: AI 가 찾았어도 공을 일찍 놓친 것 같으면(speedEndEarly) 사람이 고른다
 const needsPick = (r) => Boolean(exp.zoom) && !(isPicked('a') && isPicked('b')) && !(isByAi() && r && r.sane && !speedEndEarly(r));
 const DOUBLE_TAP_MS = 500;   // 그 차례의 그림이 보인 뒤 이만큼은 고르기를 안 받는다 — ① 을 두 번 톡톡 누르면 ② 가 앱의 추천으로 골라졌다
@@ -909,12 +911,13 @@ const autoEnd = () => Boolean(exp.marks.end && exp.marks.end.auto);
 const tooFast = (r) => !(inputValue('kmh') > 0) && r.ballsKmh > AUTO_END_KMH;
 const endTooSoon = (r) => autoEnd() && (tooFast(r) || sizesSayEarly());
 // 저절로 채운 미트 프레임이 홈 전이다(공을 놓쳤다): 평균이 너무 빠르거나, 걸음 수를 넣었으면 공 크기가 아직 홈 크기가 아니다
+//  · 구속 칸도 평균으로 본다: 평균 150 = 화면에 보이는 놓는 순간 속도 158(KINDS.speed 의 글). AI 가 찾은 공과 사람이 고른 공이 같은 기준을 쓴다
 const speedTooFast = (r) => (r.avgKmh ?? r.kmh) > AUTO_END_KMH;
 const speedEndEarly = (r) => speedTooFast(r) || speedSizesEarly();
 // 확대 화면에서 고른 구속이 너무 빠르다 — 고른 미트 프레임이 이르거나 놓는 프레임이 늦다(두 칸 다 손 칸에서 찍었으면 안 막는다)
-//  · 범위의 아래쪽까지 넘을 때만 막는다: 30fps 는 한 장 차이로 141 → 152 km/h 라 가운데 값만 보면 맞게 고른 것도 막혔다(docs/MEASURE_MAP.md)
+//  · 한 장 틀린 몫을 뺀 평균까지 넘을 때만 막는다: 30fps 는 한 장 차이로 평균 141 → 152 km/h 라 가운데 값만 보면 맞게 고른 것도 막혔다(docs/MEASURE_MAP.md)
 //  · 가운데 값만 넘으면 숫자를 보여 주고 한 번 더 확인하라고 알린다(checkFastNote)
-const pickedTooFast = (r) => exp.kind === 'speed' && [exp.marks.a, exp.marks.b].some((m) => m && m.zoomed) && r.low > AUTO_END_KMH;
+const pickedTooFast = (r) => exp.kind === 'speed' && [exp.marks.a, exp.marks.b].some((m) => m && m.zoomed) && r.avgLow > AUTO_END_KMH;
 // 숨긴 결과(일찍 끊긴 자동 끝 공 · 아직 안 고른 놓는 · 미트 프레임 · 닿는 순간이 안 보인다고 한 영상 · 너무 빠르게 나온 고른 프레임) — 저장도 못 하게 한다
 const hiddenResult = (r) => Boolean(r) && (needsPick(r) || isView('blind') || pickedTooFast(r) || (exp.kind === 'move' && endTooSoon(r)));
 
@@ -925,7 +928,7 @@ function rememberSpeed(r) {
   const { a, b } = exp.marks;
   if (exp.kind !== 'speed' || !isPicked('a') || !isPicked('b')) return;
   const good = r && r.sane && !hiddenResult(r) && !b.bat;
-  exp.speed = good ? { kmh: r.kmh, low: r.low, high: r.high, from: a.t, to: b.t, ...speedBase() } : null;
+  exp.speed = good ? { kmh: r.avgKmh, low: r.avgLow, high: r.avgHigh, from: a.t, to: b.t, ...speedBase() } : null;
 }
 
 // 구속이 이 값들로 나왔다 — 하나라도 달라졌으면 그 구속은 이제 맞지 않는다
@@ -1016,8 +1019,7 @@ function compute() {
   const m = exp.marks, base = { fps: fps(), slow: options().slow };
   if (!kind().ready(m)) return autoResult();   // 손으로 다 찍었으면 그 값이 이긴다
   if (exp.kind === 'speed') {
-    const r = pitchSpeed({ ...base, t1: m.a.t, t2: m.b.t, err1: m.a.err, err2: m.b.err, distance: flightOf(m.b) });
-    return isByAi() ? releaseSpeed(r) : r;
+    return releaseSpeed(pitchSpeed({ ...base, t1: m.a.t, t2: m.b.t, err1: m.a.err, err2: m.b.err, distance: flightOf(m.b) }));
   }
   if (exp.kind === 'spin') return spinRate({ ...base, t1: m.a.t, t2: m.b.t, turns: inputValue('turns') });
   const plate = m.p && m.q ? { p: m.p, q: m.q } : null;
@@ -1127,7 +1129,7 @@ function resultText(r) {
   }
   if (exp.kind === 'speed') {
     const warn = [!r.sane && (slowCheck() || check)].filter(Boolean);
-    if (r.avgKmh) return [`구속 약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)}) · AI가 찾은 공 ${exp.zoom.balls.length}개${slowText()}`, [...warn, AI_NOTE]];
+    if (isByAi()) return [`구속 약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)}) · AI가 찾은 공 ${exp.zoom.balls.length}개${slowText()}`, [...warn, AI_NOTE]];
     const until = exp.marks.b.bat ? ' · 배트에 맞은 순간까지' : '';
     return [`약 ${fmt(r.kmh)} km/h (범위 ${fmt(r.low)}~${fmt(r.high)})${until} · ${r.frames}프레임 사이${slowText()}`, warn];
   }
@@ -1181,7 +1183,7 @@ function farPickNote() {
   return text ? [node('small', 'warn', text)] : [];
 }
 
-// 막지 않은 구속이 150km/h 를 넘으면 숫자 밑에 붙일 알림 [] | [글] — 말이 안 되는 값(sane 아님)은 이미 다시 확인하라고 한다
+// 막지 않은 구속이 158km/h(평균 150)를 넘으면 숫자 밑에 붙일 알림 [] | [글] — 말이 안 되는 값(sane 아님)은 이미 다시 확인하라고 한다
 const checkFastNote = (r) => (r.sane && speedTooFast(r) ? [node('small', 'warn', KINDS.speed.checkFast)] : []);
 
 function renderResult(r) {
@@ -1393,7 +1395,7 @@ function renderLive() {
   renderZoom();
   renderNext(Boolean(r) && r.sane && !hiddenResult(r));   // 저장할 수 있는 구속일 때만(stuff.js ballValue 와 같은 잣대)
   const fail = fpsUnknown() ? UNKNOWN_TEXT[exp.unknown] : r || !hasVideo || !k.ready(exp.marks) ? null : failText();
-  showStuff(exp.kind, hiddenResult(r) ? null : r, { fail, fps: fps(), slow: options().slow });   // 저장 버튼은 보여 준 결과로만 켠다
+  showStuff(exp.kind, hiddenResult(r) ? null : r, { fail, fps: fps(), slow: options().slow }, speedHow(r));   // 저장 버튼은 보여 준 결과로만 켠다
   $('expNotes').replaceChildren(...[...warn.map((w) => node('li', 'warn', w)), ...k.notes.map((n) => node('li', '', n))]);
   renderMarks();
 }

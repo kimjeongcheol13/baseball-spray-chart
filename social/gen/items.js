@@ -634,22 +634,160 @@
       facts: ['타자 유형 5가지: 초구 사랑꾼 · 눈야구 고수 · 밀어치기 달인 · 모 아니면 도 · 몰아치기 전문', '유형마다 기록 화면 한 장 — 4타석 전부 초구 타격 · 안타 0개 출루율 .750 · 타구 4개 전부 밀어침 · 홈런 1개 삼진 3개 · 오늘 4안타 시즌 .176', '앱 화면은 실제 화면, 기록은 예시 데이터(가상)', '선수 영상은 AI로 만든 영상 (실제 인물 · 실제 경기 아님)', '끝에 「넌 몇 번?」 — 댓글에 팀원 소환하기', '음성: AI 목소리 · 음악: Bouncer (Of Far Different Nature, CC0)'] },
   );
 
+  // ── 12월 '모션' 콘텐츠 — 공감 상황극 릴스 m1~m5 · 글 캐러셀 mc1~mc4 (대본: social/plan/2026-12-motion.md) ──
+  // 골격선은 앱 화면이 아니라 직접 그린 그림(점과 선)이다 — 장면마다 '그림 · 예시' 꼬리표를 붙인다
+  const SK = {
+    ideal: { head: [205, 90], neck: [200, 132], shF: [178, 150], shB: [222, 150], elF: [140, 172], elB: [170, 208], hand: [108, 190], bat: [22, 138], hip: [205, 268], hipF: [190, 268], hipB: [222, 270], knF: [160, 352], anF: [132, 438], knB: [248, 352], anB: [278, 438] },
+    stiff: { head: [200, 92], neck: [200, 134], shF: [178, 152], shB: [222, 152], elF: [165, 215], elB: [235, 215], hand: [200, 178], bat: [212, 36], hip: [205, 270], hipF: [194, 270], hipB: [216, 270], knF: [196, 360], anF: [190, 440], knB: [214, 360], anB: [222, 440] },
+    follow: { head: [190, 92], neck: [196, 134], shF: [176, 152], shB: [220, 150], elF: [190, 100], elB: [250, 115], hand: [225, 62], bat: [330, 128], hip: [205, 268], hipF: [198, 268], hipB: [214, 270], knF: [185, 350], anF: [170, 440], knB: [240, 360], anB: [258, 440] },
+  };
+  const BONES = [['neck', 'shF'], ['neck', 'shB'], ['shF', 'elF'], ['elF', 'hand'], ['shB', 'elB'], ['elB', 'hand'], ['neck', 'hip'], ['hipF', 'hipB'], ['hip', 'hipF'], ['hip', 'hipB'], ['hipF', 'knF'], ['knF', 'anF'], ['hipB', 'knB'], ['knB', 'anB']];
+  const LOW = ['hip', 'hipF', 'hipB', 'knF', 'anF', 'knB', 'anB'];
+  const ln = (a, b, w, c, op = 1) => `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" style="stroke:${c};stroke-width:${w};stroke-linecap:round;opacity:${op}"/>`;
+  // pose · o: sil(몸 윤곽) bones(골격선) hi('lower' = 하체만 강조) face(놀란 얼굴) vb(확대 칸) w h
+  const skel = (pose, o = {}) => {
+    const P = SK[pose], bones = o.bones !== false, W = o.w || 640, H = o.h || 768;
+    let s = `<svg viewBox="${o.vb || '0 0 400 480'}" width="${W}" height="${H}" style="display:block;overflow:visible">`;
+    if (o.sil) s += BONES.map(([a, b]) => ln(P[a], P[b], 34, 'rgba(255,255,255,.1)')).join('') + `<circle cx="${P.head[0]}" cy="${P.head[1]}" r="32" style="fill:rgba(255,255,255,.1)"/>` + ln(P.hand, P.bat, 14, 'rgba(255,255,255,.1)');
+    if (bones) {
+      s += ln(P.hand, P.bat, 9, 'var(--tx2)');
+      s += BONES.map(([a, b]) => { const dim = o.hi === 'lower' && !(LOW.includes(a) && LOW.includes(b)); return ln(P[a], P[b], dim ? 5 : 7, dim ? 'var(--tx3)' : 'var(--acc)'); }).join('');
+      s += `<circle cx="${P.head[0]}" cy="${P.head[1]}" r="26" style="fill:none;stroke:${o.hi === 'lower' ? 'var(--tx3)' : 'var(--acc)'};stroke-width:6"/>`;
+      s += Object.entries(P).filter(([k]) => k !== 'bat' && k !== 'hip' && k !== 'head').map(([k, [x, y]]) => { const dim = o.hi === 'lower' && !LOW.includes(k), r = o.hi === 'lower' && !dim ? 13 : 8; return `<circle cx="${x}" cy="${y}" r="${r}" style="fill:${dim ? 'var(--tx3)' : '#fff'}"/>`; }).join('');
+    }
+    if (o.face) s += `<circle cx="${P.head[0] - 9}" cy="${P.head[1] - 5}" r="4" style="fill:#fff"/><circle cx="${P.head[0] + 9}" cy="${P.head[1] - 5}" r="4" style="fill:#fff"/><ellipse cx="${P.head[0]}" cy="${P.head[1] + 11}" rx="5" ry="7" style="fill:none;stroke:#fff;stroke-width:3"/>`;
+    return s + '</svg>';
+  };
+  const play = (r = 80) => `<svg width="${r * 2}" height="${r * 2}" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" style="fill:rgba(255,255,255,.1);stroke:rgba(255,255,255,.5);stroke-width:3"/><path d="M40 30L70 50L40 70Z" style="fill:#fff"/></svg>`;
+  const fing = (x, y) => `<i style="position:absolute;left:${x}px;top:${y}px;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:6px solid #fff;background:rgba(255,255,255,.28);box-shadow:0 0 0 3px rgba(255,90,54,.7)"></i>`;
+  // 폰 영상 화면 한 장 — body(안쪽 그림) · bar(재생 막대 0~1) · tag(꼬리표)
+  const vcard = (W, H, body, o = {}) => `<div class="ph" style="width:${W}px;height:${H}px;background:linear-gradient(#10141d,#0a0d14)">${body}${o.bar == null ? '' : `<div style="position:absolute;left:40px;right:40px;bottom:46px;height:12px;border-radius:6px;background:var(--mute)"><s style="display:block;width:${o.bar * 100}%;height:100%;border-radius:6px;background:var(--acc)"></s><i style="position:absolute;left:${o.bar * 100}%;top:-9px;width:30px;height:30px;margin-left:-15px;border-radius:50%;background:#fff"></i></div>`}${o.tag === false ? '' : `<div class="tag">${o.tag || '그림 · 예시'}</div>`}</div>`;
+  const ctr = (inner, w = 640, h = 768) => `<div style="position:absolute;left:50%;top:44px;margin-left:${-w / 2}px;width:${w}px;height:${h}px">${inner}</div>`;
+  const R = [840, 960];
+  const vsk = (pose, o = {}, bar) => vcard(R[0], R[1], ctr(skel(pose, o)), { bar, tag: o.tag });
+  const big = (t) => `<div style="position:absolute;right:60px;top:40px;font:700 220px/1 Oswald;color:var(--tx3);opacity:.5">${t}</div>`;
+  const NOTI = `<div style="display:flex;align-items:center;gap:22px;padding:26px 32px;border-radius:26px;background:var(--card);box-shadow:0 0 0 2px var(--line)"><div style="flex:none;width:84px;height:84px;border-radius:50%;background:#2A3140;display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:800;color:var(--tx2)">총</div><div><div style="font-size:28px;font-weight:700;color:var(--tx3)">총무</div><div style="font-size:44px;font-weight:700;color:var(--tx)">경기 영상 올립니다</div></div></div>`;
+  const track = (n) => `<svg viewBox="0 0 800 240" width="800" style="display:block"><rect x="0" y="100" width="800" height="40" rx="10" style="fill:var(--mute)"/>${Array.from({ length: 39 }, (_, i) => `<line x1="${20 + i * 20}" y1="108" x2="${20 + i * 20}" y2="132" style="stroke:var(--tx3);stroke-width:2"/>`).join('')}<rect x="500" y="92" width="90" height="56" rx="10" style="fill:none;stroke:var(--acc);stroke-width:6"/><line x1="${n}" y1="40" x2="${n}" y2="200" style="stroke:#fff;stroke-width:6"/><circle cx="${n}" cy="40" r="14" style="fill:#fff"/></svg>`;
+  const MCTA = '<div style="width:100%"><div class="ctabox" style="position:static;text-align:left">' + `${K.mark(72)}<div class="url" style="font-size:44px;letter-spacing:.08em">YOUR SWING, VISUALIZED</div></div></div>`;
+  const mfacts = (kind) => ['모션은 베타 기능이다', '폰으로 찍은 스윙 · 투구 영상을 골격선으로 본다', "댓글에 '스윙'을 남기면 무료 분석 1건을 안내한다", ...(kind === true ? ['지어낸 상황극', '영상 속 골격선은 예시 그림 (실제 분석 결과 아님)'] : kind === 'pic' ? ['그림 속 골격선은 예시 그림 (실제 분석 결과 아님)'] : [])];
+  const endH = `<span style="font-size:88px">댓글에 <em>'스윙'</em><br>남겨. 무료 분석<br>1건 안내해 줄게</span>`;
+  const endF = `${K.mark(100)}<div style="margin-top:30px;font:600 50px/1.3 Oswald;letter-spacing:.08em;color:var(--tx)">YOUR SWING, VISUALIZED</div>`;
+  const CTAS = '댓글에 스윙 남겨. 무료 분석 일 건 안내해 줄게.';
+  const mst = (x) => story({ type: 'G', aud: '사회인', chip: '사회인야구 공감', facts: mfacts(true), endHtml: endH, endFoot: endF, endSay: CTAS, ...x, scenes: x.scenes.map(s => ({ ...s, sub: s.sub || s.say.replace(/\.$/, '') })) });
+  const tg = '<div class="tag">그림 · 예시</div>';
+  const mapp = (o) => S.app({ chip: '사회인야구 공감', next: nx, ...o });
+  const gal = (hiIdx) => `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px;width:100%">${Array.from({ length: 6 }, (_, i) => `<div style="position:relative;height:300px;border-radius:22px;background:linear-gradient(#10141d,#0a0d14);box-shadow:0 0 0 ${hiIdx === i ? '5px var(--acc)' : '2px var(--line)'};opacity:${hiIdx == null || hiIdx === i ? 1 : .45};display:flex;align-items:center;justify-content:center">${play(46)}</div>`).join('')}</div>`;
+  // 글만 있는 장 — 글 묶음을 세로 가운데 근처에 놓는다 (label = 큰 글씨 위의 흰 상황 줄)
+  const txtSlide = (o) => { const sz = o.size || 132, n = o.h1.split('<br>').length, lab = o.label ? `<span style="display:block;font-size:${Math.round(sz / 2)}px;font-weight:700;color:#fff;letter-spacing:-.02em;margin-bottom:18px">${o.label}</span>` : '', h = n * sz * 1.16 + (o.label ? sz * .5 * 1.3 + 18 : 0);
+    return mapp({ ...o, vis: '', h1: lab + o.h1, h1Style: `font-size:${sz}px;top:${Math.round(690 - h / 2)}px` }); };
+  // 마지막 장(댓글 안내) — 제목 · 안내 줄 · 로고 상자 묶음을 가운데 근처로
+  const ctaSlide = (o) => { const sz = o.size, h = o.h1.split('<br>').length * sz * 1.16, top = Math.round(690 - (h + 20 + 44 + 30 + 190) / 2), st = Math.round(top + h + 20);
+    return mapp({ page: o.page, next: '', h1: o.h1, h1Style: `font-size:${sz}px;top:${top}px`, sub: '무료 분석 1건 안내해 줄게.', subStyle: `top:${st}px`, visStyle: `top:${st + 74}px`, vis: MCTA }); };
+
+  window.ITEMS.push(
+    mst({
+      id: 'm1', topic: '방금 건 완벽했는데, 영상 틀기 전까지는 (모션 · 공감 상황극)', hook: '방금 건 완벽했다',
+      hookHtml: '방금 건<br><em>완벽했다</em>', sub: '', hookSay: '방금 건 완벽했다.', durs: [3, 4, 5, 2, 4],
+      scenes: [
+        { l: '방금 찍은 영상', html: vcard(840, 960, `<div style="position:absolute;left:0;right:0;top:300px;display:flex;justify-content:center">${play(110)}</div>`, { bar: 0, tag: '그림' }), say: '영상 보기 전까진.' },
+        { l: '영상을 보는 중', html: vcard(840, 960, ctr(skel('follow', { sil: true, bones: false })) + big('?'), { bar: .4, tag: '그림' }), say: '어... 이건 누구지.', sub: '어... 이건 누구지' },
+        { l: '내 스윙', html: vsk('ideal', { sil: true }, .4), say: '처음으로 내 스윙이 보였다.' },
+      ],
+    }),
+    mst({
+      id: 'm2', topic: '"하체로 쳐"라는데 그게 어딘데 (모션 · 공감 상황극)', hook: '하체로 쳐? 어디를?',
+      hookHtml: '하체로 쳐?<br><em>어디를?</em>', sub: '"하체로 쳐!"', hookSay: '하체로 쳐? 어디를?', durs: [3, 4, 4, 2, 4],
+      scenes: [
+        { l: '다시 스윙', html: vcard(840, 960, ctr(skel('ideal', { sil: true, bones: false })) + big('?'), { tag: '그림' }), say: '힘 빼라는데 힘을 어떻게 빼.' },
+        { l: '하체를 내려다본다', html: vcard(840, 960, ctr(skel('ideal', { sil: true, bones: false, vb: '90 230 230 230', w: 640, h: 640 }), 640, 640), { tag: '그림' }), say: '그래서 지금 내가 쓰고 있긴 한 건가.' },
+        { l: '내 하체', html: vsk('ideal', { sil: true, hi: 'lower' }), say: '아, 내 하체는 이렇게 움직이고 있었다.' },
+      ],
+    }),
+    mst({
+      id: 'm3', topic: '영상 100번 돌려봐도 모르겠다 (모션 · 공감 상황극)', hook: '100번 봤는데 모르겠다',
+      hookHtml: '이 영상<br>벌써 <em>100번째</em>', sub: '', hookSay: '이 영상 벌써 백 번째.', durs: [3, 4, 4, 2, 4],
+      scenes: [
+        { l: '되감기', html: vcard(840, 960, ctr(skel('follow', { sil: true, bones: false })) + `<div style="position:absolute;left:60px;top:40px;font:700 120px/1 Oswald;color:var(--tx3)">◀◀</div>`, { bar: .35, tag: '그림' }), say: '봐도 모르겠다.' },
+        { l: '확대해서 본다', html: vcard(840, 960, ctr(skel('follow', { sil: true, bones: false, vb: '110 20 260 260', w: 700, h: 700 }), 700, 700) + fing(250, 300) + fing(600, 560), { tag: '그림' }), say: '뭐가 문젠지가 안 보임.' },
+        { l: '내 스윙', html: vsk('follow', { sil: true }, .35), say: '처음 보이는 내 스윙.' },
+      ],
+    }),
+    mst({
+      id: 'm4', topic: '단톡방에 경기 영상 올라왔다 (모션 · 공감 상황극)', hook: '단톡방에 영상 올라옴',
+      hookHtml: '단톡방에<br>영상 <em>올라옴</em>', sub: NOTI, hookSay: '단톡방에 영상 올라옴.', durs: [3, 4, 3, 3, 4],
+      scenes: [
+        { l: '영상 타임라인', html: vcard(840, 960, `<div style="position:absolute;left:20px;top:300px">${track(300)}</div>`, { tag: '그림' }), say: '일단 내 타석부터 찾는다.' },
+        { l: '내 타석 직전', html: vcard(840, 960, `<div style="position:absolute;left:20px;top:300px">${track(490)}</div>${fing(510, 460)}`, { tag: '그림' }), say: '근데 보기는 싫다.' },
+        { l: '내 타석', html: vsk('ideal', { sil: true }, .6), say: '그래도 내 스윙이 어떤지는 궁금하다.' },
+      ],
+    }),
+    mst({
+      id: 'm5', topic: '시즌 마지막 경기 4타수 무안타, 아직도 생각난다 (모션 · 공감 상황극)', hook: '시즌 마지막 경기 4타수 무안타',
+      hookHtml: '시즌 마지막 경기<br><em>4타수 무안타</em>,<br>아직도 생각난다', hookSize: 96, sub: '', hookSay: '시즌 마지막 경기 사 타수 무안타, 아직도 생각난다.', durs: [3, 4, 4, 2, 4],
+      scenes: [
+        { l: '소파에 누워', html: vcard(840, 960, `<svg viewBox="0 0 800 900" width="800" height="900" style="position:absolute;left:20px;top:20px"><rect x="300" y="40" width="200" height="30" rx="8" style="fill:var(--mute)"/><path d="M110 760 A340 340 0 0 1 690 520" style="fill:none;stroke:var(--acc);stroke-width:12;stroke-dasharray:26 20;stroke-linecap:round"/>${ln([690, 520], [760, 380], 16, 'var(--tx2)')}</svg>`, { tag: '그림' }), say: '복기는 아직 안 끝났다.' },
+        { l: '출근길 지하철', html: vcard(840, 960, `<svg viewBox="0 0 800 900" width="800" height="900" style="position:absolute;left:20px;top:20px">${[0, 1, 2].map(i => `<rect x="${30 + i * 255}" y="60" width="230" height="400" rx="16" style="fill:#16202f;stroke:var(--line);stroke-width:3"/>`).join('')}<rect x="30" y="500" width="740" height="10" style="fill:var(--tx3)"/><rect x="290" y="580" width="220" height="300" rx="30" style="fill:#0a0d14;stroke:#fff;stroke-width:5"/><path d="M370 700L430 740L370 780Z" style="fill:#fff"/></svg>`, { tag: '그림' }), say: '출근길에도 하고 있다.' },
+        { l: '내 스윙', html: vsk('ideal', { sil: true }), say: '이번엔 눈으로 본다.' },
+      ],
+    }),
+    // 캐러셀 — 글 슬라이드. 앱 화면 소개 장은 없다
+    { id: 'mc1', format: 'carousel', theme: 'v2', type: 'G', aud: '사회인', topic: '내 머릿속 스윙 vs 영상 속 스윙 (모션 · 공감)', hook: '내 머릿속 스윙 vs 영상 속 스윙',
+      facts: mfacts('pic'), slides: () => [
+        mapp({ page: '1 / 7', h1: '내 머릿속 스윙<br><em>vs</em><br>영상 속 스윙', h1Style: 'font-size:104px', vis: `<div class="vs" style="width:100%;margin-top:150px"><div class="vc" style="text-align:center"><div class="who">머릿속</div>${skel('ideal', { sil: true, w: 300, h: 360 })}</div><div class="vc" style="text-align:center"><div class="who">영상 속</div>${skel('stiff', { sil: true, w: 300, h: 360 })}</div></div>` }) + tg,
+        mapp({ page: '2 / 7', h1: '<em>머릿속</em><br>하체 먼저 나가고<br>배트는 뒤에서 부드럽게', h1Style: 'font-size:70px', vis: vsk('ideal', { sil: true, w: 560, h: 672 }).replace('width:840px;height:960px', 'width:920px;height:720px') }) + tg,
+        mapp({ page: '3 / 7', h1: '<em>영상 속</em><br>어... 이게 맞나', vis: vsk('stiff', { sil: true, w: 560, h: 672 }).replace('width:840px;height:960px', 'width:920px;height:720px') }) + tg,
+        mapp({ page: '4 / 7', h1: '<em>머릿속</em><br>타격 후 폼까지 완벽', vis: vsk('follow', { sil: true, w: 560, h: 672 }).replace('width:840px;height:960px', 'width:920px;height:720px') }) + tg,
+        mapp({ page: '5 / 7', h1: '<em>영상 속</em><br>폼보다 표정이 더 놀람', vis: vsk('stiff', { sil: true, face: true, w: 560, h: 672 }).replace('width:840px;height:960px', 'width:920px;height:720px') }) + tg,
+        txtSlide({ page: '6 / 7', h1: '근데 내 스윙,<br>제대로 본<br>적은 있나?', next: nx }),
+        ctaSlide({ page: '7 / 7', h1: "내 스윙이 궁금하면<br>댓글에 <em>'스윙'</em>", size: 84 }),
+      ] },
+    { id: 'mc2', format: 'carousel', theme: 'v2', type: 'G', aud: '사회인', topic: '시즌 마지막 경기 4타수 무안타, 아직도 생각난다 (모션 · 공감)', hook: '시즌 마지막 경기 4타수 무안타',
+      facts: mfacts(), slides: () => [
+        txtSlide({ page: '1 / 6', h1: '시즌 마지막 경기<br><em>4타수 무안타</em>,<br>아직도 생각난다', size: 118 }),
+        txtSlide({ page: '2 / 6', h1: '그날 배트가<br>안 맞았다' }),
+        txtSlide({ page: '3 / 6', h1: '공이 그날따라<br>안 좋았다' }),
+        txtSlide({ page: '4 / 6', h1: '컨디션이<br>별로였다' }),
+        txtSlide({ page: '5 / 6', h1: '...근데<br>내 스윙은<br><em>어땠지?</em>' }),
+        ctaSlide({ page: '6 / 6', h1: "눈으로 보고 싶으면<br>댓글에 <em>'스윙'</em>", size: 84 }),
+      ] },
+    { id: 'mc3', format: 'carousel', theme: 'v2', type: 'G', aud: '사회인', topic: '"느낌 좋았는데" 모음 (모션 · 공감)', hook: '"느낌 좋았는데" 모음',
+      facts: mfacts(), slides: () => [
+        txtSlide({ page: '1 / 6', h1: "'느낌 좋았는데'<br><em>모음</em>", size: 110 }),
+        txtSlide({ page: '2 / 6', label: '타석 들어갈 때', h1: '<em>느낌 좋다</em>' }),
+        txtSlide({ page: '3 / 6', label: '삼진 먹고', h1: '<em>느낌은<br>좋았는데</em>' }),
+        txtSlide({ page: '4 / 6', label: '플라이 치고', h1: '<em>방금 거<br>맞았는데</em>' }),
+        txtSlide({ page: '5 / 6', h1: '느낌은<br><em>믿을 수<br>있을까</em>' }),
+        ctaSlide({ page: '6 / 6', h1: "내 스윙을 직접 보고 싶으면<br>댓글에 <em>'스윙'</em>", size: 70 }),
+      ] },
+    { id: 'mc4', format: 'carousel', theme: 'v2', type: 'G', aud: '사회인', topic: '비시즌 폰 갤러리 정리 못 하는 이유 (모션 · 공감)', hook: '비시즌 폰 갤러리 정리 못 하는 이유',
+      facts: mfacts(), slides: () => [
+        txtSlide({ page: '1 / 6', h1: '비시즌<br>폰 갤러리<br><em>정리 못 하는 이유</em>', size: 100 }),
+        mapp({ page: '2 / 6', h1: '배팅장에서 찍은<br>내 스윙 영상 <em>여러 개</em>', vis: gal() }) + tg,
+        mapp({ page: '3 / 6', h1: '다시 본 건<br><em>하나</em>', vis: gal(1) }) + tg,
+        txtSlide({ page: '4 / 6', h1: '지우자니<br><em>아깝고</em>' }),
+        txtSlide({ page: '5 / 6', h1: '다시 보자니<br>뭘 봐야 할지<br><em>모르겠고</em>' }),
+        ctaSlide({ page: '6 / 6', h1: "그 영상, 내 스윙을<br>눈으로 보고 싶으면<br>댓글에 <em>'스윙'</em>", size: 76 }),
+      ] },
+  );
+
   // 게시 날짜표 (KST) — 11-15 까지는 날짜를 직접 적는다. 11-06~08 은 옛 순서로 이미 올라간 것(기록 — 다시 안 올림)
   window.DAYS = {
     '2026-11-06': ['r1'], '2026-11-07': ['g1'], '2026-11-08': ['y1'],
     '2026-11-09': ['t2'], '2026-11-10': ['t4', 'c7'], '2026-11-11': ['g3'], '2026-11-12': ['c8'], '2026-11-13': ['t5', 'c9'], '2026-11-14': ['k1', 'c2'], '2026-11-15': ['t6'],
     // 11-10 결정: 새 릴스 k1 · k2 · k3 를 토요일 3칸에 넣고, 그 자리에 있던 y2 · t1 · r2 는 12월 첫 주 빈 릴스 칸으로 (요일 칸 구간이어도 직접 적은 날이 먼저다)
-    '2026-11-21': ['k2', 'c3'], '2026-11-28': ['k3', 'c4'], '2026-12-01': ['y2'], '2026-12-04': ['t1'], '2026-12-06': ['r2'],
+    '2026-11-21': ['k2', 'c3'], '2026-11-28': ['k3', 'c4'], '2026-12-01': ['y2'],
     // 11-16 결정: 새 릴스 k4 ~ k7 을 11-17 · 11-19 · 11-24 · 12-05 에 (그날 릴스 칸은 이것으로 채우고, 원래 그 칸에 올 릴스는 다음 릴스 칸으로 밀린다)
-    '2026-11-17': ['k4'], '2026-11-19': ['k5'], '2026-11-24': ['k6'], '2026-12-05': ['k7'],
+    '2026-11-17': ['k4'], '2026-11-19': ['k5'], '2026-11-24': ['k6'],
+    // 12-01 결정: 12월 2~8일은 모션 주제(m · mc)만. 원래 있던 t3 t1 c5 r2 r4 y7 y8 c6 k7 은 일정에서만 뺀다(정의 · 풀 파일은 그대로)
+    '2026-12-02': ['m1'], '2026-12-03': ['mc1'], '2026-12-04': ['m3', 'mc3'], '2026-12-05': ['m4', 'mc4'], '2026-12-06': ['m5'], '2026-12-07': ['m2'], '2026-12-08': ['mc2'],
   };
   // 11-16 부터는 매주 같은 요일 칸 — build.mjs 가 날짜표로 펼친다 (한 날 = 적힌 순서, 릴스 → 캐러셀)
   //   pool = 기존 풀을 순서대로, 다 떨어지면 새 콘텐츠 · new = 새 콘텐츠를 추가된 순서대로 · 이미 올린 것은 건너뜀 · 채울 게 없으면 빈 칸(gaps)
   window.SLOTS = {
     from: '2026-11-16', weeks: 8,
     week: [['reel/pool'], ['reel/new', 'carousel/new'], ['reel/pool'], ['carousel/new'], ['reel/new', 'carousel/new'], ['reel/pool', 'carousel/pool'], ['reel/new']],   // 월 … 일
-    pool: ['r1', 'g1', 'y1', 't2', 'c2', 'g3', 'y2', 'r3', 'g2', 't1', 'y3', 'c3', 'g4', 'r2', 'y4', 't3', 'c4', 'r4', 'c5', 'c6'],   // 기존 풀 (#343 순서)
-    new: ['t4', 'c7', 'c8', 't5', 'c9', 't6', 't7', 'c10', 'c11', 'r5', 'c12', 'y5', 'y6', 'y7', 'y8'],   // 새 콘텐츠 — 만들면 뒤에 붙인다
+    pool: ['r1', 'g1', 'y1', 't2', 'c2', 'g3', 'y2', 'r3', 'g2', 'y3', 'c3', 'g4', 'y4', 'c4'],   // 기존 풀 (#343 순서)
+    new: ['t4', 'c7', 'c8', 't5', 'c9', 't6', 't7', 'c10', 'c11', 'r5', 'c12', 'y5', 'y6'],   // 새 콘텐츠 — 만들면 뒤에 붙인다
   };
   // 사전등록 줄 — 목 · 토 캐러셀 캡션에만 (폼 = 소개 페이지 「업데이트 소식 받기」, 개인정보처리방침상 만 14세 미만 불가)
   window.PREREG = { text: '사전등록(새 기능 소식 받기 · 만 14세 이상)', url: 'https://forms.gle/SXjKaEDBpHqoa2s88', weekdays: [3, 5] };

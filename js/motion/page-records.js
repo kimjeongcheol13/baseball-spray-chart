@@ -1,33 +1,33 @@
 // 동작 분석 화면 — 저장 · 불러오기 · 기록 목록 · 비교 · 나란히 보기 · 내 기록 추이 · 이미지 저장
 //  · app.js 에서 나눈 파일이다. 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
-import { roundFraming } from './framing.js?v=24';
+import { roundFraming } from './framing.js?v=25';
 import { track } from './usage.js?v=1';
-import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=53';
-import { roundSpread, estimateSpread, spreadQuality } from './spread.js?v=50';
-import { drawOverlay } from './overlay.js?v=22';
-import { eventName, formatValue, entryLine, entrySequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=32';
+import { analyzeMotion, ANALYSIS_V, oldCalc } from './analyze.js?v=54';
+import { roundSpread, estimateSpread, longestGap, sightGapQuality, spreadQuality } from './spread.js?v=51';
+import { drawOverlay } from './overlay.js?v=23';
+import { eventName, formatValue, entryLine, entrySequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=33';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=59';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=60';
 import { shiftRange } from './cut.js?v=2';
 import { clipRange, meanRate } from './timeaxis.js?v=1';
 import { dropSame, repeatBySamePose } from './doubles.js?v=3';
 import { setSlow } from './slow.js?v=1';
-import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=31';
-import { slowOf } from './scan.js?v=33';
+import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=32';
+import { slowOf } from './scan.js?v=34';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
-import { createDuel } from './duel.js?v=24';
-import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend, filledMetric } from './trend.js?v=19';
-import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=18';
-import { renderGames } from './page-games.js?v=48';
-import { renderGroups } from './page-group.js?v=45';
+import { createDuel } from './duel.js?v=25';
+import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend, filledMetric } from './trend.js?v=20';
+import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=19';
+import { renderGames } from './page-games.js?v=49';
+import { renderGroups } from './page-group.js?v=46';
 import { openFolder, reveal } from './folders.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=54';
-import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=56';
-import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=92';
+} from './page.js?v=55';
+import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=57';
+import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=93';
 import { capQuality } from './readlimit.js?v=1';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────
@@ -304,8 +304,11 @@ async function recalcPatch(e) {
   if (!r.ok) return null;
   const raw = estimateSpread(input, r), spread = roundSpread(raw);
   // 읽을 때마다 순간이 달랐던 기록(seen) · 버린 확대 읽기를 살린 기록(rescued)은 다시 계산해도 「낮음」이다
+  // 순간을 앱이 골랐으면 구간 가운데 빈칸도 본다(page-analyze.js evaluate 와 같게 — input 의 시각은 이미 실제 시간이다)
   // fps 도 고친다 — 겹친 칸을 빼면 실제 초당 장 수가 달라지고(60 → 30), 목록 · 비교 표의 순서 판정이 이 값을 쓴다(metrics.js entrySequenceText)
-  return { calc: ANALYSIS_V, fps: round2(r.fps), quality: e.seen || e.rescued ? 'low' : capQuality(spreadQuality(r, raw), e.limited).level, ...sequenceOf(r), metrics: summarize(r), spread };
+  const quality = capQuality(spreadQuality(r, raw), e.limited), gap = longestGap({ frames: input.frames, times: input.times, start: 0, hz: input.fps });
+  const { level } = r.events.auto ? sightGapQuality(quality, gap, e.mode) : quality;
+  return { calc: ANALYSIS_V, fps: round2(r.fps), quality: e.seen || e.rescued ? 'low' : level, ...sequenceOf(r), metrics: summarize(r), spread };
 }
 
 // 페이지를 열 때: 예전 규칙으로 계산한 기록을 다시 계산해 고쳐 두고, 로그인했으면 서버에도 고친다

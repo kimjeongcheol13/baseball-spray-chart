@@ -3,6 +3,7 @@
 //  node tests/bench/speed-broadcast.mjs
 //  기록은 저장소 밖 <홈>/spraylab-measure/broadcast.json 에 있다:
 //   [{ name: '중계-13', from: '나', fps(앱이 본 값), real(서로 다른 장이 1초에 몇 장), a, b(앱 프레임 번호), bat(배트에 맞은 공), shown, unit: 'km/h' | 'mph', by: '기록' | '새로' }]
+//   미트에 들어간 공의 a · b 는 다시 읽은 값(첫째 읽기)이고, a2 = ① 둘째 읽기, was = 전에 쓴 [a, b](by 가 읽은 값)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -41,16 +42,26 @@ const needOf = (r) => (r.gun < r.kmh ? (r.kmh - r.gun) / (r.kmh - r.low) : (r.gu
 const reachOf = (r) => Math.max(0, 1 - r.gun * AVG_OF_RELEASE / r.avgLow, r.gun * AVG_OF_RELEASE / r.avgHigh - 1);
 
 // ── 표 ─────────────────────────────────────────────────────
-const HEAD = ['영상', '방송', 'fps', '프레임 수', '앱 숫자(범위)', '날아간 평균', '중계 화면', '차이', '범위 안', '프레임'];
 const gunCell = (r) => (r.unit === 'mph' ? `${Math.round(r.gun)} (${r.shown}mph)` : r.shown);
-const row = (r) => [r.name, r.from, r.real === r.fps ? r.fps : `${r.real} (앱 ${r.fps})`, r.frames, `${r.kmh} (${r.low}~${r.high})`, r.avgKmh, gunCell(r), signed(r.diff), r.inside ? '○' : '×', r.by];
+const fpsCell = (r) => (r.real === r.fps ? r.fps : `${r.real} (앱 ${r.fps})`);
+const HEAD = ['영상', '방송', 'fps', '프레임 수', '앱 숫자(범위)', '날아간 평균', '중계 화면', '차이', '둘째 읽기 차이', '전에 쓴 값의 차이'];
+const batRow = (r) => [r.name, r.from, fpsCell(r), r.frames, `${r.kmh} (${r.low}~${r.high})`, r.avgKmh, gunCell(r), signed(r.diff)];
+const row = (r, i) => [...batRow(r), signed(second[i].diff), `${signed(before[i].diff)} (${r.by})`];
 
-const SUM_HEAD = ['묶음', '영상', '차이 가운데값', '차이 평균', '가장 큰 차이', '±5km/h 안', '범위가 담음', '범위 폭 가운데값', '날아간 평균 ÷ 중계(가운데값)'];
-function summary(name, rs) {
+const SUM_HEAD = ['묶음', '읽기', '영상', '차이 가운데값', '차이 평균', '가장 큰 차이', '±5km/h 안', '범위가 담음', '범위 폭 가운데값', '날아간 평균 ÷ 중계(가운데값)'];
+function summary(name, kind, rs) {
   const diffs = rs.map((r) => r.diff), worst = diffs.reduce((p, q) => (Math.abs(q) > Math.abs(p) ? q : p));
-  return [name, rs.length, signed(median(diffs), 1), signed(mean(diffs), 1), signed(worst, 1), share(rs, (r) => Math.abs(r.diff) <= NEAR_KMH), share(rs, (r) => r.inside),
+  return [name, kind, rs.length, signed(median(diffs), 1), signed(mean(diffs), 1), signed(worst, 1), share(rs, (r) => Math.abs(r.diff) <= NEAR_KMH), share(rs, (r) => r.inside),
     median(rs.map((r) => r.high - r.low)), median(rs.map((r) => r.avgKmh / r.gun)).toFixed(3)];
 }
+
+// 묶음마다 세 읽기의 차이를 나란히: 평균(가운데값)
+const SIDE_HEAD = ['묶음', '영상', '전에 쓴 값', '다시 읽기 첫째', '다시 읽기 둘째'];
+function meanCell(rs) {
+  const diffs = rs.map((r) => r.diff);
+  return `${signed(mean(diffs), 1)} (${signed(median(diffs), 1)})`;
+}
+const side = ([name, test]) => [name, mitt.filter(test).length, ...READS.map(([, rs]) => meanCell(rs.filter(test)))];
 
 const CUT_HEAD = ['묶음', '영상', '열에 아홉을 담는 ±km/h', '지금 범위의 몇 배', '범위 폭 가운데값(지금 → 줄이면)', '자리 몫(지금 6%)'];
 function cut(name, rs) {
@@ -74,11 +85,22 @@ function selfCheck() {
 
 selfCheck();
 const all = JSON.parse(fs.readFileSync(FILE, 'utf8')).map(measure), mitt = all.filter((r) => !r.bat), bat = all.filter((r) => r.bat);
-const by = (key, value) => mitt.filter((r) => r[key] === value), groups = [...new Set(mitt.map((r) => r.from))].sort();
-const parts = [['전체', mitt], ['30fps', by('real', 30)], ['60fps', by('real', 60)]];
+const second = mitt.map((r) => measure({ ...r, a: r.a2 })), before = mitt.map((r) => measure({ ...r, a: r.was[0], b: r.was[1] }));
+const PARTS = [['전체', () => true], ['30fps', (r) => r.real === 30], ['60fps', (r) => r.real === 60]];
+const READS = [['전에 쓴 값', before], ['다시 읽기 첫째', mitt], ['다시 읽기 둘째', second]];
+const old = (by) => (r) => r.by === by, from = (g) => (r) => r.from === g, both = (p, q) => (r) => p(r) && q(r);
+const SIDES = [...PARTS, ['전에 「기록」을 쓴 공', old('기록')], ['전에 「새로」 읽은 공', old('새로')],
+  ['30fps · 기록', both(PARTS[1][1], old('기록'))], ['30fps · 새로', both(PARTS[1][1], old('새로'))],
+  ...[...new Set(mitt.map((r) => r.from))].sort().map((g) => [`방송 ${g}`, from(g)]),
+  ['방송 마 · 기록', both(from('마'), old('기록'))], ['방송 마 · 새로', both(from('마'), old('새로'))],
+  ['중계 149km/h 이상', (r) => r.gun >= 149], ['중계 149km/h 미만', (r) => r.gun < 149]];
 const show = (title, head, rows) => console.log(`\n${title}\n\n${table(head, rows)}`);
 show('미트에 들어간 공', HEAD, mitt.map(row));
-show('배트에 맞은 공(참고)', HEAD, bat.map(row));
-show('요약', SUM_HEAD, [...parts, ...groups.map((g) => [`방송 ${g}`, by('from', g)]), ['배트에 맞은 공(참고)', bat]].map(([n, rs]) => summary(n, rs)));
-show('범위를 얼마까지 줄여도 되나', CUT_HEAD, parts.map(([n, rs]) => cut(n, rs)));
+show('배트에 맞은 공(참고)', HEAD.slice(0, -2), bat.map(batRow));
+show('요약', SUM_HEAD, [...PARTS.flatMap(([n, test]) => READS.map(([k, rs]) => summary(n, k, rs.filter(test)))), summary('배트에 맞은 공(참고)', '전에 쓴 값', bat)]);
+show('묶음마다', SIDE_HEAD, SIDES.map(side));
+show('범위를 얼마까지 줄여도 되나', CUT_HEAD, [...PARTS.map(([n, test]) => cut(n, mitt.filter(test))), cut('전체 · 둘째 읽기', second)]);
 show('한 장 잘못 고르면', SLIP_HEAD, [['표 그대로', 0], ['비행이 한 장 짧게(① 늦게 · ② 일찍)', -1], ['비행이 한 장 길게(① 일찍 · ② 늦게)', 1]].map(slipRow(enough(mitt.map(needOf)))));
+const parted = mitt.map((r, i) => [r, second[i]]).filter(([p, q]) => p.a !== q.a);
+const gapText = ([p, q]) => `${p.name} ${(q.a - p.a) * p.real / p.fps}장 ${signed(q.kmh - p.kmh)}km/h`;
+console.log(`\n① 두 읽기: 같은 장 ${mitt.length - parted.length}/${mitt.length} · 다른 공 ${parted.map(gapText).join(' · ')}`);

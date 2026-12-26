@@ -90,7 +90,7 @@
     } };
   }
   async function sample(video, engine, opts) {
-    var P = await import('/js/motion/pose.js?v=60'), raf = window.requestAnimationFrame;
+    var P = await import('/js/motion/pose.js?v=61'), raf = window.requestAnimationFrame;
     window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 4); };
     try { return await P.samplePoses(video, engine, Object.assign({ start: 0, end: 0.35, hz: 30, loadTwin: async function () { return null; } }, opts)); } finally { window.requestAnimationFrame = raf; }
   }
@@ -102,7 +102,7 @@
   });
 
   test('선수 찾기: 조각마다 따로(IMAGE) 보고 화면 전체 자리로 되돌린다 · 뒤에 넘기는 시각은 그만큼 앞선다', async function () {
-    var P = await import('/js/motion/pose.js?v=60'), video = fakeVideo(9), modes = [], shots = 0, seen = [], raf = window.requestAnimationFrame;
+    var P = await import('/js/motion/pose.js?v=61'), video = fakeVideo(9), modes = [], shots = 0, seen = [], raf = window.requestAnimationFrame;
     var engine = { setOptions: async function (o) { modes.push(o.runningMode); }, detect: function () { shots++; return answer(person(0.5, 0.6, 0.55)); },
       detectForVideo: function (img, ts) { seen.push(ts); return { landmarks: [], worldLandmarks: [] }; } };
     window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 4); };
@@ -159,7 +159,7 @@
     eq([R.canRescue(clip(4, 3), clip(9), box), R.canRescue(clip(4, 0), clip(9), box), R.canRescue(clip(4, 3), clip(9), null)], [false, true, true], '네모 안의 다른 사람');
     var high = { level: 'high', notes: ['a'] };
     eq([R.rescuedQuality(high, true), R.rescuedQuality(high, false)], [{ level: 'low', notes: ['rescued', 'a'] }, high], '살렸으면 「낮음」 + 안내');
-    var M = await import('/js/motion/metrics.js?v=32');
+    var M = await import('/js/motion/metrics.js?v=33');
     ok(M.noteText('rescued', high, '선수 다시 고르기').indexOf('다른 사람이면 「선수 다시 고르기」로 선수를') > 0, '버튼과 같은 이름으로 안내한다');
     var kept = { frames: [] }, out = { read: { clip: kept } }; R.markRescued(out);
     eq([out.read.clip.rescued, kept.rescued], [true, undefined], '읽어 둔 것에는 적지 않는다');

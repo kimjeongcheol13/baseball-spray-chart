@@ -4,7 +4,7 @@
 //  · 찍은 것은 이 화면에만 둔다(저장 · 전송 없음). 영상을 바꾸면 지운다
 //  · page.js 의 state 는 읽기만 한다(분석했으면 그때 잰 fps 를 쓴다). 화면의 영상은 넘기기 · 찍기 말고는 건드리지 않는다
 import { track } from './usage.js?v=1';
-import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=60';
+import { estimateFps, fastFileFps, looksDoubled } from './pose.js?v=61';
 import { StallError } from './decode.js?v=14';
 import {
   FPS_CHOICES, DEFAULT_FLIGHT_M, pitchSpeed, releaseSpeed, autoSpeedMarks, spinRate, launch, movement, armSide,
@@ -13,12 +13,12 @@ import {
   cameraFromSteps, cameraFromBalls, blendCameras, behindRubber, endBeforePlate, PITCH_DISTANCE,
 } from './experiments.js?v=12';
 import { setSlow } from './slow.js?v=1';
-import { $, el, state, node, options, setStatus } from './page.js?v=54';
-import { showStuff, startStuff } from './page-stuff.js?v=56';
-import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, autoTooShort, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=48';
+import { $, el, state, node, options, setStatus } from './page.js?v=55';
+import { showStuff, startStuff } from './page-stuff.js?v=57';
+import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, autoTooShort, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=49';
 import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
-import { paint } from './release-strip.js?v=40';
-import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=15';
+import { paint } from './release-strip.js?v=41';
+import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=16';
 
 // 저절로 재는 것(page-autoball.js) — 이 칸들은 손으로 찍는 칸을 접어 둔다
 const AUTO = { launch: autoLaunch, speed: autoSpeed, spin: autoSpin };

@@ -1,5 +1,5 @@
 // 동작 분석 — 지표 이름 · 단위 · 설명 (화면 · 저장 · 이미지가 같은 정의를 쓴다)
-import { MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS, seqFpsOk, WRIST_SEEN_MIN } from './rules.js?v=19';
+import { MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS, seqFpsOk, WRIST_SEEN_MIN } from './rules.js?v=21';
 const EVENT = { bat: '임팩트', pitch: '릴리스' };
 
 const ROTATION = [
@@ -127,6 +127,7 @@ export const NOTE_TEXT = {
   rescued: '선수를 거의 찾지 못해서, 확대해서 다시 분석했어요. 숫자가 덜 정확할 수 있으니 분석한 사람이 맞는지 확인해 주세요. 다른 사람이면 「선수 고르기」로 선수를 감싸 주세요.',
   noSwing: '손이 스윙만큼 빠르게 움직인 곳이 없어서 임팩트를 고르지 않았고, 숫자는 「측정 불가」로 비웠어요. 스윙이 있는 영상이면 「순간 맞추기」에서 배트에 공이 맞는 순간을 직접 골라 주세요. 고르면 바로 계산해요. 슬로모션 영상이면 「촬영 속도」가 맞는지도 확인해 주세요.',
   momentSplit: '순간이 한 곳으로 정해지지 않아서 신뢰도를 「낮음」으로 뒀어요. 「순간 맞추기」에서 맞는 순간을 직접 골라 주세요.',
+  sightGap: '중간에 선수가 안 보였어요. 「순간 맞추기」에서 확인해 주세요.',
   noRotation: '빠른 회전 동작을 찾지 못했어요. 스윙 · 투구가 들어간 구간인지 확인해 주세요. 이 경우 회전 순서는 의미가 없어요.',
   jumpy: '관절 위치가 순간적으로 튄 프레임이 있어 계산에서 뺐어요. 회전 속도는 참고만 해 주세요.',
   tooFast: '회전 속도가 사람 몸으로 나오기 어려울 만큼 크게 나왔어요. 엔진이 몸 방향을 한 번에 바꿔 잡은 순간이라 골반 · 몸통 회전 속도와 그래프는 비웠어요. 다른 숫자는 그대로예요. 슬로모션(120 · 240fps)으로 찍으면 회전을 더 잘 따라가요.',
@@ -149,11 +150,16 @@ export function noteText(key, quality, pickName = '선수 고르기') {
   if (key === 'rescued') return NOTE_TEXT.rescued.replace('선수 고르기', pickName);
   if (key === 'wristHidden' && typeof quality.wristSeen === 'number') return wristText(quality.wristSeen, quality.momentLost);
   if (key === 'momentSplit' && quality.splitAt) return NOTE_TEXT[key].replace('않아서', `않아서(${quality.splitAt.map((t) => `${t.toFixed(2)}초`).join(' · ')})`);
+  if (key === 'sightGap' && quality.gap) return gapText(quality.gap);
   if (key !== 'lowVisibility' && key !== 'jumpy') return NOTE_TEXT[key];
   if (key === 'jumpy') return `임팩트 · 릴리스 앞뒤 프레임의 ${Math.round(quality.jumpRatio * 100)}%에서 골반 · 어깨 위치가 순간적으로 튀어 계산에서 뺐어요(30%를 넘으면 신뢰도가 「낮음」이에요). 회전 속도는 참고만 해 주세요.`;
   const pct = Math.round((1 - quality.windowValid) * 100);
   return `임팩트 · 릴리스 앞뒤 프레임의 ${pct}%에서 사람을 찾지 못했어요(30%를 넘으면 신뢰도가 「낮음」이에요). 선수가 작게 찍혔거나 앞에 가리는 것이 있으면 생겨요.`;
 }
+
+// 분석 구간 가운데에서 선수가 안 보인 때(rules.js SIGHT_GAP_S)
+const gapText = ({ from, to, seconds, mode }) => `중간에 선수가 ${seconds.toFixed(2)}초 동안 안 보였어요(${from.toFixed(2)}~${to.toFixed(2)}초). `
+  + `그 사이에 ${mode === 'pitch' ? '공을 놓았을' : '공이 맞았을'} 수 있으니 「순간 맞추기」에서 확인해 주세요.`;
 
 // 손목이 가려 손 속도를 못 쟀다(rules.js WRIST_SEEN_MIN) — 실제로 보인 비율을 넣는다(내림: 14.6% 가 「15% 미만」인데 15% 로 보이지 않게)
 //  · lost = 순간을 앱이 골랐다 → 순간도 못 쟀다. 사람이 정했으면 그 순간의 자세는 쟀다

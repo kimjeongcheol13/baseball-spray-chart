@@ -2,12 +2,12 @@
 //  · 분석한 영상이면 선수 주변만 잘라 크게, 사진 밑에 임팩트 · 릴리스 기준 시간을 적는다. 분석 안 한 영상은 분석 구간을 화면 전체로
 //  · 장면은 따로 띄운 영상에서 뽑는다 — 보고 있는 영상은 움직이지 않는다
 import { KINO, spreadIndexes, withMoment, spreadTimes, gridOf, cellAt, kinoLabel } from './kinogram.js?v=1';
-import { cropBox } from './view.js?v=15';
-import { momentName } from './metrics.js?v=32';
+import { cropBox } from './view.js?v=17';
+import { momentName } from './metrics.js?v=33';
 import { frameTime } from './timeaxis.js?v=1';
 import { download, canSend, send, stampName } from './fileout.js?v=1';
-import { focusSpan } from './page-marks.js?v=27';
-import { $, el, state, MODE_TEXT } from './page.js?v=54';
+import { focusSpan } from './page-marks.js?v=28';
+import { $, el, state, MODE_TEXT } from './page.js?v=55';
 import { track } from './usage.js?v=1';
 
 const ui = { make: $('btnKino'), send: $('btnKinoSend'), msg: $('markMsg') };

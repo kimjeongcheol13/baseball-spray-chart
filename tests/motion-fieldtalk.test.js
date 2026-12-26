@@ -11,8 +11,8 @@
   var byLabel = function (rows) { var o = {}; rows.forEach(function (r) { o[r.label] = r.text; }); return o; };
 
   test('(준비) 현장 말 모듈을 불러온다', async function () {
-    F = await import('/js/motion/fieldtalk.js?v=26');
-    R = await import('/js/motion/report.js?v=52');
+    F = await import('/js/motion/fieldtalk.js?v=27');
+    R = await import('/js/motion/report.js?v=53');
     ok(F.headline && F.talkRows, '모듈 로드');
   });
 
@@ -26,7 +26,7 @@
   });
 
   test('꼬임 · 빠르기: 전력분석용 풀이(insight.js)와 같은 경계 — 두 화면이 엇갈리지 않는다', async function () {
-    var I = await import('/js/motion/insight.js?v=30');
+    var I = await import('/js/motion/insight.js?v=31');
     var twist = function (sep) { return byLabel(F.talkRows(result('pitch', { maxSeparation: sep }), null))['꼬임']; };
     var line = function (sep) { return I.summaryLines(result('pitch', { maxSeparation: sep }), null).map(function (l) { return l.text; }).join(' '); };
     [[0.7, '거의 같이', '한 덩어리'], [14.6, '늦게 따라왔어요', '뒤따라'], [35, '늦게 따라왔어요', '뒤따라'], [35.6, '크게 먼저', '크게 먼저']].forEach(function (c) {
@@ -72,6 +72,8 @@
     ok(split.indexOf('맞히는 순간이 한 곳으로 정해지지 않았어요') > 0 && split.indexOf('두 곳으로') < 0, '읽을 때마다 순간이 다르면 직접 고르라고 한 번만: ' + split);
     var saved = byLabel(F.talkRows(result('bat', {}, { level: 'low', notes: ['rescued', 'noSwing'] }), null, { pickName: '선수 다시 고르기' }))['이번 영상'];
     ok(saved.indexOf('확대해서 다시 분석했어요') > 0 && saved.indexOf('「선수 다시 고르기」로 선수를') > 0, '확대해 살린 읽기는 선수용에서도 확인해 달라고 한다: ' + saved);
+    var gap = byLabel(F.talkRows(result('bat', {}, { level: 'low', notes: ['sightGap'], gap: { from: 1, to: 1.2, seconds: 0.2, mode: 'bat' } }), null))['이번 영상'];
+    ok(gap.indexOf('중간에 선수가 0.20초 동안 안 보였어요(1.00~1.20초)') > 0, '중간에 안 보였으면 선수용에서도 알린다: ' + gap);
     var none = F.talkRows(result('pitch', {}, { level: 'low', notes: ['noRotation'] }), null);
     eq(none.map(function (r) { return r.label; }), ['이번 영상'], '회전 없음');
   });

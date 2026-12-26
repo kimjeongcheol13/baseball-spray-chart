@@ -3,14 +3,14 @@
 //  · fps = 실제 시간 기준 초당 표본 수 (슬로모션 영상이면 표본 수 × 배속)
 //  · times = 프레임마다의 실제 시각(초). 주면 간격이 고르지 않아도 맞게 잰다(timeaxis.js) — 없으면 fps 로 고른 간격
 //  · 한 대의 카메라로 추정한 3D 라서 모든 값은 추정치다. 같은 위치에서 찍은 내 영상끼리 비교하는 용도
-import { LM, sides, visible, squatting, feetOut, upsideDown } from './landmarks.js?v=13';
+import { LM, sides, visible, squatting, feetOut, upsideDown } from './landmarks.js?v=15';
 import { dist, mid, wrapDeg, jointAngle, yawDeg, tiltFromVertical, slotDeg } from './geometry.js?v=3';
 import { fillGaps, unwrapGaps, smooth, derivative, argMax } from './signal.js?v=7';
 import { BOOST, smoothPeaks } from './boost.js?v=1';
 import { MIN_FPS, RIVAL_RATIO, RIVAL_GAP_S, MAX_SEPARATION, SPIN_MAX, LEGS_SEEN, GRIP_GAP, GRIP_SHARE, BAT_SIDE_GAP, BAT_STANCE_S, BAT_SWING_S,
-  BAT_HELD_SHARE, BAT_HANDS_LOW, BAT_PLATE_GAP, BAT_BEHIND, FEET_OUT_SHARE, UPSIDE_SHARE, WRIST_SEEN_MIN, SWING_HAND_MIN, IMPACT_AFTER_HAND_S } from './rules.js?v=19';
+  BAT_HELD_SHARE, BAT_HANDS_LOW, BAT_PLATE_GAP, BAT_BEHIND, FEET_OUT_SHARE, UPSIDE_SHARE, WRIST_SEEN_MIN, SWING_HAND_MIN, IMPACT_AFTER_HAND_S } from './rules.js?v=21';
 import { timeAxis, asAxis } from './timeaxis.js?v=1';
-import { framingOf, FRAMING_RULES } from './framing.js?v=24';
+import { framingOf, FRAMING_RULES } from './framing.js?v=26';
 
 // 지표 계산 규칙의 판. 같은 영상에서 숫자가 달라지게 고치면 올린다 — 저장한 기록의 calc(없으면 1)와 견줘 다시 계산할 기록을 고른다
 //  · 9: 앞 · 뒤에서 찍은 영상(투수 뒤 중계 · 타자 정면)은 최대 분리각 · 보폭 · 앞 거리를 비움(cameraView, 2026-12-13) — 투구 · 타격 모두
@@ -37,6 +37,7 @@ import { framingOf, FRAMING_RULES } from './framing.js?v=24';
 //    (2026-12-20 손목이 거의 안 보이면(rules.js WRIST_SEEN_MIN) 손 속도 · 순간 · 손목 숫자를 비움(wristHidden) — 덤프 160개 중 타자가 아닌 읽기 1개만 달라져 판은 그대로 둠.
 //     그 전에 저장한 그런 기록은 다시 저장할 때까지 예전 숫자가 남는다)
 //    (2026-12-23 스윙이 없는 타격 읽기는 숫자를 비움(noSwing) — 그런 읽기만 달라져 판은 그대로 둠)
+//    (2026-12-26 구간 가운데에서 선수가 안 보이면 「낮음」(spread.js sightGapQuality) — 숫자는 그대로라 판도 그대로 둠. 전에 저장한 기록은 다시 열 때 「낮음」이 된다)
 //  · 14: 옆에서 찍은 타격의 임팩트를 손이 가장 빠른 때에서 IMPACT_AFTER_HAND_S 뒤로(impactAfterHand, 2026-12-24). 타격만 달라진다.
 //        투구는 13 이면 예전 계산이 아니다(PITCH_CALC_V)
 export const ANALYSIS_V = 14;

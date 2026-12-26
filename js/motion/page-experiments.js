@@ -157,7 +157,8 @@ const KINDS = {
 // probed = fps 를 잰(재는 중인) 영상 주소 · picked = 사람이 fps 를 직접 골랐다(잰 값으로 덮지 않는다)
 //  · unknown = 아직 fps 를 모르는 까닭(UNKNOWN_TEXT 의 열쇠) | null(안다) — 모르는 동안은 숫자를 비운다
 //  · shakeRef = 무브먼트 흔들림 기준 프레임 { t, frame }(처음 찍은 프레임, 지우면 없앤다)
-//  · speed = 구속 칸에서 잰 평균 구속(rememberSpeed) | null — 잴 것을 바꿔도 남고, 영상이 바뀌면 잊는다
+//  · speed = 구속 칸에서 잰 구속(rememberSpeed) | null — 잴 것을 바꿔도 남고, 영상이 바뀌면 잊는다
+//    { kmh · low · high(날아간 평균과 범위 — 계산에 쓴다), shown(구속 칸에 보인 놓는 순간 속도 — 글에만 쓴다), from · to, 그때의 speedBase }
 //  · zoom = 놓는 · 미트 프레임을 고르는 중(고른 뒤 · 손 칸으로 간 뒤에도 다시 고를 수 있게 남긴다)
 //    { balls(찾은 공 | null 못 찾아 사람이 자리를 잡는다 — 그때는 auto · first 가 비어 있다), auto(앱이 추천한 두 칸 { a, b }), first(추천 프레임 { a, b }), key(지금 차례 a 놓는 · b 미트),
 //      seenAt(그 차례의 그림이 처음 보인 때, ms | null), pickedAt(마지막으로 고른 때), shown(확대 화면에 그린 프레임 | null), box(그 그림이 영상의 어디인가),
@@ -928,7 +929,7 @@ function rememberSpeed(r) {
   const { a, b } = exp.marks;
   if (exp.kind !== 'speed' || !isPicked('a') || !isPicked('b')) return;
   const good = r && r.sane && !hiddenResult(r) && !b.bat;
-  exp.speed = good ? { kmh: r.avgKmh, low: r.avgLow, high: r.avgHigh, from: a.t, to: b.t, ...speedBase() } : null;
+  exp.speed = good ? { shown: r.kmh, kmh: r.avgKmh, low: r.avgLow, high: r.avgHigh, from: a.t, to: b.t, ...speedBase() } : null;
 }
 
 // 구속이 이 값들로 나왔다 — 하나라도 달라졌으면 그 구속은 이제 맞지 않는다
@@ -971,7 +972,7 @@ function speedHint() {
 
 function whyNotText() {
   const why = whyNotSpeed();
-  return why && `「구속」에서 잰 평균 ${exp.speed.kmh} km/h는 쓰지 않아요. ${why}.`;
+  return why && `「구속」에서 잰 ${fmt(exp.speed.shown)} km/h는 쓰지 않아요. ${why}.`;
 }
 
 // 구속을 잴 거리(m): 칸의 거리는 홈플레이트 뒤 끝까지다. 배트에는 앞쪽 끝쯤에서 맞는다고 보고 홈플레이트 길이만큼 뺀다
@@ -1049,8 +1050,9 @@ function moveText(r) {
 // 구속 칸의 구속으로 계산했으면 결과 밑에 붙일 알림 [] | [글]
 function speedNote() {
   if (!wantsSpeed() || !exp.speed) return [];
-  const { kmh, low, high } = exp.speed, why = whyNotText();
-  return [why ? node('small', 'warn', why) : node('small', '', `「구속」에서 잰 평균 ${kmh} km/h(범위 ${low}~${high})로 날아간 시간을 계산했어요.`)];
+  const { shown, kmh, low, high } = exp.speed, why = whyNotText();
+  if (why) return [node('small', 'warn', why)];
+  return [node('small', '', `「구속」에서 잰 ${fmt(shown)} km/h(날아간 동안 평균 ${kmh} km/h · 범위 ${low}~${high})로 날아간 시간을 계산했어요.`)];
 }
 
 // 무브먼트 주의: 이상한 값 · 범위를 넓히는 두 까닭(느린 영상 · 놓는 순간 공을 못 찾음)

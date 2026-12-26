@@ -973,7 +973,8 @@
       await step[1]();
     }
   }
-  var BORROWED = '「구속」에서 잰 평균 136 km/h(범위 131~141)로 날아간 시간을 계산했어요.';
+  var BORROWED = '「구속」에서 잰 143 km/h(날아간 동안 평균 136 km/h · 범위 131~141)로 날아간 시간을 계산했어요.';
+  var saidSpeed = function (said) { return Number(said.match(/「구속」에서 잰 (\d+) km\/h/)[1]); };
   var note = function () { var n = $('expResult').querySelector('small'); return n ? n.textContent : ''; };
   var borrowed = function () { return /계산했어요/.test(note()) ? note() : ''; };
   var hint = function () { return $('expSpeedHint').hidden ? '' : text('expSpeedHint'); };
@@ -983,7 +984,7 @@
     $('expFps').dispatchEvent(new win.Event('change', { bubbles: true }));
     await settle();
   };
-  var UNUSED = '「구속」에서 잰 평균 136 km/h는 쓰지 않아요. ';
+  var UNUSED = '「구속」에서 잰 143 km/h는 쓰지 않아요. ';
   var hasAvg = function () { return /평균 약 \d+ km\/h/.test(text('expResult').replace(note(), '')); };
   var rise = function () { return Number(text('expResult').match(/떠오름\(중력 뺀\) 약 (-?\d+) cm/)[1]); };
 
@@ -1098,6 +1099,22 @@
     await enter('view', 'phone');
     await enter('kmh', '');
     eq([hint(), note()], ['', ''], '투수 뒤 폰');
+  });
+
+  test('무브먼트의 두 글은 「구속」 칸에 보인 숫자를 그대로 말한다 — 다시 재서 숫자가 바뀌어도', async function () {
+    win.__found = pitchUntil(0.43);
+    var seen = [];
+    for (var frames of [27, 30]) {
+      await measureSpeed(frames);
+      var shown = speeds()[0];
+      seen.push(shown);
+      await openMove('center');
+      eq(saidSpeed(borrowed()), shown, '빌렸을 때: ' + note());
+      await enter('flight', '12.52');
+      eq(saidSpeed(hint()), shown, '못 쓸 때: ' + hint());
+      await enter('flight', '16.94');
+    }
+    ok(seen[0] !== seen[1], '두 번 잰 숫자가 다르다: ' + seen);
   });
 
   test('「카메라 자리」는 같은 영상에서 다른 칸에 갔다 와도 그대로 — 다른 입력 칸은 처음 값. 영상이 바뀌면 자리 · 거리는 두고 구속만 비운다', async function () {

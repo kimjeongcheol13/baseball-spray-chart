@@ -25,6 +25,9 @@
     var e = entry(7, { hasData: true, video: { sig: 'a.mp4|1|2', name: 'a.mp4', size: 1 }, cloud: true, name: '김타자' });
     var c = S.toCloudEntry(e);
     eq([c.video, c.hasData, c.cloud, c.name, c.id], [undefined, undefined, undefined, '김타자', 7], 'toCloudEntry');
+    var marked = S.toCloudEntry(Object.assign({ basis: 'release', how: 'hand' }, e));
+    marked = S.fromCloudRow(JSON.parse(JSON.stringify(row(7, { entry: marked }))));
+    eq([marked.basis, marked.how], ['release', 'hand'], '모르는 칸도 올렸다 받으면 그대로 남는다');
     eq(S.fromCloudRow(row(8, { has_clip: 0 })).hasData, true, '좌표가 있으면(관절 수 0 이어도 값이 있으면) 다시 볼 수 있음');
   });
 

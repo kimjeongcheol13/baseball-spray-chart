@@ -1,16 +1,16 @@
 // 동작 분석 화면 — 실험 측정 아래 「구위 점수 · 타구 점수(베타)」: 잰 숫자를 저장하고 같은 나이 평균과 견준다
 //  · 견주는 규칙 · 기준표 · 출처는 stuff.js, 저장은 ballbook.js, 순위(익명으로 보태기 · 같은 나이 안의 자리)는 page-rank.js. 이 파일은 칸을 그리고 버튼을 잇기만 한다
 //  · 고른 나이대(투수 · 타자 따로) · 마지막 이름은 이 기기에 기억한다(sl_motion_stuff — 이 키는 이 파일만 쓴다)
-import { addBall, removeBall, loadBalls, ballsOf, latestByKind } from './ballbook.js?v=1';
-import { ballValue, ballBlocked, pitchCompare, batCompare, PITCH_LEVELS, BAT_LEVELS, STUFF_SOURCES, STUFF_NOTE, SWEET_SPOT } from './stuff.js?v=11';
+import { addBall, removeBall, loadBalls, ballsOf, latestByKind } from './ballbook.js?v=2';
+import { ballValue, ballBlocked, savedSpeed, pitchCompare, batCompare, PITCH_LEVELS, BAT_LEVELS, STUFF_SOURCES, STUFF_NOTE, SWEET_SPOT } from './stuff.js?v=12';
 import { $, el, node, options } from './page.js?v=53';
 import { startRank, renderRank, shareSaved } from './page-rank.js?v=46';
 import { diagNote, showDiag } from './diaglog.js?v=1';
 
 const PREF_KEY = 'sl_motion_stuff';
 const RECENT = 5;   // 아래 목록에 보일 최근 기록 수
-// 실험 측정이 지금 보여 주는 결과 · 카드를 그린 투수/타자 · 손 · 방금 저장한 값(같은 숫자를 두 번 저장하지 않게)
-const now = { kind: null, result: null, mode: null, hand: null, savedKey: null };
+// 실험 측정이 지금 보여 주는 결과 · 잰 방법(구속만) · 카드를 그린 투수/타자 · 손 · 방금 저장한 값(같은 숫자를 두 번 저장하지 않게)
+const now = { kind: null, result: null, how: null, mode: null, hand: null, savedKey: null };
 
 function readPrefs() {
   try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch { return {}; }
@@ -25,10 +25,10 @@ const say = (text) => { $('stuffMsg').textContent = text; };
 
 // 실험 측정이 결과를 그릴 때마다 부른다(결과가 없거나 이상하면 r = null → 저장 버튼을 끈다)
 //  · diag = { fail(다 찍었는데 계산이 안 된 까닭 | null), fps, slow } — 저장 버튼이 꺼진 까닭을 진단 정보에 남긴다
+//  · how = 구속을 잰 방법 'hand' | 'auto' | 'ai' — 기록에 함께 남긴다
 //  · 저장 기록을 열면 투수/타자 · 손이 이벤트 없이 바뀐다 → 여기서 보고 카드를 다시 그린다
-export function showStuff(kind, r, diag = null) {
-  now.kind = kind;
-  now.result = r;
+export function showStuff(kind, r, diag = null, how = null) {
+  Object.assign(now, { kind, result: r, how });
   if (now.mode !== mode() || now.hand !== options().hand) refreshStuff();
   const value = ballValue(kind, r, options().hand);
   $('stuffSave').disabled = !value || valueKey(kind, value) === now.savedKey;
@@ -65,7 +65,8 @@ const valueKey = (kind, value) => kind + JSON.stringify(value);
 function onSave() {
   const value = ballValue(now.kind, now.result, options().hand);
   if (!value) return;
-  const saved = addBall({ name: playerName(), mode: mode(), kind: now.kind, hand: options().hand, value });
+  const mark = now.kind === 'speed' ? { basis: 'release', how: now.how } : {};   // 계산 방식 표시(ballbook.js) — 놓는 순간 속도로 저장한다
+  const saved = addBall({ name: playerName(), mode: mode(), kind: now.kind, hand: options().hand, value, ...mark });
   if (saved) { now.savedKey = valueKey(now.kind, value); $('stuffSave').disabled = true; }
   say(saved ? '저장했어요. 아래 점수에 바로 들어가요.' : '저장하지 못했어요. 브라우저 저장 공간이 꽉 찼거나 막혀 있어요.');
   savePrefs({ name: playerName() });
@@ -90,28 +91,34 @@ function renderLevels() {
   $('stuffLevel').value = levels.some(([v]) => v === kept) ? kept : levels[0][0];
 }
 
+// 구속: 「구속 143 km/h」 · 「구속 이전 계산 136 · 새 기준 약 143 km/h」 · 「구속 140 km/h · 계산 방식 미확인」
+function speedText(e) {
+  const { kmh, note } = savedSpeed(e);
+  if (kmh !== e.value.kmh) return `구속 ${note} · 새 기준 약 ${kmh} km/h`;
+  return `구속 ${kmh} km/h${note && ` · ${note}`}`;
+}
 const VALUE_TEXT = {
-  speed: (v) => `구속 ${v.kmh} km/h`,
   spin: (v) => `회전수 ${v.rpm} rpm`,
   move: (v) => `가로 휨(팔 쪽 +) ${v.arm} cm · 떠오름 ${v.ivb} cm`,
   launch: (v) => `발사각 ${v.deg}°${v.kmh === null ? '' : ` · 타구 속도 ${v.kmh} km/h`} (미검증)`,
 };
+const valueText = (e) => (e.kind === 'speed' ? speedText(e) : VALUE_TEXT[e.kind](e.value));
 const dateText = (iso) => new Date(iso).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
 
 function recentRow(e) {
   const li = node('li'), del = node('button', 'mo-btn', '지우기');
   del.type = 'button';
-  del.setAttribute('aria-label', `${dateText(e.at)} ${VALUE_TEXT[e.kind](e.value)} 지우기`);
+  del.setAttribute('aria-label', `${dateText(e.at)} ${valueText(e)} 지우기`);
   del.addEventListener('click', () => onRemove(e.id));
-  li.append(node('span', '', `${dateText(e.at)} · ${VALUE_TEXT[e.kind](e.value)}`), del);
+  li.append(node('span', '', `${dateText(e.at)} · ${valueText(e)}`), del);
   return li;
 }
 
-// 한 줄: 「구속 120 km/h · 평균 116 → 103」 · 점수에 안 넣는 줄은 「… · 평균 36.1 (−1.1)」
+// 한 줄: 「구속 120 km/h · 평균 116 → 103」 · 옛 구속은 「구속 143 km/h(이전 계산 136) · …」 · 점수에 안 넣는 줄은 「… · 평균 36.1 (−1.1)」
 function compareRow(r) {
   const tail = r.plus !== null ? ` → ${r.plus}` : ` (${r.diff > 0 ? '+' : ''}${r.diff})`;
-  const sd = r.sd ? ` ± ${r.sd}` : '';
-  return node('li', '', `${r.label} ${r.mine} ${r.unit} · 평균 ${r.avg}${sd}${tail}`);
+  const sd = r.sd ? ` ± ${r.sd}` : '', note = r.note ? `(${r.note})` : '';
+  return node('li', '', `${r.label} ${r.mine} ${r.unit}${note} · 평균 ${r.avg}${sd}${tail}`);
 }
 
 const EMPTY = { pitch: '이 이름 · 이 손으로 저장한 숫자가 아직 없어요. 위에서 잰 뒤 저장해 주세요.', bat: '이 이름으로 저장한 숫자가 아직 없어요. 위에서 잰 뒤 저장해 주세요.' };
@@ -156,7 +163,7 @@ function renderCard() {
   $('stuffRecent').replaceChildren(...list.slice(0, RECENT).map(recentRow));
   $('stuffNote').textContent = STUFF_NOTE[m];
   $('stuffSources').replaceChildren(...STUFF_SOURCES[m].map(sourceLink));
-  renderRank(latest, level);
+  renderRank(latest, level);   // 순위는 저장한 값 그대로 묻는다(서버에 모인 값도 환산하지 않았다)
 }
 
 function onLevel() {

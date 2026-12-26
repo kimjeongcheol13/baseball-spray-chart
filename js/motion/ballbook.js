@@ -3,6 +3,7 @@
 //  · 이 기기에만 둔다(올리지 않는다). 기록 하나 = { id, at, name, mode, kind, hand, value }
 //    value: speed { kmh, low, high } · spin { rpm, low, high } · move { arm, armLow, armHigh, ivb, ivbLow, ivbHigh }(팔 쪽 +)
 //           launch { deg, kmh(길이 기준 없으면 null) }
+//    구속에는 { basis: 'release'(놓는 순간 속도), how: 'hand' | 'auto' | 'ai'(잰 방법) }도 붙는다. 없으면 옛 기록 — 읽는 법은 stuff.js savedSpeed
 const KEY = 'sl_motion_balls';
 const MAX_ENTRIES = 300;   // 넘으면 가장 오래된 것부터 빠진다(한 개 약 0.2KB)
 const KINDS = new Set(['speed', 'spin', 'move', 'launch']);
@@ -26,7 +27,7 @@ function writeBalls(list, storage) {
 
 const newId = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : `b${Date.now()}${Math.random().toString(36).slice(2, 8)}`);
 
-// { name, mode, kind, hand, value } → 저장한 기록 | null(저장 실패 · 형식 틀림)
+// { name, mode, kind, hand, value, … } → 저장한 기록 | null(저장 실패 · 형식 틀림)
 export function addBall(entry, storage = localStorage, now = new Date()) {
   const saved = { ...entry, id: newId(), at: now.toISOString(), name: (entry.name || '').trim() };
   if (!valid(saved)) return null;

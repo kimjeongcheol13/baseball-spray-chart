@@ -67,7 +67,7 @@ export function autoSpeedMarks({ start, end }, { fps, slow, stepS }) {
 }
 
 // 구속: 공을 놓은 시각 t1 → 미트에 닿은 시각 t2, 날아간 거리 distance(m) → km/h
-//  · 날아간 동안의 평균 속도라 구속계(놓는 순간의 최고 속도)보다 조금 낮게 나온다
+//  · 날아간 동안의 평균 속도라 구속계(놓는 순간의 최고 속도)보다 약 5% 낮다 → 화면에는 releaseSpeed 로 바꿔 보여 준다
 //  · err1 · err2 = 저절로 채운 칸의 틀림(영상 시각 초 — autoSpeedMarks). 손으로 찍은 칸은 넣지 않는다(null)
 export function pitchSpeed({ t1, t2, fps, slow, distance, err1 = null, err2 = null }) {
   const [a, b] = sameClock({ t: t1, err: err1 }, { t: t2, err: err2 }, fps), s = span(a.t, b.t, fps, slow);
@@ -78,19 +78,19 @@ export function pitchSpeed({ t1, t2, fps, slow, distance, err1 = null, err2 = nu
   return { kmh: round(value), low: round(kmh(hi)), high: round(kmh(lo)), frames: s.frames, sane: inRange(value, SANE.pitchKmh) };
 }
 
-// AI 가 놓는 순간부터 미트까지 본 공의 구속: 날아간 평균 → 놓는 순간 속도(구속계 값)
+// 놓는 순간부터 미트까지 잰 구속(AI 가 본 공 · 사람이 고른 두 프레임): 날아간 평균 → 놓는 순간 속도(구속계 값)
+//  · avgKmh · avgLow · avgHigh = 바꾸기 전 평균과 범위(너무 빠른지 볼 때 · 무브먼트에 빌려줄 때 쓴다)
 //  · 미트가 홈플레이트 뒤 얼마나 떨어져 있나 · 투수가 얼마나 앞에서 놓나는 사람마다 달라(±0.7m = 4%) · 놓는 순간을 한 프레임 틀리기도 한다 → 범위에 그만큼 더 넣는다
 const REACH_ERR = 0.06;
 export function releaseSpeed(r) {
   if (!r) return null;
   const at = (kmh, k = 1) => Math.round(kmh * k / AVG_OF_RELEASE), kmh = at(r.kmh);
-  return { ...r, kmh, low: at(r.low, 1 - REACH_ERR), high: at(r.high, 1 + REACH_ERR), avgKmh: r.kmh, sane: r.sane && inRange(kmh, SANE.pitchKmh) };
+  return { ...r, kmh, low: at(r.low, 1 - REACH_ERR), high: at(r.high, 1 + REACH_ERR), avgKmh: r.kmh, avgLow: r.low, avgHigh: r.high, sane: r.sane && inRange(kmh, SANE.pitchKmh) };
 }
 
 // 슬로 배속 거꾸로 재기: 구속을 이미 알 때(중계 자막 · 구속계) → 이 영상이 실제로 몇 배 느린지 { slow, low, high } (소수 첫째 자리)
-//  · speed = 지금 「촬영 속도」(slow)로 잰 pitchSpeed 결과. 배속이 맞으면 잰 구속 = 아는 구속 → 실제 배속 = slow × 아는 구속 / 잰 구속
-//  · 범위는 pitchSpeed 의 low · high 에서 온다. 리플레이 도중 배속이 바뀌면(빨라졌다 느려짐) 맞지 않는다
-//  · 구속계는 놓는 순간 값이라 날아간 동안 평균(잰 구속)보다 조금 크다 → 배속도 그만큼 조금 크게 나온다
+//  · speed = 지금 「촬영 속도」(slow)로 잰 releaseSpeed 결과(아는 구속과 같은 놓는 순간 값). 배속이 맞으면 잰 구속 = 아는 구속 → 실제 배속 = slow × 아는 구속 / 잰 구속
+//  · 범위는 speed 의 low · high 에서 온다. 리플레이 도중 배속이 바뀌면(빨라졌다 느려짐) 맞지 않는다
 export function slowFromKnown(speed, slow, knownKmh) {
   if (!speed || !(slow > 0) || !(knownKmh > 0)) return null;
   const at = (kmh) => Math.round(slow * knownKmh / kmh * 10) / 10;

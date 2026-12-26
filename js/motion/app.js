@@ -21,7 +21,7 @@ import {
   onPause, tick, toggleMotion, renderMotionButton, playLoop, togglePlay,
 } from './page-core.js?v=56';
 import { analyze, compute, markHandPicked, markModePicked, startAgain } from './page-analyze.js?v=92';
-import { setView3d, startAudience, renderNotes } from './page-results.js?v=74';
+import { setView3d, startAudience, renamePick } from './page-results.js?v=74';
 import { initStrip } from './release-strip.js?v=40';
 import { findMoments_ } from './page-find.js?v=75';
 import { loadLog } from './store.js?v=4';
@@ -105,15 +105,15 @@ function bindRange() {
   el.stop.addEventListener('click', requestStop);
   startAgain();
   el.pick.addEventListener('click', startPicking);
-  el.pickClear.addEventListener('click', () => { clearPick(); renamePick(); });
+  el.pickClear.addEventListener('click', () => { clearPick(); afterPick(); });
   el.overlay.addEventListener('pointerdown', onPickDown);
   el.overlay.addEventListener('pointermove', onPickMove);
-  el.overlay.addEventListener('pointerup', (e) => { onPickUp(e); renamePick(); });
+  el.overlay.addEventListener('pointerup', (e) => { onPickUp(e); afterPick(); });
   el.overlay.addEventListener('pointercancel', onPickCancel);
 }
 
 // 네모를 그리거나 지우면 버튼 이름이 바뀐다 → 결과의 안내 글도 같은 이름으로
-function renamePick() { if (state.result) renderNotes(state.result); }
+function afterPick() { if (state.result) renamePick(state.result); }
 
 function clearPick() {
   setRegion(null, false);   // 지웠으면 분석 시작 때 자동으로도 고르지 않는다

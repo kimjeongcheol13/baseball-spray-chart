@@ -56,6 +56,12 @@ export function renderNotes(r) {
   el.notes.replaceChildren(...notes.map((t) => node('li', '', t)));
 }
 
+// 선수를 고르는 버튼의 이름이 바뀌었다 → 그 이름이 든 안내 글만 다시 적는다(app.js)
+export function renamePick(r) {
+  renderNotes(r);
+  renderTalk(r, cautionOf(r));
+}
+
 export function setView3d(name) {
   const [yaw, pitch, text] = VIEWS[name];
   if (state.view3d) state.view3d.setView(yaw, pitch);
@@ -93,7 +99,7 @@ export function sequenceTile(seq) {
 // 믿기 어려운 부분(spread.js) → insight.js 가 쓰는 모양. 프레임 번호는 영상 시각(초)으로 바꾼다
 export function cautionOf(r) {
   const rivals = rivalEvents(r), c = state.clip;
-  return { rivals: rivals && c ? rivals.map((k) => frameTime(c, k)) : null, still: separationStill(r) };
+  return { rivals: rivals && c ? rivals.map((k) => frameTime(c, k)) : null, still: separationStill(r), pickName: pickName() };
 }
 
 // 촬영 점검(framing.js): 선수 크기 · 화면 밖으로 나간 부위 · 지난 기록과 같은 자리였는지. 저장할 때 쓰려고 state.framing 에 둔다

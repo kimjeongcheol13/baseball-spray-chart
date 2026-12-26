@@ -70,6 +70,8 @@
     ok(F.headline(result('bat', {}, { level: 'low', notes: ['noSwing'] })).text.indexOf('직접 골라') > 0, '스윙이 없으면 직접 고르라고 안내');
     var split = byLabel(F.talkRows(result('bat', {}, { level: 'low', notes: ['momentSplit'] }), null, { rivals: [1, 2] }))['이번 영상'];
     ok(split.indexOf('맞히는 순간이 한 곳으로 정해지지 않았어요') > 0 && split.indexOf('두 곳으로') < 0, '읽을 때마다 순간이 다르면 직접 고르라고 한 번만: ' + split);
+    var saved = byLabel(F.talkRows(result('bat', {}, { level: 'low', notes: ['rescued', 'noSwing'] }), null, { pickName: '선수 다시 고르기' }))['이번 영상'];
+    ok(saved.indexOf('확대해서 다시 분석했어요') > 0 && saved.indexOf('「선수 다시 고르기」로 선수를') > 0, '확대해 살린 읽기는 선수용에서도 확인해 달라고 한다: ' + saved);
     var none = F.talkRows(result('pitch', {}, { level: 'low', notes: ['noRotation'] }), null);
     eq(none.map(function (r) { return r.label; }), ['이번 영상'], '회전 없음');
   });

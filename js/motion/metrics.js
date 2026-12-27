@@ -1,5 +1,5 @@
 // 동작 분석 — 지표 이름 · 단위 · 설명 (화면 · 저장 · 이미지가 같은 정의를 쓴다)
-import { MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS, seqFpsOk, WRIST_SEEN_MIN } from './rules.js?v=20';
+import { MIN_FPS, SEQ_MIN_FRAMES, SEQ_MIN_FPS, seqFpsOk, WRIST_SEEN_MIN } from './rules.js?v=21';
 const EVENT = { bat: '임팩트', pitch: '릴리스' };
 
 const ROTATION = [
@@ -157,8 +157,8 @@ export function noteText(key, quality, pickName = '선수 고르기') {
   return `임팩트 · 릴리스 앞뒤 프레임의 ${pct}%에서 사람을 찾지 못했어요(30%를 넘으면 신뢰도가 「낮음」이에요). 선수가 작게 찍혔거나 앞에 가리는 것이 있으면 생겨요.`;
 }
 
-// 분석 구간 가운데에서 선수가 안 보인 때(rules.js SIGHT_GAP_S)
-const gapText = ({ from, to, seconds, mode }) => `중간에 선수가 ${seconds.toFixed(2)}초 동안 안 보였어요(${from.toFixed(2)}~${to.toFixed(2)}초). `
+// 분석 구간 가운데나 순간 바로 뒤부터 끝까지(toEnd) 선수가 안 보인 때(spread.js sightGap)
+const gapText = ({ from, to, seconds, toEnd, mode }) => (toEnd ? `${from.toFixed(2)}초부터 끝까지 선수가 안 보였어요. ` : `중간에 선수가 ${seconds.toFixed(2)}초 동안 안 보였어요(${from.toFixed(2)}~${to.toFixed(2)}초). `)
   + `그 사이에 ${mode === 'pitch' ? '공을 놓았을' : '공이 맞았을'} 수 있으니 「순간 맞추기」에서 확인해 주세요. 지금 순간이 맞으면 가운데 그림을 눌러 주세요.`;
 
 // 손목이 가려 손 속도를 못 쟀다(rules.js WRIST_SEEN_MIN) — 실제로 보인 비율을 넣는다(내림: 14.6% 가 「15% 미만」인데 15% 로 보이지 않게)

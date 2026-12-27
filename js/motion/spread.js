@@ -6,9 +6,9 @@
 //        튐으로 뺀 프레임은 처음 계산 그대로 고정한다 — 튐 판정이 기기마다 갈리는 흔들림은 이 폭에 들어가지 않는다
 //    임팩트 · 릴리스 순간은 처음 계산한 자리로 고정한다. 흔들림 폭 = 처음 값에서 가장 멀어진 거리
 //  · 이 폭은 「같은 영상 안」의 흔들림이다. 엔진이 사람을 다르게 잡으면(가려짐 · 흐린 화면) 다시 분석했을 때 이보다 더 달라질 수 있다
-import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=54';
-import { LM, visible } from './landmarks.js?v=14';
-import { MOMENT_SPLIT_S, SIGHT_GAP_S } from './rules.js?v=20';
+import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=55';
+import { LM, visible } from './landmarks.js?v=15';
+import { MOMENT_SPLIT_S, SIGHT_GAP_S, TAIL_GAP_AFTER_S } from './rules.js?v=21';
 import { frameCell } from './timeaxis.js?v=1';
 
 // 넓히는 쪽은 1.4배: 꼭대기를 덜 깎는 다듬기(boost.js smoothPeaks)는 1.6배면 깨끗한 동작에서도 폭이 16% 로 나왔다.
@@ -137,10 +137,11 @@ export function momentQuality(quality, at, others, slow = 1) {
   return { ...quality, level: 'low', notes: ['momentSplit', ...quality.notes], splitAt: splitAt.sort((a, b) => a - b) };
 }
 
+const seenFrames = (clip) => clip.frames.flatMap((f, i) => (f.world ? [i] : []));
+
 // 앞뒤로는 선수가 보이는데 그 사이에 안 보인 가장 긴 빈칸 → { from, to(영상 초), seconds(실제 시간) } | null
 export function longestGap(clip, slow = 1) {
-  const seen = clip.frames.flatMap((f, i) => (f.world ? [i] : []));
-  const gaps = seen.slice(1).flatMap((next, k) => {
+  const seen = seenFrames(clip), gaps = seen.slice(1).flatMap((next, k) => {
     if (next === seen[k] + 1) return [];
     const from = frameCell(clip, seen[k])[1], to = frameCell(clip, next)[0];
     return [{ from, to, seconds: (to - from) / slow }];
@@ -148,10 +149,26 @@ export function longestGap(clip, slow = 1) {
   return gaps.reduce((longest, g) => (longest && longest.seconds >= g.seconds ? longest : g), null);
 }
 
-// 가장 긴 빈칸(gap)이 기준(rules.js SIGHT_GAP_S) 이상이면 「낮음」 + 'sightGap' + gap(안내에 적을 시각과 종류), 아니면 그대로
 const ROUNDING_S = 1e-4;   // 30fps 세 칸이 0.0999… 초로 나온다
+
+// 고른 순간(at, 영상 초) 바로 뒤(rules.js TAIL_GAP_AFTER_S)에 시작해 구간 끝까지 이어지는 빈칸 → { from, to, seconds, toEnd } | null
+function tailGap(clip, at, slow) {
+  const last = seenFrames(clip).at(-1), end = clip.frames.length - 1;
+  if (last === undefined || last === end) return null;
+  const from = frameCell(clip, last)[1], to = frameCell(clip, end)[1];
+  return (from - at) / slow > TAIL_GAP_AFTER_S + ROUNDING_S ? null : { from, to, seconds: (to - from) / slow, toEnd: true };
+}
+
+// 고른 순간(main 번째 장)을 못 믿게 하는 빈칸: 가운데 가장 긴 것 · 맨 뒤 것 중 기준(rules.js SIGHT_GAP_S) 이상. 둘 다면 순간에 더 가까운 쪽 | null
+export function sightGap(clip, main, slow = 1) {
+  const [at] = frameCell(clip, main), away = (g) => Math.max(g.from - at, at - g.to, 0);
+  const gaps = [longestGap(clip, slow), tailGap(clip, at, slow)].filter((g) => g && g.seconds >= SIGHT_GAP_S - ROUNDING_S);
+  return gaps.sort((a, b) => away(a) - away(b))[0] || null;
+}
+
+// 그런 빈칸(sightGap)이 있으면 「낮음」 + 'sightGap' + gap(안내에 적을 시각과 종류), 아니면 그대로
 export function sightGapQuality(quality, gap, mode) {
-  if (!gap || gap.seconds < SIGHT_GAP_S - ROUNDING_S) return quality;
+  if (!gap) return quality;
   return { ...quality, level: 'low', notes: ['sightGap', ...quality.notes], gap: { ...gap, mode } };
 }
 

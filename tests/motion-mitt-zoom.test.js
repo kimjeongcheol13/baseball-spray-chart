@@ -8,8 +8,23 @@
   var BALLS = [0, 1, 2, 3, 4].map(function (i) { return { t: 1 + i / 10, x: 0.4 + i * 0.02, y: 0.2 + i * 0.05, rw: 5 / 1920 }; });
 
   test('(준비) 미트 확대 모듈을 불러온다', async function () {
-    Z = await import('/js/motion/mitt-zoom.js?v=5');
+    Z = await import('/js/motion/mitt-zoom.js?v=6');
     ok(typeof Z.zoomBox === 'function', '모듈 로드');
+  });
+
+  // shots = 공을 본 장 번호(1/30초마다)
+  var seen = function (shots, slow) { return shots.map(function (k) { return { t: 1 + k * (slow || 1) / 30 }; }); };
+
+  test('끝 무렵에 공을 놓쳤나: 마지막 공 넷 사이에서 잇달아 2장 이상 못 봤을 때만', function () {
+    var lost = function (shots) { return Z.lostNearEnd(seen(shots), 1 / 30); };
+    ok(!lost([0, 1, 2, 3, 4, 5, 6]), '다 이어졌다');
+    ok(!lost([0, 1, 2, 3, 4, 5, 7]), '한 장은 봐준다(맞은 영상에도 있다)');
+    ok(!lost([0, 1, 2, 3, 5, 7, 9]), '한 장씩 여러 번도 봐준다');
+    ok(lost([0, 1, 2, 3, 4, 5, 8]), '끝에서 두 장');
+    ok(lost([0, 1, 2, 3, 6, 7, 8]), '마지막 공 넷 사이');
+    ok(!lost([0, 1, 2, 5, 6, 7, 8]), '그보다 앞은 날아가는 중간에 가린 것');
+    ok(lost([1, 2, 3, 4, 5, 6, 7, 11, 15, 18, 21]), '실제 745506 의 공');
+    ok(Z.lostNearEnd(seen([0, 1, 2, 3, 6], 8), 8 / 30) && !Z.lostNearEnd(seen([0, 1, 2, 3, 4], 8), 8 / 30), '슬로모션은 늘어난 간격으로');
   });
 
   test('추천 프레임: 끝 시각 뒤 첫 프레임, 영상 끝을 넘지 않는다', function () {

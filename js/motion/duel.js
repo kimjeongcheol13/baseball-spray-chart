@@ -2,9 +2,9 @@
 //  · side = { frames, main(임팩트 · 릴리스 프레임), fps(실제 시간 기준 초당 장 수), hz(영상 시간 기준 초당 장 수), start(구간 시작 영상 시각),
 //             times(프레임마다의 영상 시각 · 없으면 null — 있으면 평균 hz 대신 이쪽을 쓴다), slow(슬로모션 배수), hand, video(영상 요소 | null) }
 //  · 촬영 속도가 달라도 실제 시간으로 맞춘다: 시계 t(임팩트 기준 실제 초)를 하나 두고, 영상은 배속 × 슬로모션 배수로 틀어 같은 속도로 흐르게 한다
-import { createSkeleton3D } from './skeleton3d.js?v=21';
-import { createMirror } from './mirror.js?v=17';
-import { LOOP_BEFORE_S, LOOP_AFTER_S, nearestPose } from './view.js?v=15';
+import { createSkeleton3D } from './skeleton3d.js?v=22';
+import { createMirror } from './mirror.js?v=18';
+import { LOOP_BEFORE_S, LOOP_AFTER_S, nearestPose } from './view.js?v=16';
 import { frameTime, frameIndexAt } from './timeaxis.js?v=1';
 
 const clampIndex = (side, i) => Math.max(0, Math.min(side.frames.length - 1, i));

@@ -1,6 +1,6 @@
 // 동작 분석 — MediaPipe Pose 33개 관절 번호와 야구용 묶음 (앞/뒤 = 투수 쪽 / 포수 쪽)
 //  · 우타 · 우투 는 왼쪽 몸이 앞(투수 쪽 · 내딛는 다리), 오른쪽이 뒤(던지는 팔). 좌타 · 좌투 는 반대
-import { SQUAT_THIGH } from './rules.js?v=19';
+import { SQUAT_THIGH } from './rules.js?v=20';
 export const LM = {
   NOSE: 0, L_EAR: 7, R_EAR: 8, L_SHOULDER: 11, R_SHOULDER: 12, L_ELBOW: 13, R_ELBOW: 14, L_WRIST: 15, R_WRIST: 16,
   L_HIP: 23, R_HIP: 24, L_KNEE: 25, R_KNEE: 26, L_ANKLE: 27, R_ANKLE: 28, L_FOOT: 31, R_FOOT: 32,

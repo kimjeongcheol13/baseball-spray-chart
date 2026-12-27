@@ -3,10 +3,10 @@
 //  · 규칙으로 못 고치는 투구가 남았다: 투수 바로 뒤에서 찍어 공을 놓는 순간 엔진이 투수 다리 + 포수 상체를 한 사람으로 잇거나,
 //    흐려진 팔을 놓쳐 팔을 젖힌 순간을 고른다(투구 42개 중 4개, 2026-12-09). 사람이 한 번 보고 누르면 확실히 고쳐진다
 //  · 그림은 따로 띄운 영상에서 뽑는다 — 보고 있는 영상 · 선 그림은 움직이지 않는다
-import { el, state, node, options } from './page.js?v=54';
-import { eventName, momentName } from './metrics.js?v=32';
+import { el, state, node, options } from './page.js?v=55';
+import { eventName, momentName } from './metrics.js?v=33';
 import { frameTime } from './timeaxis.js?v=1';
-import { cropBox } from './view.js?v=15';
+import { cropBox } from './view.js?v=16';
 import { SIDE, stripIndexes, offsetText, secondsText } from './strip-frames.js?v=1';
 
 const SHIFT = 5;           // ◀ ▶ 한 번에 옮기는 프레임 수
@@ -128,7 +128,7 @@ function centerPicked(row) {
 }
 
 // 가운데 그림(앱이 고른 순간)도 누를 수 있나 — 앱이 못 믿겠다고 한 순간이면 「이 그림이 맞다」고 직접 정할 수 있게
-const canConfirm = (r) => r.events.auto && ['noSwing', 'momentSplit'].some((k) => r.quality.notes.includes(k));
+const canConfirm = (r) => r.events.auto && ['noSwing', 'momentSplit', 'sightGap'].some((k) => r.quality.notes.includes(k));
 
 function cell(i, r, dt) {
   const { main } = r.events, ev = eventName(r.mode), confirm = canConfirm(r);

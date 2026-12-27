@@ -6,9 +6,10 @@
 //        튐으로 뺀 프레임은 처음 계산 그대로 고정한다 — 튐 판정이 기기마다 갈리는 흔들림은 이 폭에 들어가지 않는다
 //    임팩트 · 릴리스 순간은 처음 계산한 자리로 고정한다. 흔들림 폭 = 처음 값에서 가장 멀어진 거리
 //  · 이 폭은 「같은 영상 안」의 흔들림이다. 엔진이 사람을 다르게 잡으면(가려짐 · 흐린 화면) 다시 분석했을 때 이보다 더 달라질 수 있다
-import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=53';
-import { LM, visible } from './landmarks.js?v=13';
-import { MOMENT_SPLIT_S } from './rules.js?v=19';
+import { analyzeMotion, rivalOf, handPeaks } from './analyze.js?v=54';
+import { LM, visible } from './landmarks.js?v=14';
+import { MOMENT_SPLIT_S, SIGHT_GAP_S } from './rules.js?v=20';
+import { frameCell } from './timeaxis.js?v=1';
 
 // 넓히는 쪽은 1.4배: 꼭대기를 덜 깎는 다듬기(boost.js smoothPeaks)는 1.6배면 깨끗한 동작에서도 폭이 16% 로 나왔다.
 //  1.4배면 60fps 투구 길이(0.16초)에서 9% — 예전 다듬기의 1.6배(10%)와 비슷하다(계산으로 맞춤, 2026-12-16)
@@ -134,6 +135,24 @@ export function momentQuality(quality, at, others, slow = 1) {
   const splitAt = others.reduce((list, t) => (list.every((s) => far(s, t)) ? [...list, t] : list), [at]);
   if (splitAt.length === 1) return quality;
   return { ...quality, level: 'low', notes: ['momentSplit', ...quality.notes], splitAt: splitAt.sort((a, b) => a - b) };
+}
+
+// 앞뒤로는 선수가 보이는데 그 사이에 안 보인 가장 긴 빈칸 → { from, to(영상 초), seconds(실제 시간) } | null
+export function longestGap(clip, slow = 1) {
+  const seen = clip.frames.flatMap((f, i) => (f.world ? [i] : []));
+  const gaps = seen.slice(1).flatMap((next, k) => {
+    if (next === seen[k] + 1) return [];
+    const from = frameCell(clip, seen[k])[1], to = frameCell(clip, next)[0];
+    return [{ from, to, seconds: (to - from) / slow }];
+  });
+  return gaps.reduce((longest, g) => (longest && longest.seconds >= g.seconds ? longest : g), null);
+}
+
+// 가장 긴 빈칸(gap)이 기준(rules.js SIGHT_GAP_S) 이상이면 「낮음」 + 'sightGap' + gap(안내에 적을 시각과 종류), 아니면 그대로
+const ROUNDING_S = 1e-4;   // 30fps 세 칸이 0.0999… 초로 나온다
+export function sightGapQuality(quality, gap, mode) {
+  if (!gap || gap.seconds < SIGHT_GAP_S - ROUNDING_S) return quality;
+  return { ...quality, level: 'low', notes: ['sightGap', ...quality.notes], gap: { ...gap, mode } };
 }
 
 // 저장용: 반올림한 흔들림 폭 { key: 정수 | null }

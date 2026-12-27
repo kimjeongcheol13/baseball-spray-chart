@@ -1,7 +1,7 @@
 // 동작 분석(컴퓨터) — 두 대 촬영 결과 화면: 3D 뼈대 · 팔 세부 지표 · 온몸 지표 · 엑셀
-import { armMetricList, measuredAt } from './arm3d.js?v=11';
-import { eventName, formatValue, metricList } from './metrics.js?v=32';
-import { createSkeleton3D } from './skeleton3d.js?v=21';
+import { armMetricList, measuredAt } from './arm3d.js?v=12';
+import { eventName, formatValue, metricList } from './metrics.js?v=33';
+import { createSkeleton3D } from './skeleton3d.js?v=22';
 import { downloadXlsx } from './xlsx.js?v=1';
 
 const $ = (id) => document.getElementById(id);

@@ -13,8 +13,8 @@
 //    멀리 찍힌 투수 7개 중 6개 0.30~0.55, 타자를 못 찾은 타격 영상에서 잡힌 사람(뒤 타석의 타자 · 공 던져 주는 아빠) −0.16 이하
 //  · near: 발이 화면 밖인 칸이 FEET_OUT_SHARE 넘으면 투구로 보지 않는다(둘 다) — 카메라 바로 앞 심판 · 포수다(rules.js)
 //  · squat(투수로 계산한 경고): 쪼그려 앉은 사람 = 포수 — 뒤에서 찍은 타격 영상에서 공을 돌려주는 포수는 손이 크게 벌어진다(48%)
-import { GRIP_GAP, FEET_OUT_SHARE } from './rules.js?v=19';
-import { feetOut } from './landmarks.js?v=13';
+import { GRIP_GAP, FEET_OUT_SHARE } from './rules.js?v=20';
+import { feetOut } from './landmarks.js?v=14';
 
 const MIN_HEIGHT = 0.35;
 const WIDE_GAP = 1.8, WIDE_SHARE = 0.03;

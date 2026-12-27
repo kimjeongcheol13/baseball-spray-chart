@@ -344,7 +344,7 @@
     eq([M.noteText('sightGap', tail(12, 3, 0)), M.noteText('sightGap', tail(12, 3, 0, 1, 'pitch'))], ['bat', 'pitch'].map(function (m) {
       return '1.40초부터 끝까지 선수가 안 보였어요. 그 사이에 ' + (m === 'bat' ? '공이 맞았을' : '공을 놓았을') + ' 수 있으니 「순간 맞추기」에서 확인해 주세요. 지금 순간이 맞으면 가운데 그림을 눌러 주세요.'; }), '맨 뒤 문구');
     var uneven = SP.sightGap(clip('1100', 30, [1, 1.5, 2.25, 3.25]), 1, 2);
-    eq([uneven.toEnd, uneven.from < 2.25, uneven.seconds > 0.4], [true, true, true], '장마다의 시각과 느린 배율이 함께 있어도 맨 뒤 빈칸을 잰다');
+    eq([uneven.toEnd, uneven.from, uneven.seconds.toFixed(3)], [true, 2.25, '0.517'], '장마다의 시각과 느린 배율이 함께 있어도 맨 뒤 빈칸을 잰다');
     var both = clip('1100011111000', 30), which = function (main) { var r = SP.sightGapQuality(q, SP.sightGap(both, main), 'bat'); return [r.notes.length, Boolean(r.gap.toEnd)]; };
     eq([which(1), which(9)], [[2, false], [2, true]], '둘 다 걸리면 순간에 더 가까운 쪽 하나만');
     eq(SP.longestGap(clip('101', 30, [1, 1.5, 2.25])), { from: 1.5, to: 2.25, seconds: 0.75 }, '칸마다의 시각으로 잰다');

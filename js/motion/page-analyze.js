@@ -5,7 +5,7 @@ import { track } from './usage.js?v=1';
 import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=55';
 import { WRIST_SEEN_MIN, SWING_HAND_MIN, MOMENT_SPLIT_S, SIGHT_GAP_S, TAIL_GAP_AFTER_S } from './rules.js?v=21';
 import { LM, visible } from './landmarks.js?v=15';
-import { estimateSpread, momentQuality, sightGap, sightGapQuality, spreadQuality } from './spread.js?v=52';
+import { estimateSpread, longestGap, momentQuality, sightGap, sightGapQuality, spreadQuality } from './spread.js?v=52';
 import { loadLandmarker, estimateFps, FpsError, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=62';
 import { StallError } from './decode.js?v=14';
 import { findBatter } from './findbatter.js?v=25';
@@ -590,7 +590,8 @@ function evaluate(c, opt, eventIndex) {
   if (result.events.auto) result.quality = sightGapQuality(result.quality, gap, opt.mode);
   if (auto) result.quality = momentQuality(result.quality, at, others, opt.slow);
   diagMoment(result, c, others, opt);
-  diagNote('gap', { from: gap && gap.from, to: gap && gap.to, 'real(s)': gap && gap.seconds, toEnd: Boolean(gap && gap.toEnd), 'gapMax(s)': SIGHT_GAP_S, 'tailAfter(s)': TAIL_GAP_AFTER_S });   // 규칙에 걸린 빈칸
+  const shown = gap || longestGap(c, opt.slow);   // 기준에 못 미쳐도 가운데 가장 긴 빈칸은 남긴다
+  diagNote('gap', { hit: Boolean(gap), from: shown && shown.from, to: shown && shown.to, 'real(s)': shown && shown.seconds, toEnd: Boolean(gap && gap.toEnd), 'gapMax(s)': SIGHT_GAP_S, 'tailAfter(s)': TAIL_GAP_AFTER_S });
   return { result, spread };
 }
 

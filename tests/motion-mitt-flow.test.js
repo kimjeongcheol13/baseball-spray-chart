@@ -579,8 +579,28 @@
     ok(/^② 추천이 불확실해요\.\s*미트에 닿은 첫 프레임을 직접 확인해 주세요\.$/.test(unsure[0]), unsure[0]);
     eq(unsure[1], sure[1], '추천 프레임');
     expectAsking('②', [false, true], '불확실한 영상');
+    // 추천 그대로 고르면 숫자 바로 밑에서 다시 확인하라고 한다 — 다른 프레임으로 옮겨 고르거나 배트로 고르면 없다
+    var again = function () { return [].map.call(win.document.querySelectorAll('#expResult small'), function (s) { return s.textContent.replace(/\u00a0/g, ' '); }).filter(function (s) { return /불확실/.test(s); }); };
+    var kept = ['추천이 불확실했어요. 미트에 닿은 장면이 맞는지 다시 확인해 주세요.'];
     await pick();
-    ok(NUMBER.test(text('expResult')) && !/불확실/.test(text('expResult')), '고르면 알림이 없어지고 숫자가 나온다: ' + text('expResult'));
+    ok(NUMBER.test(text('expResult')) && !/추천이 불확실해요/.test(text('expResult')), '고르면 숫자가 나온다: ' + text('expResult'));
+    eq([again(), text('expResult').indexOf(kept[0]) > 0, $('stuffSave').disabled], [kept, true, false], '추천 그대로 · 저장은 그대로 할 수 있다');
+    eq(win.document.querySelector('#expResult small').textContent.replace(/\u00a0/g, ' '), kept[0], '숫자 바로 밑 첫 글');
+    expectShortGuide('불확실한 추천을 그대로 고름');
+    var number = speeds();
+    await go(1);
+    eq(again(), kept, '넘겨 보기만 하면 그대로 있다');
+    await pick();
+    ok(speeds()[0] < number[0], '한 장 뒤로 옮겨 골랐다: ' + speeds());
+    eq(again(), [], '다른 프레임을 골랐다');
+    await go(-1);
+    await pick();
+    eq([again(), speeds()], [kept, number], '추천으로 되돌려 골랐다');
+    await pickBat();
+    eq(again(), [], '배트에 맞은 순간');
+    await turnB(foundBalls());
+    await pick();
+    eq(again(), [], '알림이 없던 추천은 그대로 골라도 없다');
     ok(!/불확실/.test((await turnB(Object.assign(lostBefore(2), { byAi: true })))[0]), 'AI 가 찾은 공은 따지지 않는다');
   });
 

@@ -512,6 +512,35 @@
     expectAsking('②', [false, true], '일찍 끊긴 영상');
   });
 
+  // 끝에서 두 번째 공 앞의 n 장을 못 봤다
+  function lostBefore(n) {
+    var got = foundBalls();
+    got.mid.splice(got.mid.length - 1 - n, n);
+    return got;
+  }
+
+  test('끝 무렵에 공을 놓친 영상은 ② 에서 추천이 불확실하다고 알린다 — 확대 화면은 바로 열려 있고 추천 프레임은 그대로다', async function () {
+    var turnB = async function (found) {
+      await press('expClear');
+      await search(found);
+      ok(!$('expZoomAsk').hidden, '찾자마자 확대 화면이 열려 있다');
+      ok(!/불확실/.test(text('expResult')), '① 안내는 그대로: ' + text('expResult'));
+      await pick();
+      ok(!$('expZoomAsk').hidden, '② 확대 화면으로 바로 이어진다');
+      return [text('expResult'), text('zoomCap')];
+    };
+    var sure = await turnB(foundBalls()), one = await turnB(lostBefore(1));
+    ok(/^② 공이 미트에 닿은 첫 프레임을 골라 주세요\./.test(sure[0]), '알림이 없을 때 안내: ' + sure[0]);
+    eq(one, sure, '한 장 놓친 것은 전과 같다');
+    var unsure = await turnB(lostBefore(2));
+    ok(/^② 추천이 불확실해요\.\s*미트에 닿은 첫 프레임을 직접 확인해 주세요\.$/.test(unsure[0]), unsure[0]);
+    eq(unsure[1], sure[1], '추천 프레임');
+    expectAsking('②', [false, true], '불확실한 영상');
+    await pick();
+    ok(NUMBER.test(text('expResult')) && !/불확실/.test(text('expResult')), '고르면 알림이 없어지고 숫자가 나온다: ' + text('expResult'));
+    ok(!/불확실/.test((await turnB(Object.assign(lostBefore(2), { byAi: true })))[0]), 'AI 가 찾은 공은 따지지 않는다');
+  });
+
   // ── 공을 못 찾은 영상: 손 칸에서 확대 화면을 연다 ──
   var frameNo = function () { return Number(text('zoomCap').match(/(\d+)번째 프레임/)[1]); };
   var nearTap = function (got, want, why) { ok(Math.abs(got - want) <= 6, why + ': ' + got + ' ≈ ' + want); };   // 영상 전체를 볼 때 화면 1px = 영상 6px

@@ -503,7 +503,7 @@
     eq([speeds(), $('stuffSave').disabled], [[171, 147, 199], true], '배트까지 11장은 안 숨기지만, 170 을 넘어 저장은 못 한다(SANE.pitchKmh — AI 와 같은 잣대)');
   });
 
-  test('초당 50장 미만 영상은 숫자 밑에 한 장 차이가 몇 % 인지 알린다 — 숫자 · 저장은 그대로, 50장부터 · 슬로 배수로 채운 영상은 없다', async function () {
+  test('초당 50장 미만 영상은 숫자 밑에 한 장 차이가 몇 % 인지 알린다 — 숫자 · 저장은 그대로, 50장부터 · 슬로 배수로 채운 영상은 없다 · AI 구속은 촬영 속도만', async function () {
     var note = function () { return [].map.call(win.document.querySelectorAll('#expResult small'), function (s) { return s.textContent.replace(/\u00a0/g, ' '); }).filter(function (s) { return /초당/.test(s); }).join('|'); };
     var says = function (n, percent) { return '이 영상은 초당 ' + n + '장이라 한 장 차이가 약 ' + percent + '%예요. 슬로모션이 아닌 일반 촬영 60fps로 찍으면 더 정확해요. 슬로모션 영상이면 위 「촬영 속도」를 먼저 골라 주세요.'; };
     var slow = win.document.querySelector('[name=slow]'), flight = win.document.querySelector('#expInputs [data-key=flight]'), meters = flight.value;
@@ -533,7 +533,15 @@
     await setTo($('expFps'), 30);
     await search(Object.assign(foundBalls(), { byAi: true }));
     ok(/AI가 찾은 공/.test(text('expResult')), '30fps AI 숫자: ' + text('expResult'));
-    eq(note(), '', 'AI 가 찾은 공은 사람이 장을 고르지 않아 없다');
+    var smalls = function () { return [].map.call(win.document.querySelectorAll('#expResult small'), function (s) { return s.textContent.replace(/\u00a0/g, ' '); }); };
+    eq(smalls(), ['슬로모션 영상이면 위 「촬영 속도」를 먼저 골라 주세요.'], 'AI 가 찾은 공은 사람이 장을 고르지 않아 촬영 속도만 알린다');
+    ok(!$('stuffSave').disabled, 'AI 구속도 그대로 저장할 수 있다');
+    expectShortGuide('AI 촬영 속도 안내');
+    await setTo($('expFps'), 60);
+    await search(Object.assign(foundBalls(), { byAi: true }));
+    ok(/AI가 찾은 공/.test(text('expResult')), '60fps AI 숫자: ' + text('expResult'));
+    eq(smalls(), [], '60fps AI 구속에는 없다');
+    await setTo($('expFps'), 30);
   });
 
   test('공이 일찍 끊긴 영상은 ② 에서 ▶로 넘겨 보라고 알린다', async function () {

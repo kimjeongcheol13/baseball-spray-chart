@@ -1194,13 +1194,14 @@ function farPickNote() {
 // 막지 않은 구속이 158km/h(평균 150)를 넘으면 숫자 밑에 붙일 알림 [] | [글] — 말이 안 되는 값(sane 아님)은 이미 다시 확인하라고 한다
 const checkFastNote = (r) => (r.sane && speedTooFast(r) ? [node('small', 'warn', KINDS.speed.checkFast)] : []);
 
-// 실제 1초에 찍은 장 수가 적은 영상으로 손으로 잰 구속이면 숫자 밑에 붙일 안내 [] | [글]: 한 장을 잘못 고르면 구속이 몇 % 달라지나
-//  · 슬로 배수를 골랐으면 그만큼 곱한 장 수로 본다(30fps 파일이라도 4배 느린 영상이면 120장) · AI 가 찾은 공은 사람이 장을 고르지 않는다
+// 실제 1초에 찍은 장 수가 적은 영상으로 잰 구속이면 숫자 밑에 붙일 안내 [] | [글]: 한 장을 잘못 고르면 구속이 몇 % 달라지나
+//  · 슬로 배수를 골랐으면 그만큼 곱한 장 수로 본다(30fps 파일이라도 4배 느린 영상이면 120장) · AI 가 찾은 공은 사람이 장을 고르지 않아 촬영 속도만 알린다
 const FEW_FPS = 50;
 function fewFramesNote(r) {
   const shot = Math.round(fps() * options().slow);
-  if (shot >= FEW_FPS || isByAi()) return [];
-  return [node('small', '', keepNames(`이 영상은 초당 ${shot}장이라 한 장 차이가 약 ${Math.round(100 / r.frames)}%예요. 슬로모션이 아닌 일반 촬영 60fps로 찍으면 더 정확해요. 슬로모션 영상이면 위 「촬영 속도」를 먼저 골라 주세요.`))];
+  if (shot >= FEW_FPS) return [];
+  const step = isByAi() ? '' : `이 영상은 초당 ${shot}장이라 한 장 차이가 약 ${Math.round(100 / r.frames)}%예요. 슬로모션이 아닌 일반 촬영 60fps로 찍으면 더 정확해요. `;
+  return [node('small', '', keepNames(`${step}슬로모션 영상이면 위 「촬영 속도」를 먼저 골라 주세요.`))];
 }
 
 function renderResult(r) {

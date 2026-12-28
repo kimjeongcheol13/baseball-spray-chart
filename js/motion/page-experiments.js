@@ -16,7 +16,7 @@ import { setSlow } from './slow.js?v=1';
 import { $, el, state, node, options, setStatus } from './page.js?v=58';
 import { showStuff, startStuff } from './page-stuff.js?v=60';
 import { startAutoBall, showAutoBall, autoLaunch, autoSpeed, autoSpin, autoThrow, autoPoints, autoMissed, autoNoPlayer, autoTooShort, dropAuto, restartAuto, retryAfterFps } from './page-autoball.js?v=52';
-import { farPickText, firstFrameAfter, handBox, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=5';
+import { farPickText, firstFrameAfter, handBox, lostNearEnd, offsetFromFirst, offsetFromRelease, pointInBox, releaseBox, zoomBox } from './mitt-zoom.js?v=6';
 import { paint } from './release-strip.js?v=44';
 import { ASK_FPS, needsFps, pickFps, pickedFps } from './fpsask.js?v=19';
 
@@ -43,6 +43,7 @@ const SPIN_WHY = {
 //   · multi = 여러 번 찍어 목록으로 모은다 · ball = 누른 곳 둘레에서 공을 찾아 가운데로 맞춘다), inputs: 같이 적을 숫자 칸(perBall = 공마다 다른 값 — 영상이 바뀌면 처음 값으로), ready: 계산해 볼 만큼 찍었나, fail: 그런데도 계산이 안 될 때 안내
 const PAIR = (m) => m.a && m.b;
 const PAIR_FAIL = '두 프레임이 너무 가깝거나 순서가 바뀌었어요. 둘째 프레임은 첫째보다 2장 이상 후여야 해요.';
+const STILL_IN_HAND = '공이 손끝에 닿아 보이면 아직 떠나지 않은 장이에요.';   // ① 안내 끝 — 여기서 한 장이 갈린다(docs/SPEED_BENCH.md 중계 구속과 견주기)
 const FIRST_VIEW = 'catcher';   // 「카메라 자리」 처음 값
 const KINDS = {
   speed: {
@@ -55,14 +56,14 @@ const KINDS = {
     ],
     ready: PAIR, fail: PAIR_FAIL,
     // 앞 · 뒤 영상: 놓는 순간은 늦게 잡히고(16걸음 시험 영상 141 vs 실제 128) 끝은 가려져 일찍 끊긴다(커브 146 vs 108) → 둘 다 사람이 확대 화면에서 고른다
-    //  · turns = 고르는 차례. 안내는 [크게 보일 첫 문장, 작은 글씨(폰에서 두 줄 안)] — ask = 고르기 전 · hand = 손 칸으로 갔을 때
+    //  · turns = 고르는 차례. 안내는 [크게 보일 첫 문장, 작은 글씨(폰에서 두 줄 안 · ① 고르기만 세 줄)] — ask = 고르기 전 · hand = 손 칸으로 갔을 때
     //    · find = 앱이 공을 못 찾아 사람이 자리부터 잡을 때의 ask(없으면 ask 그대로)
     //    · blind = 「안 보여요」를 눌렀을 때 먼저 알릴 말(없으면 바로 손 칸) · here · no = 두 버튼 글
     //    · 타자가 친 공은 미트 대신 배트에 맞은 프레임을 고른다: 확대 화면은 btnZoomBat, 손 칸은 steps 의 bat(버튼 글)
     turns: {
       a: {
-        ask: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', '공이 아직 손에 있으면 ▶, 이미 떠났으면 ◀로 넘겨 처음 떠난 장을 찾아요.'],
-        find: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', '투수 손을 누르면 그곳이 가운데로 와요. 막대와 버튼으로 넘겨요.'],
+        ask: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', `공이 아직 손에 있으면 ▶, 이미 떠났으면 ◀로 넘겨 처음 떠난 장을 찾아요. ${STILL_IN_HAND}`],
+        find: ['① 공이 손을 떠난 첫 프레임을 골라 주세요.', `투수 손을 누르면 그곳이 가운데로 와요. 막대와 버튼으로 넘겨요. ${STILL_IN_HAND}`],
         hand: ['영상을 공이 손을 떠나는 프레임으로 옮겨 주세요.', '아래 「공이 손을 떠난 첫 프레임」의 「지금 프레임」을 누르면 돼요.'],
         here: '이 프레임에서 손을 떠났어요', no: '손이 안 보여요 — 직접 찍을게요',
       },
@@ -74,6 +75,7 @@ const KINDS = {
       },
     },
     askEarly: ['② 앱이 공을 끝까지 못 따라간 것 같아요.', '▶로 넘기며 미트에 닿은 첫 프레임을 찾아요. 안 보이면 「닿는 순간이 안 보여요」를 눌러요.'],
+    askUnsure: ['② 추천이 불확실해요.', '미트에 닿은 첫 프레임을 직접 확인해 주세요.'],   // 끝 무렵에 공을 놓쳤다(lostNearEnd)
     tooFast: ['구속이 158km/h를 넘게 나왔어요.', '끝 프레임이나 놓는 순간을 다시 확인해 주세요.'],
     checkFast: '158km/h를 넘게 나왔어요. 한 장만 달라도 크게 바뀌니 고른 두 프레임을 한 번 더 확인해 주세요.',
     notes: [
@@ -160,7 +162,7 @@ const KINDS = {
 //  · speed = 구속 칸에서 잰 구속(rememberSpeed) | null — 잴 것을 바꿔도 남고, 영상이 바뀌면 잊는다
 //    { kmh · low · high(날아간 평균과 범위 — 계산에 쓴다), shown(구속 칸에 보인 놓는 순간 속도 — 글에만 쓴다), from · to, 그때의 speedBase }
 //  · zoom = 놓는 · 미트 프레임을 고르는 중(고른 뒤 · 손 칸으로 간 뒤에도 다시 고를 수 있게 남긴다)
-//    { balls(찾은 공 | null 못 찾아 사람이 자리를 잡는다 — 그때는 auto · first 가 비어 있다), auto(앱이 추천한 두 칸 { a, b }), first(추천 프레임 { a, b }), key(지금 차례 a 놓는 · b 미트),
+//    { balls(찾은 공 | null 못 찾아 사람이 자리를 잡는다 — 그때는 auto · first 가 비어 있다), auto(앱이 추천한 두 칸 { a, b }), first(추천 프레임 { a, b }), unsure(미트 추천이 불확실하다), key(지금 차례 a 놓는 · b 미트),
 //      seenAt(그 차례의 그림이 처음 보인 때, ms | null), pickedAt(마지막으로 고른 때), shown(확대 화면에 그린 프레임 | null), box(그 그림이 영상의 어디인가),
 //      looks(차례마다 사람이 바꾼 보기 { a, b } — mitt-zoom.js 의 look), view('zoom' 확대 화면 | 'blind' 잴 수 없다는 안내 | 'hand' 손 칸으로 갔다) }
 const exp = { kind: null, marks: {}, armed: null, probed: null, picked: false, unknown: null, tracked: new Set(), shakeRef: null, cameraErr: 0, speed: null, view: FIRST_VIEW, zoom: null };
@@ -621,7 +623,7 @@ function fillAutoBalls() {
 function fillAutoSpeed(got) {
   Object.assign(exp.marks, autoSpeedMarks(got, { fps: fps(), slow: options().slow, stepS: got.stepS }));
   $('expHand').open = true;   // 채운 두 칸의 시각이 보이게(구속은 자동 칸이라 평소엔 접혀 있다)
-  openZoom([got.start, ...got.mid, got.end], got.byAi);
+  openZoom(got);
 }
 
 // ── 놓는 · 미트 프레임 고르기(확대 화면) ─────────────────────
@@ -641,9 +643,11 @@ const DOUBLE_TAP_MS = 500;   // 그 차례의 그림이 보인 뒤 이만큼은 
 const showPart = (id) => $(id).scrollIntoView({ block: 'center' });
 
 // 찾은 공 · 추천 프레임(자동 시각 뒤 첫 프레임)을 기억하고 ① 부터 연다
-function openZoom(balls, byAi) {
+//  · AI 가 찾은 공은 불확실한지 안 따진다 — 흰 유니폼 앞에서 여러 장 안 보이는 게 보통이라 이 잣대로 재 본 적이 없다
+function openZoom({ start, mid, end, stepS, byAi }) {
   const { a, b } = exp.marks, first = (mark) => firstFrameAfter(mark.t, fps(), lastFrame());
-  startZoom({ balls, byAi, auto: { a, b }, first: { a: first(a), b: first(b) } });
+  const unsure = !byAi && lostNearEnd([...mid, end], stepS * options().slow);
+  startZoom({ balls: [start, ...mid, end], byAi, unsure, auto: { a, b }, first: { a: first(a), b: first(b) } });
 }
 
 // 「확대 화면으로 고르기」: 앱이 공을 못 찾은 영상 — 지금 영상 위치에서 ① 부터(손 칸에서 찍은 것은 버린다)
@@ -1174,7 +1178,9 @@ function pickText(r) {
   if (isView('hand') && !exp.marks[key]) return turn.hand;
   if (!needsPick(r)) return null;
   if (pickingByHand() && turn.find) return turn.find;
-  return key === 'b' && r && speedEndEarly(r) ? KINDS.speed.askEarly : turn.ask;
+  if (key !== 'b') return turn.ask;
+  if (r && speedEndEarly(r)) return KINDS.speed.askEarly;
+  return exp.zoom.unsure ? KINDS.speed.askUnsure : turn.ask;
 }
 
 // 고른 ① 이 앱이 본 놓는 순간과 많이 다르면 숫자 밑에 붙일 알림 [] | [글] — 막지는 않는다

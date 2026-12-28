@@ -2,12 +2,12 @@
 //  · 폰 화면(motion.html)과 상태를 나누지 않는다. 기록에 저장한 영상을 꺼내 쓰기만 하고, 저장하지는 않는다(엑셀로만 내려받는다)
 import { settleDuration } from './capture.js?v=1';
 import { StallError, warmLib } from './decode.js?v=15';
-import { drawOverlay } from './overlay.js?v=23';
+import { drawOverlay } from './overlay.js?v=25';
 import { readSameBall } from './pairball.js?v=31';
 import { sameFile } from './pairup.js?v=1';
-import { hideResult, showResult } from './pc-result.js?v=15';
+import { hideResult, showResult } from './pc-result.js?v=17';
 import { readPlayers, samePerson } from './players.js?v=1';
-import { accountVideos, localVideos, openSaved } from './saved.js?v=17';
+import { accountVideos, localVideos, openSaved } from './saved.js?v=19';
 import { setSlow } from './slow.js?v=1';
 import { FpsError, estimateFps } from './pose.js?v=64';
 import { hasSession } from './sync.js?v=7';

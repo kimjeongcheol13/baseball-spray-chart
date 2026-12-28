@@ -2,18 +2,18 @@
 //  · page-core.js(재생 · 그리기) · page-results.js(결과 화면)를 부른다. 그 둘은 이 파일을 부르지 않는다(서로 부르면 ?v= 가 줄줄이 오른다)
 //  · 같은 모듈은 언제나 같은 ?v= 로 불러야 한 벌만 생긴다(상태가 둘로 갈리지 않게)
 import { track } from './usage.js?v=1';
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=54';
-import { WRIST_SEEN_MIN, SWING_HAND_MIN, MOMENT_SPLIT_S, SIGHT_GAP_S } from './rules.js?v=20';
-import { LM, visible } from './landmarks.js?v=14';
-import { estimateSpread, longestGap, momentQuality, sightGapQuality, spreadQuality } from './spread.js?v=51';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S, NOT_BATTER, TORSO } from './analyze.js?v=56';
+import { WRIST_SEEN_MIN, SWING_HAND_MIN, MOMENT_SPLIT_S, SIGHT_GAP_S, TAIL_GAP_AFTER_S } from './rules.js?v=22';
+import { LM, visible } from './landmarks.js?v=16';
+import { estimateSpread, longestGap, momentQuality, sightGap, sightGapQuality, spreadQuality } from './spread.js?v=53';
 import { loadLandmarker, estimateFps, FpsError, FPS_CAP, samplePoses, findPeople, MID_TILES, LARGE_TILES } from './pose.js?v=64';
 import { StallError } from './decode.js?v=15';
 import { findBatter } from './findbatter.js?v=27';
 import { findPitcher } from './findpitcher.js?v=21';
 import { WARM_FRAMES, secondsLeft } from './eta.js?v=1';
-import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=22';
-import { FAIL_TEXT } from './metrics.js?v=33';
-import { dropStrays } from './track.js?v=16';
+import { batterRegion, farBatter, lookTimes, readAutoBox, laterBatter } from './autopick.js?v=24';
+import { FAIL_TEXT } from './metrics.js?v=35';
+import { dropStrays } from './track.js?v=18';
 import { dropSame } from './doubles.js?v=3';
 import { frameTime, risingTimes, meanRate } from './timeaxis.js?v=1';
 import { NO_WRAPPED_TEXT, DOWNLOAD_MB, el, state, options, setStatus, setBusy, setLiveFrame, setRange, MAX_RANGE_S } from './page.js?v=58';
@@ -21,10 +21,10 @@ import { setClip, seekToFrame, clearLoop, draw, setRegion, AUTO_PICK_TEXT } from
 import { renderResult, clearViews } from './page-results.js?v=78';
 import { openFolder, reveal } from './folders.js?v=1';
 import { makeReadCache, readKey } from './readcache.js?v=1';
-import { pitchClue, confirmsPitch } from './pitchlike.js?v=11';
+import { pitchClue, confirmsPitch } from './pitchlike.js?v=13';
 import { diagNewRun, diagNote, diagError, showDiag } from './diaglog.js?v=1';
 import { makeLimit, LimitError, capQuality } from './readlimit.js?v=1';
-import { canRescue, markRescued, rescuedQuality, torsoSeen, withRescue } from './rescue.js?v=2';
+import { canRescue, markRescued, rescuedQuality, torsoSeen, withRescue } from './rescue.js?v=4';
 import { untilVisible, flips, stops, stoppedMs, runningNow, gpuLost } from './pause.js?v=2';
 
 let reads = makeReadCache(), readsSrc = '';   // 다른 영상을 열면 앞 영상의 것은 다시 못 쓰니 비운다
@@ -577,7 +577,7 @@ function inputOf(c, opt, eventIndex) {
 // 포즈 → 지표 · 흔들림 폭(±) · 신뢰도 { result, spread } (분석이 안 됐으면 spread 는 null)
 //  · 다시 읽기 상한에 걸린 것(c.limited)은 「높음」이 되지 않는다
 //  · 버린 확대 읽기를 살린 것(c.rescued)은 다른 사람일 수 있어 「낮음」이다
-//  · 구간 가운데에서 선수가 안 보였거나 읽을 때마다 순간이 달랐으면 「낮음」 — 사용자가 순간을 직접 정했으면(eventIndex) 보지 않는다
+//  · 구간 가운데나 순간 바로 뒤부터 끝까지 선수가 안 보였거나 읽을 때마다 순간이 달랐으면 「낮음」 — 사용자가 순간을 직접 정했으면(eventIndex) 보지 않는다
 //  · 흔들림이 값만큼 크면 신뢰도가 「낮음」이 된다 — 화면 · 저장 · 코치 · 한꺼번에 분석이 모두 이 값을 쓴다
 function evaluate(c, opt, eventIndex) {
   const input = inputOf(c, opt, eventIndex), result = analyzeMotion(input);
@@ -586,11 +586,12 @@ function evaluate(c, opt, eventIndex) {
   const at = frameTime(c, result.events.unshifted), others = (c.seen || []).filter((s) => sameSide(s, opt)).map((s) => s.t);
   const auto = eventIndex === null && !result.quality.momentLost;
   result.quality = rescuedQuality(capQuality(spreadQuality(result, spread), c.limited), c.rescued);
-  const gap = longestGap(c, opt.slow);
+  const gap = sightGap(c, result.events.main, opt.slow);
   if (result.events.auto) result.quality = sightGapQuality(result.quality, gap, opt.mode);
   if (auto) result.quality = momentQuality(result.quality, at, others, opt.slow);
   diagMoment(result, c, others, opt);
-  diagNote('gap', { from: gap && gap.from, to: gap && gap.to, 'real(s)': gap && gap.seconds, 'gapMax(s)': SIGHT_GAP_S });   // 가운데 가장 긴 빈칸
+  const shown = gap || longestGap(c, opt.slow);   // 기준에 못 미쳐도 가운데 가장 긴 빈칸은 남긴다
+  diagNote('gap', { hit: Boolean(gap), from: shown && shown.from, to: shown && shown.to, 'real(s)': shown && shown.seconds, toEnd: Boolean(gap && gap.toEnd), 'gapMax(s)': SIGHT_GAP_S, 'tailAfter(s)': TAIL_GAP_AFTER_S });
   return { result, spread };
 }
 

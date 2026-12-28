@@ -5,8 +5,8 @@
 //  · opt = { mode, hand } · hooks = { say(글자), onProgress(읽은 장, 전체, 프레임), shouldStop() }
 //  · 그만두면 null 을 돌려준다
 //  · 던지는 손을 바꿔 읽기 · 타석에 늦게 들어온 타자 찾기(page-analyze.js)는 하지 않는다 → 사용자가 손을 고르고 선수를 감싼다
-import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=54';
-import { lookTimes, readAutoBox } from './autopick.js?v=22';
+import { analyzeMotion, fixedReadRange, RAISE_TO_RELEASE_S } from './analyze.js?v=56';
+import { lookTimes, readAutoBox } from './autopick.js?v=24';
 import { FPS_CAP, FpsError, estimateFps, findPeople, loadLandmarker, probeWindows } from './pose.js?v=64';
 import { findBatter } from './findbatter.js?v=27';
 import { findPitcher } from './findpitcher.js?v=21';

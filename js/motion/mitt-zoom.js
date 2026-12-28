@@ -11,6 +11,14 @@ const AHEAD_S = 0.2;         // 그렇게 잇는 것은 실제 시간 이만큼�
 // 추천 프레임: 그 시각 뒤 첫 프레임(「닿은 첫 프레임」과 같은 뜻). 영상이 먼저 끝나면 마지막 프레임(last)
 export const firstFrameAfter = (t, fps, last) => Math.min(Math.ceil(t * fps - 1e-6), last);
 
+// 공을 끝 무렵에 놓쳤다 다시 이었나: 마지막 공 넷 사이에서 잇달아 LOST_SHOTS 장 이상 못 봤다 → 미트 추천이 불확실하다
+//  · balls = 본 공만(거꾸로 이은 놓는 순간은 빼고) · stepS = 공을 본 간격(영상 시각, 초)
+//  · 끝 무렵만 본다: 날아가는 중간에 투수 다리에 가린 공은 놓쳤어도 추천이 맞았다
+//    (실제 12개: 2장 이상은 크게 틀린 745506 하나, 맞은 것은 1장까지 · 합성 288개: 괜한 알림 0)
+//  · 1~3장 늦은 추천은 매끈하게 이어져 여기 안 걸린다 — 알림이 없다고 맞는 것은 아니다
+const END_GAPS = 3, LOST_SHOTS = 2;
+export const lostNearEnd = (balls, stepS) => balls.slice(1).map((b, i) => Math.round((b.t - balls[i].t) / stepS) - 1).slice(-END_GAPS).some((lost) => lost >= LOST_SHOTS);
+
 const inside = (center, size) => Math.max(0, Math.min(center - size / 2, 1 - size));   // 네모의 시작 자리 — 화면 밖으로 안 나가게
 const between = (a, b, t) => {
   const u = (t - a.t) / (b.t - a.t);

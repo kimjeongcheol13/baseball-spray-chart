@@ -51,14 +51,15 @@
       return range.getClientRects().length;
     });
   }
-  // 작은 글씨(안내 · 알림)는 두 줄 안 · 「버튼 이름」은 한 줄에 — 보통 폰(390px)과 작은 폰(360px)에서
-  function expectShortGuide(why) {
+  // 작은 글씨(안내 · 알림)는 두 줄 안(maxLines 를 주면 그 줄 수까지) · 「버튼 이름」은 한 줄에 — 보통 폰(390px)과 작은 폰(360px)에서
+  function expectShortGuide(why, maxLines) {
     var small = $('expResult').querySelector('small'), css = win.getComputedStyle(small);
     [360, 390].forEach(function (width) {
       frame.style.width = width + 'px';
       var at = why + ' ' + width + 'px: ';
       eq(win.document.documentElement.clientWidth, width, at + '화면 폭');
-      ok(small.getBoundingClientRect().height <= 2 * parseFloat(css.lineHeight) + 1, at + '두 줄 안 — ' + small.textContent);
+      var lines = Math.round(small.getBoundingClientRect().height / parseFloat(css.lineHeight));
+      ok(lines <= (maxLines || 2), at + lines + '줄 — ' + small.textContent);
       ok(nameLines(small).every(function (n) { return n === 1; }), at + '버튼 이름이 안 끊긴다 — ' + small.textContent);
     });
     ok(parseFloat(css.fontSize) < parseFloat(win.getComputedStyle($('expResult')).fontSize), why + ': 작은 글씨');
@@ -171,7 +172,7 @@
   function expectAsking(step, suggested, why) {
     ok(!$('expZoomAsk').hidden, why + ': 확대 화면이 보인다');
     eq(text('expResult').charAt(0), step, why + ': 지금 차례');
-    expectShortGuide(why);
+    expectShortGuide(why, step === '①' ? 3 : 2);   // ① 은 「손끝에 닿아 보이면…」까지 세 줄
     ok($('btnZoomSave').hidden && $('btnZoomHere').classList.contains('primary'), why + ': 주황 버튼은 고르기');
     ok(!NUMBER.test(text('expResult')), why + ': 숫자가 없다 — ' + text('expResult'));
     ok($('stuffSave').disabled, why + ': 저장을 못 한다');
@@ -187,7 +188,7 @@
   test('처음은 ① 놓는 프레임, 앱이 본 놓는 순간부터 — 숫자도 저장도 없고 ② 는 아직 못 연다 · 누르는 곳은 44px', async function () {
     expectAsking('①', [true, true], '처음');
     eq(text('zoomCap').indexOf('앱이 본 놓는 순간 · 61번째 프레임'), 0, text('zoomCap'));
-    ok(/공이 아직 손에 있으면 ▶, 이미 떠났으면 ◀로 넘겨 처음 떠난 장을 찾아요\.$/.test(text('expResult')), text('expResult'));
+    ok(/공이 아직 손에 있으면 ▶, 이미 떠났으면 ◀로 넘겨 처음 떠난 장을 찾아요\. 공이 손끝에 닿아 보이면 아직 떠나지 않은 장이에요\.$/.test(text('expResult')), text('expResult'));
     ok($('btnTurnMitt').disabled, '② 는 ① 다음이다');
     ok($('zoomSeek').hidden && $('btnZoomWhole').hidden, '추천이 있으면 재생 막대 · 「영상 전체」는 없다');
     ok(win.__mayStart, '고르기 전에 분석이 바뀌면 처음부터 다시 찾는다');
@@ -609,7 +610,7 @@
     eq([win.__dropped, win.__mayStart], [true, false], '찾던 것은 그만두고, 저절로 다시 찾아 지우지 않는다');
     eq([marks(), frameNo(), crop], [['', ''], 48, 'whole'], '손 칸에서 찍은 것은 버리고 지금 프레임 · 영상 전체');
     ok(!/추천|앱이 본/.test(text('zoomCap') + text('expResult')), '추천이라는 말이 없다: ' + text('zoomCap'));
-    ok(/투수 손을 누르면 그곳이 가운데로 와요/.test(text('expResult')), '안내도 그대로: ' + text('expResult'));
+    ok(/투수 손을 누르면 그곳이 가운데로 와요\. .*공이 손끝에 닿아 보이면 아직 떠나지 않은 장이에요\.$/.test(text('expResult')), '직접 찾을 때 안내: ' + text('expResult'));
     ok($('btnZoomBack').hidden && $('btnTurnMitt').disabled && $('btnZoomBig').disabled, '② · 「더 크게」는 아직 못 누른다');
     ok(!$('zoomSeek').hidden && $('zoomSeek').getBoundingClientRect().height >= 44, '재생 막대');
     ok(win.document.documentElement.scrollWidth <= 390, '가로로 넘치지 않는다');

@@ -7,27 +7,27 @@ import { roundSpread, estimateSpread, longestGap, sightGapQuality, spreadQuality
 import { drawOverlay } from './overlay.js?v=23';
 import { eventName, formatValue, entryLine, entrySequenceText, sequenceOf, summarize, QUALITY_TEXT } from './metrics.js?v=33';
 import { loadLog, addEntry, removeEntry, updateEntry } from './store.js?v=4';
-import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=60';
+import { syncSaved, syncRemoved, clipFor, videoFor, syncAttached, syncUpdated } from './page-sync.js?v=63';
 import { shiftRange } from './cut.js?v=2';
 import { clipRange, meanRate } from './timeaxis.js?v=1';
 import { dropSame, repeatBySamePose } from './doubles.js?v=3';
 import { setSlow } from './slow.js?v=1';
 import { packFrames, unpackFrames, orphanKeys, compareRows, COPY_MAX } from './library.js?v=32';
-import { slowOf } from './scan.js?v=34';
+import { slowOf } from './scan.js?v=37';
 import { putClip, deleteClip, clipIds, putVideo, deleteVideo, videoSigs, freeBytes } from './db.js?v=1';
 import { createDuel } from './duel.js?v=25';
 import { TREND_METRICS, trendGroups, trendPoints, trendSummary, drawTrend, filledMetric } from './trend.js?v=20';
 import { SPOT, SPOT_HELP, spotPoints, spotSummary, drawSpot } from './spot.js?v=19';
-import { renderGames } from './page-games.js?v=49';
-import { renderGroups } from './page-group.js?v=46';
+import { renderGames } from './page-games.js?v=52';
+import { renderGroups } from './page-group.js?v=49';
 import { openFolder, reveal } from './folders.js?v=1';
 import { readPlayers, rootOf } from './players.js?v=1';
 import {
   EXPORT_MAX_WIDTH, ROLE_TEXT, GROUPS, sideText, $, el, mirror, state, node, options, setStatus,
   fileRef, useVideo, dropVideo, setRange,
-} from './page.js?v=55';
-import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=57';
-import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=93';
+} from './page.js?v=58';
+import { fitCanvas, overlayScene, setClip, setRegion, clearStill } from './page-core.js?v=60';
+import { compute, clearResult, markHandPicked, markModePicked } from './page-analyze.js?v=96';
 import { capQuality } from './readlimit.js?v=1';
 
 // ── 저장 · 이미지 ───────────────────────────────────────────

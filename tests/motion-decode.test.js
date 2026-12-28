@@ -4,7 +4,7 @@
   var D;
 
   test('(준비) 풀기 모듈을 불러온다', async function () {
-    D = await import('/js/motion/decode.js?v=14');
+    D = await import('/js/motion/decode.js?v=15');
     ok(D.decodeAt && D.boxHeader && D.presentTimes && D.framesAt && D.decodeSpan && D.fragmentSamples, '모듈 로드');
   });
 
@@ -86,6 +86,51 @@
     eq(await D.decodeAt(new Blob([ftyp]), video, [0.1], each), false, 'moov 없음');
     eq(await D.decodeAt(null, video, [0.1], each), false, '파일 없음');
     eq(called, 0, 'each 안 부름');
+  });
+
+  // 돌려 찍은 영상: 파일에는 네 칸 색 그림이 누운 채 들어 있고(왼쪽 위 빨강 · 오른쪽 위 초록 · 왼쪽 아래 파랑 · 오른쪽 아래 노랑) 화면 행렬만 다르다
+  var ROWS = { 0: [1, 0, 0, 1], 90: [0, 1, -1, 0], 180: [-1, 0, 0, -1], 270: [0, -1, 1, 0] };   // 폰이 적는 행렬 a b c d
+  var CORNERS = { 0: '빨초파노', 90: '파빨노초', 180: '노파초빨', 270: '초노빨파' };              // 시계 방향으로 세운 뒤의 네 귀퉁이(왼쪽 위 · 오른쪽 위 · 왼쪽 아래 · 오른쪽 아래)
+  function lying() {
+    var canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 240 }), ctx = canvas.getContext('2d');
+    [['#f00', 0, 0], ['#0f0', 160, 0], ['#00f', 0, 120], ['#ff0', 160, 120]].forEach(function (c) { ctx.fillStyle = c[0]; ctx.fillRect(c[1], c[2], 160, 120); });
+    return canvas;
+  }
+  function cornersOf(frame, w, h) {
+    var ctx = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d');
+    ctx.drawImage(frame, 0, 0, w, h, 0, 0, w, h);   // 엔진에 넣을 때처럼 보이는 크기로 잘라 그린다(pose.js makeSource)
+    return [[20, 20], [w - 20, 20], [20, h - 20], [w - 20, h - 20]].map(function (p) {
+      var c = ctx.getImageData(p[0], p[1], 1, 1).data;
+      return { 'true,false,false': '빨', 'false,true,false': '초', 'false,false,true': '파', 'true,true,false': '노' }[[c[0] > 128, c[1] > 128, c[2] > 128].join()] || '?';
+    }).join('');
+  }
+  // 그 각도로 찍은 영상을 읽는다 → [decodeAt 의 결과, 칸마다 본 네 귀퉁이]. deaf = 돌려 풀기(rotation)를 모르는 브라우저
+  async function readTurned(turn, deaf) {
+    var F = await import('/tests/fake-video.js'), real = window.VideoDecoder, seen = [];
+    var side = turn === 90 || turn === 270, w = side ? 240 : 320, h = side ? 320 : 240;
+    window.VideoDecoder = F.fakeDecoder([{}], lying, deaf);
+    try {
+      var done = await D.decodeAt(F.mp4(10, 6, 3, ROWS[turn]), { videoWidth: w, videoHeight: h }, [0.05, 0.25, 0.45], function (k, frame) { seen.push(cornersOf(frame, w, h)); });
+      return [done, seen];
+    } finally { window.VideoDecoder = real; }
+  }
+
+  [0, 90, 180, 270].forEach(function (turn) {
+    test('돌림 표시 ' + turn + '도: 옮겨 읽지 않고 차례대로 풀고, 그림이 바로 서서 나온다', async function () {
+      eq(await readTurned(turn), [true, [CORNERS[turn], CORNERS[turn], CORNERS[turn]]], '끝까지 풀었나 · 세 칸의 네 귀퉁이');
+    });
+  });
+
+  test('돌려 풀기를 모르는 브라우저면 누운 그림을 쓰지 않고 옮겨 읽기로 · 안 돌린 영상은 그대로 읽는다', async function () {
+    for (var turn of [90, 180, 270]) eq(await readTurned(turn, true), [false, []], turn + '도');
+    eq((await readTurned(0, true))[0], true, '안 돌린 영상');
+  });
+
+  test('화면 행렬 → 각도: 뒤집기 · 늘리기 · 옮기기만 있으면 null(옮겨 읽기로) · 음수를 부호 없는 수로 읽어도 같다', function () {
+    var U = 65536, W = 0x40000000, m = function (a, b, c, d, x, y) { return [a * U, b * U, 0, c * U, d * U, 0, x * U, y * U, W]; };
+    eq([m(1, 0, 0, 1, 0, 0), m(0, 1, -1, 0, 1080, 0), m(-1, 0, 0, -1, 1920, 1080), m(0, -1, 1, 0, 0, 1920), undefined].map(D.turnOf), [0, 90, 180, 270, 0], '돌리기');
+    eq([m(-1, 0, 0, 1, 1920, 0), m(2, 0, 0, 2, 0, 0), m(1, 0, 0, 1, 10, 0)].map(D.turnOf), [null, null, null], '돌리기만이 아님');
+    eq(D.turnOf([0, U, 0, 4294967296 - U, 0, 0, 0, 0, W]), 90, '부호 없는 수');
   });
 
   test('파일에 적힌 초당 프레임: mp4 가 아니거나 위치표가 없으면 null(분석하지 않는다)', async function () {

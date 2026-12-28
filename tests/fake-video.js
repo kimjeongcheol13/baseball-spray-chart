@@ -18,14 +18,16 @@ function u32(n) { return u16(n >>> 16).concat(u16(n & 65535)); }
 function zeros(n) { return new Array(n).fill(0); }
 function text(s) { return s.split('').map(function (c) { return c.charCodeAt(0); }); }
 function box(type, parts) { var body = [].concat.apply([], parts); return u32(8 + body.length).concat(text(type), body); }
-var FLAT = [].concat(u32(65536), zeros(12), u32(65536), zeros(12), u32(0x40000000));
+// 화면 행렬: [a, b, c, d] 로 돌린다
+function matrix(m) { return [].concat(u32(m[0] * 65536), u32(m[1] * 65536), u32(0), u32(m[2] * 65536), u32(m[3] * 65536), zeros(12), u32(0x40000000)); }
+var FLAT = matrix([1, 0, 0, 1]);
 function keyBox(count, every) {
   var keys = [];
   for (var n = 1; n <= count; n += every) keys.push(u32(n));
   return box('stss', [u32(0), u32(keys.length)].concat(keys));
 }
-// 프레임 그림은 없고 목록만 있는 mp4: 1초에 fps 장, count 장 · 그때의 window.Blob 으로 만든다 · keyEvery 장마다 키프레임(없으면 모두 키프레임)
-export function mp4(fps, count, keyEvery) {
+// 프레임 그림은 없고 목록만 있는 mp4: 1초에 fps 장, count 장 · 그때의 window.Blob 으로 만든다 · keyEvery 장마다 키프레임(없으면 모두 키프레임) · turned = 돌림 표시 [a, b, c, d]
+export function mp4(fps, count, keyEvery, turned) {
   var avcC = box('avcC', [[1, 0x42, 0, 0x1e, 0xff, 0xe1], u16(4), [0x67, 0x42, 0, 0x1e], [1], u16(2), [0x68, 0xce]]);
   var avc1 = box('avc1', [zeros(6), u16(1), zeros(16), u16(320), u16(240), u32(0x480000), u32(0x480000), u32(0), u16(1), zeros(32), u16(24), [255, 255], avcC]);
   var stbl = box('stbl', [
@@ -38,7 +40,7 @@ export function mp4(fps, count, keyEvery) {
     box('mdhd', [u32(0), u32(0), u32(0), u32(fps * 1000), u32(count * 1000), u16(0x55c4), u16(0)]),
     box('hdlr', [u32(0), u32(0), text('vide'), zeros(12), [0]]), box('minf', [box('vmhd', [u32(1), zeros(8)]), dinf, stbl]),
   ]);
-  var tkhd = box('tkhd', [u32(3), u32(0), u32(0), u32(1), u32(0), u32(1000), zeros(16), FLAT, u32(320 << 16), u32(240 << 16)]);
+  var tkhd = box('tkhd', [u32(3), u32(0), u32(0), u32(1), u32(0), u32(1000), zeros(16), turned ? matrix(turned) : FLAT, u32(320 << 16), u32(240 << 16)]);
   var mvhd = box('mvhd', [u32(0), u32(0), u32(0), u32(1000), u32(1000), u32(65536), u16(256), zeros(10), FLAT, zeros(24), u32(2)]);
   return new Blob([new Uint8Array([].concat(box('ftyp', [text('isom'), u32(0), text('isom')]), box('moov', [mvhd, box('trak', [tkhd, mdia])])))], { type: 'video/mp4' });
 }
@@ -68,17 +70,18 @@ export function giveVideo(page, blob) {
 // ── 멈추는 디코더 ──
 // 가짜 VideoDecoder 를 만든다. plan = 디코더를 새로 만들 때마다 앞에서 하나씩 꺼내 쓰는 말썽(마지막 것은 되풀이한다)
 //  · { stallAfter: n } n장을 내놓고 영영 조용하다 · { breakAfter: n } n장 뒤에 오류를 낸다 · { drop: n } n번째(0부터) 장을 빼먹는다 · {} 멀쩡하다
-//  · paint(시각 µs) = 그 프레임의 그림(없으면 그림 없이 시각만)
-export function fakeDecoder(plan, paint) {
+//  · paint(시각 µs) = 그 프레임의 그림(없으면 그림 없이 시각만) — 설정의 rotation 만큼 돌려 보이는 프레임으로 내놓는다
+//  · deaf = rotation 을 모르는 브라우저(사파리 등)처럼: 그 값을 무시하고 누운 채 내놓는다
+export function fakeDecoder(plan, paint, deaf) {
   class Fake extends EventTarget {
-    static async isConfigSupported() { return { supported: true }; }
+    static async isConfigSupported({ rotation = 0, ...config }) { return { supported: true, config: deaf ? config : { ...config, rotation } }; }
     constructor({ output, error }) {
       super();
       this.act = plan.length > 1 ? plan.shift() : plan[0];
       Object.assign(this, { output, error, state: 'unconfigured', decodeQueueSize: 0, given: 0, line: Promise.resolve() });
       Fake.made++;
     }
-    configure() { this.state = 'configured'; }
+    configure({ rotation = 0 }) { this.state = 'configured'; this.rotation = deaf ? 0 : rotation; }
     close() { this.state = 'closed'; }
     get silent() { return this.given >= (this.act.stallAfter ?? Infinity) || this.state === 'closed'; }
     decode({ timestamp, type }) {
@@ -91,7 +94,7 @@ export function fakeDecoder(plan, paint) {
       if (this.given === this.act.breakAfter) { this.close(); this.error(new DOMException('Decoder failure', 'EncodingError')); return; }
       if (this.given++ === this.act.drop) return;
       const size = { displayWidth: 320, displayHeight: 240 };
-      this.output(paint ? new VideoFrame(paint(timestamp), { timestamp }) : { timestamp, ...size, close() {} });
+      this.output(paint ? new VideoFrame(paint(timestamp), { timestamp, rotation: this.rotation }) : { timestamp, ...size, close() {} });
     }
     flush() { return this.line.then(() => (this.silent ? new Promise(() => {}) : undefined)); }
   }

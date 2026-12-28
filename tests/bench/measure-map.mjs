@@ -3,6 +3,7 @@
 //  자동:   node tests/bench/measure-map.mjs auto [--chromes 2]   영상을 넣고 분석한 뒤 세 칸을 차례로 눌러, 나온 글 · 누를 수 있는 것 · 저장되나를 적는다
 //  손으로: node tests/bench/measure-map.mjs hand [--chromes 2]   사람이 눈으로 본 프레임(clips.json 의 look)을 구속 · 회전수 손 칸에 그대로 눌러 숫자가 나와 저장되나를 적는다
 //          node tests/bench/measure-map.mjs move [--chromes 2]   무브먼트 칸도 같은 식으로(눈으로 본 투수판 끝 · 공 자리를 누른다)
+//  저절로: node tests/bench/measure-map.mjs speed [--chromes 2]  중계 구속을 아는 공(broadcast.json)만 — 사람이 프레임을 고르지 않고 구속 칸이 내는 것(표는 speed-broadcast.mjs)
 //  표:     node tests/bench/measure-report.mjs                   docs/MEASURE_MAP.md 에 넣을 표
 //  중간에 멈춰도 된다 — 같은 명령을 다시 치면 안 잰 것(안 열린 영상 포함)만 잰다. 영상 목록 · 결과는 저장소 밖 <홈>/spraylab-measure (SPRAYLAB_MEASURE 로 바꾼다)
 import http from 'node:http';
@@ -182,9 +183,10 @@ async function pressAnalyze(page) {
   return !(await page.until(DONE, ANALYZE_MS));
 }
 
-async function autoOne(page, port, job) {
+// 영상을 넣고 분석한 뒤 실험 측정을 편다 → 분석 결과 | null(안 열린다)
+async function analyzeClip(page, port, job) {
   const t0 = Date.now();
-  if (!await openClip(page, port, job.clip)) return notOpened(page);
+  if (!await openClip(page, port, job.clip)) return null;
   await page.ev(`__map.set(document.getElementById('autoHeight'), '')`);
   let over = await pressAnalyze(page);
   const moments = !over && await page.ev(MOMENTS);   // 순간이 여러 개라 고르라고 물으면, 앱이 골라 둔 첫 순간으로 한 번 더 누른다
@@ -192,6 +194,12 @@ async function autoOne(page, port, job) {
   const analyzeMs = Date.now() - t0;
   const got = { opened: true, moments, over, analyzeMs, ...await page.ev(RESULT) };
   got.asked = await openPanel(page, job.fps); await wait(900);
+  return got;
+}
+
+async function autoOne(page, port, job) {
+  const t0 = Date.now(), got = await analyzeClip(page, port, job);
+  if (!got) return notOpened(page);
   const slots = {};
   for (const name of KINDS) slots[name] = await visit(page, name);
   if (!slots['무브먼트'].none) {   // 카메라 자리를 실제 자리로 고른다
@@ -286,6 +294,51 @@ async function moveOne(page, port, job) {
   return { opened: true, ...open, move: await handMove(page, move), ms: Date.now() - t0 };
 }
 
+// ── 구속 칸을 저절로만 ───────────────────────────────────────────
+// 프레임은 하나도 안 고른다: 분석 → 구속 칸 → (움직임으로 찾은 것 → 추천 그대로) → 「AI로 공 찾기」 → 추천 그대로
+const SEARCHED = `!/중…/.test(document.getElementById('autoMsg').textContent)`;   // AI 는 「중… 3/40장」 처럼 뒤에 글이 더 붙는다
+const SHOWN = (id) => `(() => { const b = document.getElementById('${id}'); return b.getClientRects().length > 0 && !b.disabled && b.getAttribute('aria-disabled') !== 'true'; })()`;
+const CAN_PICK = SHOWN('btnZoomHere');   // 그림이 보인 뒤 잠깐은 고르기를 안 받는다
+
+// 확대 화면에 뜬 추천 프레임을 ① ② 그대로 받는다 → 화면 | null(추천이 없다)
+async function takeSuggested(page) {
+  const { got } = await page.ev(`__map.look()`);
+  if (!got.slice(0, 2).every((g) => g.startsWith('추천'))) return null;
+  for (let i = 0; i < 2; i++) {
+    const picked = `__map.look().got[${i}].startsWith('✓')`;
+    for (let k = 0; k < 5 && !await page.ev(picked); k++) {
+      await wait(700); await page.until(CAN_PICK, 10000);
+      await click(page, 'btnZoomHere'); await wait(500);
+    }
+    if (!await page.ev(picked)) throw new Error('추천 프레임을 받지 못했다');
+  }
+  return page.ev(`__map.look()`);
+}
+
+async function searchByAi(page) {
+  if (!await page.ev(SHOWN('btnAiBall'))) return null;
+  await click(page, 'btnAiBall'); await wait(500);
+  const done = await page.until(SEARCHED, MEASURE_MS);
+  await wait(700);
+  const byAi = await page.ev(`(async () => { const t = (await __map.mod('page-autoball')).autoThrow(); return t && t.byAi; })()`);
+  return { ...(done ? {} : { stuck: true }), byAi, ...await page.ev(`__map.look()`) };
+}
+
+async function speedOne(page, port, job) {
+  const t0 = Date.now(), got = await analyzeClip(page, port, job);
+  if (!got) return notOpened(page);
+  const plain = await visit(page, '구속'), plainTaken = await takeSuggested(page);
+  const ai = await searchByAi(page), aiTaken = ai && await takeSuggested(page);
+  await page.ev(`localStorage.removeItem('sl_motion_aiball')`);   // 다음 영상도 AI 를 누르기 전부터 본다
+  return { ...got, plain, plainTaken, ai, aiTaken, ms: Date.now() - t0 };
+}
+
+// 중계 구속을 아는, 미트까지 간 공의 영상 id
+function broadcastIds() {
+  const read = (file) => JSON.parse(fs.readFileSync(path.join(HOME, file), 'utf8')), names = read('names.json');
+  return read('broadcast.json').filter((r) => !r.bat).map((r) => names[r.name]);
+}
+
 // ── 돌리기 ────────────────────────────────────────────────────
 const readLines = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 
@@ -317,6 +370,7 @@ const JOBS = {
   auto: { one: autoOne, has: () => true },
   hand: { one: handOne, has: ({ look }) => Boolean(look && (look.b || look.spin)) },
   move: { one: moveOne, has: ({ look }) => Boolean(look && look.move) },
+  speed: { one: speedOne, has: ({ id }) => broadcastIds().includes(id) },
 };
 
 async function runAll(name, chromes, only) {
@@ -334,4 +388,4 @@ async function runAll(name, chromes, only) {
 
 const { values, positionals: [command, ...only] } = parseArgs({ allowPositionals: true, options: { chromes: { type: 'string', default: '2' } } });
 if (JOBS[command]) await runAll(command, Number(values.chromes), only);
-else { console.error('사용법: measure-map.mjs auto|hand|move (표는 measure-report.mjs)'); process.exitCode = 1; }
+else { console.error('사용법: measure-map.mjs auto|hand|move|speed (표는 measure-report.mjs)'); process.exitCode = 1; }

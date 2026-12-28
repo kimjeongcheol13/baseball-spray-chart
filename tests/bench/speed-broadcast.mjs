@@ -4,6 +4,7 @@
 //  기록은 저장소 밖 <홈>/spraylab-measure/broadcast.json 에 있다:
 //   [{ name: '중계-13', from: '나', fps(앱이 본 값), real(서로 다른 장이 1초에 몇 장), a, b(앱 프레임 번호), bat(배트에 맞은 공), shown, unit: 'km/h' | 'mph', by: '기록' | '새로' }]
 //   미트에 들어간 공의 a · b 는 다시 읽은 값(첫째 읽기)이고, a2 = ① 둘째 읽기, was = 전에 쓴 [a, b](by 가 읽은 값)
+//  앱이 저절로 낸 구속(「앱이 저절로 낸 구속」 절)은 measure-map.mjs speed 가 실제 화면에서 받아 적은 speed.jsonl 을 읽는다(없으면 그 표는 건너뛴다)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,7 +12,8 @@ import path from 'node:path';
 import { pitchSpeed, releaseSpeed } from '../../js/motion/experiments.js';
 import { FLIGHT_M } from './pitch-synth.mjs';
 
-const FILE = path.join(process.env.SPRAYLAB_MEASURE || path.join(os.homedir(), 'spraylab-measure'), 'broadcast.json');
+const HOME = process.env.SPRAYLAB_MEASURE || path.join(os.homedir(), 'spraylab-measure');
+const FILE = path.join(HOME, 'broadcast.json'), SCREENS = path.join(HOME, 'speed.jsonl');
 const BAT_AHEAD_M = 0.43;      // page-experiments.js 와 같은 값
 const KMH_PER_MPH = 1.609344;
 const NEAR_KMH = 5;
@@ -104,3 +106,107 @@ show('한 장 잘못 고르면', SLIP_HEAD, [['표 그대로', 0], ['비행이 �
 const parted = mitt.map((r, i) => [r, second[i]]).filter(([p, q]) => p.a !== q.a);
 const gapText = ([p, q]) => `${p.name} ${(q.a - p.a) * p.real / p.fps}장 ${signed(q.kmh - p.kmh)}km/h`;
 console.log(`\n① 두 읽기: 같은 장 ${mitt.length - parted.length}/${mitt.length} · 다른 공 ${parted.map(gapText).join(' · ')}`);
+
+// ── 앱이 저절로 낸 구속 ─────────────────────────────────────────
+// 화면(speed.jsonl)에 뜬 글에서 숫자와 추천 프레임을 읽는다. 여기서 다시 계산하지 않는다
+const NUMBER = /약 (\d+) km\/h \(범위 (\d+)~(\d+)\)/, FRAME = /(\d+)번째 프레임/;
+
+function shownIn(clip, screen) {
+  const m = screen && NUMBER.exec(screen.result);
+  if (!m) return null;
+  const [kmh, low, high] = m.slice(1).map(Number);
+  return { gun: clip.gun, kmh, low, high, diff: kmh - clip.gun, inside: low <= clip.gun && clip.gun <= high };
+}
+
+// 추천 ① · ② 가 다시 읽은 값보다 몇 장 늦나(+ 늦음 · − 이름). 서로 다른 장으로 센다(같은 장이 두 번씩 든 영상도)
+function lateBy(clip, screen) {
+  const found = screen && screen.got.slice(0, 2).map((g) => FRAME.exec(g));
+  if (!found || !found.every(Boolean)) return null;
+  const at = (frame, fps) => (frame + 0.5) / fps;
+  return [clip.a, clip.b].map((frame, i) => Math.round((at(+found[i][1], screen.fps) - at(frame, clip.fps)) * clip.real));
+}
+
+// 숫자가 없을 때 화면에 뜬 글
+const whyNone = (screen) => `「${screen.zoom ? screen.result : screen.auto}」`;
+
+function readScreens() {
+  const names = JSON.parse(fs.readFileSync(path.join(HOME, 'names.json'), 'utf8')), last = new Map();
+  for (const line of fs.readFileSync(SCREENS, 'utf8').split('\n').filter(Boolean)) { const r = JSON.parse(line); last.set(r.id, r); }
+  return mitt.map((clip) => {
+    const run = last.get(names[clip.name]);
+    if (!run || !run.opened) return null;
+    const { plain, plainTaken, ai, aiTaken } = run, end = ai ? aiTaken : plainTaken;
+    return {
+      clip, fps: plain.fps, byAi: Boolean(ai && ai.byAi),
+      ga: shownIn(clip, ai), gaWhy: whyNone(ai || plain),
+      na: shownIn(clip, end), naWhy: end ? whyNone(end) : '받을 추천이 없음', late: lateBy(clip, end),
+      move: shownIn(clip, plainTaken), moveLate: lateBy(clip, plainTaken),   // AI 를 누르기 전
+    };
+  });
+}
+
+// 화면에 뜬 글은 길어서 표에는 번호로 적고, 글은 「숫자가 안 나온 까닭」 표에 그대로 둔다
+const texts = [];
+function textNo(why) {
+  if (!texts.includes(why)) texts.push(why);
+  return `글${texts.indexOf(why) + 1}`;
+}
+const shotCell = (n, why) => (n ? `${n.kmh} (${n.low}~${n.high})` : `안 나옴(${textNo(why)})`);
+const diffCell = (n) => (n ? signed(n.diff) : '-'), insideCell = (n) => (n ? (n.inside ? '예' : '아니요') : '-');
+const lateCell = (v) => (v === 0 ? '같음' : `${Math.abs(v)}장 ${v < 0 ? '이름' : '늦음'}`);
+const SCREEN_HEAD = ['영상', '앱이 본 fps', '가', '나', '중계 화면', '차이 가 / 나', '범위가 담음 가 / 나', '앱의 ①', '앱의 ②', '공을 찾은 것'];
+const screenRow = (r) => [r.clip.name, r.fps, shotCell(r.ga, r.gaWhy), shotCell(r.na, r.naWhy), gunCell(r.clip), `${diffCell(r.ga)} / ${diffCell(r.na)}`,
+  `${insideCell(r.ga)} / ${insideCell(r.na)}`, ...(r.late ? r.late.map(lateCell) : ['-', '-']), r.late ? (r.byAi ? 'AI' : '움직임') : '-'];
+
+const SCREEN_SUM_HEAD = ['읽기', '숫자가 나온 영상', '차이 가운데값', '차이 평균', '가장 큰 차이', '±5km/h 안', '범위가 담음', '범위 폭 가운데값'];
+function screenSum(name, total, ns) {
+  if (!ns.length) return [name, `0/${total}`, ...Array(6).fill('-')];
+  const diffs = ns.map((r) => r.diff), worst = diffs.reduce((p, q) => (Math.abs(q) > Math.abs(p) ? q : p));
+  return [name, `${ns.length}/${total}`, ...[median(diffs), mean(diffs), worst].map((v) => signed(v, 1)),
+    share(ns, (r) => Math.abs(r.diff) <= NEAR_KMH), share(ns, (r) => r.inside), median(ns.map((r) => r.high - r.low))];
+}
+
+const LATE_HEAD = ['추천', '추천이 나온 영상', '이름', '같음', '늦음', '장 차이(영상마다)'];
+const SIGNS = [(v) => v < 0, (v) => v === 0, (v) => v > 0];
+const lateRow = (name, ls) => [name, ls.length, ...SIGNS.map((test) => ls.filter(test).length), sorted(ls).map((v) => signed(v)).join(' · ')];
+
+// 앱의 추천에서 한쪽만 다시 읽은 값으로 바꾸면 숫자가 어떻게 되나 — 이 표만 계산 함수로 따져 본 것이다(화면에서 본 숫자가 아니다)
+const HIDE_KMH = 150;   // page-experiments.js AUTO_END_KMH: 범위 아래쪽 평균이 이보다 빠르면 숫자를 숨긴다
+function fixed({ clip, late }, [keepA, keepB]) {
+  const [a, b] = late.map((n) => n * clip.fps / clip.real);
+  return measure({ ...clip, a: clip.a + (keepA ? a : 0), b: clip.b + (keepB ? b : 0) });
+}
+function fixRow(runs, name, keep) {
+  const got = runs.map((r) => fixed(r, keep));
+  return screenSum(name, got.length, got.filter((r) => r.avgLow <= HIDE_KMH));
+}
+
+function noneRows(runs, name, key, why) {
+  const groups = Object.groupBy(runs.filter((r) => !r[key]), (r) => r[why]);
+  return Object.entries(groups).map(([text, rs]) => [name, textNo(text), rs.length, text]);
+}
+
+function showScreens() {
+  const read = readScreens(), runs = read.filter(Boolean);
+  const of = (key) => runs.map((r) => r[key]).filter(Boolean), found = runs.filter((r) => r.late);
+  if (runs.length < read.length) console.log(`\n(화면에서 아직 못 돌린 영상 ${read.length - runs.length}개)`);
+  show('앱이 저절로 낸 구속 · 영상마다', SCREEN_HEAD, runs.map(screenRow));
+  show('앱이 저절로 낸 구속 · 요약', SCREEN_SUM_HEAD, [
+    screenSum('가 · AI 공 찾기로 바로', runs.length, of('ga')),
+    screenSum('나 · 추천 ①② 그대로', runs.length, of('na')),
+    screenSum('참고: AI 없이(폰) 추천 그대로', runs.length, of('move')),
+    screenSum('다시 읽기 첫째', mitt.length, mitt),
+    screenSum('다시 읽기 첫째 · 나에서 숫자가 나온 영상만', mitt.length, runs.filter((r) => r.na).map((r) => r.clip)),
+  ]);
+  show('앱의 ① · ② 가 어느 쪽으로 틀렸나', LATE_HEAD, [['', 'late'], [' · AI 없이', 'moveLate']]
+    .flatMap(([tail, key]) => ['①', '②'].map((mark, i) => lateRow(mark + tail, of(key).map((l) => l[i])))));
+  show('숫자가 안 나온 까닭', ['', '글', '영상', '화면에 뜬 글'], [...noneRows(runs, '가', 'ga', 'gaWhy'), ...noneRows(runs, '나', 'na', 'naWhy')]);
+  const count = (a, b) => found.filter(({ late }) => Boolean(late[0]) === a && Boolean(late[1]) === b).length;
+  console.log(`\n추천이 나온 ${found.length}개: ①만 틀림 ${count(true, false)} · ②만 틀림 ${count(false, true)} · 둘 다 틀림 ${count(true, true)} · 둘 다 같음 ${count(false, false)}`);
+  show('한쪽만 고치면(계산으로 따져 본 것)', ['고른 장', ...SCREEN_SUM_HEAD.slice(1)], [
+    fixRow(found, '앱의 ① · ② 그대로', [true, true]), fixRow(found, '①만 다시 읽은 값으로', [false, true]),
+    fixRow(found, '②만 다시 읽은 값으로', [true, false]), fixRow(found, '둘 다 다시 읽은 값으로', [false, false]),
+  ]);
+}
+
+if (fs.existsSync(SCREENS)) showScreens();

@@ -61,6 +61,7 @@
       var lines = Math.round(small.getBoundingClientRect().height / parseFloat(css.lineHeight));
       ok(lines <= (maxLines || 2), at + lines + '줄 — ' + small.textContent);
       ok(nameLines(small).every(function (n) { return n === 1; }), at + '버튼 이름이 안 끊긴다 — ' + small.textContent);
+      ok(small.scrollWidth <= small.clientWidth && small.getBoundingClientRect().right <= width, at + '옆으로 안 잘린다');
     });
     ok(parseFloat(css.fontSize) < parseFloat(win.getComputedStyle($('expResult')).fontSize), why + ': 작은 글씨');
   }
@@ -503,8 +504,8 @@
   });
 
   test('초당 50장 미만 영상은 숫자 밑에 한 장 차이가 몇 % 인지 알린다 — 숫자 · 저장은 그대로, 50장부터 · 슬로 배수로 채운 영상은 없다', async function () {
-    var note = function () { return [].map.call(win.document.querySelectorAll('#expResult small'), function (s) { return s.textContent; }).filter(function (s) { return /초당/.test(s); }).join('|'); };
-    var says = function (n, percent) { return '이 영상은 초당 ' + n + '장이라 한 장 차이가 약 ' + percent + '%예요. 슬로모션이 아닌 일반 촬영 60fps로 찍으면 더 정확해요.'; };
+    var note = function () { return [].map.call(win.document.querySelectorAll('#expResult small'), function (s) { return s.textContent.replace(/\u00a0/g, ' '); }).filter(function (s) { return /초당/.test(s); }).join('|'); };
+    var says = function (n, percent) { return '이 영상은 초당 ' + n + '장이라 한 장 차이가 약 ' + percent + '%예요. 슬로모션이 아닌 일반 촬영 60fps로 찍으면 더 정확해요. 슬로모션 영상이면 위 「촬영 속도」를 먼저 골라 주세요.'; };
     var slow = win.document.querySelector('[name=slow]'), flight = win.document.querySelector('#expInputs [data-key=flight]'), meters = flight.value;
     var setTo = async function (box, value) { box.value = String(value); box.dispatchEvent(new win.Event('change', { bubbles: true })); await settle(); };
     // 1초(① )부터 frames 장 뒤(② )까지 고른다
@@ -520,7 +521,7 @@
     };
     eq(await measure(30, 14), says(30, 7), '30fps 14장');
     eq([speeds(), $('stuffSave').disabled], [speedsAt(16.94, 14, 30), false], '숫자는 그대로 · 저장할 수 있다');
-    expectShortGuide('초당 장 수 안내', 3);
+    expectShortGuide('초당 장 수 안내', 4);
     eq(await measure(30, 20), says(30, 5), '느린 공은 한 장의 몫이 작다');
     eq(await measure(24, 12), says(24, 8), '24fps');
     eq([await measure(50, 24), await measure(60, 28)], ['', ''], '50장부터는 없다');

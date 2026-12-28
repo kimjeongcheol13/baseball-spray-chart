@@ -1200,7 +1200,7 @@ const FEW_FPS = 50;
 function fewFramesNote(r) {
   const shot = Math.round(fps() * options().slow);
   if (shot >= FEW_FPS || isByAi()) return [];
-  return [node('small', '', `이 영상은 초당 ${shot}장이라 한 장 차이가 약 ${Math.round(100 / r.frames)}%예요. 슬로모션이 아닌 일반 촬영 60fps로 찍으면 더 정확해요.`)];
+  return [node('small', '', keepNames(`이 영상은 초당 ${shot}장이라 한 장 차이가 약 ${Math.round(100 / r.frames)}%예요. 슬로모션이 아닌 일반 촬영 60fps로 찍으면 더 정확해요. 슬로모션 영상이면 위 「촬영 속도」를 먼저 골라 주세요.`))];
 }
 
 function renderResult(r) {

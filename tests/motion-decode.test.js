@@ -104,11 +104,13 @@
       return { 'true,false,false': '빨', 'false,true,false': '초', 'false,false,true': '파', 'true,true,false': '노' }[[c[0] > 128, c[1] > 128, c[2] > 128].join()] || '?';
     }).join('');
   }
-  // 그 각도로 찍은 영상을 읽는다 → [decodeAt 의 결과, 칸마다 본 네 귀퉁이]. deaf = 돌려 풀기(rotation)를 모르는 브라우저
+  // 그 각도로 찍은 영상을 읽는다 → [decodeAt 의 결과, 칸마다 본 네 귀퉁이]
+  //  · deaf = 돌려 풀기(rotation)를 모르는 브라우저 · 'lies' = 할 수 있다고 하고는 누운 채 내놓는 브라우저
   async function readTurned(turn, deaf) {
     var F = await import('/tests/fake-video.js'), real = window.VideoDecoder, seen = [];
     var side = turn === 90 || turn === 270, w = side ? 240 : 320, h = side ? 320 : 240;
     window.VideoDecoder = F.fakeDecoder([{}], lying, deaf);
+    if (deaf === 'lies') window.VideoDecoder.isConfigSupported = async function (config) { return { supported: true, config: config }; };
     try {
       var done = await D.decodeAt(F.mp4(10, 6, 3, ROWS[turn]), { videoWidth: w, videoHeight: h }, [0.05, 0.25, 0.45], function (k, frame) { seen.push(cornersOf(frame, w, h)); });
       return [done, seen];
@@ -124,6 +126,12 @@
   test('돌려 풀기를 모르는 브라우저면 누운 그림을 쓰지 않고 옮겨 읽기로 · 안 돌린 영상은 그대로 읽는다', async function () {
     for (var turn of [90, 180, 270]) eq(await readTurned(turn, true), [false, []], turn + '도');
     eq((await readTurned(0, true))[0], true, '안 돌린 영상');
+  });
+
+  test('돌려 푼다고 하고 누운 그림을 내놓으면, 크기가 같은 180도라도 쓰지 않고 던진다(부른 쪽이 옮겨 읽는다)', async function () {
+    var said = '';
+    try { await readTurned(180, 'lies'); } catch (e) { said = e.message; }
+    ok(said.indexOf('방향') > 0, '던진 말: ' + said);
   });
 
   test('화면 행렬 → 각도: 뒤집기 · 늘리기 · 옮기기만 있으면 null(옮겨 읽기로) · 음수를 부호 없는 수로 읽어도 같다', function () {

@@ -5,7 +5,8 @@
 //  · 화면의 영상 요소가 그 시각에 보여 주는 프레임(시각 t 이하에서 가장 늦게 시작하는 프레임)을 똑같이 고른다
 //  · 보통 mp4 와 조각난 mp4(유튜브 등에서 받은 영상: 프레임 위치표가 조각마다 있다)를 읽는다
 //  · 못 쓰는 경우는 false → 옮겨 읽기로 돌아간다:
-//    WebCodecs 없음 · mp4 가 아님 · 돌려 찍은 영상인데 돌려 풀기를 못 하는 브라우저 · 뒤집거나 늘린 영상 · 크기가 다름 · 못 푸는 코덱 · 읽을 데이터가 너무 큼
+//    WebCodecs 없음 · mp4 가 아님 · 돌려 찍은 영상인데 브라우저가 돌려 풀기를 모름 · 뒤집거나 늘린 영상 · 크기가 다름 · 못 푸는 코덱 ·
+//    읽을 데이터가 너무 큼
 //  · 12-02 확인: 영상 5개(보통 1 · 조각난 4) 3초 구간에서 옮겨 읽은 프레임과 픽셀까지 같았고,
 //    선수 네모 있음 · 없음 모두 관절 좌표가 같았다
 //  · mp4 상자 읽기는 mp4box.js(BSD-3-Clause). 쓸 때만 받는다. 버전은 고정한다
@@ -325,7 +326,7 @@ export function turnOf(matrix) {
 }
 
 // 이 영상을 차례대로 풀 수 있는지 보고 준비한다 → 준비물 또는 null
-//  · 돌려 찍은 영상은 디코더가 프레임을 세워서 내놓게 한다(rotation) — 돌리지 않은 같은 영상과 그림이 똑같다(시험 영상 22개, 2026-12-28 · #602)
+//  · 돌려 찍은 영상은 디코더가 프레임을 세워서 내놓게 한다(rotation) — 자세 · 화면 숫자 · 신뢰도가 돌림 표시 없는 같은 영상과 같았다(22개, #602)
 async function prepare(blob, video) {
   if (typeof VideoDecoder === 'undefined' || typeof EncodedVideoChunk === 'undefined') return skip('WebCodecs 없음');
   const opened = await openTrack(blob, () => withTimeout(loadLib(), LIB_TIMEOUT_MS, 'mp4box.js 를 아직 못 받았다'));
@@ -340,7 +341,7 @@ async function prepare(blob, video) {
     rotated: turn === null ? '돌리기만이 아님' : turn, samples: samples.length,
   });
   if (!samples.length) return skip('프레임 위치표가 없음');
-  if (turn === null) return skip('뒤집거나 늘린 영상');
+  if (turn === null) return skip('뒤집거나 늘리거나 민 영상');
   if (!sameSize) return skip(`크기가 다름 ${width}x${height}`);
   const { DataStream, Endianness } = await loadLib();
   const config = {
@@ -475,7 +476,7 @@ async function runDecoder(blob, prep, plan, each, order, shouldStop) {
 // 디코더와 그 출력: 풀린 프레임 중 쓸 것만 held 에 모은다
 //  · wait() 는 무슨 일이 생기면 끝나고, STALL_MS 동안 아무 일도 없으면 던진다
 //  · 디코더 탓인 오류에는 decoder 표시를 단다(멈춘 것은 stalled 도) → decodeOn 이 새 디코더로 이어 간다
-function openDecoder({ width, height }, { byStamp, wanted }) {
+function openDecoder({ config, width, height }, { byStamp, wanted }) {
   const io = { held: [], failed: null, flushed: false, wake: () => {} };
   io.nudge = () => { const w = io.wake; io.wake = () => {}; w(); };
   io.fail = (e) => { io.failed = io.failed || e; io.nudge(); };
@@ -483,7 +484,8 @@ function openDecoder({ width, height }, { byStamp, wanted }) {
   const output = (frame) => {
     const i = byStamp.get(frame.timestamp);
     const sameSize = frame.displayWidth === width && frame.displayHeight === height;
-    if (!sameSize) io.fail(new Error('풀린 프레임 크기가 영상과 다르다'));
+    const upright = (frame.rotation || 0) === config.rotation;   // 180도는 크기로 못 가린다
+    if (!sameSize || !upright) io.fail(new Error('풀린 프레임의 크기나 방향이 영상과 다르다'));
     if (wanted.has(i) && !io.failed) io.held.push({ i, frame }); else frame.close();
     io.nudge();
   };

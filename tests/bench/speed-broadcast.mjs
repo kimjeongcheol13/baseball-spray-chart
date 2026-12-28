@@ -166,11 +166,15 @@ function screenSum(name, total, ns) {
     share(ns, (r) => Math.abs(r.diff) <= NEAR_KMH), share(ns, (r) => r.inside), median(ns.map((r) => r.high - r.low))];
 }
 
-const LATE_HEAD = ['추천', '추천이 나온 영상', '이름', '같음', '늦음', '장 차이(영상마다)'];
+const LATE_HEAD = ['추천', '추천이 나온 영상', '이름', '같음', '늦음', '틀린 장 수(영상마다)', '초로 보면'];
 const SIGNS = [(v) => v < 0, (v) => v === 0, (v) => v > 0];
-const lateRow = (name, ls) => [name, ls.length, ...SIGNS.map((test) => ls.filter(test).length), sorted(ls).map((v) => signed(v)).join(' · ')];
+// lates = [장 수, 실제 초당 장 수][] — 한 장이 1/30초인 영상과 1/60초인 영상이 섞여 있어 초로도 적는다
+function lateRow(name, lates) {
+  const frames = lates.map(([n]) => n), list = (xs, digits) => sorted(xs).filter(Boolean).map((v) => signed(v, digits)).join(' · ');
+  return [name, lates.length, ...SIGNS.map((test) => frames.filter(test).length), list(frames), list(lates.map(([n, real]) => n / real), 2)];
+}
 
-// 앱의 추천에서 한쪽만 다시 읽은 값으로 바꾸면 숫자가 어떻게 되나 — 이 표만 계산 함수로 따져 본 것이다(화면에서 본 숫자가 아니다)
+// 나에서 숫자가 나온 영상만: 앱의 추천에서 한쪽만 다시 읽은 값으로 바꾸면 숫자가 어떻게 되나 — 이 표만 계산 함수로 따져 본 것이다(화면에서 본 숫자가 아니다)
 const HIDE_KMH = 150;   // page-experiments.js AUTO_END_KMH: 범위 아래쪽 평균이 이보다 빠르면 숫자를 숨긴다
 function fixed({ clip, late }, [keepA, keepB]) {
   const [a, b] = late.map((n) => n * clip.fps / clip.real);
@@ -188,24 +192,27 @@ function noneRows(runs, name, key, why) {
 
 function showScreens() {
   const read = readScreens(), runs = read.filter(Boolean);
-  const of = (key) => runs.map((r) => r[key]).filter(Boolean), found = runs.filter((r) => r.late);
+  const of = (key) => runs.map((r) => r[key]).filter(Boolean), found = runs.filter((r) => r.late), numbered = runs.filter((r) => r.na);
+  const but = (ns) => { const top = Math.max(...ns.map((r) => Math.abs(r.diff))); return ns.filter((r) => Math.abs(r.diff) < top); };
   if (runs.length < read.length) console.log(`\n(화면에서 아직 못 돌린 영상 ${read.length - runs.length}개)`);
   show('앱이 저절로 낸 구속 · 영상마다', SCREEN_HEAD, runs.map(screenRow));
   show('앱이 저절로 낸 구속 · 요약', SCREEN_SUM_HEAD, [
     screenSum('가 · AI 공 찾기로 바로', runs.length, of('ga')),
     screenSum('나 · 추천 ①② 그대로', runs.length, of('na')),
+    screenSum('가에서 가장 크게 틀린 하나를 빼면', runs.length, but(of('ga'))),
+    screenSum('나에서 가장 크게 틀린 하나를 빼면', runs.length, but(of('na'))),
     screenSum('참고: AI 없이(폰) 추천 그대로', runs.length, of('move')),
     screenSum('다시 읽기 첫째', mitt.length, mitt),
-    screenSum('다시 읽기 첫째 · 나에서 숫자가 나온 영상만', mitt.length, runs.filter((r) => r.na).map((r) => r.clip)),
+    screenSum('다시 읽기 첫째 · 나에서 숫자가 나온 영상만', mitt.length, numbered.map((r) => r.clip)),
   ]);
   show('앱의 ① · ② 가 어느 쪽으로 틀렸나', LATE_HEAD, [['', 'late'], [' · AI 없이', 'moveLate']]
-    .flatMap(([tail, key]) => ['①', '②'].map((mark, i) => lateRow(mark + tail, of(key).map((l) => l[i])))));
+    .flatMap(([tail, key]) => ['①', '②'].map((mark, i) => lateRow(mark + tail, runs.filter((r) => r[key]).map((r) => [r[key][i], r.clip.real])))));
   show('숫자가 안 나온 까닭', ['', '글', '영상', '화면에 뜬 글'], [...noneRows(runs, '가', 'ga', 'gaWhy'), ...noneRows(runs, '나', 'na', 'naWhy')]);
   const count = (a, b) => found.filter(({ late }) => Boolean(late[0]) === a && Boolean(late[1]) === b).length;
   console.log(`\n추천이 나온 ${found.length}개: ①만 틀림 ${count(true, false)} · ②만 틀림 ${count(false, true)} · 둘 다 틀림 ${count(true, true)} · 둘 다 같음 ${count(false, false)}`);
   show('한쪽만 고치면(계산으로 따져 본 것)', ['고른 장', ...SCREEN_SUM_HEAD.slice(1)], [
-    fixRow(found, '앱의 ① · ② 그대로', [true, true]), fixRow(found, '①만 다시 읽은 값으로', [false, true]),
-    fixRow(found, '②만 다시 읽은 값으로', [true, false]), fixRow(found, '둘 다 다시 읽은 값으로', [false, false]),
+    fixRow(numbered, '앱의 ① · ② 그대로', [true, true]), fixRow(numbered, '①만 다시 읽은 값으로', [false, true]),
+    fixRow(numbered, '②만 다시 읽은 값으로', [true, false]), fixRow(numbered, '둘 다 다시 읽은 값으로', [false, false]),
   ]);
 }
 

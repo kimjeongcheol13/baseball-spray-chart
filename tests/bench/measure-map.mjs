@@ -4,6 +4,7 @@
 //  손으로: node tests/bench/measure-map.mjs hand [--chromes 2]   사람이 눈으로 본 프레임(clips.json 의 look)을 구속 · 회전수 손 칸에 그대로 눌러 숫자가 나와 저장되나를 적는다
 //          node tests/bench/measure-map.mjs move [--chromes 2]   무브먼트 칸도 같은 식으로(눈으로 본 투수판 끝 · 공 자리를 누른다)
 //  저절로: node tests/bench/measure-map.mjs speed [--chromes 2]  중계 구속을 아는 공(broadcast.json)만 — 사람이 프레임을 고르지 않고 구속 칸이 내는 것(표는 speed-broadcast.mjs)
+//          node tests/bench/measure-map.mjs end [--chromes 2]    같은 공에서 AI 가 장마다 본 공과 앱이 이어 쓴 공(표는 speed-broadcast.mjs)
 //  표:     node tests/bench/measure-report.mjs                   docs/MEASURE_MAP.md 에 넣을 표
 //  중간에 멈춰도 된다 — 같은 명령을 다시 치면 안 잰 것(안 열린 영상 포함)만 잰다. 영상 목록 · 결과는 저장소 밖 <홈>/spraylab-measure (SPRAYLAB_MEASURE 로 바꾼다)
 import http from 'node:http';
@@ -333,6 +334,39 @@ async function speedOne(page, port, job) {
   return { ...got, plain, plainTaken, ai, aiTaken, ms: Date.now() - t0 };
 }
 
+// AI 가 장마다 본 공 [x, y, 확신](앱이 본 그림의 px)을 앱 밖에서 받아 적는다 — 앱이 받는 답은 그대로다
+//  · 앱이 기다리는 엔진(Promise)의 then 을 바꿔 넘긴다 → 「AI로 공 찾기」를 누르기 전에 부른다
+const WATCH_AI = `(async () => {
+  const shots = window.__shots = [];
+  const loading = (await __map.mod('aiball')).loadFinder(), then = Promise.prototype.then.bind(loading);
+  const watched = (find) => async (...args) => {
+    const balls = await find(...args);
+    shots.push({ balls: balls.map((b) => [b.x, b.y, b.conf]) });
+    return balls;
+  };
+  loading.constructor = undefined;   // 이래야 await 가 아래 then 을 부른다
+  loading.then = (ok, no) => then((find) => ok(watched(find)), no);
+})()`;
+
+// 앱이 이어 쓴 공 [실제 초, x, y] 와 장마다 본 것
+const AI_PATH = `(async () => {
+  const t = (await __map.mod('page-autoball')).autoThrow();
+  if (!t || !t.byAi) return null;
+  const { found, size, staturePx } = t.from;
+  return { size, staturePx, stepS: t.stepS, letGo: found.meet.t, tailCut: t.end.tailCut, path: found.balls.map((b) => [b.t, b.on.x, b.on.y]), shots: __shots };
+})()`;
+
+// AI 가 던진 공을 어디까지 봤나: 분석 → 구속 칸 → 「AI로 공 찾기」
+async function endOne(page, port, job) {
+  const t0 = Date.now(), got = await analyzeClip(page, port, job);
+  if (!got) return notOpened(page);
+  await visit(page, '구속');
+  await page.ev(WATCH_AI);
+  const ai = await searchByAi(page), seen = await page.ev(AI_PATH);
+  await page.ev(`localStorage.removeItem('sl_motion_aiball')`);
+  return { ...got, ai, seen, ms: Date.now() - t0 };
+}
+
 // 중계 구속을 아는, 미트까지 간 공의 영상 id
 function broadcastIds() {
   const read = (file) => JSON.parse(fs.readFileSync(path.join(HOME, file), 'utf8')), names = read('names.json');
@@ -371,6 +405,7 @@ const JOBS = {
   hand: { one: handOne, has: ({ look }) => Boolean(look && (look.b || look.spin)) },
   move: { one: moveOne, has: ({ look }) => Boolean(look && look.move) },
   speed: { one: speedOne, has: ({ id }) => broadcastIds().includes(id) },
+  end: { one: endOne, has: ({ id }) => broadcastIds().includes(id) },
 };
 
 async function runAll(name, chromes, only) {
@@ -388,4 +423,4 @@ async function runAll(name, chromes, only) {
 
 const { values, positionals: [command, ...only] } = parseArgs({ allowPositionals: true, options: { chromes: { type: 'string', default: '2' } } });
 if (JOBS[command]) await runAll(command, Number(values.chromes), only);
-else { console.error('사용법: measure-map.mjs auto|hand|move|speed (표는 measure-report.mjs)'); process.exitCode = 1; }
+else { console.error('사용법: measure-map.mjs auto|hand|move|speed|end (표는 measure-report.mjs)'); process.exitCode = 1; }

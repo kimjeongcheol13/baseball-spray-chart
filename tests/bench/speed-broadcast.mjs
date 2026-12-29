@@ -2,18 +2,21 @@
 // 「구속」 칸 숫자 ↔ 중계 화면에 뜬 구속. docs/SPEED_BENCH.md 「실제 중계 영상 · 중계 구속과 견주기」 의 표를 찍는다. 앱 코드는 바꾸지 않는다. CI 테스트가 아니다
 //  node tests/bench/speed-broadcast.mjs
 //  기록은 저장소 밖 <홈>/spraylab-measure/broadcast.json 에 있다:
-//   [{ name: '중계-13', from: '나', fps(앱이 본 값), real(서로 다른 장이 1초에 몇 장), a, b(앱 프레임 번호), bat(배트에 맞은 공), shown, unit: 'km/h' | 'mph', by: '기록' | '새로' }]
+//   [{ name: '중계-13', from: '나', fps(앱이 본 값), real(서로 다른 장이 1초에 몇 장), a, b(처음부터 센 프레임 번호, fps 로 셈), bat(배트에 맞은 공), shown, unit: 'km/h' | 'mph', by: '기록' | '새로' }]
 //   미트에 들어간 공의 a · b 는 다시 읽은 값(첫째 읽기)이고, a2 = ① 둘째 읽기, was = 전에 쓴 [a, b](by 가 읽은 값)
+//   start = 첫 그림이 늦게 나오는 만큼(초, 없으면 0 — 늦게 시작하는 파일 · 두 장씩 든 그림이 반 칸 밀린 파일) · endWhy = 앱의 ② 가 틀린 까닭(눈으로 보고 앱의 잇기 규칙을 다시 돌려 정했다)
 //  앱이 저절로 낸 구속(「앱이 저절로 낸 구속」 절)은 measure-map.mjs speed 가 실제 화면에서 받아 적은 speed.jsonl 을 읽는다(없으면 그 표는 건너뛴다)
+//  앱이 ② 를 틀릴 때 미리 알아챌 수 있나(「앱이 ②를 틀리게 추천할 때 미리 알 수 있나」 절)는 measure-map.mjs end 의 end.jsonl 을 읽는다
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pitchSpeed, releaseSpeed } from '../../js/motion/experiments.js';
+import { lostNearEnd } from '../../js/motion/mitt-zoom.js';
 import { FLIGHT_M } from './pitch-synth.mjs';
 
 const HOME = process.env.SPRAYLAB_MEASURE || path.join(os.homedir(), 'spraylab-measure');
-const FILE = path.join(HOME, 'broadcast.json'), SCREENS = path.join(HOME, 'speed.jsonl');
+const FILE = path.join(HOME, 'broadcast.json'), SCREENS = path.join(HOME, 'speed.jsonl'), ENDS = path.join(HOME, 'end.jsonl');
 const BAT_AHEAD_M = 0.43;      // page-experiments.js 와 같은 값
 const KMH_PER_MPH = 1.609344;
 const NEAR_KMH = 5;
@@ -118,23 +121,32 @@ function shownIn(clip, screen) {
   return { gun: clip.gun, kmh, low, high, diff: kmh - clip.gun, inside: low <= clip.gun && clip.gun <= high };
 }
 
+// 영상 시각(초)에 보이는 그림이 몇 번째인가 · 다시 읽은 값은 처음부터 센 그림 번호라 첫 그림이 늦게 나오는 파일(start)도 그대로다
+const pictureAt = (t, { start = 0, real }) => Math.floor((t - start) * real + 0.01);
+const truePicture = (frame, { fps, real }) => Math.floor((frame + 0.5) * real / fps);
+
 // 추천 ① · ② 가 다시 읽은 값보다 몇 장 늦나(+ 늦음 · − 이름). 서로 다른 장으로 센다(같은 장이 두 번씩 든 영상도)
 function lateBy(clip, screen) {
   const found = screen && screen.got.slice(0, 2).map((g) => FRAME.exec(g));
   if (!found || !found.every(Boolean)) return null;
-  const at = (frame, fps) => (frame + 0.5) / fps;
-  return [clip.a, clip.b].map((frame, i) => Math.round((at(+found[i][1], screen.fps) - at(frame, clip.fps)) * clip.real));
+  return [clip.a, clip.b].map((frame, i) => pictureAt((+found[i][1] + 0.5) / screen.fps, clip) - truePicture(frame, clip));
 }
 
 // 숫자가 없을 때 화면에 뜬 글
 const whyNone = (screen) => `「${screen.zoom ? screen.result : screen.auto}」`;
 
-function readScreens() {
+// 영상마다 마지막으로 열린 기록: 영상 → 기록
+function lastRuns(file) {
   const names = JSON.parse(fs.readFileSync(path.join(HOME, 'names.json'), 'utf8')), last = new Map();
-  for (const line of fs.readFileSync(SCREENS, 'utf8').split('\n').filter(Boolean)) { const r = JSON.parse(line); last.set(r.id, r); }
+  for (const line of fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)) { const r = JSON.parse(line); if (r.opened) last.set(r.id, r); }
+  return ({ name }) => last.get(names[name]);
+}
+
+function readScreens() {
+  const runOf = lastRuns(SCREENS);
   return mitt.map((clip) => {
-    const run = last.get(names[clip.name]);
-    if (!run || !run.opened) return null;
+    const run = runOf(clip);
+    if (!run) return null;
     const { plain, plainTaken, ai, aiTaken } = run, end = ai ? aiTaken : plainTaken;
     return {
       clip, fps: plain.fps, byAi: Boolean(ai && ai.byAi),
@@ -216,4 +228,90 @@ function showScreens() {
   ]);
 }
 
+// ── 앱이 ② 를 틀릴 때 미리 알 수 있나 ──────────────────────────────
+// 「끝 공 뒤로도 공이 보였나」: 앱이 쓴 마지막 공 뒤로 AI 가 잇달아 본 공의 수
+//  · 다음 공은 마지막 두 공의 빠르기로 내다본 자리 곁이어야 한다 — 한 걸음의 DRIFT + 공 반 개(autoball.js follow 와 같은 값) · 한 장이라도 못 보면 끝
+const DRIFT = 0.25, BALL_OF_BODY = 0.073 / 1.7;   // 공 지름 ÷ 투수 키(앱이 어림하는 값)
+const SAME_PX = 0.03, MORE_BALLS = 2;             // 이만큼 더 봤으면 일찍 끊긴 것으로 본다(22개를 보고 정한 값)
+
+function moreAfter({ path: balls, shots, staturePx }, clip) {
+  const where = ([, x, y]) => shots.findIndex((s) => s.balls.some((b) => Math.hypot(b[0] - x, b[1] - y) < SAME_PX));
+  const first = balls[0], end = balls[balls.length - 1], k0 = where(first), k1 = where(end);
+  const step = (end[0] - first[0]) / (k1 - k0), pic = (t) => pictureAt(t, clip);
+  let [a, b] = balls.slice(-2), n = 0;
+  for (let k = k1 + 1; k < shots.length; k++) {
+    const t = end[0] + (k - k1) * step;
+    if (pic(t) === pic(b[0])) continue;   // 같은 그림
+    if (pic(t) > pic(b[0]) + 1) break;
+    const u = (t - b[0]) / (b[0] - a[0]), move = [(b[1] - a[1]) * u, (b[2] - a[2]) * u];
+    const off = (q) => Math.hypot(q[0] - b[1] - move[0], q[1] - b[2] - move[1]);
+    const next = shots[k].balls.find((q) => off(q) <= DRIFT * Math.hypot(...move) + BALL_OF_BODY * staturePx / 2);
+    if (!next) continue;
+    [a, b] = [b, [t, next[0], next[1]]]; n++;
+  }
+  return n;
+}
+
+// 움직임으로 찾은 공에 앱이 쓰는 잣대(앱은 AI 가 찾은 공에는 안 쓴다). 넘기는 공은 앱과 같다: 놓는 순간 뒤의 공만
+function lostEnd({ path: balls, letGo, stepS }) {
+  const after = balls.filter(([t], i) => i === balls.length - 1 || t > letGo);
+  return lostNearEnd(after.map(([t]) => ({ t })), stepS);
+}
+
+const hidden = (e) => !e.ga, sawMore = (e) => e.more >= MORE_BALLS;   // hidden = 가에서 숫자를 숨김(추천이 나온 영상에서는 평균 150 초과뿐이다)
+const GAUGES = [
+  ['지금 앱: 평균 150 넘으면 숫자를 숨김', hidden],
+  ['움직임용 잣대: 끝 무렵에 잇달아 2장 못 봄', (e) => e.lost],
+  [`후보 1: 끝 공 뒤로도 공을 ${MORE_BALLS}장 이상 더 봄`, sawMore],
+  ['후보 2: 앱이 길의 끝을 잘라 냄', (e) => e.cut],
+  ['움직임용 잣대 + 후보 1', (e) => e.lost || sawMore(e)],
+  ['지금 앱 + 후보 1', (e) => hidden(e) || sawMore(e)],
+  ['지금 앱 + 움직임용 잣대 + 후보 1', (e) => hidden(e) || e.lost || sawMore(e)],
+];
+
+function readEnds() {
+  const runOf = lastRuns(ENDS), screens = readScreens().filter((r) => r && r.late);
+  const ends = screens.map(({ clip, late, ga }) => {
+    const { seen } = runOf(clip) || {};
+    if (!seen) return null;
+    const lastBall = pictureAt(seen.path[seen.path.length - 1][0], clip);
+    return { clip, ga, late: late[1], end: lastBall - truePicture(clip.b, clip), more: moreAfter(seen, clip), lost: lostEnd(seen), cut: seen.tailCut };
+  }).filter(Boolean);
+  if (ends.length < screens.length) console.log(`\n공 자취 기록이 없어 뺀 영상 ${screens.length - ends.length}개`);
+  return ends;
+}
+
+const beforeCell = (n) => (n === 0 ? '미트 장' : `${Math.abs(n)}장 ${n < 0 ? '앞' : '뒤'}`);
+const numbersOf = (es) => es.map((e) => e.clip.name.slice(3)).join(' · ');
+const caught = (ends, test) => { const hit = ends.filter(test); return `${hit.length}/${ends.length}${hit.length ? ` (${numbersOf(hit)})` : ''}`; };
+
+function showEnds() {
+  const ends = readEnds(), wrong = ends.filter((e) => e.late), right = ends.filter((e) => !e.late), far = wrong.filter((e) => Math.abs(e.late) >= 3);
+  const marks = (e) => GAUGES.slice(0, 4).map(([, test]) => (test(e) ? '걸림' : '-'));
+  show('② 가 틀린 영상 하나씩', ['영상', '중계 화면', '앱의 ②', '앱이 쓴 마지막 공', 'AI가 본 마지막 공', '까닭', '지금 앱', '움직임용', '후보 1', '후보 2'],
+    wrong.map((e) => [e.clip.name, gunCell(e.clip), lateCell(e.late), beforeCell(e.end), beforeCell(e.end + e.more), e.clip.endWhy, ...marks(e)]));
+  show('까닭마다', ['까닭', '개수', '영상'], Object.entries(Object.groupBy(wrong, (e) => e.clip.endWhy)).map(([why, es]) => [why, es.length, numbersOf(es)]));
+  show('잣대마다 · 추천이 나온 영상', ['잣대', '② 가 틀린 것 중 잡음', '3장 이상 틀린 것 중 잡음', '② 가 맞은 것 중 잘못 잡음'],
+    GAUGES.map(([name, test]) => [name, caught(wrong, test), caught(far, test), caught(right, test)]));
+  showNumbered(ends.filter((e) => e.ga));
+  for (const n of [1, 3]) console.log(`\n후보 1 을 ${n}장 이상으로 하면: 틀린 것 ${caught(wrong, (e) => e.more >= n)} · 맞은 것 ${caught(right, (e) => e.more >= n)}`);
+  console.log(`\nAI가 본 마지막 공의 다음 장을 ② 로 했다면 같음 ${caught(ends, (e) => e.end + e.more + 1 === 0)} · 지금 같음 ${right.length}/${ends.length}`);
+}
+
+// 가에서 숫자가 나온 영상 — 숨긴 것이 없으니 「지금 앱」이 든 줄은 뺀다
+function showNumbered(ends) {
+  const outside = ends.filter((e) => !e.ga.inside), inside = ends.filter((e) => e.ga.inside);
+  show('잣대마다 · 가에서 숫자가 나온 영상', ['잣대', '범위 밖이던 것 중 잡음', '범위 안이던 것 중 잡음', '그중 ② 가 맞은 것'],
+    GAUGES.filter(([name]) => !name.startsWith('지금 앱')).map(([name, test]) => [name, caught(outside, test), caught(inside, test), inside.filter((e) => !e.late && test(e)).length]));
+}
+
+function selfCheckEnds() {
+  const clip = { start: 1 / 30, real: 30, fps: 30 }, at = (k) => (k + 1) / 30;   // 0.033초 늦게 시작하는 파일: k 번째 그림의 시각
+  assert.deepEqual([pictureAt(at(5), clip), pictureAt(at(5) + 0.02, clip), truePicture(5, clip), truePicture(11, { real: 30, fps: 60 })], [5, 5, 5, 5]);
+  const shots = [0, 10, 20, 30, 40, 90].map((x) => ({ balls: [[x, 0, 1]] }));   // 앱은 셋째 공까지만 이었고, 두 장 더 보인 뒤 멀리 튄다
+  assert.equal(moreAfter({ path: [0, 1, 2].map((k) => [at(k), k * 10, 0]), shots, staturePx: 100 }, clip), 2);
+}
+
+selfCheckEnds();
 if (fs.existsSync(SCREENS)) showScreens();
+if (fs.existsSync(SCREENS) && fs.existsSync(ENDS)) showEnds();

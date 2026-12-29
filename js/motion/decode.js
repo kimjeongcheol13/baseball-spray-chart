@@ -5,7 +5,8 @@
 //  · 화면의 영상 요소가 그 시각에 보여 주는 프레임(시각 t 이하에서 가장 늦게 시작하는 프레임)을 똑같이 고른다
 //  · 보통 mp4 와 조각난 mp4(유튜브 등에서 받은 영상: 프레임 위치표가 조각마다 있다)를 읽는다
 //  · 못 쓰는 경우는 false → 옮겨 읽기로 돌아간다:
-//    WebCodecs 없음 · mp4 가 아님 · 돌려 찍은 영상 · 크기가 다름 · 못 푸는 코덱 · 읽을 데이터가 너무 큼
+//    WebCodecs 없음 · mp4 가 아님 · 돌려 찍은 영상인데 브라우저가 돌려 풀기를 모름 · 뒤집거나 늘린 영상 · 크기가 다름 · 못 푸는 코덱 ·
+//    읽을 데이터가 너무 큼
 //  · 12-02 확인: 영상 5개(보통 1 · 조각난 4) 3초 구간에서 옮겨 읽은 프레임과 픽셀까지 같았고,
 //    선수 네모 있음 · 없음 모두 관절 좌표가 같았다
 //  · mp4 상자 읽기는 mp4box.js(BSD-3-Clause). 쓸 때만 받는다. 버전은 고정한다
@@ -38,6 +39,8 @@ const GIVE_UP_AFTER = 4;
 // 한 번에 읽을 영상 데이터 상한(키프레임이 아주 드문 큰 파일에서 메모리가 터지지 않게)
 const MAX_SPAN_BYTES = 200 * 1024 * 1024;
 const IDENTITY = [65536, 0, 0, 0, 65536, 0, 0, 0, 0x40000000];
+// 폰을 세워 찍으면 그림은 누운 채 저장되고 「돌려서 보여라」만 행렬로 적힌다. 적힌 a, b, c, d → 시계 방향으로 돌릴 각도
+const TURNS = { '0,1,-1,0': 90, '-1,0,0,-1': 180, '0,-1,1,0': 270 };
 
 const withTimeout = (promise, ms, why) => Promise.race([
   promise,
@@ -315,33 +318,45 @@ function description(trak, DataStream, Endianness) {
 // 못 쓰는 까닭을 진단 정보(콘솔에도)에 남기고 null(옮겨 읽기로 읽는다)
 const skip = (why) => { diagVideo('decode', { used: '아니오', why }); return null; };
 
+// 트랙의 화면 행렬(tkhd) → 돌릴 각도 0 · 90 · 180 · 270, 돌리기만이 아니면(뒤집기 · 늘리기 · 밀기) null
+export function turnOf(matrix) {
+  if (!matrix || IDENTITY.every((x, i) => matrix[i] === x)) return 0;
+  const abcd = [0, 1, 3, 4].map((i) => (matrix[i] | 0) / 65536);   // | 0 = 음수를 부호 없는 수로 읽었어도 되돌린다
+  return TURNS[abcd.join()] || null;
+}
+
 // 이 영상을 차례대로 풀 수 있는지 보고 준비한다 → 준비물 또는 null
+//  · 돌려 찍은 영상은 디코더가 프레임을 세워서 내놓게 한다(rotation) — 자세 · 화면 숫자 · 신뢰도가 돌림 표시 없는 같은 영상과 같았다(22개, #602)
 async function prepare(blob, video) {
   if (typeof VideoDecoder === 'undefined' || typeof EncodedVideoChunk === 'undefined') return skip('WebCodecs 없음');
   const opened = await openTrack(blob, () => withTimeout(loadLib(), LIB_TIMEOUT_MS, 'mp4box.js 를 아직 못 받았다'));
   if (!opened) return skip('mp4 영상 트랙을 못 찾음');
   const { track, trak, samples } = opened;
-  const turned = trak.tkhd.matrix && trak.tkhd.matrix.some((x, i) => x !== IDENTITY[i]);
+  const turn = turnOf(trak.tkhd.matrix);
   const { width, height } = track.video || {};
-  const sameSize = width === video.videoWidth && height === video.videoHeight;
+  const [w, h] = turn === 90 || turn === 270 ? [height, width] : [width, height];   // 세운 뒤의 크기
+  const sameSize = w === video.videoWidth && h === video.videoHeight;
   diagVideo('track', {
     codec: track.codec, coded: `${width}x${height}`, shown: `${video.videoWidth}x${video.videoHeight}`,
-    rotated: Boolean(turned), samples: samples.length,
+    rotated: turn === null ? '돌리기만이 아님' : turn, samples: samples.length,
   });
   if (!samples.length) return skip('프레임 위치표가 없음');
-  if (turned) return skip('돌려 찍은 영상');
+  if (turn === null) return skip('뒤집거나 늘리거나 민 영상');
   if (!sameSize) return skip(`크기가 다름 ${width}x${height}`);
   const { DataStream, Endianness } = await loadLib();
   const config = {
     codec: track.codec, codedWidth: width, codedHeight: height,
     description: description(trak, DataStream, Endianness),
+    rotation: turn,
   };
   const support = await VideoDecoder.isConfigSupported(config).catch(() => null);
   if (!support || !support.supported) return skip('못 푸는 코덱 ' + track.codec);
+  // rotation 을 모르는 브라우저(사파리 · 파이어폭스 · 크롬 137 이하)는 돌려주는 설정에 그 값이 없다 → 누운 그림이 나오므로 쓰지 않는다
+  if (turn && support.config.rotation !== turn) return skip('돌려 풀기를 못 하는 브라우저');
   const { timescale, movie_timescale: movieTimescale, edits } = track;
   const starts = presentTimes(samples, { timescale, movieTimescale, edits });
   diagVideo('decode', { used: '예' });
-  return { config, samples, starts, timescale, width, height };
+  return { config, samples, starts, timescale, width: w, height: h };
 }
 
 // 파일마다 준비는 한 번만(분석 · 다시 읽기마다 moof 를 다시 훑지 않게)
@@ -461,7 +476,7 @@ async function runDecoder(blob, prep, plan, each, order, shouldStop) {
 // 디코더와 그 출력: 풀린 프레임 중 쓸 것만 held 에 모은다
 //  · wait() 는 무슨 일이 생기면 끝나고, STALL_MS 동안 아무 일도 없으면 던진다
 //  · 디코더 탓인 오류에는 decoder 표시를 단다(멈춘 것은 stalled 도) → decodeOn 이 새 디코더로 이어 간다
-function openDecoder({ width, height }, { byStamp, wanted }) {
+function openDecoder({ config, width, height }, { byStamp, wanted }) {
   const io = { held: [], failed: null, flushed: false, wake: () => {} };
   io.nudge = () => { const w = io.wake; io.wake = () => {}; w(); };
   io.fail = (e) => { io.failed = io.failed || e; io.nudge(); };
@@ -469,7 +484,8 @@ function openDecoder({ width, height }, { byStamp, wanted }) {
   const output = (frame) => {
     const i = byStamp.get(frame.timestamp);
     const sameSize = frame.displayWidth === width && frame.displayHeight === height;
-    if (!sameSize) io.fail(new Error('풀린 프레임 크기가 영상과 다르다'));
+    const upright = (frame.rotation || 0) === config.rotation;   // 180도는 크기로 못 가린다
+    if (!sameSize || !upright) io.fail(new Error('풀린 프레임의 크기나 방향이 영상과 다르다'));
     if (wanted.has(i) && !io.failed) io.held.push({ i, frame }); else frame.close();
     io.nudge();
   };

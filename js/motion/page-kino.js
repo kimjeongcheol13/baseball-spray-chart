@@ -6,8 +6,8 @@ import { cropBox } from './view.js?v=18';
 import { momentName } from './metrics.js?v=35';
 import { frameTime } from './timeaxis.js?v=1';
 import { download, canSend, send, stampName } from './fileout.js?v=1';
-import { focusSpan } from './page-marks.js?v=30';
-import { $, el, state, MODE_TEXT } from './page.js?v=57';
+import { focusSpan } from './page-marks.js?v=31';
+import { $, el, state, MODE_TEXT } from './page.js?v=58';
 import { track } from './usage.js?v=1';
 
 const ui = { make: $('btnKino'), send: $('btnKinoSend'), msg: $('markMsg') };

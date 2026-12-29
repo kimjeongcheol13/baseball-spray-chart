@@ -76,6 +76,7 @@ const KINDS = {
     },
     askEarly: ['② 앱이 공을 끝까지 못 따라간 것 같아요.', '▶로 넘기며 미트에 닿은 첫 프레임을 찾아요. 안 보이면 「닿는 순간이 안 보여요」를 눌러요.'],
     askUnsure: ['② 추천이 불확실해요.', '미트에 닿은 첫 프레임을 직접 확인해 주세요.'],   // 끝 무렵에 공을 놓쳤다(lostNearEnd)
+    keptUnsure: '추천이 불확실했어요. 미트에 닿은 장면이 맞는지 다시 확인해 주세요.',   // 그 추천을 그대로 골랐다
     tooFast: ['구속이 158km/h를 넘게 나왔어요.', '끝 프레임이나 놓는 순간을 다시 확인해 주세요.'],
     checkFast: '158km/h를 넘게 나왔어요. 한 장만 달라도 크게 바뀌니 고른 두 프레임을 한 번 더 확인해 주세요.',
     notes: [
@@ -1191,6 +1192,13 @@ function farPickNote() {
   return text ? [node('small', 'warn', text)] : [];
 }
 
+// 불확실하다고 알린 미트 추천을 그대로 골랐으면 숫자 바로 밑에 붙일 알림 [] | [글] — 배트에 맞은 순간으로 골랐으면 미트 이야기가 아니다
+function unsurePickNote() {
+  const { b } = exp.marks;
+  const kept = exp.zoom && exp.zoom.unsure && !b.bat && frameOf(b.t) === exp.zoom.first.b;
+  return kept ? [node('small', 'warn', KINDS.speed.keptUnsure)] : [];
+}
+
 // 막지 않은 구속이 158km/h(평균 150)를 넘으면 숫자 밑에 붙일 알림 [] | [글] — 말이 안 되는 값(sane 아님)은 이미 다시 확인하라고 한다
 const checkFastNote = (r) => (r.sane && speedTooFast(r) ? [node('small', 'warn', KINDS.speed.checkFast)] : []);
 
@@ -1235,7 +1243,7 @@ function renderResult(r) {
   const [text, warn] = resultText(r);
   out.textContent = `${exp.kind === 'launch' ? '미검증' : '추정'} · ${text}`;
   out.append(...speedNote());
-  if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r), ...checkFastNote(r), ...farPickNote(), ...fewFramesNote(r));
+  if (exp.kind === 'speed' && !r.auto) out.append(...knownSlow(r), ...unsurePickNote(), ...checkFastNote(r), ...farPickNote(), ...fewFramesNote(r));
   if (!exp.tracked.has(exp.kind)) { exp.tracked.add(exp.kind); track('motion_experiment', { kind: exp.kind }); }
   return warn;
 }

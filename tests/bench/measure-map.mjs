@@ -4,7 +4,7 @@
 //  손으로: node tests/bench/measure-map.mjs hand [--chromes 2]   사람이 눈으로 본 프레임(clips.json 의 look)을 구속 · 회전수 손 칸에 그대로 눌러 숫자가 나와 저장되나를 적는다
 //          node tests/bench/measure-map.mjs move [--chromes 2]   무브먼트 칸도 같은 식으로(눈으로 본 투수판 끝 · 공 자리를 누른다)
 //  저절로: node tests/bench/measure-map.mjs speed [--chromes 2]  중계 구속을 아는 공(broadcast.json)만 — 사람이 프레임을 고르지 않고 구속 칸이 내는 것(표는 speed-broadcast.mjs)
-//          node tests/bench/measure-map.mjs end [--chromes 2]    같은 공에서 AI 가 장마다 본 공과 앱이 이어 쓴 공(표는 speed-broadcast.mjs)
+//          node tests/bench/measure-map.mjs end [--chromes 2]    앞 · 뒤에서 찍은 투구로 읽힌 영상(auto 를 먼저 돌린다)마다 AI 가 장마다 본 공과 앱이 이어 쓴 공(표는 speed-broadcast.mjs · mitt-fix.mjs)
 //  표:     node tests/bench/measure-report.mjs                   docs/MEASURE_MAP.md 에 넣을 표
 //  중간에 멈춰도 된다 — 같은 명령을 다시 치면 안 잰 것(안 열린 영상 포함)만 잰다. 영상 목록 · 결과는 저장소 밖 <홈>/spraylab-measure (SPRAYLAB_MEASURE 로 바꾼다)
 import http from 'node:http';
@@ -399,13 +399,20 @@ async function worker(port, jobs, one, save) {
   if (page) await page.close();
 }
 
+// 앱이 앞 · 뒤에서 찍은 투구로 읽은 영상인가(auto 의 기록) — 구속 칸에서 홈까지 가는 공을 찾는 것은 이것뿐이다
+let depthIds = null;
+function isDepthPitch({ id }) {
+  depthIds ??= new Set(readLines(path.join(HOME, 'auto.jsonl')).filter((r) => r.view === 'depth' && r.readAs === 'pitch').map((r) => r.id));
+  return depthIds.has(id);
+}
+
 // 명령마다 할 일과, 그 일을 할 수 있는 영상
 const JOBS = {
   auto: { one: autoOne, has: () => true },
   hand: { one: handOne, has: ({ look }) => Boolean(look && (look.b || look.spin)) },
   move: { one: moveOne, has: ({ look }) => Boolean(look && look.move) },
   speed: { one: speedOne, has: ({ id }) => broadcastIds().includes(id) },
-  end: { one: endOne, has: ({ id }) => broadcastIds().includes(id) },
+  end: { one: endOne, has: (clip) => broadcastIds().includes(clip.id) || isDepthPitch(clip) },
 };
 
 async function runAll(name, chromes, only) {

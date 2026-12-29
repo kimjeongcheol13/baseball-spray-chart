@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { pitchSpeed, releaseSpeed } from '../../js/motion/experiments.js';
 import { lostNearEnd } from '../../js/motion/mitt-zoom.js';
 import { FLIGHT_M } from './pitch-synth.mjs';
@@ -100,15 +101,18 @@ const SIDES = [...PARTS, ['전에 「기록」을 쓴 공', old('기록')], ['�
   ['방송 마 · 기록', both(from('마'), old('기록'))], ['방송 마 · 새로', both(from('마'), old('새로'))],
   ['중계 149km/h 이상', (r) => r.gun >= 149], ['중계 149km/h 미만', (r) => r.gun < 149]];
 const show = (title, head, rows) => console.log(`\n${title}\n\n${table(head, rows)}`);
-show('미트에 들어간 공', HEAD, mitt.map(row));
-show('배트에 맞은 공(참고)', HEAD.slice(0, -2), bat.map(batRow));
-show('요약', SUM_HEAD, [...PARTS.flatMap(([n, test]) => READS.map(([k, rs]) => summary(n, k, rs.filter(test)))), summary('배트에 맞은 공(참고)', '전에 쓴 값', bat)]);
-show('묶음마다', SIDE_HEAD, SIDES.map(side));
-show('범위를 얼마까지 줄여도 되나', CUT_HEAD, [...PARTS.map(([n, test]) => cut(n, mitt.filter(test))), cut('전체 · 둘째 읽기', second)]);
-show('한 장 잘못 고르면', SLIP_HEAD, [['표 그대로', 0], ['비행이 한 장 짧게(① 늦게 · ② 일찍)', -1], ['비행이 한 장 길게(① 일찍 · ② 늦게)', 1]].map(slipRow(enough(mitt.map(needOf)))));
-const parted = mitt.map((r, i) => [r, second[i]]).filter(([p, q]) => p.a !== q.a);
-const gapText = ([p, q]) => `${p.name} ${(q.a - p.a) * p.real / p.fps}장 ${signed(q.kmh - p.kmh)}km/h`;
-console.log(`\n① 두 읽기: 같은 장 ${mitt.length - parted.length}/${mitt.length} · 다른 공 ${parted.map(gapText).join(' · ')}`);
+
+function showReads() {
+  show('미트에 들어간 공', HEAD, mitt.map(row));
+  show('배트에 맞은 공(참고)', HEAD.slice(0, -2), bat.map(batRow));
+  show('요약', SUM_HEAD, [...PARTS.flatMap(([n, test]) => READS.map(([k, rs]) => summary(n, k, rs.filter(test)))), summary('배트에 맞은 공(참고)', '전에 쓴 값', bat)]);
+  show('묶음마다', SIDE_HEAD, SIDES.map(side));
+  show('범위를 얼마까지 줄여도 되나', CUT_HEAD, [...PARTS.map(([n, test]) => cut(n, mitt.filter(test))), cut('전체 · 둘째 읽기', second)]);
+  show('한 장 잘못 고르면', SLIP_HEAD, [['표 그대로', 0], ['비행이 한 장 짧게(① 늦게 · ② 일찍)', -1], ['비행이 한 장 길게(① 일찍 · ② 늦게)', 1]].map(slipRow(enough(mitt.map(needOf)))));
+  const parted = mitt.map((r, i) => [r, second[i]]).filter(([p, q]) => p.a !== q.a);
+  const gapText = ([p, q]) => `${p.name} ${(q.a - p.a) * p.real / p.fps}장 ${signed(q.kmh - p.kmh)}km/h`;
+  console.log(`\n① 두 읽기: 같은 장 ${mitt.length - parted.length}/${mitt.length} · 다른 공 ${parted.map(gapText).join(' · ')}`);
+}
 
 // ── 앱이 저절로 낸 구속 ─────────────────────────────────────────
 // 화면(speed.jsonl)에 뜬 글에서 숫자와 추천 프레임을 읽는다. 여기서 다시 계산하지 않는다
@@ -187,7 +191,7 @@ function lateRow(name, lates) {
 }
 
 // 나에서 숫자가 나온 영상만: 앱의 추천에서 한쪽만 다시 읽은 값으로 바꾸면 숫자가 어떻게 되나 — 이 표만 계산 함수로 따져 본 것이다(화면에서 본 숫자가 아니다)
-const HIDE_KMH = 150;   // page-experiments.js AUTO_END_KMH: 범위 아래쪽 평균이 이보다 빠르면 숫자를 숨긴다
+const HIDE_KMH = 150;   // page-experiments.js AUTO_END_KMH: 이보다 빠르면 숫자를 숨긴다 — 사람이 고른 ①② 는 범위 아래쪽 평균으로, AI 로 바로 나온 숫자는 가운데 평균으로 본다
 function fixed({ clip, late }, [keepA, keepB]) {
   const [a, b] = late.map((n) => n * clip.fps / clip.real);
   return measure({ ...clip, a: clip.a + (keepA ? a : 0), b: clip.b + (keepB ? b : 0) });
@@ -229,27 +233,29 @@ function showScreens() {
 }
 
 // ── 앱이 ② 를 틀릴 때 미리 알 수 있나 ──────────────────────────────
-// 「끝 공 뒤로도 공이 보였나」: 앱이 쓴 마지막 공 뒤로 AI 가 잇달아 본 공의 수
+// 「끝 공 뒤로도 공이 보였나」: 앱이 쓴 마지막 공 뒤로 AI 가 잇달아 본 공들 [t, x, y] · pic(t) = 그 시각에 보이는 그림의 번호
 //  · 다음 공은 마지막 두 공의 빠르기로 내다본 자리 곁이어야 한다 — 한 걸음의 DRIFT + 공 반 개(autoball.js follow 와 같은 값) · 한 장이라도 못 보면 끝
 const DRIFT = 0.25, BALL_OF_BODY = 0.073 / 1.7;   // 공 지름 ÷ 투수 키(앱이 어림하는 값)
 const SAME_PX = 0.03, MORE_BALLS = 2;             // 이만큼 더 봤으면 일찍 끊긴 것으로 본다(22개를 보고 정한 값)
 
-function moreAfter({ path: balls, shots, staturePx }, clip) {
+function ballsAfter({ path: balls, shots, staturePx }, pic) {
   const where = ([, x, y]) => shots.findIndex((s) => s.balls.some((b) => Math.hypot(b[0] - x, b[1] - y) < SAME_PX));
   const first = balls[0], end = balls[balls.length - 1], k0 = where(first), k1 = where(end);
-  const step = (end[0] - first[0]) / (k1 - k0), pic = (t) => pictureAt(t, clip);
-  let [a, b] = balls.slice(-2), n = 0;
+  const step = (end[0] - first[0]) / (k1 - k0), more = [];
+  let [a, b] = balls.slice(-2), missed = null;   // missed = 공을 못 본 그림(같은 그림이 한 번 더 오면 다시 본다)
   for (let k = k1 + 1; k < shots.length; k++) {
     const t = end[0] + (k - k1) * step;
     if (pic(t) === pic(b[0])) continue;   // 같은 그림
-    if (pic(t) > pic(b[0]) + 1) break;
+    if (missed !== null && pic(t) !== missed) break;
     const u = (t - b[0]) / (b[0] - a[0]), move = [(b[1] - a[1]) * u, (b[2] - a[2]) * u];
     const off = (q) => Math.hypot(q[0] - b[1] - move[0], q[1] - b[2] - move[1]);
     const next = shots[k].balls.find((q) => off(q) <= DRIFT * Math.hypot(...move) + BALL_OF_BODY * staturePx / 2);
-    if (!next) continue;
-    [a, b] = [b, [t, next[0], next[1]]]; n++;
+    if (!next) { missed = pic(t); continue; }
+    missed = null;
+    [a, b] = [b, [t, next[0], next[1]]];
+    more.push(b);
   }
-  return n;
+  return more;
 }
 
 // 움직임으로 찾은 공에 앱이 쓰는 잣대(앱은 AI 가 찾은 공에는 안 쓴다). 넘기는 공은 앱과 같다: 놓는 순간 뒤의 공만
@@ -275,7 +281,7 @@ function readEnds() {
     const { seen } = runOf(clip) || {};
     if (!seen) return null;
     const lastBall = pictureAt(seen.path[seen.path.length - 1][0], clip);
-    return { clip, ga, late: late[1], end: lastBall - truePicture(clip.b, clip), more: moreAfter(seen, clip), lost: lostEnd(seen), cut: seen.tailCut };
+    return { clip, ga, late: late[1], end: lastBall - truePicture(clip.b, clip), more: ballsAfter(seen, (t) => pictureAt(t, clip)).length, lost: lostEnd(seen), cut: seen.tailCut };
   }).filter(Boolean);
   if (ends.length < screens.length) console.log(`\n공 자취 기록이 없어 뺀 영상 ${screens.length - ends.length}개`);
   return ends;
@@ -309,9 +315,15 @@ function selfCheckEnds() {
   const clip = { start: 1 / 30, real: 30, fps: 30 }, at = (k) => (k + 1) / 30;   // 0.033초 늦게 시작하는 파일: k 번째 그림의 시각
   assert.deepEqual([pictureAt(at(5), clip), pictureAt(at(5) + 0.02, clip), truePicture(5, clip), truePicture(11, { real: 30, fps: 60 })], [5, 5, 5, 5]);
   const shots = [0, 10, 20, 30, 40, 90].map((x) => ({ balls: [[x, 0, 1]] }));   // 앱은 셋째 공까지만 이었고, 두 장 더 보인 뒤 멀리 튄다
-  assert.equal(moreAfter({ path: [0, 1, 2].map((k) => [at(k), k * 10, 0]), shots, staturePx: 100 }, clip), 2);
+  const seen = { path: [0, 1, 2].map((k) => [at(k), k * 10, 0]), shots, staturePx: 100 };
+  assert.deepEqual(ballsAfter(seen, (t) => pictureAt(t, clip)).map((b) => b[1]), [30, 40]);
 }
 
 selfCheckEnds();
-if (fs.existsSync(SCREENS)) showScreens();
-if (fs.existsSync(SCREENS) && fs.existsSync(ENDS)) showEnds();
+export { HOME, HIDE_KMH, SCREEN_SUM_HEAD, ballsAfter, gunCell, lateCell, lastRuns, mitt, pictureAt, readScreens, screenSum, show, signed, truePicture };
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  showReads();
+  if (fs.existsSync(SCREENS)) showScreens();
+  if (fs.existsSync(SCREENS) && fs.existsSync(ENDS)) showEnds();
+}
